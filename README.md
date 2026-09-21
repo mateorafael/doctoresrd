@@ -58,15 +58,16 @@ All responses are **fake/in-memory JSON** matching the data model while `USE_FAK
 | POST | `/auth/doctor/register` | `{ email, password, name }` → fake doctor + token |
 | POST | `/auth/doctor/login` | `{ email, password }` → fake token |
 | POST | `/auth/admin/login` | stub admin token |
-| GET | `/doctors` | query: `city`, `specialty`, `subspecialty`, `gender`, `minRating`, `lat`, `lng`, `radiusMiles` — boosted first |
+| GET | `/doctors` | query: `city`, `specialty`, `subspecialty`, `gender`, `minRating`, `lat`, `lng`, `radiusMiles` — boost fairness sort |
 | GET | `/doctors/:id` | full fake profile |
 | POST | `/doctors/me/profile` | stub update (Bearer accepted, ignored) |
 | POST | `/doctors/me/photo` | `{ photoUrl }` stub |
 | GET | `/doctors/:id/locations` | practice locations |
-| GET | `/doctors/:id/slots` | query: `locationId`, `from`, `to` |
+| GET | `/doctors/:id/slots` | query: `locationId`, `from`, `to` — regenerates when empty |
+| POST | `/doctors/me/slots/generate` | stub auth → doc-1; body `{ days?, locationId?, from?, to? }` |
 | PUT | `/doctors/me/hours` | stub |
 | GET | `/doctors/me/bookings` | fake list for stub doctor |
-| POST | `/bookings` | guest book `{ doctorId, slotId, patientName, phone, email }` |
+| POST | `/bookings` | guest book; clear errors (`SLOT_NOT_FOUND`, `SLOT_NOT_OPEN`, `SLOT_ALREADY_BOOKED`, `MISSING_PATIENT_FIELDS`) |
 | POST | `/reviews` | `{ doctorId, stars, comment, patientDisplayName, bookingId? }` |
 | GET | `/doctors/:id/reviews` | reviews for doctor |
 | GET | `/specialties` | specialties + nested subspecialties |
@@ -113,7 +114,59 @@ For iterative schema work against a disposable local DB:
 npm run db:migrate:dev -w @doctoresrd/api
 ```
 
-API stubs still return fake JSON while `USE_FAKE_DATA=true` (default). Set `USE_FAKE_DATA=false` when Step 10 switches read endpoints to Prisma. Prisma client is available at `apps/api/src/db/prisma.ts`.
+API stubs still return fake JSON while `USE_FAKE_DATA=true` (default). Step 10’s slot/booking/boost pipeline runs on the fake store with a `BookingStore` interface ready for Prisma later. Prisma client is available at `apps/api/src/db/prisma.ts`.
+
+## Slots, boost fairness & booking (Step 10)
+
+Hard worker / pipeline still on the **fake data layer** (`USE_FAKE_DATA=true`), with clear service boundaries so Postgres can plug in later.
+
+### Slot generation
+
+- Service: `apps/api/src/services/slotGeneration.ts`
+- Builds open slots from `WeeklyHours` + `AvailabilityException` (`block` / `special_hours`)
+- Default slot length: **30 minutes** (`SLOT_LENGTH_MINUTES` env / constant)
+- Default horizon: **14 days**
+- Idempotent-ish: regenerating skips overlapping existing open/booked/blocked slots for the same location
+- Wrapped once with `withRetry` (`apps/api/src/services/retry.ts`) — simple in-memory retry, not a queue
+
+**Endpoints**
+
+```bash
+# Stub auth (Bearer ignored) → generates for doc-1
+curl -X POST http://localhost:3001/doctors/me/slots/generate \
+  -H 'Content-Type: application/json' \
+  -d '{"days":14}'
+
+# GET slots auto-regenerates when the window has no open slots
+curl 'http://localhost:3001/doctors/doc-1/slots'
+```
+
+### Boost fairness
+
+- Pure sort: `sortDoctorsByBoostFairness` in `apps/api/src/services/boostFairness.ts`
+- Used by `GET /doctors`: **boosted first** (ascending `scheduleFullness`), then non-boosted by **rating desc** and **distance asc** (when `lat`/`lng` provided)
+- `scheduleFullness` refreshed from near-term slot store when slots exist
+
+### Booking failure paths
+
+`POST /bookings` via `createBooking` + `BookingStore` (`apps/api/src/services/bookingService.ts`):
+
+| Code | HTTP | When |
+|------|------|------|
+| `MISSING_PATIENT_FIELDS` | 400 | Missing `slotId` / `patientName` / `phone` / `email` |
+| `DOCTOR_NOT_FOUND` | 404 | Unknown doctor |
+| `SLOT_NOT_FOUND` | 404 | Unknown slot (or wrong doctor) |
+| `SLOT_NOT_OPEN` | 409 | Status is blocked (etc.) |
+| `SLOT_ALREADY_BOOKED` | 409 | Status already booked |
+| (success) | 201 | Marks slot `booked` + creates booking in fake store |
+
+### Tests
+
+```bash
+npm test
+```
+
+Covers fairness sort, slot generation (incl. exceptions + idempotent overlap), booking conflicts, and retry helper (`node:test` via `tsx`).
 
 ## Build
 

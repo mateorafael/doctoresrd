@@ -1,42 +1,36 @@
 import { Router } from "express";
-import type { Booking } from "@doctoresrd/shared";
-import { bookings, generateSlots, getDoctor, nextId } from "../data/fake";
+import { getDoctor } from "../data/fake";
+import { fakeBookingStore } from "../data/slotStore";
+import { createBooking } from "../services/bookingService";
 
 export const bookingsRouter = Router();
 
 bookingsRouter.post("/", (req, res) => {
   const { doctorId, slotId, patientName, phone, email } = req.body ?? {};
-  if (!doctorId || !slotId || !patientName || !phone || !email) {
-    res.status(400).json({
-      error: "doctorId, slotId, patientName, phone, and email are required",
+
+  if (doctorId && !getDoctor(String(doctorId))) {
+    res.status(404).json({
+      error: "Doctor not found",
+      code: "DOCTOR_NOT_FOUND",
     });
     return;
   }
 
-  const doc = getDoctor(String(doctorId));
-  if (!doc) {
-    res.status(404).json({ error: "Doctor not found" });
+  const result = createBooking(fakeBookingStore, {
+    doctorId: doctorId !== undefined ? String(doctorId) : "",
+    slotId: slotId !== undefined ? String(slotId) : "",
+    patientName,
+    phone,
+    email,
+  });
+
+  if (!result.ok) {
+    res.status(result.status).json({
+      error: result.error,
+      code: result.code,
+    });
     return;
   }
 
-  const slots = generateSlots(String(doctorId), undefined, undefined, undefined);
-  const slot = slots.find((s) => s.id === String(slotId));
-
-  const now = new Date().toISOString();
-  const booking: Booking = {
-    id: nextId("book"),
-    doctorId: String(doctorId),
-    locationId: slot?.locationId ?? doc.locations[0]?.id ?? "loc-unknown",
-    slotId: String(slotId),
-    patientName: String(patientName),
-    phone: String(phone),
-    email: String(email),
-    status: "confirmed",
-    start: slot?.start ?? now,
-    end: slot?.end ?? now,
-    createdAt: now,
-  };
-
-  bookings.push(booking);
-  res.status(201).json(booking);
+  res.status(201).json(result.booking);
 });

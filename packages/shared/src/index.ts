@@ -106,3 +106,37 @@ export type AuthTokenResponse = {
 };
 
 export type AdminDoctorRow = DoctorSummary;
+
+/** Calendar exception overriding weekly hours for a date. */
+export type AvailabilityException = {
+  id: string;
+  doctorId: string;
+  locationId?: string;
+  /** ISO date (YYYY-MM-DD) or full ISO datetime (date portion used). */
+  date: string;
+  type: "block" | "special_hours";
+  openTime?: string;
+  closeTime?: string;
+  note?: string;
+};
+
+export type SlotStatus = "open" | "booked" | "blocked";
+
+/** Mutable slot record used by generation + booking (mirrors Prisma Slot). */
+export type SlotRecord = {
+  id: string;
+  doctorId: string;
+  locationId: string;
+  start: string;
+  end: string;
+  status: SlotStatus;
+};
+
+export const DEFAULT_SLOT_LENGTH_MINUTES = 30;
+
+export type BookingErrorCode =
+  | "SLOT_NOT_FOUND"
+  | "SLOT_NOT_OPEN"
+  | "SLOT_ALREADY_BOOKED"
+  | "MISSING_PATIENT_FIELDS"
+  | "DOCTOR_NOT_FOUND";

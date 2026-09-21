@@ -16,7 +16,9 @@
     "db:migrate": "npm run db:migrate -w @doctoresrd/api",
     "db:migrate:dev": "npm run db:migrate:dev -w @doctoresrd/api",
     "db:seed": "npm run db:seed -w @doctoresrd/api",
-    "db:studio": "npm run db:studio -w @doctoresrd/api"
+    "db:studio": "npm run db:studio -w @doctoresrd/api",
+    "test": "npm run test -w @doctoresrd/api",
+    "test:api": "npm run test -w @doctoresrd/api"
   },
   "engines": {
     "node": ">=18"
