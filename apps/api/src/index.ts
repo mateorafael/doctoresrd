@@ -2,6 +2,7 @@ import "dotenv/config";
 import { useFakeData } from "./db/prisma";
 import cors from "cors";
 import express from "express";
+import { getAllowedCorsOrigins } from "./config/origins";
 import { adminRouter } from "./routes/admin";
 import { authRouter } from "./routes/auth";
 import { bookingsRouter } from "./routes/bookings";
@@ -18,13 +19,20 @@ import { ensureAuthSeeded } from "./data/authStore";
 ensureAuthSeeded();
 
 const PORT = Number(process.env.PORT) || 3001;
-const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:5173";
+const allowedOrigins = getAllowedCorsOrigins();
 
 const app = express();
 
 app.use(
   cors({
-    origin: FRONTEND_URL,
+    origin(origin, callback) {
+      // Non-browser clients (curl, health checks) omit Origin.
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+      callback(null, false);
+    },
   })
 );
 
@@ -58,4 +66,5 @@ app.listen(PORT, () => {
   console.log(`API listening on http://localhost:${PORT}`);
   console.log(`USE_FAKE_DATA=${useFakeData} (set false to use Postgres in later steps)`);
   console.log(`BILLING_MODE=${getBillingMode()} (fake when STRIPE_SECRET_KEY empty)`);
+  console.log(`CORS allowed origins: ${allowedOrigins.join(", ")}`);
 });

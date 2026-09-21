@@ -8,10 +8,9 @@ import {
   startSubscribeCheckout,
 } from "../services/billing";
 import { paymentEvents } from "../data/billingStore";
+import { getPrimaryFrontendUrl } from "../config/origins";
 
 export const billingRouter = Router();
-
-const FRONTEND_URL = () => process.env.FRONTEND_URL || "http://localhost:5173";
 
 billingRouter.get("/status", requireDoctorAuth, (req, res) => {
   const doctorId = req.auth!.sub;
@@ -32,10 +31,10 @@ billingRouter.post("/subscribe", requireDoctorAuth, async (req, res) => {
   const doctorId = req.auth!.sub;
   const successUrl =
     (req.body?.successUrl as string) ||
-    `${FRONTEND_URL()}/doctor?billing=success`;
+    `${getPrimaryFrontendUrl()}/doctor?billing=success`;
   const cancelUrl =
     (req.body?.cancelUrl as string) ||
-    `${FRONTEND_URL()}/doctor?billing=cancel`;
+    `${getPrimaryFrontendUrl()}/doctor?billing=cancel`;
 
   try {
     const result = await startSubscribeCheckout(doctorId, successUrl, cancelUrl);
@@ -57,10 +56,10 @@ billingRouter.post("/boost", requireDoctorAuth, async (req, res) => {
   const doctorId = req.auth!.sub;
   const successUrl =
     (req.body?.successUrl as string) ||
-    `${FRONTEND_URL()}/doctor?billing=boost-success`;
+    `${getPrimaryFrontendUrl()}/doctor?billing=boost-success`;
   const cancelUrl =
     (req.body?.cancelUrl as string) ||
-    `${FRONTEND_URL()}/doctor?billing=cancel`;
+    `${getPrimaryFrontendUrl()}/doctor?billing=cancel`;
 
   try {
     const result = await startBoostCheckout(doctorId, successUrl, cancelUrl);
