@@ -2,7 +2,12 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api/client";
 import { StatusMessage } from "../components/StatusMessage";
 import { useI18n } from "../i18n/context";
-import type { Booking, DoctorSummary, SlotGenerateResult } from "../types";
+import type {
+  BillingStatus,
+  Booking,
+  DoctorSummary,
+  SlotGenerateResult,
+} from "../types";
 
 const TOKEN_KEY = "doctoresrd-doctor-token";
 const DOCTOR_KEY = "doctoresrd-doctor";
@@ -26,8 +31,10 @@ export function DoctorAreaPage() {
     stored?.doctor ?? null
   );
 
-  const [email, setEmail] = useState("ana.cardiologa@example.com");
-  const [password, setPassword] = useState("password");
+  const [mode, setMode] = useState<"login" | "register">("login");
+  const [email, setEmail] = useState("maria.fernandez@example.com");
+  const [password, setPassword] = useState("password123");
+  const [regName, setRegName] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
 
@@ -44,6 +51,11 @@ export function DoctorAreaPage() {
   const [genResult, setGenResult] = useState<SlotGenerateResult | null>(null);
   const [genBusy, setGenBusy] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
+
+  const [billing, setBilling] = useState<BillingStatus | null>(null);
+  const [billingBusy, setBillingBusy] = useState(false);
+  const [billingMsg, setBillingMsg] = useState<string | null>(null);
+  const [billingErr, setBillingErr] = useState<string | null>(null);
 
   const persist = (tok: string, doc: DoctorSummary) => {
     setToken(tok);
@@ -63,6 +75,8 @@ export function DoctorAreaPage() {
     setDoctor(null);
     setBookings(null);
     setGenResult(null);
+    setBilling(null);
+    setBillingMsg(null);
     try {
       localStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem(DOCTOR_KEY);
@@ -71,22 +85,50 @@ export function DoctorAreaPage() {
     }
   };
 
-  const loadBookings = useCallback(async (tok: string) => {
-    setBookingsLoading(true);
-    setBookingsError(null);
-    try {
-      const list = await api.getMyBookings(tok);
-      setBookings(list);
-    } catch (e) {
-      setBookingsError(e instanceof ApiError ? e.message : t("errorGeneric"));
-    } finally {
-      setBookingsLoading(false);
-    }
-  }, [t]);
+  const loadBookings = useCallback(
+    async (tok: string) => {
+      setBookingsLoading(true);
+      setBookingsError(null);
+      try {
+        const list = await api.getMyBookings(tok);
+        setBookings(list);
+      } catch (e) {
+        setBookingsError(e instanceof ApiError ? e.message : t("errorGeneric"));
+      } finally {
+        setBookingsLoading(false);
+      }
+    },
+    [t]
+  );
+
+  const loadBilling = useCallback(
+    async (tok: string) => {
+      try {
+        const status = await api.getBillingStatus(tok);
+        setBilling(status);
+        setDoctor((prev) =>
+          prev
+            ? {
+                ...prev,
+                subscriptionStatus:
+                  status.subscriptionStatus as DoctorSummary["subscriptionStatus"],
+                isBoosted: status.isBoosted,
+              }
+            : prev
+        );
+      } catch {
+        /* optional */
+      }
+    },
+    []
+  );
 
   useEffect(() => {
-    if (token) void loadBookings(token);
-  }, [token, loadBookings]);
+    if (token) {
+      void loadBookings(token);
+      void loadBilling(token);
+    }
+  }, [token, loadBookings, loadBilling]);
 
   async function onLogin(e: FormEvent) {
     e.preventDefault();
@@ -94,6 +136,24 @@ export function DoctorAreaPage() {
     setLoginError(null);
     try {
       const res = await api.doctorLogin(email, password);
+      if (!res.doctor) {
+        setLoginError(t("errorGeneric"));
+        return;
+      }
+      persist(res.token, res.doctor);
+    } catch (err) {
+      setLoginError(err instanceof ApiError ? err.message : t("errorGeneric"));
+    } finally {
+      setLoginBusy(false);
+    }
+  }
+
+  async function onRegister(e: FormEvent) {
+    e.preventDefault();
+    setLoginBusy(true);
+    setLoginError(null);
+    try {
+      const res = await api.doctorRegister(email, password, regName);
       if (!res.doctor) {
         setLoginError(t("errorGeneric"));
         return;
@@ -143,11 +203,61 @@ export function DoctorAreaPage() {
     }
   }
 
+  async function runBilling(
+    action: "subscribe" | "boost"
+  ) {
+    if (!token) return;
+    setBillingBusy(true);
+    setBillingErr(null);
+    setBillingMsg(null);
+    try {
+      const result =
+        action === "subscribe"
+          ? await api.subscribe(token)
+          : await api.buyBoost(token);
+      if (result.mode === "stripe") {
+        setBillingMsg(t("billingStripeRedirect"));
+        window.location.href = result.checkoutUrl;
+        return;
+      }
+      setBilling(result.status);
+      setDoctor((prev) =>
+        prev
+          ? {
+              ...prev,
+              subscriptionStatus: result.status
+                .subscriptionStatus as DoctorSummary["subscriptionStatus"],
+              isBoosted: result.status.isBoosted,
+            }
+          : prev
+      );
+      setBillingMsg(result.message || t("billingFakeOk"));
+    } catch (err) {
+      setBillingErr(err instanceof ApiError ? err.message : t("errorGeneric"));
+    } finally {
+      setBillingBusy(false);
+    }
+  }
+
   if (!token || !doctor) {
     return (
       <div className="page">
-        <h1>{t("doctorLogin")}</h1>
-        <form className="card stack-form narrow" onSubmit={onLogin}>
+        <h1>{mode === "login" ? t("doctorLogin") : t("registerTitle")}</h1>
+        <form
+          className="card stack-form narrow"
+          onSubmit={mode === "login" ? onLogin : onRegister}
+        >
+          {mode === "register" && (
+            <label>
+              {t("fullName")}
+              <input
+                required
+                value={regName}
+                onChange={(e) => setRegName(e.target.value)}
+                autoComplete="name"
+              />
+            </label>
+          )}
           <label>
             {t("email")}
             <input
@@ -163,20 +273,35 @@ export function DoctorAreaPage() {
             <input
               type="password"
               required
+              minLength={8}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
+              autoComplete={
+                mode === "login" ? "current-password" : "new-password"
+              }
             />
           </label>
           {loginError && (
             <StatusMessage kind="error">{loginError}</StatusMessage>
           )}
           <button type="submit" className="btn btn-primary" disabled={loginBusy}>
-            {loginBusy ? t("loading") : t("login")}
+            {loginBusy
+              ? t("loading")
+              : mode === "login"
+                ? t("login")
+                : t("register")}
           </button>
-          <p className="muted small">
-            Stub: any password works. Try ana.cardiologa@example.com
-          </p>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => {
+              setMode(mode === "login" ? "register" : "login");
+              setLoginError(null);
+            }}
+          >
+            {mode === "login" ? t("needAccount") : t("haveAccount")}
+          </button>
+          <p className="muted small">{t("demoHint")}</p>
         </form>
       </div>
     );
@@ -193,6 +318,44 @@ export function DoctorAreaPage() {
       <p className="muted">
         {doctor.name} · {doctor.email ?? email}
       </p>
+
+      <section className="card">
+        <h2>{t("billing")}</h2>
+        <p className="muted small">
+          {t("subscription")}:{" "}
+          <strong>
+            {billing?.subscriptionStatus ?? doctor.subscriptionStatus}
+          </strong>
+          {" · "}
+          {t("boostStatus")}:{" "}
+          <strong>
+            {(billing?.isBoosted ?? doctor.isBoosted) ? t("yes") : t("no")}
+          </strong>
+          {billing?.mode ? ` · mode=${billing.mode}` : ""}
+        </p>
+        <div className="row-actions" style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={billingBusy}
+            onClick={() => void runBilling("subscribe")}
+          >
+            {billingBusy ? t("loading") : t("subscribe")}
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={billingBusy}
+            onClick={() => void runBilling("boost")}
+          >
+            {billingBusy ? t("loading") : t("buyBoost")}
+          </button>
+        </div>
+        {billingErr && <StatusMessage kind="error">{billingErr}</StatusMessage>}
+        {billingMsg && (
+          <StatusMessage kind="success">{billingMsg}</StatusMessage>
+        )}
+      </section>
 
       <section className="card">
         <h2>{t("myProfile")}</h2>

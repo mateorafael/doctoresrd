@@ -127,3 +127,23 @@ export type DoctorSearchParams = {
   gender?: string;
   minRating?: number;
 };
+
+export type BillingStatus = {
+  mode: "fake" | "stripe";
+  doctorId: string;
+  subscriptionStatus: string;
+  isBoosted: boolean;
+  boostExpiresAt: string | null;
+};
+
+export type BillingCheckoutResult =
+  | {
+      mode: "fake";
+      status: BillingStatus;
+      message: string;
+    }
+  | {
+      mode: "stripe";
+      checkoutUrl: string;
+      sessionId: string;
+    };

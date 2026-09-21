@@ -1,6 +1,8 @@
 import type {
   ApiErrorBody,
   AuthTokenResponse,
+  BillingCheckoutResult,
+  BillingStatus,
   Booking,
   DoctorProfile,
   DoctorSearchParams,
@@ -138,6 +140,29 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ email, password }),
     }),
+
+  doctorRegister: (email: string, password: string, name: string) =>
+    request<AuthTokenResponse>("/auth/doctor/register", {
+      method: "POST",
+      body: JSON.stringify({ email, password, name }),
+    }),
+
+  getBillingStatus: (token: string) =>
+    request<BillingStatus>("/billing/status", {}, token),
+
+  subscribe: (token: string) =>
+    request<BillingCheckoutResult>(
+      "/billing/subscribe",
+      { method: "POST", body: JSON.stringify({}) },
+      token
+    ),
+
+  buyBoost: (token: string) =>
+    request<BillingCheckoutResult>(
+      "/billing/boost",
+      { method: "POST", body: JSON.stringify({}) },
+      token
+    ),
 
   updateMyProfile: (
     updates: Record<string, unknown>,
