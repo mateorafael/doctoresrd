@@ -48,7 +48,7 @@ Open http://localhost:5173. The SPA calls the API via `VITE_API_URL` (default `h
 
 Health check: `GET http://localhost:3001/health` → `{ "ok": true }`
 
-CORS allows the Vite origin (`FRONTEND_URL`, default `http://localhost:5173`).
+CORS allows origins from `FRONTEND_URL` plus optional `CORS_ORIGINS` (comma-separated; default `http://localhost:5173`).
 
 ## Thin API stubs (Step 8)
 
@@ -80,7 +80,7 @@ All responses are **fake/in-memory JSON** matching the data model while `USE_FAK
 | GET | `/admin/doctors` | **Admin JWT** — list with `active` + `subscriptionStatus` |
 | PATCH | `/admin/doctors/:id` | **Admin JWT** — `{ active: boolean }` |
 
-CORS allows the Vite origin (`FRONTEND_URL`, default `http://localhost:5173`).
+CORS allows origins from `FRONTEND_URL` plus optional `CORS_ORIGINS` (comma-separated; default `http://localhost:5173`).
 
 
 ## Database (Postgres + Prisma) — Step 9
@@ -329,7 +329,7 @@ Typical records (exact values from Vercel / Railway dashboards):
 | A / CNAME | `@` / `www` | Vercel target for the SPA |
 | CNAME | `api` | Railway public hostname |
 
-After DNS propagates, set API `FRONTEND_URL` to `https://doctoresrd.com` (and `www` if you serve both — prefer one canonical origin for CORS).
+After DNS propagates, set API `FRONTEND_URL` to the canonical SPA origin (e.g. `https://doctoresrd.com`) for Stripe redirects, and add extras via `CORS_ORIGINS` (e.g. `https://www.doctoresrd.com,https://web-lemon-three-49.vercel.app,http://localhost:5173`).
 
 ### Production environment variables
 
@@ -341,7 +341,8 @@ After DNS propagates, set API `FRONTEND_URL` to `https://doctoresrd.com` (and `w
 |----------|----------|-------------|
 | `DATABASE_URL` | Yes (real DB) | Neon Postgres URL (`?sslmode=require`) |
 | `JWT_SECRET` | Yes | Long random string (never use the `.env.example` default) |
-| `FRONTEND_URL` | Yes | Public SPA origin, e.g. `https://doctoresrd.com` (CORS + Stripe redirects) |
+| `FRONTEND_URL` | Yes | Primary SPA origin (Stripe redirects + CORS). Comma-list allowed; first entry is primary. |
+| `CORS_ORIGINS` | No | Extra comma-separated CORS origins (www, Vercel preview, localhost) |
 | `PORT` | No | Railway injects `PORT`; app already reads it |
 | `NODE_ENV` | Recommended | `production` |
 | `USE_FAKE_DATA` | Prod | Set `false` when Prisma-backed reads are enabled |
