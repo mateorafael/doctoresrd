@@ -10,7 +10,7 @@ import { createHash } from "crypto";
 
 const prisma = new PrismaClient();
 
-/** Demo-only hash — replace with bcrypt/argon2 in real auth (Step 10+). */
+/** Demo-only hash for DB seed — runtime API auth uses bcrypt (Step 12). */
 function demoHash(password: string): string {
   return createHash("sha256").update(`doctoresrd-demo:${password}`).digest("hex");
 }

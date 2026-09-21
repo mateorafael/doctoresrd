@@ -15,6 +15,7 @@ import {
 } from "../data/slotStore";
 import { DEFAULT_GENERATE_DAYS } from "../services/constants";
 import { sortDoctorsByBoostFairness } from "../services/boostFairness";
+import { requireDoctorAuth } from "../middleware/auth";
 
 export const doctorsRouter = Router();
 
@@ -104,35 +105,58 @@ doctorsRouter.get("/", (req, res) => {
   res.json(sorted.map(toSummary));
 });
 
-// Static /me/* routes before /:id
-doctorsRouter.get("/me/bookings", (_req, res) => {
-  // Bearer ignored; return fake bookings for doc-1 as the "logged-in" doctor.
-  res.json(bookings.filter((b) => b.doctorId === "doc-1"));
+// Protected /me/* routes (Bearer JWT required)
+doctorsRouter.get("/me/bookings", requireDoctorAuth, (req, res) => {
+  const doctorId = req.auth!.sub;
+  res.json(bookings.filter((b) => b.doctorId === doctorId));
 });
 
-doctorsRouter.post("/me/profile", (req, res) => {
-  // Auth header Bearer ignored but accepted.
+doctorsRouter.post("/me/profile", requireDoctorAuth, (req, res) => {
+  const doctorId = req.auth!.sub;
+  const doc = getDoctor(doctorId);
+  if (!doc) {
+    res.status(404).json({ error: "Doctor not found", code: "DOCTOR_NOT_FOUND" });
+    return;
+  }
   const updates = req.body ?? {};
-  const base = toSummary(doctors[0]);
-  res.json({ ...base, ...updates, id: base.id });
+  if (typeof updates.name === "string") doc.name = updates.name;
+  if (typeof updates.city === "string") doc.city = updates.city;
+  if (typeof updates.bio === "string") doc.bio = updates.bio;
+  if (typeof updates.gender === "string") {
+    if (updates.gender === "female" || updates.gender === "male" || updates.gender === "other") {
+      doc.gender = updates.gender;
+    }
+  }
+  res.json(toSummary(doc));
 });
 
-doctorsRouter.post("/me/photo", (_req, res) => {
-  res.json({ photoUrl: "https://example.com/fake.jpg" });
+doctorsRouter.post("/me/photo", requireDoctorAuth, (req, res) => {
+  const doctorId = req.auth!.sub;
+  const doc = getDoctor(doctorId);
+  if (!doc) {
+    res.status(404).json({ error: "Doctor not found", code: "DOCTOR_NOT_FOUND" });
+    return;
+  }
+  const photoUrl =
+    typeof req.body?.photoUrl === "string"
+      ? req.body.photoUrl
+      : "https://example.com/fake.jpg";
+  doc.photoUrl = photoUrl;
+  res.json({ photoUrl });
 });
 
-doctorsRouter.put("/me/hours", (req, res) => {
+doctorsRouter.put("/me/hours", requireDoctorAuth, (req, res) => {
   const hours = req.body?.hours ?? req.body ?? [];
-  res.json({ ok: true, hours });
+  res.json({ ok: true, hours, doctorId: req.auth!.sub });
 });
 
 /**
  * POST /doctors/me/slots/generate
- * Stub auth (Bearer ignored → doc-1). Generates open slots for next N days.
+ * Auth required — generates open slots for the logged-in doctor.
  * Body optional: { days?: number, locationId?: string, from?: string, to?: string }
  */
-doctorsRouter.post("/me/slots/generate", async (req, res) => {
-  const doctorId = "doc-1"; // stub auth
+doctorsRouter.post("/me/slots/generate", requireDoctorAuth, async (req, res) => {
+  const doctorId = req.auth!.sub;
   const doc = getDoctor(doctorId);
   if (!doc) {
     res.status(404).json({ error: "Doctor not found" });
@@ -199,7 +223,6 @@ doctorsRouter.get("/:id/slots", async (req, res) => {
   const from = req.query.from ? String(req.query.from) : undefined;
   const to = req.query.to ? String(req.query.to) : undefined;
 
-  // Regenerate when empty for the requested window
   const slots = await ensureSlotsForQuery(
     req.params.id,
     locationId,
@@ -217,4 +240,3 @@ doctorsRouter.get("/:id/reviews", (req, res) => {
   }
   res.json(reviews.filter((r) => r.doctorId === req.params.id));
 });
-

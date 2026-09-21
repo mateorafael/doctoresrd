@@ -1,7 +1,10 @@
 import { Router } from "express";
 import { doctors, getDoctor, toSummary } from "../data/fake";
+import { requireAdminAuth } from "../middleware/auth";
 
 export const adminRouter = Router();
+
+adminRouter.use(requireAdminAuth);
 
 adminRouter.get("/doctors", (_req, res) => {
   res.json(doctors.map(toSummary));

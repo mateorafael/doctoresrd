@@ -1,0 +1,291 @@
+/**
+ * Billing: fake credits (default) or Stripe Checkout test mode.
+ *
+ * BILLING_MODE=fake when STRIPE_SECRET_KEY is empty (default).
+ * When Stripe keys are present, creates Checkout Sessions and processes webhooks.
+ * Doctor.subscriptionStatus / isBoosted (and boostExpiresAt later via Prisma).
+ */
+import Stripe from "stripe";
+import { getDoctor } from "../data/fake";
+import { logPaymentEvent } from "../data/billingStore";
+
+export type BillingMode = "fake" | "stripe";
+
+export function getBillingMode(): BillingMode {
+  const explicit = process.env.BILLING_MODE?.trim().toLowerCase();
+  if (explicit === "fake") return "fake";
+  if (explicit === "stripe") return "stripe";
+  const key = process.env.STRIPE_SECRET_KEY?.trim();
+  return key ? "stripe" : "fake";
+}
+
+function getStripe(): Stripe | null {
+  const key = process.env.STRIPE_SECRET_KEY?.trim();
+  if (!key) return null;
+  return new Stripe(key, { apiVersion: "2026-08-26.dahlia" });
+}
+
+const BOOST_DAYS = 30;
+
+export type BillingStatus = {
+  mode: BillingMode;
+  doctorId: string;
+  subscriptionStatus: string;
+  isBoosted: boolean;
+  boostExpiresAt: string | null;
+};
+
+export function getDoctorBillingStatus(doctorId: string): BillingStatus | null {
+  const doc = getDoctor(doctorId);
+  if (!doc) return null;
+  return {
+    mode: getBillingMode(),
+    doctorId,
+    subscriptionStatus: doc.subscriptionStatus,
+    isBoosted: doc.isBoosted,
+    boostExpiresAt: null,
+  };
+}
+
+/** Fake: immediately mark subscription active. */
+export function fakeSubscribe(doctorId: string) {
+  const doc = getDoctor(doctorId);
+  if (!doc) throw Object.assign(new Error("Doctor not found"), { code: "DOCTOR_NOT_FOUND" });
+  doc.subscriptionStatus = "active";
+  doc.active = true;
+  logPaymentEvent({
+    doctorId,
+    type: "fake.subscribe",
+    payload: { subscriptionStatus: "active" },
+  });
+  return getDoctorBillingStatus(doctorId)!;
+}
+
+/** Fake: immediately enable boost. */
+export function fakeBoost(doctorId: string) {
+  const doc = getDoctor(doctorId);
+  if (!doc) throw Object.assign(new Error("Doctor not found"), { code: "DOCTOR_NOT_FOUND" });
+  doc.isBoosted = true;
+  const expires = new Date();
+  expires.setDate(expires.getDate() + BOOST_DAYS);
+  logPaymentEvent({
+    doctorId,
+    type: "fake.boost",
+    payload: { isBoosted: true, boostExpiresAt: expires.toISOString() },
+  });
+  return {
+    ...getDoctorBillingStatus(doctorId)!,
+    boostExpiresAt: expires.toISOString(),
+  };
+}
+
+export type CheckoutResult =
+  | { mode: "fake"; status: BillingStatus; message: string }
+  | { mode: "stripe"; checkoutUrl: string; sessionId: string };
+
+export async function startSubscribeCheckout(
+  doctorId: string,
+  successUrl: string,
+  cancelUrl: string
+): Promise<CheckoutResult> {
+  const mode = getBillingMode();
+  if (mode === "fake") {
+    const status = fakeSubscribe(doctorId);
+    return {
+      mode: "fake",
+      status,
+      message: "Fake subscribe: subscription marked active (no Stripe charge).",
+    };
+  }
+
+  const stripe = getStripe();
+  const priceId = process.env.STRIPE_PRICE_MONTHLY?.trim();
+  if (!stripe || !priceId) {
+    throw Object.assign(
+      new Error("Stripe not configured: set STRIPE_SECRET_KEY and STRIPE_PRICE_MONTHLY"),
+      { code: "STRIPE_NOT_CONFIGURED" }
+    );
+  }
+
+  const doc = getDoctor(doctorId);
+  if (!doc) throw Object.assign(new Error("Doctor not found"), { code: "DOCTOR_NOT_FOUND" });
+
+  const session = await stripe.checkout.sessions.create({
+    mode: "subscription",
+    line_items: [{ price: priceId, quantity: 1 }],
+    success_url: successUrl,
+    cancel_url: cancelUrl,
+    client_reference_id: doctorId,
+    customer_email: doc.email,
+    metadata: { doctorId, kind: "subscribe" },
+  });
+
+  logPaymentEvent({
+    doctorId,
+    type: "checkout.session.created",
+    stripeEventId: session.id,
+    payload: { kind: "subscribe", url: session.url },
+  });
+
+  if (!session.url) {
+    throw Object.assign(new Error("Stripe session missing URL"), {
+      code: "STRIPE_ERROR",
+    });
+  }
+
+  return { mode: "stripe", checkoutUrl: session.url, sessionId: session.id };
+}
+
+export async function startBoostCheckout(
+  doctorId: string,
+  successUrl: string,
+  cancelUrl: string
+): Promise<CheckoutResult> {
+  const mode = getBillingMode();
+  if (mode === "fake") {
+    const status = fakeBoost(doctorId);
+    return {
+      mode: "fake",
+      status,
+      message: "Fake boost: listing boost marked active (no Stripe charge).",
+    };
+  }
+
+  const stripe = getStripe();
+  const priceId = process.env.STRIPE_PRICE_BOOST?.trim();
+  if (!stripe || !priceId) {
+    throw Object.assign(
+      new Error("Stripe not configured: set STRIPE_SECRET_KEY and STRIPE_PRICE_BOOST"),
+      { code: "STRIPE_NOT_CONFIGURED" }
+    );
+  }
+
+  const doc = getDoctor(doctorId);
+  if (!doc) throw Object.assign(new Error("Doctor not found"), { code: "DOCTOR_NOT_FOUND" });
+
+  const session = await stripe.checkout.sessions.create({
+    mode: "payment",
+    line_items: [{ price: priceId, quantity: 1 }],
+    success_url: successUrl,
+    cancel_url: cancelUrl,
+    client_reference_id: doctorId,
+    customer_email: doc.email,
+    metadata: { doctorId, kind: "boost" },
+  });
+
+  logPaymentEvent({
+    doctorId,
+    type: "checkout.session.created",
+    stripeEventId: session.id,
+    payload: { kind: "boost", url: session.url },
+  });
+
+  if (!session.url) {
+    throw Object.assign(new Error("Stripe session missing URL"), {
+      code: "STRIPE_ERROR",
+    });
+  }
+
+  return { mode: "stripe", checkoutUrl: session.url, sessionId: session.id };
+}
+
+function applyCheckoutCompleted(session: {
+  id?: string;
+  client_reference_id?: string | null;
+  metadata?: Record<string, string> | null;
+}): void {
+  const doctorId =
+    session.metadata?.doctorId ||
+    session.client_reference_id ||
+    undefined;
+  const kind = session.metadata?.kind || "subscribe";
+  if (!doctorId) {
+    logPaymentEvent({
+      type: "checkout.session.completed.missing_doctor",
+      stripeEventId: session.id ?? null,
+      payload: session,
+    });
+    return;
+  }
+
+  const doc = getDoctor(doctorId);
+  if (!doc) {
+    logPaymentEvent({
+      doctorId,
+      type: "checkout.session.completed.doctor_not_found",
+      stripeEventId: session.id ?? null,
+      payload: session,
+    });
+    return;
+  }
+
+  if (kind === "boost") {
+    doc.isBoosted = true;
+  } else {
+    doc.subscriptionStatus = "active";
+    doc.active = true;
+  }
+
+  logPaymentEvent({
+    doctorId,
+    type: "checkout.session.completed",
+    stripeEventId: session.id ?? null,
+    payload: { kind, subscriptionStatus: doc.subscriptionStatus, isBoosted: doc.isBoosted },
+  });
+}
+
+/**
+ * Verify Stripe signature when STRIPE_WEBHOOK_SECRET is set;
+ * otherwise loose-parse JSON (fake / local testing).
+ */
+export async function handleStripeWebhook(
+  rawBody: Buffer | string,
+  signature: string | undefined
+): Promise<{ received: boolean; mode: BillingMode }> {
+  const mode = getBillingMode();
+  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
+  const stripe = getStripe();
+
+  let event: { id?: string; type: string; data: { object: Record<string, unknown> } };
+
+  if (stripe && webhookSecret && signature) {
+    try {
+      const verified = stripe.webhooks.constructEvent(
+        rawBody,
+        signature,
+        webhookSecret
+      );
+      event = verified as unknown as typeof event;
+    } catch (err) {
+      throw Object.assign(
+        new Error(
+          `Webhook signature verification failed: ${err instanceof Error ? err.message : String(err)}`
+        ),
+        { code: "WEBHOOK_SIGNATURE_INVALID" }
+      );
+    }
+  } else {
+    // Loose parse for fake / local without secret
+    const text =
+      typeof rawBody === "string" ? rawBody : rawBody.toString("utf8");
+    event = JSON.parse(text);
+  }
+
+  logPaymentEvent({
+    type: `webhook.${event.type}`,
+    stripeEventId: event.id ?? null,
+    payload: { type: event.type },
+  });
+
+  if (event.type === "checkout.session.completed") {
+    applyCheckoutCompleted(
+      event.data.object as {
+        id?: string;
+        client_reference_id?: string | null;
+        metadata?: Record<string, string> | null;
+      }
+    );
+  }
+
+  return { received: true, mode };
+}

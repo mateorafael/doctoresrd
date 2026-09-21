@@ -57,24 +57,28 @@ All responses are **fake/in-memory JSON** matching the data model while `USE_FAK
 | Method | Path | Notes |
 |--------|------|--------|
 | GET | `/health` | `{ ok: true }` |
-| POST | `/auth/doctor/register` | `{ email, password, name }` → fake doctor + token |
-| POST | `/auth/doctor/login` | `{ email, password }` → fake token |
-| POST | `/auth/admin/login` | stub admin token |
+| POST | `/auth/doctor/register` | `{ email, password, name }` → bcrypt hash + JWT |
+| POST | `/auth/doctor/login` | `{ email, password }` → JWT (demo: `maria.fernandez@example.com` / `password123`) |
+| POST | `/auth/admin/login` | JWT (`admin@doctoresrd.com` / `admin123`) |
 | GET | `/doctors` | query: `city`, `specialty`, `subspecialty`, `gender`, `minRating`, `lat`, `lng`, `radiusMiles` — boost fairness sort |
 | GET | `/doctors/:id` | full fake profile |
-| POST | `/doctors/me/profile` | stub update (Bearer accepted, ignored) |
-| POST | `/doctors/me/photo` | `{ photoUrl }` stub |
+| POST | `/doctors/me/profile` | **Bearer JWT** — updates own profile |
+| POST | `/doctors/me/photo` | **Bearer JWT** — `{ photoUrl }` |
 | GET | `/doctors/:id/locations` | practice locations |
 | GET | `/doctors/:id/slots` | query: `locationId`, `from`, `to` — regenerates when empty |
-| POST | `/doctors/me/slots/generate` | stub auth → doc-1; body `{ days?, locationId?, from?, to? }` |
-| PUT | `/doctors/me/hours` | stub |
-| GET | `/doctors/me/bookings` | fake list for stub doctor |
+| POST | `/doctors/me/slots/generate` | **Bearer JWT** — body `{ days?, locationId?, from?, to? }` |
+| PUT | `/doctors/me/hours` | **Bearer JWT** |
+| GET | `/doctors/me/bookings` | **Bearer JWT** — bookings for logged-in doctor |
+| POST | `/billing/subscribe` | **Bearer JWT** — fake credit or Stripe Checkout |
+| POST | `/billing/boost` | **Bearer JWT** — fake credit or Stripe Checkout |
+| GET | `/billing/status` | **Bearer JWT** — subscription / boost flags |
+| POST | `/billing/webhook` | Stripe webhook (raw body; signature when secret set) |
 | POST | `/bookings` | guest book; clear errors (`SLOT_NOT_FOUND`, `SLOT_NOT_OPEN`, `SLOT_ALREADY_BOOKED`, `MISSING_PATIENT_FIELDS`) |
 | POST | `/reviews` | `{ doctorId, stars, comment, patientDisplayName, bookingId? }` |
 | GET | `/doctors/:id/reviews` | reviews for doctor |
 | GET | `/specialties` | specialties + nested subspecialties |
-| GET | `/admin/doctors` | list with `active` + `subscriptionStatus` |
-| PATCH | `/admin/doctors/:id` | `{ active: boolean }` |
+| GET | `/admin/doctors` | **Admin JWT** — list with `active` + `subscriptionStatus` |
+| PATCH | `/admin/doctors/:id` | **Admin JWT** — `{ active: boolean }` |
 
 CORS allows the Vite origin (`FRONTEND_URL`, default `http://localhost:5173`).
 
@@ -180,13 +184,73 @@ React + Vite + TypeScript app in `apps/web` with **react-router** and a simple E
 | `/` | Search (city, specialty/subspecialty, gender, min rating) + results with boosted badge |
 | `/doctors/:id` | Doctor profile (photo, education, locations, Maps embed/link, hours, reviews + review form) |
 | `/doctors/:id/book` | Guest booking: pick slot → name/phone/email → success or clear API error codes |
-| `/doctor` | Doctor area stub: login, profile edit, my bookings, generate slots |
+| `/doctor` | Doctor area: register/login (JWT), billing (subscribe/boost), profile, bookings, generate slots |
 
 Loading / empty / error states are handled on each page. Maps use lat/lng (+ address query); optional `VITE_GOOGLE_MAPS_EMBED_KEY` for the official Embed API.
 
 ```bash
 npm run build:web   # tsc + vite build
 ```
+
+
+## Auth & billing (Step 12)
+
+Doctors authenticate with **email + password**. Passwords are hashed with **bcrypt**; API issues a signed **JWT** (`Authorization: Bearer <token>`). All `/doctors/me/*` and `/billing/*` (except webhook) routes require a doctor token. Admin routes require an admin token.
+
+Patients still **guest-book** (no patient accounts in v1).
+
+### Dev credentials (fake store)
+
+| Role | Email | Password |
+|------|-------|----------|
+| Doctor (seeded) | `maria.fernandez@example.com` (and other fake doctor emails) | `password123` |
+| Admin | `admin@doctoresrd.com` | `admin123` |
+
+New doctors can `POST /auth/doctor/register` — they are added to the in-memory doctors list + credential store (Prisma `Doctor.passwordHash` later).
+
+### Fake billing (default — no Stripe keys)
+
+When `STRIPE_SECRET_KEY` is empty (or `BILLING_MODE=fake`):
+
+- `POST /billing/subscribe` → sets `subscriptionStatus: "active"` immediately
+- `POST /billing/boost` → sets `isBoosted: true` immediately
+- Each action appends an in-memory **PaymentEvent** (shape documented for Prisma `PaymentEvent`)
+
+No real charges. Safe to merge and demo offline.
+
+### Stripe test mode
+
+Set in `apps/api/.env`:
+
+```bash
+BILLING_MODE=stripe   # optional; auto when STRIPE_SECRET_KEY is set
+STRIPE_SECRET_KEY=sk_test_...
+STRIPE_WEBHOOK_SECRET=whsec_...   # for signature verification
+STRIPE_PRICE_MONTHLY=price_...
+STRIPE_PRICE_BOOST=price_...
+JWT_SECRET=some-long-random-string
+```
+
+Then subscribe/boost return `{ mode: "stripe", checkoutUrl }` — the SPA redirects to Checkout.  
+`POST /billing/webhook` on `checkout.session.completed` updates subscription/boost flags. If `STRIPE_WEBHOOK_SECRET` is unset, the webhook **loose-parses** JSON (local testing only).
+
+### Verify auth + fake billing
+
+```bash
+# Register
+curl -s -X POST http://localhost:3001/auth/doctor/register   -H 'Content-Type: application/json'   -d '{"email":"new.doc@example.com","password":"password123","name":"Dr New"}'
+
+# Login (seeded doctor)
+TOKEN=$(curl -s -X POST http://localhost:3001/auth/doctor/login   -H 'Content-Type: application/json'   -d '{"email":"maria.fernandez@example.com","password":"password123"}' | jq -r .token)
+
+# Protected route
+curl -s http://localhost:3001/doctors/me/bookings -H "Authorization: Bearer $TOKEN"
+
+# Fake subscribe + boost
+curl -s -X POST http://localhost:3001/billing/subscribe -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{}'
+curl -s -X POST http://localhost:3001/billing/boost -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{}'
+```
+
 
 ## Build
 
