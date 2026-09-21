@@ -264,3 +264,107 @@ Or individually:
 npm run build:api
 npm run build:web
 ```
+
+
+## Deployment (Step 13)
+
+Production stack for **DoctoresRD.com**:
+
+| Layer | Service | Notes |
+|-------|---------|--------|
+| Database | **Neon** (Postgres) | `DATABASE_URL` with `?sslmode=require` |
+| API | **Railway** | Node service from monorepo root (`apps/api`) |
+| Web SPA | **Vercel** | Vite build of `apps/web` |
+| DNS | **GoDaddy** | Point domain / `www` at Vercel; optional API subdomain at Railway |
+
+High-level flow: browser → Vercel (`doctoresrd.com`) → API on Railway (`api.…`) → Neon Postgres.
+
+### 1. Neon (database)
+
+1. Create a Neon project (region close to Railway).
+2. Copy the connection string into Railway as `DATABASE_URL` (include `?sslmode=require`).
+3. From a machine with that URL set (or Railway shell / one-off job):
+
+   ```bash
+   npm install
+   npm run db:generate
+   npm run db:migrate    # prisma migrate deploy
+   npm run db:seed       # optional
+   ```
+
+### 2. Railway (API)
+
+Repo has root `railway.toml` + `Procfile`. Connect the GitHub repo and deploy from the **monorepo root** (do not set Root Directory to `apps/api` alone — workspaces need the root `package-lock.json`).
+
+**Build** (also in `railway.toml`):
+
+```bash
+npm install
+npm run build -w @doctoresrd/shared
+npm run db:generate -w @doctoresrd/api
+npm run build -w @doctoresrd/api
+```
+
+**Start:** `node apps/api/dist/index.js` (equivalent: `npm run start:api`).
+
+Health check: `GET /health`. Optional **Release Command**: `npm run db:migrate`.
+
+### 3. Vercel (web)
+
+1. Import the same GitHub repo.
+2. **Root Directory:** `apps/web`
+3. **Install Command:** `cd ../.. && npm install`
+4. **Build Command:** `npm run build` (runs in `apps/web`; or `cd ../.. && npm run build:web`)
+5. **Output Directory:** `dist`
+6. `apps/web/vercel.json` rewrites all routes → `index.html` (SPA / react-router).
+
+Set `VITE_API_URL` to the public Railway API origin (e.g. `https://api.doctoresrd.com`) before building — Vite inlines it at build time.
+
+### 4. GoDaddy DNS
+
+Typical records (exact values from Vercel / Railway dashboards):
+
+| Type | Name | Value (examples) |
+|------|------|------------------|
+| A / CNAME | `@` / `www` | Vercel target for the SPA |
+| CNAME | `api` | Railway public hostname |
+
+After DNS propagates, set API `FRONTEND_URL` to `https://doctoresrd.com` (and `www` if you serve both — prefer one canonical origin for CORS).
+
+### Production environment variables
+
+**No secrets in git.** Set these in Railway / Vercel / Neon dashboards only.
+
+#### API (Railway)
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `DATABASE_URL` | Yes (real DB) | Neon Postgres URL (`?sslmode=require`) |
+| `JWT_SECRET` | Yes | Long random string (never use the `.env.example` default) |
+| `FRONTEND_URL` | Yes | Public SPA origin, e.g. `https://doctoresrd.com` (CORS + Stripe redirects) |
+| `PORT` | No | Railway injects `PORT`; app already reads it |
+| `NODE_ENV` | Recommended | `production` |
+| `USE_FAKE_DATA` | Prod | Set `false` when Prisma-backed reads are enabled |
+| `BILLING_MODE` | Optional | `fake` (default if no Stripe key) or `stripe` |
+| `STRIPE_SECRET_KEY` | Stripe | Live/test secret key |
+| `STRIPE_WEBHOOK_SECRET` | Stripe | Webhook signing secret |
+| `STRIPE_PRICE_MONTHLY` | Stripe | Price id for subscription |
+| `STRIPE_PRICE_BOOST` | Stripe | Price id for boost |
+| `SLOT_LENGTH_MINUTES` | Optional | Default `30` |
+| `S3_*` | Optional | Photo storage when wired |
+
+#### Web (Vercel)
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `VITE_API_URL` | Yes | Public API base URL (no trailing slash), e.g. `https://api.doctoresrd.com` |
+| `VITE_GOOGLE_MAPS_EMBED_KEY` | Optional | Maps Embed API key |
+
+### Local Postgres (optional Docker Compose)
+
+```bash
+docker compose up -d
+# DATABASE_URL=postgresql://postgres:postgres@localhost:5432/doctoresrd
+```
+
+See root `docker-compose.yml` (Postgres 16 only — not a full stack).

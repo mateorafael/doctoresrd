@@ -1,0 +1,20 @@
+# Railway — API service (DoctoresRD monorepo)
+#
+# Dashboard settings:
+#   Root Directory: leave empty (repo root)
+#   Watch Paths (optional): apps/api/**, packages/shared/**
+#
+# After first deploy, set production env vars (see README → Deployment).
+# Run migrations once (or as a Railway Release Command):
+#   npm run db:migrate
+
+[build]
+builder = "NIXPACKS"
+buildCommand = "npm install && npm run build -w @doctoresrd/shared && npm run db:generate -w @doctoresrd/api && npm run build -w @doctoresrd/api"
+
+[deploy]
+startCommand = "node apps/api/dist/index.js"
+healthcheckPath = "/health"
+healthcheckTimeout = 30
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 5
