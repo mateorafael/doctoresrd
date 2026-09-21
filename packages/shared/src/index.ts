@@ -4,3 +4,105 @@ export const APP_NAME = "DoctoresRD" as const;
 export type HealthResponse = {
   ok: boolean;
 };
+
+export type Specialty = {
+  id: string;
+  name: string;
+  nameEs: string;
+  subspecialties: Subspecialty[];
+};
+
+export type Subspecialty = {
+  id: string;
+  specialtyId: string;
+  name: string;
+  nameEs: string;
+};
+
+export type PracticeLocation = {
+  id: string;
+  doctorId: string;
+  name: string;
+  address: string;
+  city: string;
+  lat: number;
+  lng: number;
+  phone?: string;
+};
+
+export type WeeklyHours = {
+  locationId: string;
+  /** 0 = Sunday … 6 = Saturday */
+  dayOfWeek: number;
+  openTime: string;
+  closeTime: string;
+};
+
+export type DoctorSummary = {
+  id: string;
+  name: string;
+  email?: string;
+  gender: "female" | "male" | "other";
+  specialtyId: string;
+  specialtyName: string;
+  subspecialtyId?: string;
+  subspecialtyName?: string;
+  city: string;
+  photoUrl?: string;
+  ratingsAvg: number;
+  ratingsCount: number;
+  isBoosted: boolean;
+  /** 0–1 fraction of near-term slots already booked (fairness demo). */
+  scheduleFullness: number;
+  active: boolean;
+  subscriptionStatus: "none" | "active" | "past_due" | "canceled";
+};
+
+export type DoctorProfile = DoctorSummary & {
+  bio?: string;
+  education: string[];
+  languages: string[];
+  locations: PracticeLocation[];
+  hours: WeeklyHours[];
+};
+
+export type Slot = {
+  id: string;
+  doctorId: string;
+  locationId: string;
+  start: string;
+  end: string;
+  available: boolean;
+};
+
+export type Booking = {
+  id: string;
+  doctorId: string;
+  locationId: string;
+  slotId: string;
+  patientName: string;
+  phone: string;
+  email: string;
+  status: "pending" | "confirmed" | "canceled" | "completed";
+  start: string;
+  end: string;
+  createdAt: string;
+};
+
+export type Review = {
+  id: string;
+  doctorId: string;
+  stars: number;
+  comment: string;
+  patientDisplayName: string;
+  bookingId?: string;
+  createdAt: string;
+};
+
+export type AuthTokenResponse = {
+  token: string;
+  doctor?: DoctorSummary;
+  admin?: { id: string; email: string };
+};
+
+export type AdminDoctorRow = DoctorSummary;
