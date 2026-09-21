@@ -1,0 +1,19 @@
+{
+  "name": "doctoresrd",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev -w @doctoresrd/api",
+    "dev:web": "npm run dev -w @doctoresrd/web",
+    "build": "npm run build -w @doctoresrd/shared && npm run build -w @doctoresrd/api && npm run build -w @doctoresrd/web",
+    "build:api": "npm run build -w @doctoresrd/api",
+    "build:web": "npm run build -w @doctoresrd/web",
+    "start:api": "npm run start -w @doctoresrd/api"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
