@@ -1,0 +1,221 @@
+// DoctoresRD Postgres schema (Prisma + Neon-friendly)
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Gender {
+  female
+  male
+  other
+}
+
+enum SlotStatus {
+  open
+  booked
+  blocked
+}
+
+enum BookingStatus {
+  confirmed
+  cancelled
+  completed
+  no_show
+}
+
+enum AvailabilityExceptionType {
+  block
+  special_hours
+}
+
+model Specialty {
+  id             String         @id @default(cuid())
+  name           String
+  nameEs         String
+  subspecialties Subspecialty[]
+  doctors        Doctor[]
+
+  @@index([name])
+  @@map("specialties")
+}
+
+model Subspecialty {
+  id          String    @id @default(cuid())
+  specialtyId String
+  specialty   Specialty @relation(fields: [specialtyId], references: [id], onDelete: Cascade)
+  name        String
+  nameEs      String
+  doctors     Doctor[]
+
+  @@index([specialtyId])
+  @@index([name])
+  @@map("subspecialties")
+}
+
+model Doctor {
+  id                   String         @id @default(cuid())
+  email                String         @unique
+  passwordHash         String
+  name                 String
+  gender               Gender
+  photoUrl             String?
+  bio                  String?
+  /// School / education entries (e.g. MD school, fellowship)
+  education            String[]       @default([])
+  specialtyId          String
+  specialty            Specialty      @relation(fields: [specialtyId], references: [id])
+  subspecialtyId       String?
+  subspecialty         Subspecialty?  @relation(fields: [subspecialtyId], references: [id])
+  languages            String[]       @default([])
+  active               Boolean        @default(true)
+  stripeCustomerId     String?        @unique
+  stripeSubscriptionId String?        @unique
+  boostEnabled         Boolean        @default(false)
+  boostExpiresAt       DateTime?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  locations              PracticeLocation[]
+  availabilityExceptions AvailabilityException[]
+  reviews                Review[]
+  paymentEvents          PaymentEvent[]
+
+  @@index([specialtyId])
+  @@index([subspecialtyId])
+  @@index([active])
+  @@index([boostEnabled, boostExpiresAt])
+  @@map("doctors")
+}
+
+model PracticeLocation {
+  id       String  @id @default(cuid())
+  doctorId String
+  doctor   Doctor  @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  name     String
+  address  String
+  city     String
+  lat      Float
+  lng      Float
+  phone    String?
+
+  weeklyHours            WeeklyHours[]
+  availabilityExceptions AvailabilityException[]
+  slots                  Slot[]
+
+  @@index([doctorId])
+  @@index([city])
+  @@index([lat, lng])
+  @@map("practice_locations")
+}
+
+model WeeklyHours {
+  id         String           @id @default(cuid())
+  locationId String
+  location   PracticeLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  /// 0 = Sunday … 6 = Saturday
+  weekday    Int
+  openTime   String
+  closeTime  String
+
+  @@unique([locationId, weekday, openTime, closeTime])
+  @@index([locationId])
+  @@map("weekly_hours")
+}
+
+model AvailabilityException {
+  id         String                     @id @default(cuid())
+  doctorId   String
+  doctor     Doctor                     @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  locationId String?
+  location   PracticeLocation?          @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  /// Calendar date (UTC date portion)
+  date       DateTime                   @db.Date
+  type       AvailabilityExceptionType
+  /// When type = special_hours
+  openTime   String?
+  closeTime  String?
+  note       String?
+
+  @@index([doctorId, date])
+  @@index([locationId, date])
+  @@map("availability_exceptions")
+}
+
+model Slot {
+  id         String           @id @default(cuid())
+  locationId String
+  location   PracticeLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  start      DateTime
+  end        DateTime
+  status     SlotStatus       @default(open)
+  booking    Booking?
+
+  @@index([locationId, start])
+  @@index([status])
+  @@index([start, end])
+  @@map("slots")
+}
+
+model Booking {
+  id          String        @id @default(cuid())
+  slotId      String        @unique
+  slot        Slot          @relation(fields: [slotId], references: [id], onDelete: Restrict)
+  patientName String
+  phone       String
+  email       String
+  status      BookingStatus @default(confirmed)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  review      Review?
+
+  @@index([status])
+  @@index([email])
+  @@map("bookings")
+}
+
+model Review {
+  id                 String   @id @default(cuid())
+  doctorId           String
+  doctor             Doctor   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  bookingId          String?  @unique
+  booking            Booking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  stars              Int
+  comment            String
+  patientDisplayName String
+  hidden             Boolean  @default(false)
+  createdAt          DateTime @default(now())
+
+  @@index([doctorId, createdAt])
+  @@index([hidden])
+  @@map("reviews")
+}
+
+model AdminUser {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("admin_users")
+}
+
+/// Thin Stripe webhook / payment event log
+model PaymentEvent {
+  id            String   @id @default(cuid())
+  doctorId      String?
+  doctor        Doctor?  @relation(fields: [doctorId], references: [id], onDelete: SetNull)
+  stripeEventId String?  @unique
+  type          String
+  payload       Json?
+  createdAt     DateTime @default(now())
+
+  @@index([doctorId])
+  @@index([type])
+  @@index([createdAt])
+  @@map("payment_events")
+}
