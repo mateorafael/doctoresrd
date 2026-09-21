@@ -32,21 +32,23 @@ Private repository. Spanish primary UI with English toggle.
    npm install
    ```
 
-## Run locally
+## Run locally (web + API together)
 
-API (default http://localhost:3001):
+From the repo root, use **two terminals** (or a process manager):
 
 ```bash
+# Terminal 1 — API stub (default http://localhost:3001)
 npm run dev:api
-```
 
-Web (default http://localhost:5173):
-
-```bash
+# Terminal 2 — Vite React app (default http://localhost:5173)
 npm run dev:web
 ```
 
+Open http://localhost:5173. The SPA calls the API via `VITE_API_URL` (default `http://localhost:3001`). Copy `.env.example` to `apps/web/.env` if you need to override it.
+
 Health check: `GET http://localhost:3001/health` → `{ "ok": true }`
+
+CORS allows the Vite origin (`FRONTEND_URL`, default `http://localhost:5173`).
 
 ## Thin API stubs (Step 8)
 
@@ -167,6 +169,24 @@ npm test
 ```
 
 Covers fairness sort, slot generation (incl. exceptions + idempotent overlap), booking conflicts, and retry helper (`node:test` via `tsx`).
+
+
+## Frontend SPA (Step 11)
+
+React + Vite + TypeScript app in `apps/web` with **react-router** and a simple ES/EN i18n toggle.
+
+| Route | Screen |
+|-------|--------|
+| `/` | Search (city, specialty/subspecialty, gender, min rating) + results with boosted badge |
+| `/doctors/:id` | Doctor profile (photo, education, locations, Maps embed/link, hours, reviews + review form) |
+| `/doctors/:id/book` | Guest booking: pick slot → name/phone/email → success or clear API error codes |
+| `/doctor` | Doctor area stub: login, profile edit, my bookings, generate slots |
+
+Loading / empty / error states are handled on each page. Maps use lat/lng (+ address query); optional `VITE_GOOGLE_MAPS_EMBED_KEY` for the official Embed API.
+
+```bash
+npm run build:web   # tsc + vite build
+```
 
 ## Build
 

@@ -1,0 +1,161 @@
+import type {
+  ApiErrorBody,
+  AuthTokenResponse,
+  Booking,
+  DoctorProfile,
+  DoctorSearchParams,
+  DoctorSummary,
+  Review,
+  Slot,
+  SlotGenerateResult,
+  Specialty,
+} from "../types";
+
+const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3001";
+
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+
+  constructor(status: number, body: ApiErrorBody) {
+    super(body.error ?? `Request failed (${status})`);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = body.code;
+  }
+}
+
+async function request<T>(
+  path: string,
+  options: RequestInit = {},
+  token?: string | null
+): Promise<T> {
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    ...(options.headers as Record<string, string> | undefined),
+  };
+  if (options.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, { ...options, headers });
+  } catch {
+    throw new ApiError(0, {
+      error: "Network error — is the API running?",
+      code: "NETWORK_ERROR",
+    });
+  }
+
+  const text = await res.text();
+  let data: unknown = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = { error: text };
+    }
+  }
+
+  if (!res.ok) {
+    throw new ApiError(res.status, (data as ApiErrorBody) ?? {});
+  }
+  return data as T;
+}
+
+function qs(params: Record<string, string | number | undefined>): string {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== "") sp.set(k, String(v));
+  }
+  const s = sp.toString();
+  return s ? `?${s}` : "";
+}
+
+export const api = {
+  baseUrl: API_URL,
+
+  getSpecialties: () => request<Specialty[]>("/specialties"),
+
+  searchDoctors: (params: DoctorSearchParams) =>
+    request<DoctorSummary[]>(
+      `/doctors${qs({
+        city: params.city,
+        specialty: params.specialty,
+        subspecialty: params.subspecialty,
+        gender: params.gender,
+        minRating: params.minRating,
+      })}`
+    ),
+
+  getDoctor: (id: string) => request<DoctorProfile>(`/doctors/${id}`),
+
+  getSlots: (
+    doctorId: string,
+    params?: { locationId?: string; from?: string; to?: string }
+  ) =>
+    request<Slot[]>(
+      `/doctors/${doctorId}/slots${qs({
+        locationId: params?.locationId,
+        from: params?.from,
+        to: params?.to,
+      })}`
+    ),
+
+  getReviews: (doctorId: string) =>
+    request<Review[]>(`/doctors/${doctorId}/reviews`),
+
+  createBooking: (body: {
+    doctorId: string;
+    slotId: string;
+    patientName: string;
+    phone: string;
+    email: string;
+  }) =>
+    request<Booking>("/bookings", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  createReview: (body: {
+    doctorId: string;
+    stars: number;
+    comment: string;
+    patientDisplayName: string;
+    bookingId?: string;
+  }) =>
+    request<Review>("/reviews", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  doctorLogin: (email: string, password: string) =>
+    request<AuthTokenResponse>("/auth/doctor/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
+
+  updateMyProfile: (
+    updates: Record<string, unknown>,
+    token: string
+  ) =>
+    request<DoctorSummary>(
+      "/doctors/me/profile",
+      { method: "POST", body: JSON.stringify(updates) },
+      token
+    ),
+
+  getMyBookings: (token: string) =>
+    request<Booking[]>("/doctors/me/bookings", {}, token),
+
+  generateSlots: (token: string, body?: { days?: number }) =>
+    request<SlotGenerateResult>(
+      "/doctors/me/slots/generate",
+      { method: "POST", body: JSON.stringify(body ?? { days: 14 }) },
+      token
+    ),
+};
