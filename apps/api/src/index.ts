@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { useFakeData } from "./db/prisma";
 import cors from "cors";
 import express from "express";
 import { adminRouter } from "./routes/admin";
@@ -33,4 +34,5 @@ app.use("/admin", adminRouter);
 
 app.listen(PORT, () => {
   console.log(`API listening on http://localhost:${PORT}`);
+  console.log(`USE_FAKE_DATA=${useFakeData} (set false to use Postgres in later steps)`);
 });

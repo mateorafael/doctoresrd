@@ -8,10 +8,15 @@
   "scripts": {
     "dev:api": "npm run dev -w @doctoresrd/api",
     "dev:web": "npm run dev -w @doctoresrd/web",
-    "build": "npm run build -w @doctoresrd/shared && npm run build -w @doctoresrd/api && npm run build -w @doctoresrd/web",
-    "build:api": "npm run build -w @doctoresrd/api",
+    "build": "npm run build -w @doctoresrd/shared && npm run db:generate && npm run build -w @doctoresrd/api && npm run build -w @doctoresrd/web",
+    "build:api": "npm run db:generate && npm run build -w @doctoresrd/api",
     "build:web": "npm run build -w @doctoresrd/web",
-    "start:api": "npm run start -w @doctoresrd/api"
+    "start:api": "npm run start -w @doctoresrd/api",
+    "db:generate": "npm run db:generate -w @doctoresrd/api",
+    "db:migrate": "npm run db:migrate -w @doctoresrd/api",
+    "db:migrate:dev": "npm run db:migrate:dev -w @doctoresrd/api",
+    "db:seed": "npm run db:seed -w @doctoresrd/api",
+    "db:studio": "npm run db:studio -w @doctoresrd/api"
   },
   "engines": {
     "node": ">=18"
