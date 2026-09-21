@@ -1,0 +1,30 @@
+# dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# builds
+dist/
+build/
+.next/
+out/
+coverage/
+
+# env / secrets
+.env
+.env.*
+!.env.example
+
+# logs / OS / editors
+logs/
+*.log
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.swo
+
+# local
+tmp/
+.turbo/
