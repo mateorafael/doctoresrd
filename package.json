@@ -18,7 +18,9 @@
     "db:seed": "npm run db:seed -w @doctoresrd/api",
     "db:studio": "npm run db:studio -w @doctoresrd/api",
     "test": "npm run test -w @doctoresrd/api",
-    "test:api": "npm run test -w @doctoresrd/api"
+    "test:api": "npm run test -w @doctoresrd/api",
+    "build:railway": "npm run build -w @doctoresrd/shared && npm run db:generate -w @doctoresrd/api && npm run build -w @doctoresrd/api",
+    "start:railway": "node apps/api/dist/index.js"
   },
   "engines": {
     "node": ">=18"
