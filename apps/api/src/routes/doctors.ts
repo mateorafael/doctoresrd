@@ -3,12 +3,18 @@ import {
   bookings,
   doctors,
   distanceMiles,
-  generateSlots,
   getDoctor,
   getLocationsForDoctor,
   reviews,
   toSummary,
 } from "../data/fake";
+import {
+  ensureSlotsForQuery,
+  generateSlotsForDoctor,
+  refreshScheduleFullness,
+} from "../data/slotStore";
+import { DEFAULT_GENERATE_DAYS } from "../services/constants";
+import { sortDoctorsByBoostFairness } from "../services/boostFairness";
 
 export const doctorsRouter = Router();
 
@@ -32,6 +38,8 @@ doctorsRouter.get("/", (req, res) => {
     req.query.radiusMiles !== undefined
       ? Number(req.query.radiusMiles)
       : undefined;
+
+  refreshScheduleFullness();
 
   let list = doctors.filter((d) => d.active);
 
@@ -73,13 +81,27 @@ doctorsRouter.get("/", (req, res) => {
     );
   }
 
-  // Boosted first, then by scheduleFullness ascending (fairness: less full rises).
-  list = [...list].sort((a, b) => {
-    if (a.isBoosted !== b.isBoosted) return a.isBoosted ? -1 : 1;
-    return a.scheduleFullness - b.scheduleFullness;
+  const hasOrigin =
+    lat !== undefined &&
+    lng !== undefined &&
+    !Number.isNaN(lat) &&
+    !Number.isNaN(lng);
+
+  const rankable = list.map((d) => {
+    let dist: number | undefined;
+    if (hasOrigin) {
+      dist = Math.min(
+        ...d.locations.map((loc) => distanceMiles(lat!, lng!, loc.lat, loc.lng))
+      );
+    }
+    return { ...d, distanceMiles: dist };
   });
 
-  res.json(list.map(toSummary));
+  const sorted = sortDoctorsByBoostFairness(rankable, {
+    useDistance: hasOrigin,
+  });
+
+  res.json(sorted.map(toSummary));
 });
 
 // Static /me/* routes before /:id
@@ -104,6 +126,49 @@ doctorsRouter.put("/me/hours", (req, res) => {
   res.json({ ok: true, hours });
 });
 
+/**
+ * POST /doctors/me/slots/generate
+ * Stub auth (Bearer ignored → doc-1). Generates open slots for next N days.
+ * Body optional: { days?: number, locationId?: string, from?: string, to?: string }
+ */
+doctorsRouter.post("/me/slots/generate", async (req, res) => {
+  const doctorId = "doc-1"; // stub auth
+  const doc = getDoctor(doctorId);
+  if (!doc) {
+    res.status(404).json({ error: "Doctor not found" });
+    return;
+  }
+
+  const days =
+    req.body?.days !== undefined
+      ? Number(req.body.days)
+      : DEFAULT_GENERATE_DAYS;
+  const locationId = req.body?.locationId
+    ? String(req.body.locationId)
+    : undefined;
+  const from = req.body?.from ? new Date(String(req.body.from)) : undefined;
+  const to = req.body?.to ? new Date(String(req.body.to)) : undefined;
+
+  const result = await generateSlotsForDoctor({
+    doctorId,
+    locationId,
+    from,
+    to,
+    days: Number.isFinite(days) ? days : DEFAULT_GENERATE_DAYS,
+  });
+
+  refreshScheduleFullness();
+
+  res.status(200).json({
+    ok: true,
+    doctorId,
+    created: result.created,
+    skippedOverlapping: result.skippedOverlapping,
+    totalInRange: result.slots.length,
+    openCount: result.slots.filter((s) => s.status === "open").length,
+  });
+});
+
 doctorsRouter.get("/:id", (req, res) => {
   const doc = getDoctor(req.params.id);
   if (!doc) {
@@ -122,7 +187,7 @@ doctorsRouter.get("/:id/locations", (req, res) => {
   res.json(getLocationsForDoctor(req.params.id));
 });
 
-doctorsRouter.get("/:id/slots", (req, res) => {
+doctorsRouter.get("/:id/slots", async (req, res) => {
   const doc = getDoctor(req.params.id);
   if (!doc) {
     res.status(404).json({ error: "Doctor not found" });
@@ -133,7 +198,15 @@ doctorsRouter.get("/:id/slots", (req, res) => {
     : undefined;
   const from = req.query.from ? String(req.query.from) : undefined;
   const to = req.query.to ? String(req.query.to) : undefined;
-  res.json(generateSlots(req.params.id, locationId, from, to));
+
+  // Regenerate when empty for the requested window
+  const slots = await ensureSlotsForQuery(
+    req.params.id,
+    locationId,
+    from,
+    to
+  );
+  res.json(slots);
 });
 
 doctorsRouter.get("/:id/reviews", (req, res) => {
@@ -144,3 +217,4 @@ doctorsRouter.get("/:id/reviews", (req, res) => {
   }
   res.json(reviews.filter((r) => r.doctorId === req.params.id));
 });
+
