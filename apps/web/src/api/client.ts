@@ -1,4 +1,4 @@
-import type {
+import type { PracticeLocation,
   ApiErrorBody,
   AuthTokenResponse,
   BillingCheckoutResult,
@@ -318,10 +318,88 @@ export const api = {
       token
     ),
 
-  generateSlots: (token: string, body?: { days?: number }) =>
+  generateSlots: (
+    token: string,
+    body?: { days?: number; locationId?: string; from?: string; to?: string }
+  ) =>
     request<SlotGenerateResult>(
       "/doctors/me/slots/generate",
       { method: "POST", body: JSON.stringify(body ?? { days: 14 }) },
+      token
+    ),
+
+  getMySlots: (
+    token: string,
+    params?: { locationId?: string; from?: string; to?: string }
+  ) =>
+    request<Slot[]>(
+      `/doctors/me/slots${qs({
+        locationId: params?.locationId,
+        from: params?.from,
+        to: params?.to,
+      })}`,
+      {},
+      token
+    ),
+
+  saveWeekAvailability: (
+    token: string,
+    body: { locationId: string; weekStart: string; enabledStarts: string[] }
+  ) =>
+    request<{
+      ok: boolean;
+      created: number;
+      deleted: number;
+      keptBooked: number;
+      openCount: number;
+      slots: Slot[];
+    }>("/doctors/me/availability", {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }, token),
+
+  getMyLocations: (token: string) =>
+    request<PracticeLocation[]>("/doctors/me/locations", {}, token),
+
+  createMyLocation: (
+    body: {
+      name: string;
+      address: string;
+      city: string;
+      phone?: string;
+      lat?: number;
+      lng?: number;
+    },
+    token: string
+  ) =>
+    request<PracticeLocation>(
+      "/doctors/me/locations",
+      { method: "POST", body: JSON.stringify(body) },
+      token
+    ),
+
+  updateMyLocation: (
+    id: string,
+    body: Partial<{
+      name: string;
+      address: string;
+      city: string;
+      phone?: string;
+      lat?: number;
+      lng?: number;
+    }>,
+    token: string
+  ) =>
+    request<PracticeLocation>(
+      `/doctors/me/locations/${id}`,
+      { method: "PUT", body: JSON.stringify(body) },
+      token
+    ),
+
+  deleteMyLocation: (id: string, token: string) =>
+    request<{ ok: boolean; id: string }>(
+      `/doctors/me/locations/${id}`,
+      { method: "DELETE" },
       token
     ),
 };

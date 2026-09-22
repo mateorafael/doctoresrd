@@ -8,9 +8,10 @@ import type { BookingStore } from "../services/bookingService";
 import {
   defaultGenerateRange,
   generateSlots,
+  slotIdFor,
 } from "../services/slotGeneration";
 import { withRetry } from "../services/retry";
-import { DEFAULT_GENERATE_DAYS } from "../services/constants";
+import { DEFAULT_GENERATE_DAYS, SLOT_LENGTH_MINUTES } from "../services/constants";
 import {
   bookings,
   doctors,
@@ -196,7 +197,9 @@ export async function generateSlotsForDoctor(
 }
 
 /**
- * Ensure slots exist for the query range; regenerate when empty.
+ * List open slots for a public query.
+ * Does not auto-regenerate — availability is owned by the doctor week grid
+ * (and optional "Generar horarios"). Seeded open slots cover demos.
  */
 export async function ensureSlotsForQuery(
   doctorId: string,
@@ -209,24 +212,131 @@ export async function ensureSlotsForQuery(
     ? new Date(toIso)
     : new Date(from.getTime() + DEFAULT_GENERATE_DAYS * 24 * 60 * 60 * 1000);
 
-  let open = listSlotsForDoctor(doctorId, {
+  const open = listSlotsForDoctor(doctorId, {
     locationId,
     from,
     to,
     status: "open",
   });
 
-  if (open.length === 0) {
-    await generateSlotsForDoctor({ doctorId, locationId, from, to });
-    open = listSlotsForDoctor(doctorId, {
-      locationId,
-      from,
-      to,
-      status: "open",
-    });
+  return open.map(toPublicSlot);
+}
+
+/** Delete an open slot by id (no-op for booked/blocked). */
+export function deleteOpenSlot(slotId: string): boolean {
+  const s = slotsById.get(slotId);
+  if (!s || s.status !== "open") return false;
+  slotsById.delete(slotId);
+  return true;
+}
+
+export type WeekAvailabilityInput = {
+  doctorId: string;
+  locationId: string;
+  weekStart: Date;
+  weekEnd: Date;
+  enabledStarts: string[];
+};
+
+/**
+ * Sync open availability for one location + week.
+ * Creates missing open slots; deletes open slots not in enabledStarts.
+ * Never deletes booked/blocked slots.
+ */
+export function setWeekAvailability(
+  input: WeekAvailabilityInput
+): { created: number; deleted: number; keptBooked: number; slots: SlotRecord[] } {
+  const { doctorId, locationId, weekStart, weekEnd } = input;
+  const enabled = new Set(
+    input.enabledStarts.map((s) => new Date(s).toISOString())
+  );
+
+  let deleted = 0;
+  let keptBooked = 0;
+  const inRange = listSlotsForDoctor(doctorId, {
+    locationId,
+    from: weekStart,
+    to: weekEnd,
+  });
+
+  for (const s of inRange) {
+    const key = new Date(s.start).toISOString();
+    if (s.status === "open" && !enabled.has(key)) {
+      slotsById.delete(s.id);
+      deleted += 1;
+    } else if (s.status !== "open") {
+      keptBooked += 1;
+    }
   }
 
-  return open.map(toPublicSlot);
+  let created = 0;
+  const lengthMs = SLOT_LENGTH_MINUTES * 60 * 1000;
+  for (const startIso of [...enabled]) {
+    const start = new Date(startIso);
+    if (Number.isNaN(start.getTime())) continue;
+    if (start < weekStart || start >= weekEnd) continue;
+    const end = new Date(start.getTime() + lengthMs);
+    const id = slotIdFor(locationId, start);
+    const existing = slotsById.get(id);
+    if (existing) continue;
+
+    const overlap = listSlotsForDoctor(doctorId, { locationId }).some(
+      (s) =>
+        s.status !== "open" &&
+        new Date(s.start).getTime() < end.getTime() &&
+        new Date(s.end).getTime() > start.getTime()
+    );
+    if (overlap) continue;
+
+    slotsById.set(id, {
+      id,
+      doctorId,
+      locationId,
+      start: start.toISOString(),
+      end: end.toISOString(),
+      status: "open",
+    });
+    created += 1;
+  }
+
+  const slots = listSlotsForDoctor(doctorId, {
+    locationId,
+    from: weekStart,
+    to: weekEnd,
+  });
+  return { created, deleted, keptBooked, slots };
+}
+
+
+/** Remove all slots for a location (used when deleting a consultorio). */
+export function deleteSlotsForLocation(doctorId: string, locationId: string): number {
+  let n = 0;
+  for (const [id, s] of [...slotsById.entries()]) {
+    if (s.doctorId === doctorId && s.locationId === locationId) {
+      slotsById.delete(id);
+      n += 1;
+    }
+  }
+  return n;
+}
+
+/** Seed open slots from weekly hours so public booking works without lazy gen. */
+export function seedSlotsFromWeeklyHours(days = 21): void {
+  for (const doc of doctors) {
+    if (!doc.locations.length) continue;
+    const from = new Date();
+    const to = new Date(from.getTime() + days * 24 * 60 * 60 * 1000);
+    const result = generateSlots({
+      doctorId: doc.id,
+      locationIds: doc.locations.map((l) => l.id),
+      weeklyHours: doc.hours,
+      exceptions: availabilityExceptions.filter((ex) => ex.doctorId === doc.id),
+      existingSlots: listSlotsForDoctor(doc.id),
+      from,
+      to,
+    });
+    upsertSlots(result.slots.filter((s) => s.status === "open"));
+  }
 }
 
 /** Recompute scheduleFullness on doctor profiles from near-term slots. */
@@ -250,3 +360,12 @@ export function resetOpenSlotsForTests(): void {
     if (s.status === "open") slotsById.delete(id);
   }
 }
+let _openSlotsSeeded = false;
+function ensureSeededOpenSlotsOnce(): void {
+  if (_openSlotsSeeded) return;
+  _openSlotsSeeded = true;
+  seedSlotsFromWeeklyHours(21);
+  refreshScheduleFullness(21);
+}
+
+ensureSeededOpenSlotsOnce();

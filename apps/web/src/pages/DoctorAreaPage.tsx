@@ -8,6 +8,8 @@ import {
   notifyDoctorAuthChanged,
 } from "../auth/doctorSession";
 import { StatusMessage } from "../components/StatusMessage";
+import { ScheduleWeekGrid } from "../components/ScheduleWeekGrid";
+import { LocationsEditor } from "../components/LocationsEditor";
 import { useI18n } from "../i18n/context";
 import { formatDateTime } from "../utils/formatTime";
 import { tagLabelKey } from "../utils/reviewTags";
@@ -16,6 +18,7 @@ import type {
   CalendarStatus,
   Booking,
   DoctorSummary,
+  PracticeLocation,
   Review,
   SlotGenerateResult,
   Specialty,
@@ -55,6 +58,8 @@ export function DoctorAreaPage() {
   const [instagramUrl, setInstagramUrl] = useState(doctor?.instagramUrl ?? "");
   const [photoUrl, setPhotoUrl] = useState(doctor?.photoUrl ?? "");
   const [coverUrl, setCoverUrl] = useState(doctor?.coverUrl ?? "");
+  const [locations, setLocations] = useState<PracticeLocation[]>([]);
+  const [showGenerateAdvanced, setShowGenerateAdvanced] = useState(false);
   const [bio, setBio] = useState("");
   const [educationText, setEducationText] = useState("");
   const [languagesText, setLanguagesText] = useState("");
@@ -126,6 +131,7 @@ export function DoctorAreaPage() {
     setCalendarStatus(null);
     setCalendarMsg(null);
     setCalendarErr(null);
+    setLocations([]);
     clearDoctorSession();
   };
 
@@ -254,6 +260,7 @@ export function DoctorAreaPage() {
         setCity(full.city);
         setSpecialtyId(full.specialtyId ?? "");
         setSubspecialtyId(full.subspecialtyId ?? "");
+        setLocations(full.locations ?? []);
       }).catch(() => undefined);
     }
   }, [token, loadBookings, loadPendingReviews, loadBilling, loadCalendar]);
@@ -781,6 +788,14 @@ export function DoctorAreaPage() {
           {profileMsg && (
             <StatusMessage kind="success">{profileMsg}</StatusMessage>
           )}
+          <LocationsEditor
+            token={token}
+            locations={locations}
+            onChange={(locs) => {
+              setLocations(locs);
+              if (locs[0]?.city) setCity(locs[0].city);
+            }}
+          />
           <button
             type="submit"
             className="btn btn-primary"
@@ -881,24 +896,39 @@ export function DoctorAreaPage() {
         {billingErr && <StatusMessage kind="error">{billingErr}</StatusMessage>}
       </section>
 
-<section className="card">
-        <h2>{t("generateSlots")}</h2>
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => void onGenerateSlots()}
-          disabled={genBusy}
-        >
-          {genBusy ? t("loading") : t("generateSlots")}
-        </button>
-        {genError && <StatusMessage kind="error">{genError}</StatusMessage>}
-        {genResult && (
-          <StatusMessage kind="success">
-            {t("slotsGenerated")}: {genResult.created} {t("created")},{" "}
-            {genResult.openCount} {t("openSlots")}, {genResult.skippedOverlapping}{" "}
-            {t("skipped")}
-          </StatusMessage>
-        )}
+<section className="card" id="doctor-schedule">
+        <h2>{t("scheduleTitle")}</h2>
+        <ScheduleWeekGrid token={token} locations={locations} />
+        <div className="schedule-advanced">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => setShowGenerateAdvanced((v) => !v)}
+          >
+            {showGenerateAdvanced ? t("cancel") : t("generateSlotsSecondary")}
+          </button>
+          {showGenerateAdvanced && (
+            <div className="schedule-advanced-body">
+              <p className="muted small">{t("generateSlotsHint")}</p>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => void onGenerateSlots()}
+                disabled={genBusy}
+              >
+                {genBusy ? t("loading") : t("generateSlots")}
+              </button>
+              {genError && <StatusMessage kind="error">{genError}</StatusMessage>}
+              {genResult && (
+                <StatusMessage kind="success">
+                  {t("slotsGenerated")}: {genResult.created} {t("created")},{" "}
+                  {genResult.openCount} {t("openSlots")}, {genResult.skippedOverlapping}{" "}
+                  {t("skipped")}
+                </StatusMessage>
+              )}
+            </div>
+          )}
+        </div>
       </section>
 
       <section className="card" id="pending-reviews">
