@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { useI18n } from "../i18n/context";
-import { api } from "../api/client";
 import {
   DOCTOR_AUTH_EVENT,
   isDoctorLoggedIn,
@@ -67,9 +66,7 @@ export function Layout() {
         <Outlet />
       </main>
       <footer className="site-footer">
-        <p>
-          {t("appName")} · API <code>{api.baseUrl}</code>
-        </p>
+        <p>{t("footerCredit")}</p>
       </footer>
     </div>
   );
