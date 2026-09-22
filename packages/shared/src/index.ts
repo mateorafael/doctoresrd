@@ -122,7 +122,7 @@ export type Review = {
 export type AuthTokenResponse = {
   token: string;
   doctor?: DoctorSummary;
-  admin?: { id: string; email: string };
+  admin?: { id: string; username: string; email?: string };
 };
 
 export type AdminDoctorRow = DoctorSummary;

@@ -2,6 +2,7 @@
  * In-memory doctor/admin credential store (Step 12).
  * Aligns with fake doctors where possible; Prisma Doctor.passwordHash later.
  */
+import { randomBytes } from "crypto";
 import bcrypt from "bcryptjs";
 import { doctors, nextId } from "./fake";
 import type { DoctorProfile } from "@doctoresrd/shared";
@@ -9,8 +10,10 @@ import type { DoctorProfile } from "@doctoresrd/shared";
 const BCRYPT_ROUNDS = 10;
 /** Demo password for seeded fake doctors — documented in README. */
 export const DEMO_DOCTOR_PASSWORD = "password123";
-export const DEMO_ADMIN_PASSWORD = "admin123";
-export const DEMO_ADMIN_EMAIL = "admin@doctoresrd.com";
+
+/** Defaults for v1/fake — override via ADMIN_USERNAME / ADMIN_PASSWORD in production. */
+export const DEFAULT_ADMIN_USERNAME = "admin";
+export const DEFAULT_ADMIN_PASSWORD = "ColegioDuarte1!";
 
 export type DoctorCredential = {
   doctorId: string;
@@ -20,14 +23,44 @@ export type DoctorCredential = {
 
 export type AdminCredential = {
   id: string;
-  email: string;
-  passwordHash: string;
+  username: string;
 };
 
 export const doctorCredentials: DoctorCredential[] = [];
+/** Legacy in-memory admin row (env credentials are source of truth for login). */
 export const adminCredentials: AdminCredential[] = [];
 
+export type PasswordResetToken = {
+  token: string;
+  doctorId: string;
+  expiresAt: number;
+};
+
+export const passwordResetTokens: PasswordResetToken[] = [];
+
 let seeded = false;
+
+export function getAdminUsername(): string {
+  const v = process.env.ADMIN_USERNAME?.trim();
+  return v || DEFAULT_ADMIN_USERNAME;
+}
+
+export function getAdminPassword(): string {
+  const v = process.env.ADMIN_PASSWORD;
+  if (v === undefined) return DEFAULT_ADMIN_PASSWORD;
+  return v;
+}
+
+/** Validate admin username/password against ADMIN_USERNAME / ADMIN_PASSWORD (env defaults). */
+export function validateAdminLogin(
+  username: string,
+  password: string
+): boolean {
+  const u = String(username ?? "").trim();
+  const p = String(password ?? "");
+  if (!u || !p) return false;
+  return u === getAdminUsername() && p === getAdminPassword();
+}
 
 /** Sync seed so routes work immediately after import. */
 export function ensureAuthSeeded(): void {
@@ -46,8 +79,7 @@ export function ensureAuthSeeded(): void {
 
   adminCredentials.push({
     id: "admin-1",
-    email: DEMO_ADMIN_EMAIL,
-    passwordHash: bcrypt.hashSync(DEMO_ADMIN_PASSWORD, BCRYPT_ROUNDS),
+    username: getAdminUsername(),
   });
 }
 
@@ -71,11 +103,18 @@ export function findDoctorCredByEmail(
   return doctorCredentials.find((c) => c.email === key);
 }
 
+export function findAdminCredByUsername(
+  username: string
+): AdminCredential | undefined {
+  const key = username.trim().toLowerCase();
+  return adminCredentials.find((c) => c.username.toLowerCase() === key);
+}
+
+/** @deprecated Prefer validateAdminLogin. */
 export function findAdminCredByEmail(
   email: string
 ): AdminCredential | undefined {
-  const key = email.toLowerCase();
-  return adminCredentials.find((c) => c.email === key);
+  return findAdminCredByUsername(email);
 }
 
 /**
@@ -123,4 +162,62 @@ export async function registerDoctorUser(input: {
   doctors.push(profile);
   doctorCredentials.push({ doctorId: id, email, passwordHash });
   return profile;
+}
+
+export function updateDoctorEmail(
+  doctorId: string,
+  newEmail: string
+): DoctorProfile {
+  const email = newEmail.toLowerCase().trim();
+  if (!email || !email.includes("@")) {
+    throw Object.assign(new Error("Invalid email"), { code: "INVALID_EMAIL" });
+  }
+  const doc = doctors.find((d) => d.id === doctorId);
+  if (!doc) {
+    throw Object.assign(new Error("Doctor not found"), { code: "DOCTOR_NOT_FOUND" });
+  }
+  const takenCred = doctorCredentials.find(
+    (c) => c.email === email && c.doctorId !== doctorId
+  );
+  const takenDoc = doctors.find(
+    (d) => d.email?.toLowerCase() === email && d.id !== doctorId
+  );
+  if (takenCred || takenDoc) {
+    throw Object.assign(new Error("Email already in use"), { code: "EMAIL_TAKEN" });
+  }
+  const cred = doctorCredentials.find((c) => c.doctorId === doctorId);
+  if (cred) cred.email = email;
+  doc.email = email;
+  return doc;
+}
+
+export function createPasswordReset(
+  doctorId: string
+): { resetUrl: string; token: string; expiresAt: string } {
+  const doc = doctors.find((d) => d.id === doctorId);
+  if (!doc) {
+    throw Object.assign(new Error("Doctor not found"), { code: "DOCTOR_NOT_FOUND" });
+  }
+  const cred = doctorCredentials.find((c) => c.doctorId === doctorId);
+  if (!cred) {
+    throw Object.assign(new Error("Doctor has no login credentials"), {
+      code: "NO_CREDENTIALS",
+    });
+  }
+  const token = randomBytes(24).toString("hex");
+  const expiresAt = Date.now() + 60 * 60 * 1000; // 1h
+  for (let i = passwordResetTokens.length - 1; i >= 0; i--) {
+    if (passwordResetTokens[i].doctorId === doctorId) {
+      passwordResetTokens.splice(i, 1);
+    }
+  }
+  passwordResetTokens.push({ token, doctorId, expiresAt });
+  const frontend =
+    process.env.FRONTEND_URL?.split(",")[0]?.trim() || "http://localhost:5173";
+  const resetUrl = `${frontend.replace(/\/$/, "")}/doctor?resetToken=${token}`;
+  return {
+    resetUrl,
+    token,
+    expiresAt: new Date(expiresAt).toISOString(),
+  };
 }

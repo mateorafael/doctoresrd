@@ -1,5 +1,9 @@
 import { Router } from "express";
 import { doctors, getDoctor, toSummary } from "../data/fake";
+import {
+  createPasswordReset,
+  updateDoctorEmail,
+} from "../data/authStore";
 import { requireAdminAuth } from "../middleware/auth";
 import { adminResolveVerification } from "../services/billing";
 
@@ -7,22 +11,79 @@ export const adminRouter = Router();
 
 adminRouter.use(requireAdminAuth);
 
+function sortDoctorsForAdmin<T extends { verificationStatus: string; name: string }>(
+  list: T[]
+): T[] {
+  const order = { pending: 0, verified: 1, rejected: 2, none: 3 } as const;
+  return [...list].sort((a, b) => {
+    const oa = order[a.verificationStatus as keyof typeof order] ?? 9;
+    const ob = order[b.verificationStatus as keyof typeof order] ?? 9;
+    if (oa !== ob) return oa - ob;
+    return a.name.localeCompare(b.name, "es");
+  });
+}
+
+/** List ALL doctor users (pending verification first). */
 adminRouter.get("/doctors", (_req, res) => {
-  res.json(doctors.map(toSummary));
+  res.json(sortDoctorsForAdmin(doctors.map(toSummary)));
+});
+
+adminRouter.get("/doctors/:id", (req, res) => {
+  const doc = getDoctor(req.params.id);
+  if (!doc) {
+    res.status(404).json({ error: "Doctor not found", code: "DOCTOR_NOT_FOUND" });
+    return;
+  }
+  res.json(toSummary(doc));
 });
 
 adminRouter.patch("/doctors/:id", (req, res) => {
   const doc = getDoctor(req.params.id);
   if (!doc) {
-    res.status(404).json({ error: "Doctor not found" });
+    res.status(404).json({ error: "Doctor not found", code: "DOCTOR_NOT_FOUND" });
     return;
   }
 
-  if (typeof req.body?.active === "boolean") {
-    doc.active = req.body.active;
+  try {
+    if (typeof req.body?.active === "boolean") {
+      doc.active = req.body.active;
+    }
+    if (typeof req.body?.email === "string") {
+      updateDoctorEmail(req.params.id, req.body.email);
+    }
+    res.json(toSummary(getDoctor(req.params.id)!));
+  } catch (err) {
+    const code = (err as { code?: string }).code;
+    const message = err instanceof Error ? err.message : "Update failed";
+    const status =
+      code === "DOCTOR_NOT_FOUND"
+        ? 404
+        : code === "EMAIL_TAKEN"
+          ? 409
+          : 400;
+    res.status(status).json({ error: message, code: code ?? "UPDATE_ERROR" });
   }
+});
 
-  res.json(toSummary(doc));
+/** Fake mode: no email send — returns resetUrl for admin to share. */
+adminRouter.post("/doctors/:id/password-reset", (req, res) => {
+  try {
+    const result = createPasswordReset(req.params.id);
+    res.json({
+      ok: true,
+      mode: "fake",
+      resetUrl: result.resetUrl,
+      expiresAt: result.expiresAt,
+      message:
+        "Modo fake: no se envió correo. Usa resetUrl para compartir el enlace de restablecimiento.",
+    });
+  } catch (err) {
+    const code = (err as { code?: string }).code;
+    const message = err instanceof Error ? err.message : "Reset failed";
+    res
+      .status(code === "DOCTOR_NOT_FOUND" ? 404 : 400)
+      .json({ error: message, code: code ?? "RESET_ERROR" });
+  }
 });
 
 /** List verification requests (pending first; ?status=pending|all). */
@@ -34,11 +95,7 @@ adminRouter.get("/verifications", (req, res) => {
   } else {
     list = list.filter((d) => d.verificationStatus !== "none");
   }
-  list.sort((a, b) => {
-    const order = { pending: 0, verified: 1, rejected: 2, none: 3 } as const;
-    return (order[a.verificationStatus] ?? 9) - (order[b.verificationStatus] ?? 9);
-  });
-  res.json(list);
+  res.json(sortDoctorsForAdmin(list));
 });
 
 adminRouter.patch("/verifications/:doctorId", (req, res) => {

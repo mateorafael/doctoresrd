@@ -1,9 +1,10 @@
 import { Router } from "express";
 import type { AuthTokenResponse } from "@doctoresrd/shared";
 import {
-  findAdminCredByEmail,
   findDoctorCredByEmail,
+  getAdminUsername,
   registerDoctorUser,
+  validateAdminLogin,
   verifyPassword,
 } from "../data/authStore";
 import { getDoctor, toSummary } from "../data/fake";
@@ -88,30 +89,35 @@ authRouter.post("/doctor/login", async (req, res) => {
   res.json(body);
 });
 
-authRouter.post("/admin/login", async (req, res) => {
-  const { email, password } = req.body ?? {};
-  if (!email || !password) {
+authRouter.post("/admin/login", (req, res) => {
+  // Accept username (preferred) or legacy email field as the admin username.
+  const username = String(req.body?.username ?? req.body?.email ?? "").trim();
+  const password = String(req.body?.password ?? "");
+  if (!username || !password) {
     res.status(400).json({
-      error: "email and password are required",
+      error: "username and password are required",
       code: "MISSING_FIELDS",
     });
     return;
   }
 
-  const cred = findAdminCredByEmail(String(email));
-  if (!cred || !(await verifyPassword(String(password), cred.passwordHash))) {
-    res.status(401).json({ error: "Invalid email or password", code: "INVALID_CREDENTIALS" });
+  if (!validateAdminLogin(username, password)) {
+    res.status(401).json({
+      error: "Invalid username or password",
+      code: "INVALID_CREDENTIALS",
+    });
     return;
   }
 
+  const adminUsername = getAdminUsername();
   const token = signToken({
-    sub: cred.id,
+    sub: "admin-1",
     role: "admin",
-    email: cred.email,
+    email: adminUsername,
   });
   const body: AuthTokenResponse = {
     token,
-    admin: { id: cred.id, email: cred.email },
+    admin: { id: "admin-1", username: adminUsername },
   };
   res.json(body);
 });

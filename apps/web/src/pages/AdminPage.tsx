@@ -1,11 +1,28 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import { StatusMessage } from "../components/StatusMessage";
+import type { DictKey } from "../i18n/dict";
 import { useI18n } from "../i18n/context";
 import type { DoctorSummary } from "../types";
 
 const ADMIN_TOKEN_KEY = "doctoresrd_admin_token";
+
+function verificationLabel(
+  status: DoctorSummary["verificationStatus"],
+  t: (k: DictKey) => string
+): string {
+  switch (status) {
+    case "pending":
+      return t("verificationPending");
+    case "verified":
+      return t("verificationVerified");
+    case "rejected":
+      return t("verificationRejected");
+    default:
+      return t("verificationNone");
+  }
+}
 
 export function AdminPage() {
   const { t, lang } = useI18n();
@@ -16,24 +33,36 @@ export function AdminPage() {
       return null;
     }
   });
-  const [email, setEmail] = useState("admin@doctoresrd.com");
-  const [password, setPassword] = useState("admin123");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginErr, setLoginErr] = useState<string | null>(null);
   const [rows, setRows] = useState<DoctorSummary[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [actionErr, setActionErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [emailDraft, setEmailDraft] = useState("");
+  const [resetUrl, setResetUrl] = useState<string | null>(null);
+  const [detailBusy, setDetailBusy] = useState(false);
 
   const load = useCallback(
     async (tok: string) => {
       setLoading(true);
       setActionErr(null);
       try {
-        const list = await api.listVerifications(tok, "pending");
+        const list = await api.listAdminDoctors(tok);
         setRows(list);
       } catch (e) {
         setRows(null);
+        if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+          setToken(null);
+          try {
+            localStorage.removeItem(ADMIN_TOKEN_KEY);
+          } catch {
+            /* ignore */
+          }
+        }
         setActionErr(e instanceof ApiError ? e.message : t("errorGeneric"));
       } finally {
         setLoading(false);
@@ -46,17 +75,37 @@ export function AdminPage() {
     if (token) void load(token);
   }, [token, load]);
 
+  const pending = useMemo(
+    () => (rows ?? []).filter((d) => d.verificationStatus === "pending"),
+    [rows]
+  );
+
+  const selected = useMemo(
+    () => (rows ?? []).find((d) => d.id === selectedId) ?? null,
+    [rows, selectedId]
+  );
+
+  useEffect(() => {
+    if (selected) {
+      setEmailDraft(selected.email ?? "");
+      setResetUrl(null);
+      setMsg(null);
+      setActionErr(null);
+    }
+  }, [selected]);
+
   async function onLogin(e: FormEvent) {
     e.preventDefault();
     setLoginBusy(true);
     setLoginErr(null);
     try {
-      const res = await api.adminLogin(email.trim(), password);
+      const res = await api.adminLogin(username.trim(), password);
       try {
         localStorage.setItem(ADMIN_TOKEN_KEY, res.token);
       } catch {
         /* ignore */
       }
+      setPassword("");
       setToken(res.token);
     } catch (err) {
       setLoginErr(err instanceof ApiError ? err.message : t("errorGeneric"));
@@ -68,6 +117,7 @@ export function AdminPage() {
   function logout() {
     setToken(null);
     setRows(null);
+    setSelectedId(null);
     try {
       localStorage.removeItem(ADMIN_TOKEN_KEY);
     } catch {
@@ -77,28 +127,74 @@ export function AdminPage() {
 
   async function resolve(doctorId: string, action: "approve" | "reject") {
     if (!token) return;
+    setDetailBusy(true);
     setActionErr(null);
     setMsg(null);
     try {
       await api.resolveVerification(token, doctorId, action);
-      setMsg(action === "approve" ? t("approve") : t("reject"));
+      setMsg(action === "approve" ? t("adminApproved") : t("adminRejected"));
       await load(token);
     } catch (e) {
       setActionErr(e instanceof ApiError ? e.message : t("errorGeneric"));
+    } finally {
+      setDetailBusy(false);
     }
+  }
+
+  async function sendPasswordReset() {
+    if (!token || !selected) return;
+    setDetailBusy(true);
+    setActionErr(null);
+    setMsg(null);
+    setResetUrl(null);
+    try {
+      const res = await api.adminPasswordReset(token, selected.id);
+      setResetUrl(res.resetUrl);
+      setMsg(t("adminResetSent"));
+    } catch (e) {
+      setActionErr(e instanceof ApiError ? e.message : t("errorGeneric"));
+    } finally {
+      setDetailBusy(false);
+    }
+  }
+
+  async function saveEmail(e: FormEvent) {
+    e.preventDefault();
+    if (!token || !selected) return;
+    setDetailBusy(true);
+    setActionErr(null);
+    setMsg(null);
+    try {
+      await api.adminUpdateDoctor(token, selected.id, {
+        email: emailDraft.trim(),
+      });
+      setMsg(t("adminEmailUpdated"));
+      await load(token);
+    } catch (err) {
+      setActionErr(err instanceof ApiError ? err.message : t("errorGeneric"));
+    } finally {
+      setDetailBusy(false);
+    }
+  }
+
+  function specialtyLabel(d: DoctorSummary): string {
+    return lang === "es"
+      ? d.specialtyNameEs ?? d.specialtyName
+      : d.specialtyName;
   }
 
   if (!token) {
     return (
       <div className="page">
         <h1>{t("adminLogin")}</h1>
-        <form className="card stack-form" onSubmit={onLogin}>
+        <form className="card stack-form narrow" onSubmit={onLogin}>
           <label>
-            {t("email")}
+            {t("username")}
             <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              type="text"
+              autoComplete="username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
               required
             />
           </label>
@@ -106,6 +202,7 @@ export function AdminPage() {
             {t("password")}
             <input
               type="password"
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
@@ -115,8 +212,134 @@ export function AdminPage() {
           <button type="submit" className="btn btn-primary" disabled={loginBusy}>
             {loginBusy ? t("loading") : t("login")}
           </button>
-          <p className="muted small">Demo: admin@doctoresrd.com / admin123</p>
         </form>
+      </div>
+    );
+  }
+
+  if (selected) {
+    return (
+      <div className="page">
+        <div className="page-head">
+          <div>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setSelectedId(null)}
+            >
+              {t("adminBackToList")}
+            </button>
+            <h1 style={{ marginTop: "0.75rem" }}>{selected.name}</h1>
+            <p className="muted small">
+              {selected.email ?? "—"} · {selected.city}
+            </p>
+          </div>
+          <button type="button" className="btn btn-secondary" onClick={logout}>
+            {t("logout")}
+          </button>
+        </div>
+
+        {actionErr && <StatusMessage kind="error">{actionErr}</StatusMessage>}
+        {msg && <StatusMessage kind="success">{msg}</StatusMessage>}
+
+        <section className="card stack-form">
+          <h2>{t("adminDoctorDetail")}</h2>
+          <p>
+            <strong>{t("exequaturNumber")}:</strong>{" "}
+            {selected.exequaturNumber ?? "—"}
+          </p>
+          <p>
+            <strong>{t("exequaturSpecialty")}:</strong>{" "}
+            {selected.exequaturSpecialtyId
+              ? `${selected.exequaturSpecialtyId} (${specialtyLabel(selected)})`
+              : specialtyLabel(selected)}
+          </p>
+          <p>
+            <strong>{t("status")}:</strong>{" "}
+            <span
+              className={
+                selected.verificationStatus === "pending"
+                  ? "badge badge-urgent"
+                  : "badge"
+              }
+            >
+              {verificationLabel(selected.verificationStatus, t)}
+            </span>
+          </p>
+          <div
+            className="row-actions"
+            style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}
+          >
+            {(selected.verificationStatus === "pending" ||
+              selected.verificationStatus === "rejected") && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={detailBusy}
+                onClick={() => void resolve(selected.id, "approve")}
+              >
+                {t("approve")}
+              </button>
+            )}
+            {(selected.verificationStatus === "pending" ||
+              selected.verificationStatus === "verified") && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={detailBusy}
+                onClick={() => void resolve(selected.id, "reject")}
+              >
+                {t("reject")}
+              </button>
+            )}
+            <Link className="btn btn-secondary" to={`/doctors/${selected.id}`}>
+              {t("viewPublicProfile")}
+            </Link>
+          </div>
+        </section>
+
+        <section className="card stack-form" style={{ marginTop: "1rem" }}>
+          <h2>{t("adminChangeEmail")}</h2>
+          <form onSubmit={saveEmail} className="stack-form">
+            <label>
+              {t("email")}
+              <input
+                type="email"
+                value={emailDraft}
+                onChange={(e) => setEmailDraft(e.target.value)}
+                required
+              />
+            </label>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={detailBusy}
+            >
+              {t("adminSaveEmail")}
+            </button>
+          </form>
+        </section>
+
+        <section className="card stack-form" style={{ marginTop: "1rem" }}>
+          <h2>{t("adminPasswordReset")}</h2>
+          <p className="muted small">{t("adminPasswordResetHint")}</p>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={detailBusy}
+            onClick={() => void sendPasswordReset()}
+          >
+            {t("adminSendReset")}
+          </button>
+          {resetUrl && (
+            <p className="small" style={{ wordBreak: "break-all" }}>
+              <strong>resetUrl:</strong>{" "}
+              <a href={resetUrl} target="_blank" rel="noreferrer">
+                {resetUrl}
+              </a>
+            </p>
+          )}
+        </section>
       </div>
     );
   }
@@ -124,48 +347,119 @@ export function AdminPage() {
   return (
     <div className="page">
       <div className="page-head">
-        <h1>{t("adminVerifications")}</h1>
+        <h1>{t("adminDoctors")}</h1>
         <button type="button" className="btn btn-secondary" onClick={logout}>
           {t("logout")}
         </button>
       </div>
+
       {loading && <StatusMessage kind="loading">{t("loading")}</StatusMessage>}
       {actionErr && <StatusMessage kind="error">{actionErr}</StatusMessage>}
       {msg && <StatusMessage kind="success">{msg}</StatusMessage>}
+
+      <section className="admin-urgent card" style={{ marginBottom: "1.25rem" }}>
+        <div className="page-head" style={{ marginBottom: "0.5rem" }}>
+          <h2 style={{ margin: 0, fontSize: "1.1rem" }}>
+            {t("adminUrgentQueue")}{" "}
+            <span className="badge badge-urgent">{pending.length}</span>
+          </h2>
+        </div>
+        {pending.length === 0 ? (
+          <p className="muted small">{t("noPendingVerifications")}</p>
+        ) : (
+          <ul className="card-list">
+            {pending.map((d) => (
+              <li key={d.id} className="card admin-row-urgent">
+                <button
+                  type="button"
+                  className="admin-row-btn"
+                  onClick={() => setSelectedId(d.id)}
+                >
+                  <strong>{d.name}</strong>
+                  <span className="badge badge-urgent">{t("adminUrgent")}</span>
+                </button>
+                <p className="muted small">
+                  {t("exequaturNumber")}: {d.exequaturNumber ?? "—"} ·{" "}
+                  {t("specialty")}: {specialtyLabel(d)}
+                </p>
+                <div
+                  className="row-actions"
+                  style={{ display: "flex", gap: "0.5rem" }}
+                >
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => void resolve(d.id, "approve")}
+                  >
+                    {t("approve")}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setSelectedId(d.id)}
+                  >
+                    {t("adminViewDetail")}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <h2 style={{ fontSize: "1.1rem" }}>{t("adminAllDoctors")}</h2>
       {!loading && rows && rows.length === 0 && (
-        <p className="muted">{t("noPendingVerifications")}</p>
+        <p className="muted">{t("adminNoDoctors")}</p>
       )}
-      <ul className="card-list">
-        {(rows ?? []).map((d) => (
-          <li key={d.id} className="card">
-            <strong>{d.name}</strong>
-            <p className="muted small">
-              {t("exequaturNumber")}: {d.exequaturNumber ?? "—"} ·{" "}
-              {t("specialty")}: {d.exequaturSpecialtyId ?? "—"} ·{" "}
-              {lang === "es" ? d.specialtyNameEs ?? d.specialtyName : d.specialtyName}
-            </p>
-            <div className="row-actions" style={{ display: "flex", gap: "0.5rem" }}>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => void resolve(d.id, "approve")}
+      <div className="admin-table-wrap">
+        <table className="admin-table">
+          <thead>
+            <tr>
+              <th>{t("fullName")}</th>
+              <th>{t("email")}</th>
+              <th>{t("specialty")}</th>
+              <th>{t("city")}</th>
+              <th>{t("status")}</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {(rows ?? []).map((d) => (
+              <tr
+                key={d.id}
+                className={
+                  d.verificationStatus === "pending"
+                    ? "admin-row-pending"
+                    : undefined
+                }
               >
-                {t("approve")}
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => void resolve(d.id, "reject")}
-              >
-                {t("reject")}
-              </button>
-              <Link className="btn btn-secondary" to={`/doctors/${d.id}`}>
-                {t("viewPublicProfile")}
-              </Link>
-            </div>
-          </li>
-        ))}
-      </ul>
+                <td>{d.name}</td>
+                <td>{d.email ?? "—"}</td>
+                <td>{specialtyLabel(d)}</td>
+                <td>{d.city}</td>
+                <td>
+                  {d.verificationStatus === "pending" ? (
+                    <span className="badge badge-urgent">{t("adminUrgent")}</span>
+                  ) : (
+                    <span className="badge">
+                      {verificationLabel(d.verificationStatus, t)}
+                    </span>
+                  )}
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setSelectedId(d.id)}
+                  >
+                    {t("adminViewDetail")}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
