@@ -289,6 +289,7 @@ export const reviews: Review[] = [
     bookingId: "book-1",
     createdAt: "2026-08-12T15:00:00.000Z",
     tags: ["explica_bien", "recomendado", "puntualidad", "profesional"],
+    status: "approved",
   },
   {
     id: "rev-2",
@@ -297,6 +298,7 @@ export const reviews: Review[] = [
     patientDisplayName: "Carmen L.",
     createdAt: "2026-07-28T11:30:00.000Z",
     tags: ["profesional", "consultorio_limpio", "recomendado", "amable"],
+    status: "approved",
   },
   {
     id: "rev-3",
@@ -305,6 +307,7 @@ export const reviews: Review[] = [
     patientDisplayName: "Miguel R.",
     createdAt: "2026-09-01T18:00:00.000Z",
     tags: ["explica_bien", "amable"],
+    status: "approved",
   },
   {
     id: "rev-4",
@@ -313,6 +316,7 @@ export const reviews: Review[] = [
     patientDisplayName: "Patricia G.",
     createdAt: "2026-08-20T09:15:00.000Z",
     tags: ["amable", "escucha", "trato_cercano"],
+    status: "approved",
   },
   // Extra reviews for doc-1 so featured tags (≥5) demo cleanly
   {
@@ -322,6 +326,7 @@ export const reviews: Review[] = [
     patientDisplayName: "Rosa M.",
     createdAt: "2026-08-05T10:00:00.000Z",
     tags: ["puntualidad", "escucha", "recomendado", "amable"],
+    status: "approved",
   },
   {
     id: "rev-6",
@@ -330,6 +335,7 @@ export const reviews: Review[] = [
     patientDisplayName: "Luis A.",
     createdAt: "2026-07-15T16:20:00.000Z",
     tags: ["explica_bien", "recomendado", "puntualidad", "profesional"],
+    status: "approved",
   },
   {
     id: "rev-7",
@@ -338,6 +344,7 @@ export const reviews: Review[] = [
     patientDisplayName: "Ana B.",
     createdAt: "2026-06-30T14:10:00.000Z",
     tags: ["consultorio_limpio", "amable", "recomendado", "puntualidad"],
+    status: "approved",
   },
   {
     id: "rev-8",
@@ -346,6 +353,44 @@ export const reviews: Review[] = [
     patientDisplayName: "Diego S.",
     createdAt: "2026-06-10T12:00:00.000Z",
     tags: ["puntualidad", "profesional", "recomendado", "explica_bien"],
+    status: "approved",
+  },
+  // Pending / rejected mix for doctor moderation demo (doc-1 = Dra. María Fernández)
+  {
+    id: "rev-9",
+    doctorId: "doc-1",
+    comment: "Muy buena experiencia, espero que aprueben esta reseña.",
+    patientDisplayName: "Elena V.",
+    createdAt: "2026-09-18T14:00:00.000Z",
+    tags: ["amable", "recomendado"],
+    status: "pending",
+  },
+  {
+    id: "rev-10",
+    doctorId: "doc-1",
+    comment: "La espera fue larga pero al final me atendió bien.",
+    patientDisplayName: "Pedro N.",
+    createdAt: "2026-09-19T11:00:00.000Z",
+    tags: ["escucha"],
+    status: "pending",
+  },
+  {
+    id: "rev-11",
+    doctorId: "doc-1",
+    comment: "No coincidió con mi experiencia; el médico la rechazó.",
+    patientDisplayName: "Sofía T.",
+    createdAt: "2026-09-10T09:00:00.000Z",
+    tags: ["puntualidad"],
+    status: "rejected",
+  },
+  {
+    id: "rev-12",
+    doctorId: "doc-2",
+    comment: "Pendiente de moderación del dermatólogo.",
+    patientDisplayName: "Carla M.",
+    createdAt: "2026-09-20T16:30:00.000Z",
+    tags: ["profesional"],
+    status: "pending",
   },
 ];
 
@@ -383,6 +428,20 @@ let idCounter = 100;
 export function nextId(prefix: string): string {
   idCounter += 1;
   return `${prefix}-${idCounter}`;
+}
+
+
+export function approvedReviews(doctorId?: string): Review[] {
+  return reviews.filter(
+    (r) => r.status === "approved" && (doctorId === undefined || r.doctorId === doctorId)
+  );
+}
+
+export function recountApprovedRatings(doctorId: string): number {
+  const count = approvedReviews(doctorId).length;
+  const doc = doctors.find((d) => d.id === doctorId);
+  if (doc) doc.ratingsCount = count;
+  return count;
 }
 
 export function toSummary(d: DoctorProfile): DoctorSummary {

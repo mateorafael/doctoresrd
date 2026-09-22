@@ -7,12 +7,14 @@ import {
 } from "@doctoresrd/shared";
 import { Router } from "express";
 import {
+  approvedReviews,
   bookings,
   doctors,
   distanceMiles,
   getDoctor,
   getLocationsForDoctor,
   isPubliclyListed,
+  recountApprovedRatings,
   reviews,
   toSummary,
   specialties,
@@ -25,6 +27,13 @@ import {
 import { DEFAULT_GENERATE_DAYS } from "../services/constants";
 import { isBoostActive, sortDoctorsByBoostFairness } from "../services/boostFairness";
 import { requireDoctorAuth } from "../middleware/auth";
+import {
+  doctorHasLoginIpMatch,
+  getClientIp,
+  hashClientIp,
+  ipHashesMatch,
+  toPublicReview,
+} from "../services/reviewSecurity";
 import { calendarRouter } from "./calendar";
 
 export const doctorsRouter = Router();
@@ -137,6 +146,80 @@ doctorsRouter.get("/", (req, res) => {
 doctorsRouter.get("/me/bookings", requireDoctorAuth, (req, res) => {
   const doctorId = req.auth!.sub;
   res.json(bookings.filter((b) => b.doctorId === doctorId));
+});
+
+/** Pending patient reviews awaiting doctor Accept / Decline. */
+doctorsRouter.get("/me/reviews/pending", requireDoctorAuth, (req, res) => {
+  const doctorId = req.auth!.sub;
+  const pending = reviews
+    .filter((r) => r.doctorId === doctorId && r.status === "pending")
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map((r) => toPublicReview(r as unknown as Record<string, unknown>));
+  res.json(pending);
+});
+
+doctorsRouter.post("/me/reviews/:id/accept", requireDoctorAuth, (req, res) => {
+  const doctorId = req.auth!.sub;
+  const review = reviews.find((r) => r.id === req.params.id);
+  if (!review || review.doctorId !== doctorId) {
+    res.status(404).json({
+      error: "Reseña no encontrada",
+      code: "REVIEW_NOT_FOUND",
+    });
+    return;
+  }
+  if (review.status !== "pending") {
+    res.status(409).json({
+      error: `La reseña no está pendiente (estado: ${review.status})`,
+      code: "REVIEW_NOT_PENDING",
+    });
+    return;
+  }
+
+  const acceptIpHash = hashClientIp(getClientIp(req));
+  const sameAsSubmitter = ipHashesMatch(review.submitterIpHash, acceptIpHash);
+  const sameAsRecentLogin = doctorHasLoginIpMatch(
+    doctorId,
+    review.submitterIpHash
+  );
+  if (sameAsSubmitter || sameAsRecentLogin) {
+    // Auto-reject suspected self-review / gaming
+    review.status = "rejected";
+    recountApprovedRatings(doctorId);
+    res.status(403).json({
+      error:
+        "No se puede aceptar esta reseña: la IP del envío coincide con tu sesión o inicios de sesión recientes. Posible auto-reseña.",
+      code: "SELF_REVIEW_BLOCKED",
+      review: toPublicReview(review as unknown as Record<string, unknown>),
+    });
+    return;
+  }
+
+  review.status = "approved";
+  recountApprovedRatings(doctorId);
+  res.json(toPublicReview(review as unknown as Record<string, unknown>));
+});
+
+doctorsRouter.post("/me/reviews/:id/decline", requireDoctorAuth, (req, res) => {
+  const doctorId = req.auth!.sub;
+  const review = reviews.find((r) => r.id === req.params.id);
+  if (!review || review.doctorId !== doctorId) {
+    res.status(404).json({
+      error: "Reseña no encontrada",
+      code: "REVIEW_NOT_FOUND",
+    });
+    return;
+  }
+  if (review.status !== "pending") {
+    res.status(409).json({
+      error: `La reseña no está pendiente (estado: ${review.status})`,
+      code: "REVIEW_NOT_PENDING",
+    });
+    return;
+  }
+  review.status = "rejected";
+  recountApprovedRatings(doctorId);
+  res.json(toPublicReview(review as unknown as Record<string, unknown>));
 });
 
 doctorsRouter.get("/me", requireDoctorAuth, (req, res) => {
@@ -350,7 +433,7 @@ function requirePublicDoctor(id: string, res: import("express").Response) {
 doctorsRouter.get("/:id", (req, res) => {
   const doc = requirePublicDoctor(req.params.id, res);
   if (!doc) return;
-  const doctorReviews = reviews.filter((r) => r.doctorId === doc.id);
+  const doctorReviews = approvedReviews(doc.id);
   const tagCounts = countReviewTags(doctorReviews);
   const featuredTags = featuredReviewTags(doctorReviews);
   res.json({ ...doc, tagCounts, featuredTags });
@@ -383,5 +466,9 @@ doctorsRouter.get("/:id/slots", async (req, res) => {
 doctorsRouter.get("/:id/reviews", (req, res) => {
   const doc = requirePublicDoctor(req.params.id, res);
   if (!doc) return;
-  res.json(reviews.filter((r) => r.doctorId === req.params.id));
+  res.json(
+    approvedReviews(req.params.id).map((r) =>
+      toPublicReview(r as unknown as Record<string, unknown>)
+    )
+  );
 });

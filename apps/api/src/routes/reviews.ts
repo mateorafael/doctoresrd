@@ -1,17 +1,41 @@
 import { Router } from "express";
 import type { Review } from "@doctoresrd/shared";
 import { sanitizeReviewTags } from "@doctoresrd/shared";
-import { getDoctor, isPubliclyListed, nextId, reviews } from "../data/fake";
+import {
+  getDoctor,
+  isPubliclyListed,
+  nextId,
+  recountApprovedRatings,
+  reviews,
+} from "../data/fake";
+import { tryGetDoctorAuth } from "../middleware/auth";
+import {
+  getClientIp,
+  getOptionalFingerprint,
+  hashClientIp,
+  toPublicReview,
+} from "../services/reviewSecurity";
 
 export const reviewsRouter = Router();
 
 reviewsRouter.post("/", (req, res) => {
+  const doctorAuth = tryGetDoctorAuth(req);
+  if (doctorAuth) {
+    res.status(403).json({
+      error:
+        "Los médicos no pueden dejar reseñas. Cierra la sesión del portal médico para escribir una reseña como paciente.",
+      code: "DOCTOR_CANNOT_REVIEW",
+    });
+    return;
+  }
+
   const { doctorId, stars, comment, patientDisplayName, bookingId, tags } =
     req.body ?? {};
 
   if (!doctorId || !comment || !patientDisplayName) {
     res.status(400).json({
-      error: "doctorId, comment, and patientDisplayName are required",
+      error: "Se requieren doctorId, comentario y nombre del paciente",
+      code: "MISSING_FIELDS",
     });
     return;
   }
@@ -21,18 +45,24 @@ reviewsRouter.post("/", (req, res) => {
   if (stars !== undefined && stars !== null && stars !== "") {
     starNum = Number(stars);
     if (!Number.isInteger(starNum) || starNum < 1 || starNum > 5) {
-      res.status(400).json({ error: "stars must be an integer 1–5 when provided" });
+      res.status(400).json({
+        error: "stars debe ser un entero entre 1 y 5 si se envía",
+        code: "INVALID_STARS",
+      });
       return;
     }
   }
 
   const doc = getDoctor(String(doctorId));
   if (!doc || !isPubliclyListed(doc)) {
-    res.status(404).json({ error: "Doctor not found" });
+    res.status(404).json({ error: "Médico no encontrado", code: "DOCTOR_NOT_FOUND" });
     return;
   }
 
   const cleanTags = sanitizeReviewTags(tags);
+  const clientIp = getClientIp(req);
+  const submitterIpHash = clientIp ? hashClientIp(clientIp) : undefined;
+  const submitterFingerprint = getOptionalFingerprint(req);
 
   const review: Review = {
     id: nextId("rev"),
@@ -43,12 +73,15 @@ reviewsRouter.post("/", (req, res) => {
     bookingId: bookingId ? String(bookingId) : undefined,
     createdAt: new Date().toISOString(),
     tags: cleanTags,
+    status: "pending",
+    submitterIpHash,
+    submitterFingerprint,
   };
 
   reviews.push(review);
 
-  // Keep ratingsCount as review count for "N reviews" links (not star average).
-  doc.ratingsCount = reviews.filter((r) => r.doctorId === doc.id).length;
+  // Public ratingsCount only includes approved reviews.
+  recountApprovedRatings(doc.id);
 
-  res.status(201).json(review);
+  res.status(201).json(toPublicReview(review as unknown as Record<string, unknown>));
 });
