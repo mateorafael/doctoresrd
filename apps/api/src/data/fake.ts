@@ -135,6 +135,10 @@ export const doctors: DoctorProfile[] = [
     scheduleFullness: 0.72,
     active: true,
     subscriptionStatus: "active",
+    exequaturNumber: "12345",
+    exequaturSpecialtyId: "spec-cardiology",
+    verificationStatus: "verified",
+    licenseVerifiedUntil: "2027-09-21T00:00:00.000Z",
     bio: "Cardióloga intervencionista con 15 años de experiencia en Santo Domingo.",
     education: ["MD Universidad Autónoma de Santo Domingo", "Fellowship Mount Sinai"],
     languages: ["es", "en"],
@@ -162,6 +166,7 @@ export const doctors: DoctorProfile[] = [
     scheduleFullness: 0.45,
     active: true,
     subscriptionStatus: "active",
+    verificationStatus: "none",
     bio: "Especialista en dermatología clínica y cosmética.",
     education: ["MD PUCMM", "Residency Hospital Regional"],
     languages: ["es"],
@@ -187,6 +192,7 @@ export const doctors: DoctorProfile[] = [
     scheduleFullness: 0.88,
     active: true,
     subscriptionStatus: "active",
+    verificationStatus: "none",
     bio: "Pediatra neonatóloga enfocada en cuidado integral infantil.",
     education: ["MD UNPHU", "Neonatology Fellowship"],
     languages: ["es", "en"],
@@ -209,6 +215,7 @@ export const doctors: DoctorProfile[] = [
     scheduleFullness: 0.3,
     active: true,
     subscriptionStatus: "past_due",
+    verificationStatus: "none",
     bio: "Médico general para consultas de atención primaria.",
     education: ["MD UASD"],
     languages: ["es"],
@@ -234,6 +241,7 @@ export const doctors: DoctorProfile[] = [
     scheduleFullness: 0.55,
     active: false,
     subscriptionStatus: "canceled",
+    verificationStatus: "none",
     bio: "Ginecóloga especialista en medicina materno-fetal.",
     education: ["MD INTEC", "MFM Fellowship"],
     languages: ["es", "en", "fr"],
@@ -260,6 +268,7 @@ export const doctors: DoctorProfile[] = [
     scheduleFullness: 0.4,
     active: true,
     subscriptionStatus: "active",
+    verificationStatus: "none",
     bio: "Odontóloga especializada en ortodoncia y salud oral integral.",
     education: ["DDS UASD", "Ortodoncia UNIBE"],
     languages: ["es", "en"],
@@ -363,6 +372,9 @@ export function toSummary(d: DoctorProfile): DoctorSummary {
     scheduleFullness,
     active,
     subscriptionStatus,
+    exequaturNumber,
+    exequaturSpecialtyId,
+    verificationStatus,
     licenseVerifiedUntil,
   } = d;
   return {
@@ -387,8 +399,16 @@ export function toSummary(d: DoctorProfile): DoctorSummary {
     scheduleFullness,
     active,
     subscriptionStatus,
+    exequaturNumber,
+    exequaturSpecialtyId,
+    verificationStatus: verificationStatus ?? "none",
     licenseVerifiedUntil,
   };
+}
+
+/** Public profiles require an active monthly subscription. */
+export function isPubliclyListed(d: { subscriptionStatus: string; active?: boolean }): boolean {
+  return d.subscriptionStatus === "active";
 }
 
 export function getDoctor(id: string): DoctorProfile | undefined {

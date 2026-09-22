@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { requireDoctorAuth } from "../middleware/auth";
 import {
+  fakeVerifyExequatur,
   getBillingMode,
   getDoctorBillingStatus,
   handleStripeWebhook,
@@ -8,7 +9,6 @@ import {
   startSubscribeCheckout,
 } from "../services/billing";
 import { paymentEvents } from "../data/billingStore";
-import { getDoctor } from "../data/fake";
 import { getPrimaryFrontendUrl } from "../config/origins";
 
 export const billingRouter = Router();
@@ -79,6 +79,35 @@ billingRouter.post("/boost", requireDoctorAuth, async (req, res) => {
 });
 
 /**
+ * POST /billing/verify-exequatur
+ * Doctor auth. Body: { exequaturNumber, specialtyId }.
+ * Fake mode: charge RD$500, set verificationStatus pending.
+ */
+billingRouter.post("/verify-exequatur", requireDoctorAuth, (req, res) => {
+  const doctorId = req.auth!.sub;
+  try {
+    const result = fakeVerifyExequatur(doctorId, {
+      exequaturNumber: req.body?.exequaturNumber,
+      specialtyId: req.body?.specialtyId,
+    });
+    res.json(result);
+  } catch (err) {
+    const code = (err as { code?: string }).code;
+    const message = err instanceof Error ? err.message : "Verification failed";
+    const status =
+      code === "DOCTOR_NOT_FOUND"
+        ? 404
+        : code === "MISSING_FIELDS" ||
+            code === "INVALID_SPECIALTY" ||
+            code === "ALREADY_PENDING" ||
+            code === "ALREADY_VERIFIED"
+          ? 400
+          : 500;
+    res.status(status).json({ error: message, code: code ?? "VERIFY_ERROR" });
+  }
+});
+
+/**
  * Stripe webhook — mounted with express.raw in index.ts.
  * Verifies signature when STRIPE_WEBHOOK_SECRET is set; otherwise loose JSON parse.
  */
@@ -104,25 +133,8 @@ export async function billingWebhookHandler(
   }
 }
 
-
 /** Public helper for health/docs */
 export function billingModeInfo() {
   return { mode: getBillingMode() };
 }
 
-billingRouter.post("/verify-license", requireDoctorAuth, (req, res) => {
-  const doctorId = req.auth!.sub;
-  const doc = getDoctor(doctorId);
-  if (!doc) {
-    res.status(404).json({ error: "Doctor not found", code: "DOCTOR_NOT_FOUND" });
-    return;
-  }
-  const until = new Date();
-  until.setFullYear(until.getFullYear() + 1);
-  doc.licenseVerifiedUntil = until.toISOString();
-  res.json({
-    mode: "fake",
-    licenseVerifiedUntil: doc.licenseVerifiedUntil,
-    message: "Licencia verificada por 1 año (modo demo).",
-  });
-});

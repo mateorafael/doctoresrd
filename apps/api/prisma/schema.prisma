@@ -79,6 +79,15 @@ model Doctor {
   stripeSubscriptionId String?        @unique
   boostEnabled         Boolean        @default(false)
   boostExpiresAt       DateTime?
+  /// Dominican exequátur number
+  exequaturNumber      String?
+  /// Specialty catalog id used for exequátur verification
+  exequaturSpecialtyId String?
+  /// none | pending | verified | rejected
+  verificationStatus   String         @default("none")
+  licenseVerifiedUntil DateTime?
+  /// none | active | past_due | canceled
+  subscriptionStatus   String         @default("none")
   createdAt            DateTime       @default(now())
   updatedAt            DateTime       @updatedAt
 
@@ -91,6 +100,8 @@ model Doctor {
   @@index([subspecialtyId])
   @@index([active])
   @@index([boostEnabled, boostExpiresAt])
+  @@index([verificationStatus])
+  @@index([subscriptionStatus])
   @@map("doctors")
 }
 

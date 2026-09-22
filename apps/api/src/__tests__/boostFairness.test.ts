@@ -73,6 +73,83 @@ describe("sortDoctorsByBoostFairness", () => {
     sortDoctorsByBoostFairness(input);
     assert.deepEqual(input, copy);
   });
+
+  it("ranks verified above unverified when boost, rating, and fullness are equal", () => {
+    const sorted = sortDoctorsByBoostFairness([
+      {
+        id: "unverified",
+        isBoosted: false,
+        scheduleFullness: 0.5,
+        ratingsAvg: 4.5,
+        exequaturVerified: false,
+      },
+      {
+        id: "verified",
+        isBoosted: false,
+        scheduleFullness: 0.5,
+        ratingsAvg: 4.5,
+        exequaturVerified: true,
+      },
+      {
+        id: "pending",
+        isBoosted: false,
+        scheduleFullness: 0.5,
+        ratingsAvg: 4.5,
+        exequaturVerified: false,
+      },
+    ]);
+    assert.equal(sorted[0].id, "verified");
+    assert.ok(sorted.slice(1).every((d) => d.id !== "verified" || d === sorted[0]));
+  });
+
+  it("ranks verified above unverified among boosted peers with equal fullness", () => {
+    const sorted = sortDoctorsByBoostFairness([
+      {
+        id: "boost-none",
+        isBoosted: true,
+        scheduleFullness: 0.4,
+        ratingsAvg: 4.5,
+        exequaturVerified: false,
+      },
+      {
+        id: "boost-verified",
+        isBoosted: true,
+        scheduleFullness: 0.4,
+        ratingsAvg: 4.5,
+        exequaturVerified: true,
+      },
+    ]);
+    assert.deepEqual(
+      sorted.map((d) => d.id),
+      ["boost-verified", "boost-none"]
+    );
+  });
+
+  it("treats pending/rejected/undefined as not verified", () => {
+    const sorted = sortDoctorsByBoostFairness([
+      {
+        id: "rejected",
+        isBoosted: false,
+        scheduleFullness: 0.3,
+        ratingsAvg: 4.8,
+        exequaturVerified: false,
+      },
+      {
+        id: "ok",
+        isBoosted: false,
+        scheduleFullness: 0.3,
+        ratingsAvg: 4.8,
+        exequaturVerified: true,
+      },
+      {
+        id: "unset",
+        isBoosted: false,
+        scheduleFullness: 0.3,
+        ratingsAvg: 4.8,
+      },
+    ]);
+    assert.equal(sorted[0].id, "ok");
+  });
 });
 
 describe("computeScheduleFullness", () => {

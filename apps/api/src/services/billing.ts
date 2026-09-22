@@ -6,7 +6,8 @@
  * Doctor.subscriptionStatus / isBoosted (and boostExpiresAt later via Prisma).
  */
 import Stripe from "stripe";
-import { getDoctor } from "../data/fake";
+import { EXEQUATUR_VERIFY_AMOUNT_DOP, MONTHLY_SUBSCRIPTION_AMOUNT_DOP } from "@doctoresrd/shared";
+import { getDoctor, specialties } from "../data/fake";
 import { logPaymentEvent } from "../data/billingStore";
 
 export type BillingMode = "fake" | "stripe";
@@ -56,7 +57,11 @@ export function fakeSubscribe(doctorId: string) {
   logPaymentEvent({
     doctorId,
     type: "fake.subscribe",
-    payload: { subscriptionStatus: "active" },
+    payload: {
+      subscriptionStatus: "active",
+      amount: MONTHLY_SUBSCRIPTION_AMOUNT_DOP,
+      currency: "DOP",
+    },
   });
   return getDoctorBillingStatus(doctorId)!;
 }
@@ -94,7 +99,7 @@ export async function startSubscribeCheckout(
     return {
       mode: "fake",
       status,
-      message: "Fake subscribe: subscription marked active (no Stripe charge).",
+      message: `Fake subscribe: RD$${MONTHLY_SUBSCRIPTION_AMOUNT_DOP}/mes — suscripción activa (sin cargo Stripe).`,
     };
   }
 
@@ -288,4 +293,93 @@ export async function handleStripeWebhook(
   }
 
   return { received: true, mode };
+}
+
+
+/** Fake: charge RD$500 and set verificationStatus pending (admin must approve). */
+export function fakeVerifyExequatur(
+  doctorId: string,
+  input: { exequaturNumber: string; specialtyId: string }
+) {
+  const doc = getDoctor(doctorId);
+  if (!doc) throw Object.assign(new Error("Doctor not found"), { code: "DOCTOR_NOT_FOUND" });
+
+  const exequaturNumber = String(input.exequaturNumber ?? "").trim();
+  const specialtyId = String(input.specialtyId ?? "").trim();
+  if (!exequaturNumber || !specialtyId) {
+    throw Object.assign(new Error("exequaturNumber and specialtyId are required"), {
+      code: "MISSING_FIELDS",
+    });
+  }
+  const spec = specialties.find((s) => s.id === specialtyId);
+  if (!spec) {
+    throw Object.assign(new Error("Invalid specialtyId"), { code: "INVALID_SPECIALTY" });
+  }
+  if (doc.verificationStatus === "pending") {
+    throw Object.assign(new Error("Verification already pending"), {
+      code: "ALREADY_PENDING",
+    });
+  }
+  if (
+    doc.verificationStatus === "verified" &&
+    doc.licenseVerifiedUntil &&
+    new Date(doc.licenseVerifiedUntil) > new Date()
+  ) {
+    throw Object.assign(new Error("Already verified"), { code: "ALREADY_VERIFIED" });
+  }
+
+  doc.exequaturNumber = exequaturNumber;
+  doc.exequaturSpecialtyId = specialtyId;
+  doc.verificationStatus = "pending";
+
+  logPaymentEvent({
+    doctorId,
+    type: "verify_exequatur",
+    payload: {
+      amount: EXEQUATUR_VERIFY_AMOUNT_DOP,
+      currency: "DOP",
+      exequaturNumber,
+      specialtyId,
+      verificationStatus: "pending",
+    },
+  });
+
+  return {
+    mode: "fake" as const,
+    amount: EXEQUATUR_VERIFY_AMOUNT_DOP,
+    currency: "DOP" as const,
+    verificationStatus: doc.verificationStatus,
+    exequaturNumber: doc.exequaturNumber,
+    exequaturSpecialtyId: doc.exequaturSpecialtyId,
+    message: `Pago de RD$${EXEQUATUR_VERIFY_AMOUNT_DOP} registrado. Verificación pendiente de aprobación.`,
+  };
+}
+
+export function adminResolveVerification(
+  doctorId: string,
+  action: "approve" | "reject"
+) {
+  const doc = getDoctor(doctorId);
+  if (!doc) throw Object.assign(new Error("Doctor not found"), { code: "DOCTOR_NOT_FOUND" });
+  if (action === "approve") {
+    doc.verificationStatus = "verified";
+    const until = new Date();
+    until.setFullYear(until.getFullYear() + 1);
+    doc.licenseVerifiedUntil = until.toISOString();
+  } else if (action === "reject") {
+    doc.verificationStatus = "rejected";
+  } else {
+    throw Object.assign(new Error("action must be approve or reject"), {
+      code: "INVALID_ACTION",
+    });
+  }
+  logPaymentEvent({
+    doctorId,
+    type: `admin.verification.${action}`,
+    payload: {
+      verificationStatus: doc.verificationStatus,
+      licenseVerifiedUntil: doc.licenseVerifiedUntil ?? null,
+    },
+  });
+  return doc;
 }

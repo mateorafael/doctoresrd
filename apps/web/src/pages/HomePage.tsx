@@ -14,6 +14,7 @@ export function HomePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [nameQ, setNameQ] = useState("");
   const [city, setCity] = useState("");
   const [specialty, setSpecialty] = useState("");
   const [subspecialty, setSubspecialty] = useState("");
@@ -27,6 +28,7 @@ export function HomePage() {
     setError(null);
     try {
       const list = await api.searchDoctors({
+        q: nameQ.trim() || undefined,
         city: city.trim() || undefined,
         specialty: specialty || undefined,
         subspecialty: subspecialty || undefined,
@@ -40,7 +42,7 @@ export function HomePage() {
     } finally {
       setLoading(false);
     }
-  }, [city, specialty, subspecialty, gender, minRating, t]);
+  }, [nameQ, city, specialty, subspecialty, gender, minRating, t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -66,6 +68,7 @@ export function HomePage() {
   }
 
   function onClear() {
+    setNameQ("");
     setCity("");
     setSpecialty("");
     setSubspecialty("");
@@ -94,6 +97,16 @@ export function HomePage() {
 
       <form className="filters card" onSubmit={onSubmit}>
         <div className="filter-grid">
+          <label>
+            {t("doctorName")}
+            <input
+              type="text"
+              value={nameQ}
+              onChange={(e) => setNameQ(e.target.value)}
+              placeholder={t("doctorNamePlaceholder")}
+              autoComplete="name"
+            />
+          </label>
           <label>
             {t("city")}
             <input

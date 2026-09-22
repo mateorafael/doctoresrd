@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api/client";
 import {
@@ -74,6 +75,8 @@ export function DoctorAreaPage() {
   const [billingBusy, setBillingBusy] = useState(false);
   const [billingMsg, setBillingMsg] = useState<string | null>(null);
   const [billingErr, setBillingErr] = useState<string | null>(null);
+  const [exequaturNumber, setExequaturNumber] = useState("");
+  const [exequaturSpecialtyId, setExequaturSpecialtyId] = useState("");
 
   const persist = (tok: string, doc: DoctorSummary) => {
     setToken(tok);
@@ -352,9 +355,14 @@ export function DoctorAreaPage() {
     <div className="page">
       <div className="page-head">
         <h1>{t("doctorPortal")}</h1>
-        <button type="button" className="btn btn-secondary" onClick={logout}>
-          {t("logout")}
-        </button>
+        <div style={{ display: "flex", gap: "0.5rem" }}>
+          <Link to="/admin" className="btn btn-secondary">
+            {t("adminPortal")}
+          </Link>
+          <button type="button" className="btn btn-secondary" onClick={logout}>
+            {t("logout")}
+          </button>
+        </div>
       </div>
       <p className="muted">
         {doctor.name} · {doctor.email ?? email}
@@ -374,6 +382,10 @@ export function DoctorAreaPage() {
           </strong>
           {billing?.mode ? ` · mode=${billing.mode}` : ""}
         </p>
+        <p className="muted small">{t("subscribeHint")}</p>
+        {(billing?.subscriptionStatus ?? doctor.subscriptionStatus) !== "active" && (
+          <StatusMessage kind="error">{t("profileNotPublic")}</StatusMessage>
+        )}
         <div className="row-actions" style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
           <button
             type="button"
@@ -561,43 +573,91 @@ export function DoctorAreaPage() {
       
       <section className="card">
         <h2>{t("verifyLicense")}</h2>
-        {doctor.licenseVerifiedUntil && new Date(doctor.licenseVerifiedUntil) > new Date() ? (
+        <p className="muted small">{t("exequaturFee")}</p>
+        {(doctor.verificationStatus ?? "none") === "verified" ? (
           <p className="muted">
-            {t("verifiedUntil")}:{" "}
-            {new Date(doctor.licenseVerifiedUntil).toLocaleDateString(
-              lang === "es" ? "es-DO" : "en-US"
-            )}
+            {t("verificationVerified")}
+            {doctor.licenseVerifiedUntil
+              ? ` · ${t("verifiedUntil")}: ${new Date(
+                  doctor.licenseVerifiedUntil
+                ).toLocaleDateString(lang === "es" ? "es-DO" : "en-US")}`
+              : ""}
           </p>
+        ) : (doctor.verificationStatus ?? "none") === "pending" ? (
+          <StatusMessage kind="loading">{t("verificationPending")}</StatusMessage>
         ) : (
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={billingBusy}
-            onClick={async () => {
-              if (!token) return;
-              setBillingBusy(true);
-              setBillingErr(null);
-              setBillingMsg(null);
-              try {
-                const res = await api.verifyLicense(token);
-                setDoctor((prev) =>
-                  prev
-                    ? { ...prev, licenseVerifiedUntil: res.licenseVerifiedUntil }
-                    : prev
-                );
-                setBillingMsg(res.message || t("verifyLicenseOk"));
-              } catch (err) {
-                setBillingErr(
-                  err instanceof ApiError ? err.message : t("errorGeneric")
-                );
-              } finally {
-                setBillingBusy(false);
-              }
-            }}
-          >
-            {t("verifyLicense")}
-          </button>
+          <>
+            {(doctor.verificationStatus ?? "none") === "rejected" && (
+              <StatusMessage kind="error">{t("verificationRejected")}</StatusMessage>
+            )}
+            <form
+              className="stack-form"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!token) return;
+                setBillingBusy(true);
+                setBillingErr(null);
+                setBillingMsg(null);
+                try {
+                  const res = await api.verifyExequatur(token, {
+                    exequaturNumber: exequaturNumber.trim(),
+                    specialtyId: exequaturSpecialtyId || doctor.specialtyId,
+                  });
+                  setDoctor((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          verificationStatus: res.verificationStatus as DoctorSummary["verificationStatus"],
+                          exequaturNumber: res.exequaturNumber,
+                          exequaturSpecialtyId: res.exequaturSpecialtyId,
+                        }
+                      : prev
+                  );
+                  setBillingMsg(res.message || t("verifyLicenseOk"));
+                } catch (err) {
+                  setBillingErr(
+                    err instanceof ApiError ? err.message : t("errorGeneric")
+                  );
+                } finally {
+                  setBillingBusy(false);
+                }
+              }}
+            >
+              <label>
+                {t("exequaturNumber")}
+                <input
+                  required
+                  value={exequaturNumber}
+                  onChange={(e) => setExequaturNumber(e.target.value)}
+                  placeholder="12345"
+                />
+              </label>
+              <label>
+                {t("exequaturSpecialty")}
+                <select
+                  required
+                  value={exequaturSpecialtyId || doctor.specialtyId || ""}
+                  onChange={(e) => setExequaturSpecialtyId(e.target.value)}
+                >
+                  <option value="">{t("allSpecialties")}</option>
+                  {specialties.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {lang === "es" ? s.nameEs : s.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="muted small exequatur-disclaimer">{t("exequaturDisclaimer")}</p>
+              <button type="submit" className="btn btn-primary" disabled={billingBusy}>
+                {billingBusy ? t("loading") : t("submitVerification")}
+              </button>
+            </form>
+          </>
         )}
+        {billingMsg && (doctor.verificationStatus ?? "none") === "pending" && (
+          <StatusMessage kind="success">{billingMsg}</StatusMessage>
+        )}
+        {billingErr && <StatusMessage kind="error">{billingErr}</StatusMessage>}
       </section>
 
 <section className="card">
