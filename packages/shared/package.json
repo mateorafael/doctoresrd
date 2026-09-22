@@ -14,7 +14,7 @@
     "build": "tsc",
     "dev": "tsc --watch"
   },
-  "devDependencies": {
+  "dependencies": {
     "typescript": "^5.6.3"
   }
 }
