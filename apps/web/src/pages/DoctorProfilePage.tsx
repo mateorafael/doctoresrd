@@ -21,11 +21,58 @@ const DAY_KEYS: DictKey[] = [
   "daySat",
 ];
 
-type Tab = "highlights" | "about" | "location" | "reviews";
+type SectionId = "about" | "education" | "languages" | "location" | "hours" | "reviews";
 
 function isSlotOpen(s: Slot): boolean {
   if (s.status) return s.status === "open";
   return s.available !== false;
+}
+
+function doctorInitials(name: string): string {
+  const parts = name
+    .replace(/^(Dra?\.|Dr\.)\s+/i, "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] ?? ""}${parts[parts.length - 1][0] ?? ""}`.toUpperCase();
+}
+
+function DoctorPortrait({
+  name,
+  photoUrl,
+  sizeClass = "",
+}: {
+  name: string;
+  photoUrl?: string;
+  sizeClass?: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [photoUrl]);
+
+  const showPhoto = Boolean(photoUrl) && !failed;
+
+  return (
+    <div className={`li-avatar ${sizeClass}`.trim()} aria-hidden={!showPhoto}>
+      {showPhoto ? (
+        <img
+          src={photoUrl}
+          alt={name}
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <span className="li-avatar-fallback" aria-hidden>
+          {doctorInitials(name)}
+        </span>
+      )}
+    </div>
+  );
 }
 
 export function DoctorProfilePage() {
@@ -37,7 +84,6 @@ export function DoctorProfilePage() {
   const [slots, setSlots] = useState<Slot[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("highlights");
   const [activeLocId, setActiveLocId] = useState("");
 
   const [reviewName, setReviewName] = useState("");
@@ -114,7 +160,6 @@ export function DoctorProfilePage() {
     return items;
   }, [doctor, reviews, t]);
 
-
   async function onReview(e: FormEvent) {
     e.preventDefault();
     if (!id) return;
@@ -142,6 +187,11 @@ export function DoctorProfilePage() {
     }
   }
 
+  function scrollToSection(section: SectionId) {
+    const el = document.getElementById(`profile-section-${section}`);
+    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   if (loading) {
     return (
       <div className="page">
@@ -166,9 +216,20 @@ export function DoctorProfilePage() {
   const website = hrefForUrl(doctor.websiteUrl);
   const publications = hrefForUrl(doctor.publicationsUrl);
   const instagram = hrefForUrl(doctor.instagramUrl);
-  const snippet = reviews[0];
   const embedSrc = activeLoc ? mapsEmbedUrl(activeLoc) : "";
   const mapsHref = activeLoc ? mapsSearchUrl(activeLoc) : "";
+  const locationHours = doctor.hours.filter((h) =>
+    activeLoc ? h.locationId === activeLoc.id : true
+  );
+
+  const navItems: { id: SectionId; label: string }[] = [
+    { id: "about", label: t("about") },
+    { id: "education", label: t("formation") },
+    { id: "languages", label: t("languages") },
+    { id: "location", label: t("locationsAndMap") },
+    { id: "hours", label: t("hours") },
+    { id: "reviews", label: t("reviewsTab") },
+  ];
 
   return (
     <div className="page profile-page">
@@ -178,34 +239,38 @@ export function DoctorProfilePage() {
 
       <div className="profile-layout">
         <div className="profile-main">
-          <header className="profile-header-block card">
-            <div className="profile-header-row">
-              <div className="profile-avatar-lg">
-                {doctor.photoUrl ? (
-                  <img src={doctor.photoUrl} alt={doctor.name} />
-                ) : (
-                  <span aria-hidden>{doctor.name.charAt(0)}</span>
-                )}
-              </div>
-              <div className="profile-header-text">
+          <header className="li-profile-card card">
+            <div className="li-cover" aria-hidden />
+            <div className="li-profile-body">
+              <DoctorPortrait name={doctor.name} photoUrl={doctor.photoUrl} />
+              <div className="li-identity">
                 <h1>
                   {doctor.name}
                   {doctor.isBoosted ? (
                     <span className="badge badge-boost">{t("boosted")}</span>
                   ) : null}
                 </h1>
-                <p className="profile-specialty">
-                  {doctorSpecialtyLine(doctor, lang, specialties)}
-                </p>
+                <p className="li-headline">{doctorSpecialtyLine(doctor, lang, specialties)}</p>
                 {activeLoc ? (
-                  <p className="profile-address muted">
+                  <p className="li-location muted">
                     {activeLoc.address}, {activeLoc.city}
                   </p>
                 ) : (
-                  <p className="muted">{doctor.city}</p>
+                  <p className="li-location muted">{doctor.city}</p>
                 )}
+                <div className="li-rating-row">
+                  <span className="li-rating-number">{doctor.ratingsAvg.toFixed(2)}</span>
+                  <StarRating value={doctor.ratingsAvg} size="md" />
+                  <button
+                    type="button"
+                    className="linkish"
+                    onClick={() => scrollToSection("reviews")}
+                  >
+                    {doctor.ratingsCount} {t("reviews")}
+                  </button>
+                </div>
                 {(website || publications || instagram) && (
-                  <ul className="profile-links">
+                  <ul className="profile-links li-links">
                     {website ? (
                       <li>
                         <a href={website} target="_blank" rel="noopener noreferrer">
@@ -231,58 +296,24 @@ export function DoctorProfilePage() {
                 )}
               </div>
             </div>
-
-            <div className="ratings-summary">
-              <div className="ratings-score">
-                <div className="ratings-number">{doctor.ratingsAvg.toFixed(2)}</div>
-                <StarRating value={doctor.ratingsAvg} size="md" />
-                <div className="muted small">
-                  {doctor.ratingsCount} {t("reviews")}
-                </div>
-              </div>
-              <div className="ratings-snippet">
-                {snippet ? (
-                  <>
-                    <p className="snippet-quote">“{snippet.comment}”</p>
-                    <p className="muted small">— {snippet.patientDisplayName}</p>
-                  </>
-                ) : (
-                  <p className="muted">{t("noResults")}</p>
-                )}
-                <button type="button" className="linkish" onClick={() => setTab("reviews")}>
-                  {t("seeAllReviews")}
-                </button>
-              </div>
-            </div>
           </header>
 
-          <div className="profile-tabs" role="tablist">
-            {(
-              [
-                ["highlights", "highlights"],
-                ["about", "aboutTab"],
-                ["location", "locationTab"],
-                ["reviews", "reviewsTab"],
-              ] as const
-            ).map(([idTab, key]) => (
+          <nav className="profile-tabs li-section-nav" aria-label={t("profile")}>
+            {navItems.map((item) => (
               <button
-                key={idTab}
+                key={item.id}
                 type="button"
-                role="tab"
-                aria-selected={tab === idTab}
-                className={tab === idTab ? "tab active" : "tab"}
-                onClick={() => setTab(idTab)}
+                className="tab"
+                onClick={() => scrollToSection(item.id)}
               >
-                {t(key)}
+                {item.label}
               </button>
             ))}
-          </div>
+          </nav>
 
-          <section className="card profile-panel">
-            {tab === "highlights" && (
-              highlights.length === 0 ? (
-                <p className="muted">{t("noHighlights")}</p>
-              ) : (
+          {highlights.length > 0 ? (
+            <section className="card li-section-card">
+              <h2>{t("highlights")}</h2>
               <ul className="highlights-grid">
                 {highlights.map((h) => (
                   <li key={h.key}>
@@ -296,178 +327,193 @@ export function DoctorProfilePage() {
                   </li>
                 ))}
               </ul>
-              )
-            )}
+            </section>
+          ) : null}
 
-            {tab === "about" && (
-              <div className="about-block">
-                <h2>{t("about")}</h2>
-                <p>{doctor.bio || "—"}</p>
-                <h3>{t("education")}</h3>
-                {doctor.education?.length ? (
-                  <ul className="plain-list">
-                    {doctor.education.map((ed) => (
-                      <li key={ed}>{ed}</li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="muted">—</p>
-                )}
-                <h3>{t("languages")}</h3>
-                <p>{doctor.languages?.join(", ") || "—"}</p>
-              </div>
-            )}
+          <section id="profile-section-about" className="card li-section-card">
+            <h2>{t("about")}</h2>
+            <p className="li-section-body">{doctor.bio || "—"}</p>
+          </section>
 
-            {tab === "location" && (
-              <div className="location-panel">
-                {doctor.locations.length > 1 && (
-                  <label className="loc-select">
-                    {t("chooseLocation")}
-                    <select
-                      value={activeLoc?.id ?? ""}
-                      onChange={(e) => setActiveLocId(e.target.value)}
-                    >
-                      {doctor.locations.map((loc) => (
-                        <option key={loc.id} value={loc.id}>
-                          {loc.name} — {loc.city}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-                {activeLoc ? (
-                  <>
-                    <h3>{activeLoc.name}</h3>
-                    <p>
-                      {activeLoc.address}, {activeLoc.city}
-                    </p>
-                    {activeLoc.phone ? <p className="muted">{activeLoc.phone}</p> : null}
-                    <a
-                      className="maps-link"
-                      href={mapsHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      {t("openMaps")}
-                    </a>
-                    <div className="map-embed">
-                      <iframe
-                        title={`Mapa ${activeLoc.name}`}
-                        src={embedSrc}
-                        loading="lazy"
-                        referrerPolicy="no-referrer-when-downgrade"
-                        allowFullScreen
-                      />
+          <section id="profile-section-education" className="card li-section-card">
+            <h2>{t("formation")}</h2>
+            {doctor.education?.length ? (
+              <ul className="li-edu-list">
+                {doctor.education.map((ed) => (
+                  <li key={ed}>
+                    <span className="li-edu-icon" aria-hidden>
+                      🎓
+                    </span>
+                    <span>{ed}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">—</p>
+            )}
+          </section>
+
+          <section id="profile-section-languages" className="card li-section-card">
+            <h2>{t("languages")}</h2>
+            {doctor.languages?.length ? (
+              <ul className="li-chip-list">
+                {doctor.languages.map((langCode) => (
+                  <li key={langCode}>{langCode}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">—</p>
+            )}
+          </section>
+
+          <section id="profile-section-location" className="card li-section-card">
+            <h2>{t("locationsAndMap")}</h2>
+            {doctor.locations.length > 1 && (
+              <label className="loc-select">
+                {t("chooseLocation")}
+                <select
+                  value={activeLoc?.id ?? ""}
+                  onChange={(e) => setActiveLocId(e.target.value)}
+                >
+                  {doctor.locations.map((loc) => (
+                    <option key={loc.id} value={loc.id}>
+                      {loc.name} — {loc.city}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {activeLoc ? (
+              <>
+                <h3 className="li-subhead">{activeLoc.name}</h3>
+                <p>
+                  {activeLoc.address}, {activeLoc.city}
+                </p>
+                {activeLoc.phone ? <p className="muted">{activeLoc.phone}</p> : null}
+                <a
+                  className="maps-link"
+                  href={mapsHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {t("openMaps")}
+                </a>
+                <div className="map-embed">
+                  <iframe
+                    title={`Mapa ${activeLoc.name}`}
+                    src={embedSrc}
+                    loading="lazy"
+                    referrerPolicy="no-referrer-when-downgrade"
+                    allowFullScreen
+                  />
+                </div>
+              </>
+            ) : (
+              <p className="muted">—</p>
+            )}
+          </section>
+
+          <section id="profile-section-hours" className="card li-section-card">
+            <h2>{t("hours")}</h2>
+            {locationHours.length ? (
+              <ul className="hours-list">
+                {locationHours.map((h) => (
+                  <li key={`${h.locationId}-${h.dayOfWeek}`}>
+                    {t(DAY_KEYS[h.dayOfWeek])}: {formatTime(h.openTime, lang)}–
+                    {formatTime(h.closeTime, lang)}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">—</p>
+            )}
+          </section>
+
+          <section id="profile-section-reviews" className="card li-section-card">
+            <h2>{t("reviewsTitle")}</h2>
+            {reviews.length === 0 ? (
+              <StatusMessage kind="empty">{t("noResults")}</StatusMessage>
+            ) : (
+              <ul className="review-list">
+                {reviews.map((r) => (
+                  <li key={r.id}>
+                    <div className="review-head">
+                      <strong>{r.patientDisplayName}</strong>
+                      <StarRating value={r.stars} />
                     </div>
-                    <p className="muted small map-query-hint" data-map-q={embedSrc}>
-                      {/* debug-friendly: src always includes q= with address */}
+                    <p>{r.comment}</p>
+                    <p className="muted small">
+                      {new Date(r.createdAt).toLocaleDateString(
+                        lang === "es" ? "es-DO" : "en-US"
+                      )}
                     </p>
-                    <h4>{t("hours")}</h4>
-                    <ul className="hours-list">
-                      {doctor.hours
-                        .filter((h) => h.locationId === activeLoc.id)
-                        .map((h) => (
-                          <li key={`${h.locationId}-${h.dayOfWeek}`}>
-                            {t(DAY_KEYS[h.dayOfWeek])}: {formatTime(h.openTime, lang)}–
-                            {formatTime(h.closeTime, lang)}
-                          </li>
-                        ))}
-                    </ul>
-                  </>
-                ) : (
-                  <p className="muted">—</p>
-                )}
-              </div>
+                  </li>
+                ))}
+              </ul>
             )}
-
-            {tab === "reviews" && (
-              <div className="reviews-panel">
-                <h2>{t("reviewsTitle")}</h2>
-                {reviews.length === 0 ? (
-                  <StatusMessage kind="empty">{t("noResults")}</StatusMessage>
-                ) : (
-                  <ul className="review-list">
-                    {reviews.map((r) => (
-                      <li key={r.id}>
-                        <div className="review-head">
-                          <strong>{r.patientDisplayName}</strong>
-                          <StarRating value={r.stars} />
-                        </div>
-                        <p>{r.comment}</p>
-                        <p className="muted small">
-                          {new Date(r.createdAt).toLocaleDateString(
-                            lang === "es" ? "es-DO" : "en-US"
-                          )}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <h3>{t("leaveReview")}</h3>
-                <form className="stack-form" onSubmit={onReview}>
-                  <label>
-                    {t("yourName")}
+            <h3>{t("leaveReview")}</h3>
+            <form className="stack-form" onSubmit={onReview}>
+              <label>
+                {t("yourName")}
+                <input
+                  required
+                  value={reviewName}
+                  onChange={(e) => setReviewName(e.target.value)}
+                />
+              </label>
+              <label>
+                {t("stars")}
+                <select
+                  value={reviewStars}
+                  onChange={(e) => setReviewStars(Number(e.target.value))}
+                >
+                  {[5, 4, 3, 2, 1].map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <fieldset className="tag-fieldset">
+                <legend>{t("reviewTags")}</legend>
+                {(
+                  [
+                    ["puntualidad", "tagPunctuality"],
+                    ["amabilidad", "tagKindness"],
+                    ["explicacion", "tagClear"],
+                  ] as const
+                ).map(([tagId, key]) => (
+                  <label key={tagId} className="tag-chip">
                     <input
-                      required
-                      value={reviewName}
-                      onChange={(e) => setReviewName(e.target.value)}
+                      type="checkbox"
+                      checked={reviewTags.includes(tagId)}
+                      onChange={(e) => {
+                        setReviewTags((prev) =>
+                          e.target.checked
+                            ? [...prev, tagId]
+                            : prev.filter((x) => x !== tagId)
+                        );
+                      }}
                     />
+                    {t(key)}
                   </label>
-                  <label>
-                    {t("stars")}
-                    <select
-                      value={reviewStars}
-                      onChange={(e) => setReviewStars(Number(e.target.value))}
-                    >
-                      {[5, 4, 3, 2, 1].map((n) => (
-                        <option key={n} value={n}>
-                          {n}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <fieldset className="tag-fieldset">
-                    <legend>{t("reviewTags")}</legend>
-                    {(
-                      [
-                        ["puntualidad", "tagPunctuality"],
-                        ["amabilidad", "tagKindness"],
-                        ["explicacion", "tagClear"],
-                      ] as const
-                    ).map(([id, key]) => (
-                      <label key={id} className="tag-chip">
-                        <input
-                          type="checkbox"
-                          checked={reviewTags.includes(id)}
-                          onChange={(e) => {
-                            setReviewTags((prev) =>
-                              e.target.checked
-                                ? [...prev, id]
-                                : prev.filter((x) => x !== id)
-                            );
-                          }}
-                        />
-                        {t(key)}
-                      </label>
-                    ))}
-                  </fieldset>
-                  <label>
-                    {t("comment")}
-                    <textarea
-                      required
-                      rows={3}
-                      value={reviewComment}
-                      onChange={(e) => setReviewComment(e.target.value)}
-                    />
-                  </label>
-                  {reviewErr ? <StatusMessage kind="error">{reviewErr}</StatusMessage> : null}
-                  {reviewMsg ? <StatusMessage kind="success">{reviewMsg}</StatusMessage> : null}
-                  <button type="submit" className="btn btn-primary" disabled={reviewBusy}>
-                    {reviewBusy ? t("loading") : t("submitReview")}
-                  </button>
-                </form>
-              </div>
-            )}
+                ))}
+              </fieldset>
+              <label>
+                {t("comment")}
+                <textarea
+                  required
+                  rows={3}
+                  value={reviewComment}
+                  onChange={(e) => setReviewComment(e.target.value)}
+                />
+              </label>
+              {reviewErr ? <StatusMessage kind="error">{reviewErr}</StatusMessage> : null}
+              {reviewMsg ? <StatusMessage kind="success">{reviewMsg}</StatusMessage> : null}
+              <button type="submit" className="btn btn-primary" disabled={reviewBusy}>
+                {reviewBusy ? t("loading") : t("submitReview")}
+              </button>
+            </form>
           </section>
         </div>
 
