@@ -193,19 +193,14 @@ export function DoctorProfilePage() {
     setReviewErr(null);
     setReviewMsg(null);
     try {
-      const rev = await api.createReview({
+      await api.createReview({
         doctorId: id,
         comment: reviewComment,
         patientDisplayName: reviewName,
         tags: reviewTags,
       });
-      setReviews((prev) => [rev, ...prev]);
-      setDoctor((prev) =>
-        prev
-          ? { ...prev, ratingsCount: (prev.ratingsCount ?? 0) + 1 }
-          : prev
-      );
-      setReviewMsg(t("reviewThanks"));
+      // Pending reviews stay off the public list until the doctor accepts.
+      setReviewMsg(`${t("reviewThanks")} ${t("reviewPendingNote")}`);
       setReviewComment("");
       setReviewName("");
       setReviewTags([]);
@@ -502,6 +497,7 @@ export function DoctorProfilePage() {
               </ul>
             )}
             <h3>{t("leaveReview")}</h3>
+            <p className="muted small">{t("reviewPendingNote")}</p>
             <form className="stack-form" onSubmit={onReview}>
               <label>
                 {t("yourName")}

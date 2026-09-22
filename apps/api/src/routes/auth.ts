@@ -9,6 +9,10 @@ import {
 } from "../data/authStore";
 import { getDoctor, toSummary } from "../data/fake";
 import { signToken } from "../middleware/auth";
+import {
+  getClientIp,
+  recordDoctorLoginIp,
+} from "../services/reviewSecurity";
 
 export const authRouter = Router();
 
@@ -40,6 +44,7 @@ authRouter.post("/doctor/register", async (req, res) => {
       role: "doctor",
       email: profile.email!,
     });
+    recordDoctorLoginIp(profile.id, getClientIp(req));
     const body: AuthTokenResponse = {
       token,
       doctor: toSummary(profile),
@@ -82,6 +87,7 @@ authRouter.post("/doctor/login", async (req, res) => {
     role: "doctor",
     email: cred.email,
   });
+  recordDoctorLoginIp(doc.id, getClientIp(req));
   const body: AuthTokenResponse = {
     token,
     doctor: toSummary(doc),

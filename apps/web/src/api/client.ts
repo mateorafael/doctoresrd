@@ -185,6 +185,23 @@ export const api = {
   getMyBookings: (token: string) =>
     request<Booking[]>("/doctors/me/bookings", {}, token),
 
+  getPendingReviews: (token: string) =>
+    request<Review[]>("/doctors/me/reviews/pending", {}, token),
+
+  acceptReview: (reviewId: string, token: string) =>
+    request<Review>(
+      `/doctors/me/reviews/${reviewId}/accept`,
+      { method: "POST", body: JSON.stringify({}) },
+      token
+    ),
+
+  declineReview: (reviewId: string, token: string) =>
+    request<Review>(
+      `/doctors/me/reviews/${reviewId}/decline`,
+      { method: "POST", body: JSON.stringify({}) },
+      token
+    ),
+
   uploadMyPhoto: (
     token: string,
     payload: { mimeType: string; dataBase64: string; filename?: string }

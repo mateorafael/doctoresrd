@@ -32,6 +32,12 @@ enum AvailabilityExceptionType {
   special_hours
 }
 
+enum ReviewStatus {
+  pending
+  approved
+  rejected
+}
+
 model Specialty {
   id             String         @id @default(cuid())
   name           String
@@ -196,20 +202,27 @@ model Booking {
 }
 
 model Review {
-  id                 String   @id @default(cuid())
+  id                 String       @id @default(cuid())
   doctorId           String
-  doctor             Doctor   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
-  bookingId          String?  @unique
-  booking            Booking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
-  stars              Int      @default(0)
+  doctor             Doctor       @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  bookingId          String?      @unique
+  booking            Booking?     @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  stars              Int          @default(0)
   comment            String
   patientDisplayName String
-  tags               String[] @default([])
-  hidden             Boolean  @default(false)
-  createdAt          DateTime @default(now())
+  tags               String[]     @default([])
+  /// @deprecated Prefer status; kept for older rows.
+  hidden             Boolean      @default(false)
+  status               ReviewStatus @default(pending)
+  /// Hashed client IP at submit time (server-only anti-abuse).
+  submitterIpHash      String?
+  submitterFingerprint String?
+  createdAt            DateTime     @default(now())
 
   @@index([doctorId, createdAt])
   @@index([hidden])
+  @@index([doctorId, status])
+  @@index([status])
   @@map("reviews")
 }
 

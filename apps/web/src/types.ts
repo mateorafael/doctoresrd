@@ -100,6 +100,8 @@ export type Booking = {
   createdAt: string;
 };
 
+export type ReviewStatus = "pending" | "approved" | "rejected";
+
 export type Review = {
   id: string;
   doctorId: string;
@@ -109,6 +111,7 @@ export type Review = {
   bookingId?: string;
   createdAt: string;
   tags?: string[];
+  status: ReviewStatus;
 };
 
 export type AuthTokenResponse = {

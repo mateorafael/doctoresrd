@@ -5,7 +5,7 @@ import {
   featuredReviewTags,
   sanitizeReviewTags,
 } from "@doctoresrd/shared";
-import { doctors, isPubliclyListed, reviews } from "../data/fake";
+import { approvedReviews, doctors, isPubliclyListed, reviews } from "../data/fake";
 
 describe("featuredReviewTags threshold", () => {
   it("hides tags with count 4 and shows at 5", () => {
@@ -34,7 +34,7 @@ describe("featuredReviewTags threshold", () => {
   });
 
   it("seed doctor doc-1 has at least one featured tag (≥5)", () => {
-    const docReviews = reviews.filter((r) => r.doctorId === "doc-1");
+    const docReviews = approvedReviews("doc-1");
     const featured = featuredReviewTags(docReviews);
     assert.ok(
       featured.length >= 1,

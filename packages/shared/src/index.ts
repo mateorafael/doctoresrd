@@ -122,6 +122,9 @@ export type Booking = {
   createdAt: string;
 };
 
+/** Moderation lifecycle for patient reviews. */
+export type ReviewStatus = "pending" | "approved" | "rejected";
+
 export type Review = {
   id: string;
   doctorId: string;
@@ -132,7 +135,24 @@ export type Review = {
   bookingId?: string;
   createdAt: string;
   tags?: string[];
+  /** New reviews start pending until the doctor accepts or declines. */
+  status: ReviewStatus;
+  /**
+   * Server-only: hashed submitter IP for self-review abuse detection.
+   * Never expose to SPA responses.
+   */
+  submitterIpHash?: string;
+  /** Server-only optional soft fingerprint from client header. */
+  submitterFingerprint?: string;
 };
+
+export function isApprovedReview(r: { status?: ReviewStatus | string | null }): boolean {
+  return r.status === "approved";
+}
+
+export function isPendingReview(r: { status?: ReviewStatus | string | null }): boolean {
+  return r.status === "pending";
+}
 
 export type FeaturedTag = {
   id: string;

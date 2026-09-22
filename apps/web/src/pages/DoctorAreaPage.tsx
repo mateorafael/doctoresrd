@@ -10,11 +10,13 @@ import {
 import { StatusMessage } from "../components/StatusMessage";
 import { useI18n } from "../i18n/context";
 import { formatDateTime } from "../utils/formatTime";
+import { tagLabelKey } from "../utils/reviewTags";
 import type {
   BillingStatus,
   CalendarStatus,
   Booking,
   DoctorSummary,
+  Review,
   SlotGenerateResult,
   Specialty,
 } from "../types";
@@ -68,6 +70,12 @@ export function DoctorAreaPage() {
   const [bookingsLoading, setBookingsLoading] = useState(false);
   const [bookingsError, setBookingsError] = useState<string | null>(null);
 
+  const [pendingReviews, setPendingReviews] = useState<Review[] | null>(null);
+  const [pendingLoading, setPendingLoading] = useState(false);
+  const [pendingError, setPendingError] = useState<string | null>(null);
+  const [pendingMsg, setPendingMsg] = useState<string | null>(null);
+  const [pendingBusyId, setPendingBusyId] = useState<string | null>(null);
+
   const [genResult, setGenResult] = useState<SlotGenerateResult | null>(null);
   const [genBusy, setGenBusy] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
@@ -106,6 +114,9 @@ export function DoctorAreaPage() {
     setToken(null);
     setDoctor(null);
     setBookings(null);
+    setPendingReviews(null);
+    setPendingMsg(null);
+    setPendingError(null);
     setGenResult(null);
     setBilling(null);
     setBillingMsg(null);
@@ -130,6 +141,43 @@ export function DoctorAreaPage() {
     },
     [t]
   );
+
+  const loadPendingReviews = useCallback(
+    async (tok: string) => {
+      setPendingLoading(true);
+      setPendingError(null);
+      try {
+        const list = await api.getPendingReviews(tok);
+        setPendingReviews(list);
+      } catch (e) {
+        setPendingError(e instanceof ApiError ? e.message : t("errorGeneric"));
+      } finally {
+        setPendingLoading(false);
+      }
+    },
+    [t]
+  );
+
+  async function moderateReview(reviewId: string, action: "accept" | "decline") {
+    if (!token) return;
+    setPendingBusyId(reviewId);
+    setPendingMsg(null);
+    setPendingError(null);
+    try {
+      if (action === "accept") {
+        await api.acceptReview(reviewId, token);
+        setPendingMsg(t("reviewAccepted"));
+      } else {
+        await api.declineReview(reviewId, token);
+        setPendingMsg(t("reviewDeclined"));
+      }
+      await loadPendingReviews(token);
+    } catch (e) {
+      setPendingError(e instanceof ApiError ? e.message : t("errorGeneric"));
+    } finally {
+      setPendingBusyId(null);
+    }
+  }
 
   const loadBilling = useCallback(
     async (tok: string) => {
@@ -186,6 +234,7 @@ export function DoctorAreaPage() {
   useEffect(() => {
     if (token) {
       void loadBookings(token);
+      void loadPendingReviews(token);
       void loadBilling(token);
       void loadCalendar(token);
       void api.getMyProfile(token).then((full) => {
@@ -203,7 +252,7 @@ export function DoctorAreaPage() {
         setSubspecialtyId(full.subspecialtyId ?? "");
       }).catch(() => undefined);
     }
-  }, [token, loadBookings, loadBilling, loadCalendar]);
+  }, [token, loadBookings, loadPendingReviews, loadBilling, loadCalendar]);
 
   async function onLogin(e: FormEvent) {
     e.preventDefault();
@@ -805,7 +854,81 @@ export function DoctorAreaPage() {
         )}
       </section>
 
-      <section className="card">
+      <section className="card" id="pending-reviews">
+        <div className="row-between">
+          <h2>{t("pendingReviews")}</h2>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={pendingLoading || !token}
+            onClick={() => token && void loadPendingReviews(token)}
+          >
+            {pendingLoading ? t("loading") : t("retry")}
+          </button>
+        </div>
+        <p className="muted small">{t("pendingReviewsHint")}</p>
+        {pendingLoading && (
+          <StatusMessage kind="loading">{t("loading")}</StatusMessage>
+        )}
+        {pendingError && (
+          <StatusMessage
+            kind="error"
+            onRetry={() => token && void loadPendingReviews(token)}
+          >
+            {pendingError}
+          </StatusMessage>
+        )}
+        {pendingMsg && (
+          <StatusMessage kind="success">{pendingMsg}</StatusMessage>
+        )}
+        {!pendingLoading && !pendingError && pendingReviews && pendingReviews.length === 0 && (
+          <StatusMessage kind="empty">{t("noPendingReviews")}</StatusMessage>
+        )}
+        {!pendingLoading && pendingReviews && pendingReviews.length > 0 && (
+          <ul className="review-moderation-list">
+            {pendingReviews.map((r) => (
+              <li key={r.id} className="review-moderation-item">
+                <div className="review-head">
+                  <strong>{r.patientDisplayName}</strong>
+                  <span className="muted small">
+                    {formatDateTime(r.createdAt, lang)}
+                  </span>
+                </div>
+                <p>{r.comment}</p>
+                {r.tags && r.tags.length > 0 ? (
+                  <ul className="review-tag-list">
+                    {r.tags.map((tag) => (
+                      <li key={tag} className="review-tag-chip">
+                        {t(tagLabelKey(tag))}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                <div className="row-actions" style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={pendingBusyId === r.id}
+                    onClick={() => void moderateReview(r.id, "accept")}
+                  >
+                    {pendingBusyId === r.id ? t("loading") : t("acceptReview")}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={pendingBusyId === r.id}
+                    onClick={() => void moderateReview(r.id, "decline")}
+                  >
+                    {pendingBusyId === r.id ? t("loading") : t("declineReview")}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+<section className="card">
         <div className="page-head">
           <h2>{t("myBookings")}</h2>
           <button
