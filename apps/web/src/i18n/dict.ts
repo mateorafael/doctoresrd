@@ -3,6 +3,7 @@ export type Lang = "es" | "en";
 export const dict = {
   es: {
     appName: "DoctoresRD",
+    footerCredit: "made with ❤️ by Rafael Mateo · 2026",
     tagline: "Encuentra y reserva médicos en República Dominicana",
     navSearch: "Buscar",
     navDoctor: "Login",
@@ -236,6 +237,7 @@ export const dict = {
   },
   en: {
     appName: "DoctoresRD",
+    footerCredit: "made with ❤️ by Rafael Mateo · 2026",
     tagline: "Find and book doctors in the Dominican Republic",
     navSearch: "Search",
     navDoctor: "Login",

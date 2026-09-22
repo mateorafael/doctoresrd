@@ -159,10 +159,6 @@ img {
   font-size: 0.85rem;
   background: var(--surface);
 }
-.site-footer code {
-  font-size: 0.8rem;
-}
-
 .page h1 {
   margin: 0 0 0.35rem;
   font-size: 1.6rem;
