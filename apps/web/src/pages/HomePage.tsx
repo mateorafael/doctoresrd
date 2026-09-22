@@ -11,7 +11,8 @@ export function HomePage() {
   const { t, lang } = useI18n();
   const [specialties, setSpecialties] = useState<Specialty[]>([]);
   const [doctors, setDoctors] = useState<DoctorSummary[] | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [hasSearched, setHasSearched] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [nameQ, setNameQ] = useState("");
@@ -24,6 +25,7 @@ export function HomePage() {
   const selectedSpec = specialties.find((s) => s.id === specialty);
 
   const runSearch = useCallback(async () => {
+    setHasSearched(true);
     setLoading(true);
     setError(null);
     try {
@@ -53,13 +55,10 @@ export function HomePage() {
       } catch {
         /* filters still usable without specialty list */
       }
-      if (!cancelled) await runSearch();
     })();
     return () => {
       cancelled = true;
     };
-    // initial load only
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function onSubmit(e: FormEvent) {
@@ -74,16 +73,10 @@ export function HomePage() {
     setSubspecialty("");
     setGender("");
     setMinRating("");
-    setLoading(true);
+    setHasSearched(false);
+    setDoctors(null);
     setError(null);
-    api
-      .searchDoctors({})
-      .then(setDoctors)
-      .catch((err) => {
-        setDoctors(null);
-        setError(err instanceof ApiError ? err.message : t("errorGeneric"));
-      })
-      .finally(() => setLoading(false));
+    setLoading(false);
   }
 
   function specLabel(s: Specialty) {
@@ -178,55 +171,73 @@ export function HomePage() {
         </div>
       </form>
 
-      <section aria-live="polite">
-        <h2 className="section-title">{t("results")}</h2>
-        {loading && <StatusMessage kind="loading">{t("loading")}</StatusMessage>}
-        {!loading && error && (
-          <StatusMessage kind="error" onRetry={() => void runSearch()} retryLabel={t("retry")}>
-            {error}
-          </StatusMessage>
-        )}
-        {!loading && !error && doctors && doctors.length === 0 && (
-          <StatusMessage kind="empty">{t("noResults")}</StatusMessage>
-        )}
-        {!loading && !error && doctors && doctors.length > 0 && (
-          <ul className="doctor-list">
-            {doctors.map((d) => (
-              <li key={d.id}>
-                <Link to={`/doctors/${d.id}`} className="doctor-card card">
-                  <div className="doctor-card-top">
-                    <div className="avatar" aria-hidden>
-                      {d.photoUrl ? (
-                        <img src={d.photoUrl} alt="" />
-                      ) : (
-                        d.name.charAt(0)
-                      )}
-                    </div>
-                    <div>
-                      <h3>
-                        {d.name}
-                        {d.isBoosted && (
-                          <span className="badge badge-boost">{t("boosted")}</span>
-                        )}
-                      </h3>
-                      <p className="muted">
-                        {doctorSpecialtyLine(d, lang, specialties)}
-                      </p>
-                      <p className="muted">{d.city}</p>
-                      <p className="rating-line">
-                        <StarRating value={d.ratingsAvg} />
-                        <span>
-                          {d.ratingsAvg.toFixed(1)} ({d.ratingsCount} {t("reviews")})
-                        </span>
-                      </p>
-                    </div>
-                  </div>
-                </Link>
-              </li>
-            ))}
+      {!hasSearched && !loading && (
+        <section className="home-hero" aria-label={t("homeHeroTitle")}>
+          <div className="home-hero-icon" aria-hidden>
+            ✚
+          </div>
+          <h2>{t("homeHeroTitle")}</h2>
+          <p className="home-hero-lead">{t("homeHeroLead")}</p>
+          <ul className="home-hero-features">
+            <li>{t("homeHeroFeature1")}</li>
+            <li>{t("homeHeroFeature2")}</li>
+            <li>{t("homeHeroFeature3")}</li>
           </ul>
-        )}
-      </section>
+          <p className="home-hero-hint">{t("homeHeroHint")}</p>
+        </section>
+      )}
+
+      {hasSearched && (
+        <section aria-live="polite">
+          <h2 className="section-title">{t("results")}</h2>
+          {loading && <StatusMessage kind="loading">{t("loading")}</StatusMessage>}
+          {!loading && error && (
+            <StatusMessage kind="error" onRetry={() => void runSearch()} retryLabel={t("retry")}>
+              {error}
+            </StatusMessage>
+          )}
+          {!loading && !error && doctors && doctors.length === 0 && (
+            <StatusMessage kind="empty">{t("noResults")}</StatusMessage>
+          )}
+          {!loading && !error && doctors && doctors.length > 0 && (
+            <ul className="doctor-list">
+              {doctors.map((d) => (
+                <li key={d.id}>
+                  <Link to={`/doctors/${d.id}`} className="doctor-card card">
+                    <div className="doctor-card-top">
+                      <div className="avatar" aria-hidden>
+                        {d.photoUrl ? (
+                          <img src={d.photoUrl} alt="" />
+                        ) : (
+                          d.name.charAt(0)
+                        )}
+                      </div>
+                      <div>
+                        <h3>
+                          {d.name}
+                          {d.isBoosted && (
+                            <span className="badge badge-boost">{t("boosted")}</span>
+                          )}
+                        </h3>
+                        <p className="muted">
+                          {doctorSpecialtyLine(d, lang, specialties)}
+                        </p>
+                        <p className="muted">{d.city}</p>
+                        <p className="rating-line">
+                          <StarRating value={d.ratingsAvg} />
+                          <span>
+                            {d.ratingsAvg.toFixed(1)} ({d.ratingsCount} {t("reviews")})
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </div>
   );
 }
