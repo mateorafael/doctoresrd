@@ -39,7 +39,7 @@ describe("sortDoctorsByBoostFairness", () => {
     );
   });
 
-  it("sorts non-boosted by rating desc then distance asc", () => {
+  it("sorts non-boosted by scheduleFullness asc then distance asc (not by rating)", () => {
     const sorted = sortDoctorsByBoostFairness([
       {
         id: "x",
@@ -62,10 +62,42 @@ describe("sortDoctorsByBoostFairness", () => {
         ratingsAvg: 4.8,
         distanceMiles: 2,
       },
+      {
+        id: "w",
+        isBoosted: false,
+        scheduleFullness: 0.2,
+        ratingsAvg: 3.0,
+        distanceMiles: 50,
+      },
     ]);
+    // Lower fullness first (w), then among equal fullness: closer first (x, z, y)
     assert.deepEqual(
       sorted.map((d) => d.id),
-      ["z", "y", "x"]
+      ["w", "x", "z", "y"]
+    );
+  });
+
+  it("does not prefer higher star ratings among non-boosted peers", () => {
+    const sorted = sortDoctorsByBoostFairness([
+      {
+        id: "low-stars",
+        isBoosted: false,
+        scheduleFullness: 0.4,
+        ratingsAvg: 2.0,
+        distanceMiles: 5,
+      },
+      {
+        id: "high-stars",
+        isBoosted: false,
+        scheduleFullness: 0.4,
+        ratingsAvg: 5.0,
+        distanceMiles: 5,
+      },
+    ]);
+    // Same fullness + distance → stable by id, not by ratingsAvg
+    assert.deepEqual(
+      sorted.map((d) => d.id),
+      ["high-stars", "low-stars"]
     );
   });
 

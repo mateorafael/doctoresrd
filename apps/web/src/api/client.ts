@@ -93,7 +93,6 @@ export const api = {
         specialty: params.specialty,
         subspecialty: params.subspecialty,
         gender: params.gender,
-        minRating: params.minRating,
       })}`
     ),
 
@@ -128,11 +127,12 @@ export const api = {
 
   createReview: (body: {
     doctorId: string;
-    stars: number;
     comment: string;
     patientDisplayName: string;
     bookingId?: string;
     tags?: string[];
+    /** @deprecated unused in UI */
+    stars?: number;
   }) =>
     request<Review>("/reviews", {
       method: "POST",

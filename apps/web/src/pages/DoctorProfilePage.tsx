@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import { StatusMessage } from "../components/StatusMessage";
-import { StarRating } from "../components/StarRating";
 import { useI18n } from "../i18n/context";
 import type { DictKey } from "../i18n/dict";
-import type { DoctorProfile, PracticeLocation, Review, Slot, Specialty } from "../types";
+import type { DoctorProfile, FeaturedTag, PracticeLocation, Review, Slot, Specialty } from "../types";
+import { REVIEW_TAG_OPTIONS, tagLabelKey } from "../utils/reviewTags";
 import { formatTime } from "../utils/formatTime";
 import { mapsEmbedUrl, mapsSearchUrl } from "../utils/maps";
 import { doctorSpecialtyLine } from "../utils/specialtyLabels";
@@ -98,7 +98,6 @@ export function DoctorProfilePage() {
   const [activeLocId, setActiveLocId] = useState("");
 
   const [reviewName, setReviewName] = useState("");
-  const [reviewStars, setReviewStars] = useState(5);
   const [reviewComment, setReviewComment] = useState("");
   const [reviewTags, setReviewTags] = useState<string[]>([]);
   const [reviewBusy, setReviewBusy] = useState(false);
@@ -155,21 +154,37 @@ export function DoctorProfilePage() {
     return list.filter((s) => s.locationId === activeLocId).slice(0, 8);
   }, [slots, activeLocId]);
 
+  const featuredTags: FeaturedTag[] = useMemo(() => {
+    if (doctor?.featuredTags?.length) return doctor.featuredTags;
+    // Client-side fallback: count >= 5
+    const counts = new Map<string, number>();
+    for (const r of reviews) {
+      for (const tag of r.tags ?? []) {
+        counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
+    }
+    return [...counts.entries()]
+      .filter(([, c]) => c >= 5)
+      .map(([id, count]) => ({ id, count }))
+      .sort((a, b) => b.count - a.count || a.id.localeCompare(b.id));
+  }, [doctor, reviews]);
+
   const highlights = useMemo(() => {
     if (!doctor) return [] as { key: string; title: string; desc: string; icon: string }[];
     const items: { key: string; title: string; desc: string; icon: string }[] = [];
-    if (doctor.ratingsCount >= 10 && doctor.ratingsAvg >= 4.5) {
-      items.push({ key: "rated", title: t("highlyRated"), desc: t("highlyRatedDesc"), icon: "★" });
+    const recomendado = featuredTags.find((t) => t.id === "recomendado");
+    if (recomendado) {
+      items.push({ key: "rated", title: t("highlyRated"), desc: t("highlyRatedDesc"), icon: "♥" });
     }
-    const punctual = reviews.filter((r) => (r.tags ?? []).includes("puntualidad")).length;
-    if (punctual >= 3) {
+    const punctual = featuredTags.find((t) => t.id === "puntualidad");
+    if (punctual) {
       items.push({ key: "punctual", title: t("goodWait"), desc: t("goodWaitDesc"), icon: "⏱" });
     }
     if (doctor.verificationStatus === "verified") {
       items.push({ key: "verified", title: t("verifiedProfile"), desc: t("verifiedDesc"), icon: "✓" });
     }
     return items;
-  }, [doctor, reviews, t]);
+  }, [doctor, featuredTags, t]);
 
   async function onReview(e: FormEvent) {
     e.preventDefault();
@@ -180,16 +195,19 @@ export function DoctorProfilePage() {
     try {
       const rev = await api.createReview({
         doctorId: id,
-        stars: reviewStars,
         comment: reviewComment,
         patientDisplayName: reviewName,
         tags: reviewTags,
       });
       setReviews((prev) => [rev, ...prev]);
+      setDoctor((prev) =>
+        prev
+          ? { ...prev, ratingsCount: (prev.ratingsCount ?? 0) + 1 }
+          : prev
+      );
       setReviewMsg(t("reviewThanks"));
       setReviewComment("");
       setReviewName("");
-      setReviewStars(5);
       setReviewTags([]);
     } catch (err) {
       setReviewErr(err instanceof ApiError ? err.message : t("errorGeneric"));
@@ -275,8 +293,6 @@ export function DoctorProfilePage() {
                   <p className="li-location muted">{doctor.city}</p>
                 )}
                 <div className="li-rating-row">
-                  <span className="li-rating-number">{doctor.ratingsAvg.toFixed(2)}</span>
-                  <StarRating value={doctor.ratingsAvg} size="md" />
                   <button
                     type="button"
                     className="linkish"
@@ -285,6 +301,16 @@ export function DoctorProfilePage() {
                     {doctor.ratingsCount} {t("reviews")}
                   </button>
                 </div>
+                {featuredTags.length > 0 ? (
+                  <ul className="featured-tag-list" aria-label={t("featuredTags")}>
+                    {featuredTags.map((ft) => (
+                      <li key={ft.id} className="featured-tag-chip">
+                        {t(tagLabelKey(ft.id))}
+                        <span className="muted small"> · {ft.count}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
                 {(website || publications || instagram) && (
                   <ul className="profile-links li-links">
                     {website ? (
@@ -455,8 +481,16 @@ export function DoctorProfilePage() {
                   <li key={r.id}>
                     <div className="review-head">
                       <strong>{r.patientDisplayName}</strong>
-                      <StarRating value={r.stars} />
                     </div>
+                    {(r.tags ?? []).length > 0 ? (
+                      <ul className="review-tag-list">
+                        {(r.tags ?? []).map((tag) => (
+                          <li key={tag} className="review-tag-chip">
+                            {t(tagLabelKey(tag))}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
                     <p>{r.comment}</p>
                     <p className="muted small">
                       {new Date(r.createdAt).toLocaleDateString(
@@ -477,28 +511,9 @@ export function DoctorProfilePage() {
                   onChange={(e) => setReviewName(e.target.value)}
                 />
               </label>
-              <label>
-                {t("stars")}
-                <select
-                  value={reviewStars}
-                  onChange={(e) => setReviewStars(Number(e.target.value))}
-                >
-                  {[5, 4, 3, 2, 1].map((n) => (
-                    <option key={n} value={n}>
-                      {n}
-                    </option>
-                  ))}
-                </select>
-              </label>
               <fieldset className="tag-fieldset">
                 <legend>{t("reviewTags")}</legend>
-                {(
-                  [
-                    ["puntualidad", "tagPunctuality"],
-                    ["amabilidad", "tagKindness"],
-                    ["explicacion", "tagClear"],
-                  ] as const
-                ).map(([tagId, key]) => (
+                {REVIEW_TAG_OPTIONS.map((tagId) => (
                   <label key={tagId} className="tag-chip">
                     <input
                       type="checkbox"
@@ -511,7 +526,7 @@ export function DoctorProfilePage() {
                         );
                       }}
                     />
-                    {t(key)}
+                    {t(tagLabelKey(tagId))}
                   </label>
                 ))}
               </fieldset>

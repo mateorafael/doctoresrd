@@ -1,6 +1,10 @@
 import { normalizeOptionalUrl } from "@doctoresrd/shared";
 import { Router } from "express";
 import {
+  countReviewTags,
+  featuredReviewTags,
+} from "@doctoresrd/shared";
+import {
   bookings,
   doctors,
   distanceMiles,
@@ -40,9 +44,6 @@ doctorsRouter.get("/", (req, res) => {
   const gender = req.query.gender
     ? String(req.query.gender).toLowerCase()
     : undefined;
-  const minRating = req.query.minRating
-    ? Number(req.query.minRating)
-    : undefined;
   const lat = req.query.lat !== undefined ? Number(req.query.lat) : undefined;
   const lng = req.query.lng !== undefined ? Number(req.query.lng) : undefined;
   const radiusMiles =
@@ -78,9 +79,6 @@ doctorsRouter.get("/", (req, res) => {
   }
   if (gender) {
     list = list.filter((d) => d.gender === gender);
-  }
-  if (minRating !== undefined && !Number.isNaN(minRating)) {
-    list = list.filter((d) => d.ratingsAvg >= minRating);
   }
   if (
     lat !== undefined &&
@@ -341,7 +339,10 @@ function requirePublicDoctor(id: string, res: import("express").Response) {
 doctorsRouter.get("/:id", (req, res) => {
   const doc = requirePublicDoctor(req.params.id, res);
   if (!doc) return;
-  res.json(doc);
+  const doctorReviews = reviews.filter((r) => r.doctorId === doc.id);
+  const tagCounts = countReviewTags(doctorReviews);
+  const featuredTags = featuredReviewTags(doctorReviews);
+  res.json({ ...doc, tagCounts, featuredTags });
 });
 
 doctorsRouter.get("/:id/locations", (req, res) => {

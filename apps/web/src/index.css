@@ -1028,3 +1028,29 @@ textarea:focus {
   color: inherit;
   text-align: left;
 }
+
+.featured-tag-list,
+.review-tag-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.featured-tag-chip,
+.review-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  background: #f3e8ff;
+  color: #5b21b6;
+  border-radius: 999px;
+  padding: 0.2rem 0.65rem;
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+.review-tag-chip {
+  background: #f3f4f6;
+  color: #374151;
+}

@@ -125,12 +125,23 @@ export type Booking = {
 export type Review = {
   id: string;
   doctorId: string;
-  stars: number;
+  /** @deprecated Star ratings removed from product UI; optional for legacy data. */
+  stars?: number;
   comment: string;
   patientDisplayName: string;
   bookingId?: string;
   createdAt: string;
   tags?: string[];
+};
+
+export type FeaturedTag = {
+  id: string;
+  count: number;
+};
+
+export type DoctorProfileWithTags = DoctorProfile & {
+  tagCounts?: FeaturedTag[];
+  featuredTags?: FeaturedTag[];
 };
 
 export type AuthTokenResponse = {
@@ -210,12 +221,18 @@ export function hrefForUrl(raw: string | undefined | null): string | null {
 }
 
 
+export { SPECIALTY_CATALOG } from "./specialtiesCatalog";
 export {
-  SPECIALTY_CATALOG,
   REVIEW_TAG_IDS,
-  HIGHLY_RATED_MIN_COUNT,
-  HIGHLY_RATED_MIN_AVG,
+  FEATURED_TAG_MIN_COUNT,
+  HIGHLY_RECOMMENDED_MIN_TAG_COUNT,
+  RECOMENDADO_TAG,
   PUNCTUAL_TAG,
   PUNCTUAL_MIN_REVIEWS,
-} from "./specialtiesCatalog";
-export type { ReviewTagId } from "./specialtiesCatalog";
+  LEGACY_REVIEW_TAG_ALIASES,
+  normalizeReviewTagId,
+  sanitizeReviewTags,
+  countReviewTags,
+  featuredReviewTags,
+} from "./reviewTags";
+export type { ReviewTagId, TagCount } from "./reviewTags";

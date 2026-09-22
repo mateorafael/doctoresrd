@@ -201,9 +201,10 @@ model Review {
   doctor             Doctor   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
   bookingId          String?  @unique
   booking            Booking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
-  stars              Int
+  stars              Int      @default(0)
   comment            String
   patientDisplayName String
+  tags               String[] @default([])
   hidden             Boolean  @default(false)
   createdAt          DateTime @default(now())
 

@@ -61,12 +61,19 @@ export type DoctorSummary = {
   licenseVerifiedUntil?: string | null;
 };
 
+export type FeaturedTag = {
+  id: string;
+  count: number;
+};
+
 export type DoctorProfile = DoctorSummary & {
   bio?: string;
   education: string[];
   languages: string[];
   locations: PracticeLocation[];
   hours: WeeklyHours[];
+  tagCounts?: FeaturedTag[];
+  featuredTags?: FeaturedTag[];
 };
 
 export type Slot = {
@@ -96,7 +103,7 @@ export type Booking = {
 export type Review = {
   id: string;
   doctorId: string;
-  stars: number;
+  stars?: number;
   comment: string;
   patientDisplayName: string;
   bookingId?: string;
@@ -138,7 +145,6 @@ export type DoctorSearchParams = {
   specialty?: string;
   subspecialty?: string;
   gender?: string;
-  minRating?: number;
 };
 
 export type BillingStatus = {
