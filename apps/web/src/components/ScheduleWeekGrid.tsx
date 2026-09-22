@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../api/client";
 import { useI18n } from "../i18n/context";
-import type { PracticeLocation } from "../types";
+import type { PracticeLocation, Slot } from "../types";
 import { formatTime } from "../utils/formatTime";
 import { StatusMessage } from "./StatusMessage";
 
@@ -40,17 +40,53 @@ function slotStartISO(day: Date, hour: number, minute: number): string {
 
 type CellState = "off" | "open" | "booked";
 
-type Props = {
+type EditProps = {
+  mode?: "edit";
   token: string;
   locations: PracticeLocation[];
+  doctorId?: never;
+  locationId?: never;
+  onLocationIdChange?: never;
+  selectedSlotId?: never;
+  onSelectSlot?: never;
+  hideLocationSelect?: never;
+  compact?: boolean;
 };
 
-export function ScheduleWeekGrid({ token, locations }: Props) {
+type BookProps = {
+  mode: "book";
+  doctorId: string;
+  locations: PracticeLocation[];
+  /** Controlled location filter (e.g. profile `activeLocId`). */
+  locationId?: string;
+  onLocationIdChange?: (id: string) => void;
+  selectedSlotId?: string;
+  onSelectSlot?: (slot: Slot) => void;
+  /** Hide internal location dropdown when parent already shows one. */
+  hideLocationSelect?: boolean;
+  compact?: boolean;
+  token?: never;
+};
+
+export type ScheduleWeekGridProps = EditProps | BookProps;
+
+export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
+  const mode = props.mode ?? "edit";
+  const { locations, compact } = props;
   const { t, lang } = useI18n();
-  const [locationId, setLocationId] = useState(locations[0]?.id ?? "");
+
+  const controlledLoc =
+    mode === "book" ? (props as BookProps).locationId : undefined;
+  const [internalLocId, setInternalLocId] = useState(
+    controlledLoc || locations[0]?.id || ""
+  );
+  const locationId = controlledLoc || internalLocId;
+
   const [weekStart, setWeekStart] = useState(() => startOfWeekMondayUTC(new Date()));
   const [enabled, setEnabled] = useState<Set<string>>(() => new Set());
   const [booked, setBooked] = useState<Set<string>>(() => new Set());
+  /** Map slot-start ISO → Slot (book mode). */
+  const [openByStart, setOpenByStart] = useState<Map<string, Slot>>(() => new Map());
   const [dirty, setDirty] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -58,11 +94,23 @@ export function ScheduleWeekGrid({ token, locations }: Props) {
   const [msg, setMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!locationId && locations[0]?.id) setLocationId(locations[0].id);
-    if (locationId && !locations.some((l) => l.id === locationId)) {
-      setLocationId(locations[0]?.id ?? "");
+    if (controlledLoc) {
+      setInternalLocId(controlledLoc);
+      return;
     }
-  }, [locations, locationId]);
+    if (!internalLocId && locations[0]?.id) setInternalLocId(locations[0].id);
+    if (internalLocId && !locations.some((l) => l.id === internalLocId)) {
+      setInternalLocId(locations[0]?.id ?? "");
+    }
+  }, [locations, controlledLoc, internalLocId]);
+
+  function setLocationId(next: string) {
+    setInternalLocId(next);
+    setDirty(false);
+    if (mode === "book") {
+      (props as BookProps).onLocationIdChange?.(next);
+    }
+  }
 
   const weekEnd = useMemo(() => addDaysUTC(weekStart, 7), [weekStart]);
   const days = useMemo(
@@ -82,37 +130,65 @@ export function ScheduleWeekGrid({ token, locations }: Props) {
     return rows;
   }, [lang]);
 
+  const editToken = mode === "edit" ? (props as EditProps).token : "";
+  const bookDoctorId = mode === "book" ? (props as BookProps).doctorId : "";
+
   const load = useCallback(async () => {
-    if (!token || !locationId) return;
+    if (!locationId) return;
+    if (mode === "edit" && !editToken) return;
+    if (mode === "book" && !bookDoctorId) return;
+
     setLoading(true);
     setError(null);
     setMsg(null);
     try {
-      const slots = await api.getMySlots(token, {
-        locationId,
-        from: weekStart.toISOString(),
-        to: weekEnd.toISOString(),
-      });
-      const nextEnabled = new Set<string>();
-      const nextBooked = new Set<string>();
-      for (const s of slots) {
-        const key = new Date(s.start).toISOString();
-        if (s.status === "booked" || s.status === "blocked") {
-          nextBooked.add(key);
-          nextEnabled.add(key);
-        } else if (s.status === "open" || s.available) {
+      if (mode === "edit") {
+        const slots = await api.getMySlots(editToken, {
+          locationId,
+          from: weekStart.toISOString(),
+          to: weekEnd.toISOString(),
+        });
+        const nextEnabled = new Set<string>();
+        const nextBooked = new Set<string>();
+        for (const s of slots) {
+          const key = new Date(s.start).toISOString();
+          if (s.status === "booked" || s.status === "blocked") {
+            nextBooked.add(key);
+            nextEnabled.add(key);
+          } else if (s.status === "open" || s.available) {
+            nextEnabled.add(key);
+          }
+        }
+        setEnabled(nextEnabled);
+        setBooked(nextBooked);
+        setOpenByStart(new Map());
+        setDirty(false);
+      } else {
+        const slots = await api.getSlots(bookDoctorId, {
+          locationId,
+          from: weekStart.toISOString(),
+          to: weekEnd.toISOString(),
+        });
+        const nextOpen = new Map<string, Slot>();
+        const nextEnabled = new Set<string>();
+        for (const s of slots) {
+          if (s.status && s.status !== "open") continue;
+          if (s.available === false) continue;
+          const key = new Date(s.start).toISOString();
+          nextOpen.set(key, s);
           nextEnabled.add(key);
         }
+        setOpenByStart(nextOpen);
+        setEnabled(nextEnabled);
+        setBooked(new Set());
+        setDirty(false);
       }
-      setEnabled(nextEnabled);
-      setBooked(nextBooked);
-      setDirty(false);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t("errorGeneric"));
     } finally {
       setLoading(false);
     }
-  }, [token, locationId, weekStart, weekEnd, t]);
+  }, [mode, editToken, bookDoctorId, locationId, weekStart, weekEnd, t]);
 
   useEffect(() => {
     void load();
@@ -126,6 +202,7 @@ export function ScheduleWeekGrid({ token, locations }: Props) {
   }
 
   function toggleCell(day: Date, hour: number, minute: number) {
+    if (mode !== "edit") return;
     const key = slotStartISO(day, hour, minute);
     if (booked.has(key)) return;
     setEnabled((prev) => {
@@ -138,8 +215,17 @@ export function ScheduleWeekGrid({ token, locations }: Props) {
     setMsg(null);
   }
 
+  function selectOpenCell(day: Date, hour: number, minute: number) {
+    if (mode !== "book") return;
+    const key = slotStartISO(day, hour, minute);
+    const slot = openByStart.get(key);
+    if (!slot) return;
+    (props as BookProps).onSelectSlot?.(slot);
+  }
+
   async function onSave() {
-    if (!token || !locationId) return;
+    if (mode !== "edit" || !locationId || !editToken) return;
+    const token = editToken;
     setSaving(true);
     setError(null);
     setMsg(null);
@@ -165,7 +251,9 @@ export function ScheduleWeekGrid({ token, locations }: Props) {
 
   if (!locations.length) {
     return (
-      <StatusMessage kind="empty">{t("scheduleNeedLocation")}</StatusMessage>
+      <StatusMessage kind="empty">
+        {mode === "book" ? t("noSlotsHere") : t("scheduleNeedLocation")}
+      </StatusMessage>
     );
   }
 
@@ -179,18 +267,31 @@ export function ScheduleWeekGrid({ token, locations }: Props) {
     "daySun",
   ] as const;
 
+  const hideLoc =
+    mode === "book" &&
+    ((props as BookProps).hideLocationSelect || locations.length <= 1);
+
+  const selectedSlotId =
+    mode === "book" ? (props as BookProps).selectedSlotId : undefined;
+
+  const openCount = enabled.size;
+  const wrapClass = [
+    "schedule-week",
+    mode === "book" ? "schedule-week--book" : "schedule-week--edit",
+    compact ? "schedule-week--compact" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
-    <div className="schedule-week">
+    <div className={wrapClass}>
       <div className="schedule-toolbar">
-        {locations.length > 1 ? (
+        {!hideLoc && locations.length > 1 ? (
           <label className="schedule-loc">
             {t("location")}
             <select
               value={locationId}
-              onChange={(e) => {
-                setLocationId(e.target.value);
-                setDirty(false);
-              }}
+              onChange={(e) => setLocationId(e.target.value)}
             >
               {locations.map((l) => (
                 <option key={l.id} value={l.id}>
@@ -199,11 +300,11 @@ export function ScheduleWeekGrid({ token, locations }: Props) {
               ))}
             </select>
           </label>
-        ) : (
+        ) : mode === "edit" ? (
           <p className="muted small">
             {t("location")}: <strong>{locations[0]?.name}</strong>
           </p>
-        )}
+        ) : null}
         <div className="schedule-week-nav">
           <button
             type="button"
@@ -230,14 +331,23 @@ export function ScheduleWeekGrid({ token, locations }: Props) {
         </div>
       </div>
 
-      <p className="muted small">{t("scheduleGridHint")}</p>
+      <p className="muted small">
+        {mode === "book" ? t("scheduleBookHint") : t("scheduleGridHint")}
+      </p>
 
       {loading && <StatusMessage kind="loading">{t("loading")}</StatusMessage>}
       {error && <StatusMessage kind="error">{error}</StatusMessage>}
       {msg && <StatusMessage kind="success">{msg}</StatusMessage>}
 
+      {mode === "book" && !loading && openCount === 0 && !error ? (
+        <StatusMessage kind="empty">{t("noSlotsHere")}</StatusMessage>
+      ) : null}
+
       <div className="schedule-grid-wrap">
-        <table className="schedule-grid" aria-label={t("scheduleTitle")}>
+        <table
+          className="schedule-grid"
+          aria-label={mode === "book" ? t("pickSlot") : t("scheduleTitle")}
+        >
           <thead>
             <tr>
               <th className="schedule-time-col">{t("hour")}</th>
@@ -255,6 +365,38 @@ export function ScheduleWeekGrid({ token, locations }: Props) {
                 <th className="schedule-time-col">{row.label}</th>
                 {days.map((d) => {
                   const state = cellState(d, row.hour, row.minute);
+                  const key = slotStartISO(d, row.hour, row.minute);
+                  const slot = openByStart.get(key);
+                  const isSelected =
+                    mode === "book" &&
+                    Boolean(selectedSlotId && slot && slot.id === selectedSlotId);
+
+                  if (mode === "book") {
+                    const canBook = state === "open" && Boolean(slot);
+                    return (
+                      <td key={dateKeyUTC(d)}>
+                        <button
+                          type="button"
+                          className={`schedule-cell schedule-cell--${state}${
+                            isSelected ? " schedule-cell--selected" : ""
+                          }`}
+                          disabled={!canBook || loading}
+                          aria-pressed={isSelected}
+                          title={
+                            canBook
+                              ? t("slotBookable")
+                              : t("slotDisabled")
+                          }
+                          onClick={() => selectOpenCell(d, row.hour, row.minute)}
+                        >
+                          <span className="visually-hidden">
+                            {row.label} {dateKeyUTC(d)}
+                          </span>
+                        </button>
+                      </td>
+                    );
+                  }
+
                   return (
                     <td key={dateKeyUTC(d)}>
                       <button
@@ -286,34 +428,49 @@ export function ScheduleWeekGrid({ token, locations }: Props) {
 
       <div className="schedule-legend">
         <span>
-          <i className="schedule-swatch schedule-cell--open" /> {t("slotEnabled")}
+          <i className="schedule-swatch schedule-cell--open" />{" "}
+          {mode === "book" ? t("slotBookable") : t("slotEnabled")}
         </span>
         <span>
           <i className="schedule-swatch schedule-cell--off" /> {t("slotDisabled")}
         </span>
-        <span>
-          <i className="schedule-swatch schedule-cell--booked" /> {t("slotBookedLocked")}
-        </span>
+        {mode === "edit" ? (
+          <span>
+            <i className="schedule-swatch schedule-cell--booked" />{" "}
+            {t("slotBookedLocked")}
+          </span>
+        ) : null}
+        {mode === "book" ? (
+          <span>
+            <i className="schedule-swatch schedule-cell--selected" />{" "}
+            {t("slotSelected")}
+          </span>
+        ) : null}
       </div>
 
-      <div className="row-actions" style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={saving || loading || !dirty}
-          onClick={() => void onSave()}
+      {mode === "edit" ? (
+        <div
+          className="row-actions"
+          style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}
         >
-          {saving ? t("loading") : t("saveAvailability")}
-        </button>
-        <button
-          type="button"
-          className="btn btn-secondary"
-          disabled={loading || !dirty}
-          onClick={() => void load()}
-        >
-          {t("discardChanges")}
-        </button>
-      </div>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={saving || loading || !dirty}
+            onClick={() => void onSave()}
+          >
+            {saving ? t("loading") : t("saveAvailability")}
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={loading || !dirty}
+            onClick={() => void load()}
+          >
+            {t("discardChanges")}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }
