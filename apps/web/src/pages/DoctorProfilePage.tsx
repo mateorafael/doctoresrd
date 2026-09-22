@@ -6,6 +6,7 @@ import { StarRating } from "../components/StarRating";
 import { useI18n } from "../i18n/context";
 import type { DictKey } from "../i18n/dict";
 import type { DoctorProfile, Review, Specialty } from "../types";
+import { formatTime } from "../utils/formatTime";
 import { doctorSpecialtyLine } from "../utils/specialtyLabels";
 
 const DAY_KEYS: DictKey[] = [
@@ -221,7 +222,7 @@ export function DoctorProfilePage() {
                   .filter((h) => h.locationId === loc.id)
                   .map((h) => (
                     <li key={`${h.locationId}-${h.dayOfWeek}`}>
-                      {t(DAY_KEYS[h.dayOfWeek])}: {h.openTime}–{h.closeTime}
+                      {t(DAY_KEYS[h.dayOfWeek])}: {formatTime(h.openTime, lang)}–{formatTime(h.closeTime, lang)}
                     </li>
                   ))}
               </ul>

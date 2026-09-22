@@ -5,6 +5,7 @@ import { StatusMessage } from "../components/StatusMessage";
 import { useI18n } from "../i18n/context";
 import type { DictKey } from "../i18n/dict";
 import type { Booking, DoctorProfile, Slot, Specialty } from "../types";
+import { formatDateTime, formatTime } from "../utils/formatTime";
 import { doctorSpecialtyLabel } from "../utils/specialtyLabels";
 
 function isSlotOpen(s: Slot): boolean {
@@ -147,8 +148,8 @@ export function BookingPage() {
           </p>
           <p>
             {t("when")}:{" "}
-            {new Date(booking.start).toLocaleString()} –{" "}
-            {new Date(booking.end).toLocaleTimeString()}
+            {formatDateTime(booking.start, lang)} –{" "}
+            {formatTime(booking.end, lang)}
           </p>
           <p>
             {t("patient")}: {booking.patientName}
@@ -209,12 +210,7 @@ export function BookingPage() {
                     onClick={() => setSelectedSlotId(s.id)}
                   >
                     <span>{new Date(s.start).toLocaleDateString()}</span>
-                    <strong>
-                      {new Date(s.start).toLocaleTimeString([], {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </strong>
+                    <strong>{formatTime(s.start, lang)}</strong>
                     {loc && <span className="muted small">{loc.name}</span>}
                   </button>
                 </li>
@@ -227,7 +223,7 @@ export function BookingPage() {
       {selected && (
         <form className="card stack-form" onSubmit={onSubmit}>
           <p className="muted">
-            {t("when")}: {new Date(selected.start).toLocaleString()}
+            {t("when")}: {formatDateTime(selected.start, lang)}
           </p>
           <label>
             {t("patientName")}
