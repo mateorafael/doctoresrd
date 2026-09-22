@@ -197,6 +197,26 @@ export type SlotRecord = {
   status: SlotStatus;
 };
 
+/** Default doctor search radius (miles) when lat/lng are provided. */
+export const DEFAULT_SEARCH_RADIUS_MILES = 5;
+
+/**
+ * Finite search radius choices in the UI (miles).
+ * Order: 5 (default), 10, 15, 100.
+ */
+export const SEARCH_RADIUS_OPTIONS_MILES = [5, 10, 15, 100] as const;
+
+/**
+ * Sentinel for "Sin límite": no distance exclusion.
+ * When lat/lng are present, radiusMiles=0 means unlimited (sort by distance only).
+ */
+export const SEARCH_RADIUS_UNLIMITED_MILES = 0;
+
+/** True when radius means no distance filter (0 or negative). */
+export function isUnlimitedSearchRadius(radiusMiles: number | undefined | null): boolean {
+  return radiusMiles !== undefined && radiusMiles !== null && !Number.isNaN(radiusMiles) && radiusMiles <= 0;
+}
+
 export const DEFAULT_SLOT_LENGTH_MINUTES = 30;
 
 export type BookingErrorCode =
