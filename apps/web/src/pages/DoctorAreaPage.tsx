@@ -12,6 +12,7 @@ import { useI18n } from "../i18n/context";
 import { formatDateTime } from "../utils/formatTime";
 import type {
   BillingStatus,
+  CalendarStatus,
   Booking,
   DoctorSummary,
   SlotGenerateResult,
@@ -75,6 +76,10 @@ export function DoctorAreaPage() {
   const [billingBusy, setBillingBusy] = useState(false);
   const [billingMsg, setBillingMsg] = useState<string | null>(null);
   const [billingErr, setBillingErr] = useState<string | null>(null);
+  const [calendarStatus, setCalendarStatus] = useState<CalendarStatus | null>(null);
+  const [calendarBusy, setCalendarBusy] = useState(false);
+  const [calendarMsg, setCalendarMsg] = useState<string | null>(null);
+  const [calendarErr, setCalendarErr] = useState<string | null>(null);
   const [exequaturNumber, setExequaturNumber] = useState("");
   const [exequaturSpecialtyId, setExequaturSpecialtyId] = useState("");
 
@@ -104,6 +109,9 @@ export function DoctorAreaPage() {
     setGenResult(null);
     setBilling(null);
     setBillingMsg(null);
+    setCalendarStatus(null);
+    setCalendarMsg(null);
+    setCalendarErr(null);
     clearDoctorSession();
   };
 
@@ -145,14 +153,41 @@ export function DoctorAreaPage() {
     []
   );
 
+  const loadCalendar = useCallback(async (tok: string) => {
+    try {
+      const status = await api.getCalendarStatus(tok);
+      setCalendarStatus(status);
+    } catch {
+      /* optional */
+    }
+  }, []);
+
   useEffect(() => {
     void api.getSpecialties().then(setSpecialties).catch(() => undefined);
   }, []);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const cal = params.get("calendar");
+    if (!cal) return;
+    if (cal === "connected") {
+      setCalendarMsg(t("calendarConnectOk"));
+      if (token) void loadCalendar(token);
+    } else if (cal === "error") {
+      setCalendarErr(t("errorGeneric"));
+    }
+    params.delete("calendar");
+    params.delete("reason");
+    const next = params.toString();
+    const url = next ? `${window.location.pathname}?${next}` : window.location.pathname;
+    window.history.replaceState({}, "", url);
+  }, [token, loadCalendar, t]);
+
+  useEffect(() => {
     if (token) {
       void loadBookings(token);
       void loadBilling(token);
+      void loadCalendar(token);
       void api.getMyProfile(token).then((full) => {
         setBio(full.bio ?? "");
         setEducationText((full.education ?? []).join("\n"));
@@ -168,7 +203,7 @@ export function DoctorAreaPage() {
         setSubspecialtyId(full.subspecialtyId ?? "");
       }).catch(() => undefined);
     }
-  }, [token, loadBookings, loadBilling]);
+  }, [token, loadBookings, loadBilling, loadCalendar]);
 
   async function onLogin(e: FormEvent) {
     e.preventDefault();
@@ -280,6 +315,53 @@ export function DoctorAreaPage() {
       setBillingErr(err instanceof ApiError ? err.message : t("errorGeneric"));
     } finally {
       setBillingBusy(false);
+    }
+  }
+
+
+  async function onConnectCalendar() {
+    if (!token) return;
+    setCalendarBusy(true);
+    setCalendarErr(null);
+    setCalendarMsg(null);
+    try {
+      const result = await api.connectCalendar(token);
+      if (result.fake) {
+        setCalendarMsg(t("calendarConnectOk"));
+        await loadCalendar(token);
+        if (result.url && result.url.includes("calendar=connected")) {
+          /* already applied in fake mode */
+        }
+      } else if (result.url) {
+        window.location.href = result.url;
+        return;
+      }
+    } catch (err) {
+      const msg =
+        err instanceof ApiError && err.code === "GOOGLE_NOT_CONFIGURED"
+          ? t("calendarNotConfigured")
+          : err instanceof ApiError
+            ? err.message
+            : t("errorGeneric");
+      setCalendarErr(msg);
+    } finally {
+      setCalendarBusy(false);
+    }
+  }
+
+  async function onDisconnectCalendar() {
+    if (!token) return;
+    setCalendarBusy(true);
+    setCalendarErr(null);
+    setCalendarMsg(null);
+    try {
+      const status = await api.disconnectCalendar(token);
+      setCalendarStatus(status);
+      setCalendarMsg(t("calendarDisconnectOk"));
+    } catch (err) {
+      setCalendarErr(err instanceof ApiError ? err.message : t("errorGeneric"));
+    } finally {
+      setCalendarBusy(false);
     }
   }
 
@@ -411,6 +493,45 @@ export function DoctorAreaPage() {
         {billingErr && <StatusMessage kind="error">{billingErr}</StatusMessage>}
         {billingMsg && (
           <StatusMessage kind="success">{billingMsg}</StatusMessage>
+        )}
+      </section>
+
+      <section className="card">
+        <h2>{t("calendarTitle")}</h2>
+        <p className="muted small">{t("calendarHint")}</p>
+        <p className="muted small">
+          {calendarStatus?.connected ? (
+            <>
+              {t("calendarConnectedAs")}: <strong>{calendarStatus.email}</strong>
+            </>
+          ) : (
+            t("calendarNotConnected")
+          )}
+        </p>
+        <div className="row-actions" style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
+          {!calendarStatus?.connected ? (
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={calendarBusy}
+              onClick={() => void onConnectCalendar()}
+            >
+              {calendarBusy ? t("calendarBusy") : t("calendarConnect")}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={calendarBusy}
+              onClick={() => void onDisconnectCalendar()}
+            >
+              {calendarBusy ? t("loading") : t("calendarDisconnect")}
+            </button>
+          )}
+        </div>
+        {calendarErr && <StatusMessage kind="error">{calendarErr}</StatusMessage>}
+        {calendarMsg && (
+          <StatusMessage kind="success">{calendarMsg}</StatusMessage>
         )}
       </section>
 

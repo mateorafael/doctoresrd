@@ -19,8 +19,12 @@ import {
 import { DEFAULT_GENERATE_DAYS } from "../services/constants";
 import { isBoostActive, sortDoctorsByBoostFairness } from "../services/boostFairness";
 import { requireDoctorAuth } from "../middleware/auth";
+import { calendarRouter } from "./calendar";
 
 export const doctorsRouter = Router();
+
+// Google Calendar connect/disconnect (Bearer doctor JWT)
+doctorsRouter.use(calendarRouter);
 
 doctorsRouter.get("/", (req, res) => {
   const nameQ = (req.query.q ?? req.query.name)

@@ -88,6 +88,10 @@ model Doctor {
   licenseVerifiedUntil DateTime?
   /// none | active | past_due | canceled
   subscriptionStatus   String         @default("none")
+  /// Google Calendar OAuth refresh token (server-only; never expose to clients)
+  googleCalendarRefreshToken String?
+  googleCalendarEmail        String?
+  googleCalendarConnectedAt  DateTime?
   createdAt            DateTime       @default(now())
   updatedAt            DateTime       @updatedAt
 

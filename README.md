@@ -69,6 +69,10 @@ All responses are **fake/in-memory JSON** matching the data model while `USE_FAK
 | POST | `/doctors/me/slots/generate` | **Bearer JWT** — body `{ days?, locationId?, from?, to? }` |
 | PUT | `/doctors/me/hours` | **Bearer JWT** |
 | GET | `/doctors/me/bookings` | **Bearer JWT** — bookings for logged-in doctor |
+| GET | `/doctors/me/calendar` | **Bearer JWT** — `{ connected, email? }` (no tokens) |
+| GET | `/doctors/me/calendar/connect` | **Bearer JWT** — `{ url }` Google OAuth (or fake connect when `USE_FAKE_DATA`) |
+| DELETE | `/doctors/me/calendar` | **Bearer JWT** — disconnect / revoke |
+| GET | `/auth/google/callback` | OAuth redirect — exchanges code, saves refresh token server-side, redirects to `/doctor` |
 | POST | `/billing/subscribe` | **Bearer JWT** — fake credit or Stripe Checkout |
 | POST | `/billing/boost` | **Bearer JWT** — fake credit or Stripe Checkout |
 | GET | `/billing/status` | **Bearer JWT** — subscription / boost flags |
@@ -188,7 +192,7 @@ React + Vite + TypeScript app in `apps/web` with **react-router** and a simple E
 | `/` | Search (city, specialty/subspecialty, gender, min rating) + results with boosted badge |
 | `/doctors/:id` | Doctor profile (photo, education, locations, Maps embed/link, hours, reviews + review form) |
 | `/doctors/:id/book` | Guest booking: pick slot → name/phone/email → success or clear API error codes |
-| `/doctor` | Doctor area: register/login (JWT), billing (subscribe/boost), profile, bookings, generate slots |
+| `/doctor` | Doctor area: register/login (JWT), billing (subscribe/boost), Google Calendar connect, profile, bookings, generate slots |
 | `/admin` | Admin: login (username/password via API env), urgent exequátur queue, all doctors, detail actions |
 
 Loading / empty / error states are handled on each page. Maps use lat/lng (+ address query); optional `VITE_GOOGLE_MAPS_EMBED_KEY` for the official Embed API.
@@ -197,6 +201,25 @@ Loading / empty / error states are handled on each page. Maps use lat/lng (+ add
 npm run build:web   # tsc + vite build
 ```
 
+
+
+## Google Calendar (doctor connect)
+
+Doctors can **Conectar Google Calendar** from the doctor portal. On successful patient booking, the API creates an event on the doctor's primary calendar (title + time + patient name/phone). If the doctor is not connected, booking still works.
+
+### Setup (Google Cloud Console + Railway)
+
+1. Create a project (or use an existing one) in [Google Cloud Console](https://console.cloud.google.com/).
+2. Enable **Google Calendar API**.
+3. Configure the **OAuth consent screen** (External or Internal).
+4. Create **OAuth client ID** → Application type **Web application**.
+5. Add **Authorized redirect URI** (must match env exactly):
+   - Production: `https://api.doctoresrd.com/auth/google/callback`
+   - Local: `http://localhost:3001/auth/google/callback`
+6. Set on Railway (API): `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALENDAR_REDIRECT_URI`.
+7. Scopes requested: `https://www.googleapis.com/auth/calendar.events` and `userinfo.email`.
+
+Refresh tokens are stored **server-only** (never returned to the SPA). With `USE_FAKE_DATA=true` and missing Google credentials, Connect simulates a connection for demos.
 
 ## Auth & billing (Step 12)
 
@@ -362,6 +385,9 @@ After DNS propagates, set API `FRONTEND_URL` to the canonical SPA origin (e.g. `
 | `STRIPE_PRICE_BOOST` | Stripe | Price id for boost |
 | `SLOT_LENGTH_MINUTES` | Optional | Default `30` |
 | `S3_*` | Optional | Photo storage when wired |
+| `GOOGLE_CLIENT_ID` | Calendar | OAuth 2.0 client ID (Google Cloud Console) |
+| `GOOGLE_CLIENT_SECRET` | Calendar | OAuth 2.0 client secret |
+| `GOOGLE_CALENDAR_REDIRECT_URI` | Calendar | Exact callback URL, e.g. `https://api.doctoresrd.com/auth/google/callback` |
 
 #### Web (Vercel)
 
