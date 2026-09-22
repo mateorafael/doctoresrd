@@ -23,6 +23,17 @@ export function Layout() {
 
   return (
     <div className="app-shell">
+      <video
+        className="site-bg-video"
+        autoPlay
+        muted
+        loop
+        playsInline
+        aria-hidden
+      >
+        <source src="/bg-hero.mp4" type="video/mp4" />
+      </video>
+      <div className="site-bg-scrim" aria-hidden />
       <header className="site-header">
         <div className="header-inner">
           <Link to="/" className="logo" aria-label={t("appName")}>
