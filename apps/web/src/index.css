@@ -1144,6 +1144,19 @@ textarea:focus {
 .schedule-cell--open { background: #fdba74; }
 .schedule-cell--open:hover:not(:disabled) { background: #fb923c; }
 .schedule-cell--booked { background: #94a3b8; }
+.schedule-cell--selected {
+  background: #ea580c;
+  box-shadow: inset 0 0 0 2px #9a3412;
+}
+.schedule-week--book .schedule-cell--off {
+  cursor: not-allowed;
+}
+.schedule-week--compact .schedule-grid { min-width: 520px; }
+.schedule-week--compact .schedule-toolbar { gap: 0.5rem; }
+.schedule-week--compact .schedule-week-nav .btn { padding: 0.35rem 0.55rem; font-size: 0.8rem; }
+.schedule-week--compact .schedule-cell { min-height: 1.25rem; }
+.profile-booking .schedule-week { margin-top: 0.35rem; }
+.profile-booking .schedule-grid-wrap { max-height: 22rem; overflow: auto; }
 .schedule-legend {
   display: flex;
   flex-wrap: wrap;

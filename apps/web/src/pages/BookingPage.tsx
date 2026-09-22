@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
+import { ScheduleWeekGrid } from "../components/ScheduleWeekGrid";
 import { StatusMessage } from "../components/StatusMessage";
 import { useI18n } from "../i18n/context";
 import type { DictKey } from "../i18n/dict";
@@ -8,10 +9,6 @@ import type { Booking, DoctorProfile, Slot, Specialty } from "../types";
 import { formatDateTime, formatTime } from "../utils/formatTime";
 import { doctorSpecialtyLabel } from "../utils/specialtyLabels";
 
-function isSlotOpen(s: Slot): boolean {
-  if (s.status) return s.status === "open";
-  return s.available !== false;
-}
 
 function bookingErrorKey(code?: string): DictKey | null {
   if (!code) return null;
@@ -32,6 +29,7 @@ export function BookingPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [selectedSlotId, setSelectedSlotId] = useState(preSlot);
+  const [activeLocId, setActiveLocId] = useState("");
   const [patientName, setPatientName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -65,6 +63,7 @@ export function BookingPage() {
       ]);
       setDoctor(doc);
       setSlots(slotList);
+      setActiveLocId((prev) => prev || doc.locations[0]?.id || "");
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t("errorGeneric"));
     } finally {
@@ -76,16 +75,10 @@ export function BookingPage() {
     void load();
   }, [load]);
 
-  const openSlots = useMemo(
-    () =>
-      slots
-        .filter(isSlotOpen)
-        .slice()
-        .sort((a, b) => a.start.localeCompare(b.start)),
-    [slots]
+  const selected = useMemo(
+    () => slots.find((s) => s.id === selectedSlotId),
+    [slots, selectedSlotId]
   );
-
-  const selected = openSlots.find((s) => s.id === selectedSlotId);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -193,31 +186,42 @@ export function BookingPage() {
 
       <section className="card">
         <h2>{t("pickSlot")}</h2>
-        {openSlots.length === 0 ? (
-          <StatusMessage kind="empty">{t("noSlots")}</StatusMessage>
-        ) : (
-          <ul className="slot-grid" role="listbox" aria-label={t("pickSlot")}>
-            {openSlots.map((s) => {
-              const loc = doctor.locations.find((l) => l.id === s.locationId);
-              const selectedCls = s.id === selectedSlotId ? "selected" : "";
-              return (
-                <li key={s.id}>
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={s.id === selectedSlotId}
-                    className={`slot-btn ${selectedCls}`}
-                    onClick={() => setSelectedSlotId(s.id)}
-                  >
-                    <span>{new Date(s.start).toLocaleDateString()}</span>
-                    <strong>{formatTime(s.start, lang)}</strong>
-                    {loc && <span className="muted small">{loc.name}</span>}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        {doctor.locations.length > 1 ? (
+          <label className="loc-select">
+            {t("chooseLocation")}
+            <select
+              value={activeLocId}
+              onChange={(e) => {
+                setActiveLocId(e.target.value);
+                setSelectedSlotId("");
+              }}
+            >
+              {doctor.locations.map((loc) => (
+                <option key={loc.id} value={loc.id}>
+                  {loc.name} — {loc.city}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        <ScheduleWeekGrid
+          mode="book"
+          doctorId={doctor.id}
+          locations={doctor.locations}
+          locationId={activeLocId || doctor.locations[0]?.id}
+          onLocationIdChange={(id) => {
+            setActiveLocId(id);
+            setSelectedSlotId("");
+          }}
+          hideLocationSelect
+          selectedSlotId={selectedSlotId}
+          onSelectSlot={(slot) => {
+            setSelectedSlotId(slot.id);
+            setSlots((prev) =>
+              prev.some((s) => s.id === slot.id) ? prev : [...prev, slot]
+            );
+          }}
+        />
       </section>
 
       {selected && (

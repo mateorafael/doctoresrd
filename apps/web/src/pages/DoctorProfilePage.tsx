@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
+import { ScheduleWeekGrid } from "../components/ScheduleWeekGrid";
 import { StatusMessage } from "../components/StatusMessage";
 import { useI18n } from "../i18n/context";
 import type { DictKey } from "../i18n/dict";
-import type { DoctorProfile, FeaturedTag, PracticeLocation, Review, Slot, Specialty } from "../types";
+import type { DoctorProfile, FeaturedTag, PracticeLocation, Review, Specialty } from "../types";
 import { REVIEW_TAG_OPTIONS, tagLabelKey } from "../utils/reviewTags";
 import { formatTime } from "../utils/formatTime";
 import { mapsEmbedUrl, mapsSearchUrl } from "../utils/maps";
@@ -23,10 +24,6 @@ const DAY_KEYS: DictKey[] = [
 
 type SectionId = "about" | "education" | "languages" | "location" | "hours" | "reviews";
 
-function isSlotOpen(s: Slot): boolean {
-  if (s.status) return s.status === "open";
-  return s.available !== false;
-}
 
 function doctorInitials(name: string): string {
   const parts = name
@@ -88,11 +85,11 @@ function DoctorPortrait({
 
 export function DoctorProfilePage() {
   const { id = "" } = useParams();
+  const navigate = useNavigate();
   const { t, lang } = useI18n();
   const [specialties, setSpecialties] = useState<Specialty[]>([]);
   const [doctor, setDoctor] = useState<DoctorProfile | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
-  const [slots, setSlots] = useState<Slot[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeLocId, setActiveLocId] = useState("");
@@ -122,14 +119,12 @@ export function DoctorProfilePage() {
     setLoading(true);
     setError(null);
     try {
-      const [doc, revs, slotList] = await Promise.all([
+      const [doc, revs] = await Promise.all([
         api.getDoctor(id),
         api.getReviews(id),
-        api.getSlots(id).catch(() => [] as Slot[]),
       ]);
       setDoctor(doc);
       setReviews(revs);
-      setSlots(slotList);
       setActiveLocId((prev) => prev || doc.locations[0]?.id || "");
     } catch (e) {
       setDoctor(null);
@@ -148,11 +143,6 @@ export function DoctorProfilePage() {
     return doctor.locations.find((l) => l.id === activeLocId) ?? doctor.locations[0];
   }, [doctor, activeLocId]);
 
-  const openSlots = useMemo(() => {
-    const list = slots.filter(isSlotOpen);
-    if (!activeLocId) return list.slice(0, 8);
-    return list.filter((s) => s.locationId === activeLocId).slice(0, 8);
-  }, [slots, activeLocId]);
 
   const featuredTags: FeaturedTag[] = useMemo(() => {
     if (doctor?.featuredTags?.length) return doctor.featuredTags;
@@ -569,22 +559,20 @@ export function DoctorProfilePage() {
           )}
 
           <h3 className="booking-slots-title">{t("availableSlots")}</h3>
-          {openSlots.length === 0 ? (
-            <p className="muted small">{t("noSlotsHere")}</p>
-          ) : (
-            <ul className="booking-slot-list">
-              {openSlots.map((s) => (
-                <li key={s.id}>
-                  <Link
-                    className="slot-chip"
-                    to={`/doctors/${doctor.id}/book?slot=${encodeURIComponent(s.id)}`}
-                  >
-                    {formatTime(s.start, lang)}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
+          <ScheduleWeekGrid
+            mode="book"
+            doctorId={doctor.id}
+            locations={doctor.locations}
+            locationId={activeLoc?.id ?? activeLocId}
+            onLocationIdChange={setActiveLocId}
+            hideLocationSelect
+            compact
+            onSelectSlot={(slot) => {
+              navigate(
+                `/doctors/${doctor.id}/book?slot=${encodeURIComponent(slot.id)}`
+              );
+            }}
+          />
 
           <Link to={`/doctors/${doctor.id}/book`} className="btn btn-primary booking-cta">
             {t("bookCta")}

@@ -906,7 +906,7 @@ export function DoctorAreaPage() {
 
 <section className="card" id="doctor-schedule">
         <h2>{t("scheduleTitle")}</h2>
-        <ScheduleWeekGrid token={token} locations={locations} />
+        <ScheduleWeekGrid mode="edit" token={token} locations={locations} />
         <div className="schedule-advanced">
           <button
             type="button"
