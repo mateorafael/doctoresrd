@@ -54,6 +54,7 @@ export function DoctorAreaPage() {
   const [publicationsUrl, setPublicationsUrl] = useState(doctor?.publicationsUrl ?? "");
   const [instagramUrl, setInstagramUrl] = useState(doctor?.instagramUrl ?? "");
   const [photoUrl, setPhotoUrl] = useState(doctor?.photoUrl ?? "");
+  const [coverUrl, setCoverUrl] = useState(doctor?.coverUrl ?? "");
   const [bio, setBio] = useState("");
   const [educationText, setEducationText] = useState("");
   const [languagesText, setLanguagesText] = useState("");
@@ -62,6 +63,7 @@ export function DoctorAreaPage() {
   const [specialtyId, setSpecialtyId] = useState(doctor?.specialtyId ?? "");
   const [subspecialtyId, setSubspecialtyId] = useState(doctor?.subspecialtyId ?? "");
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [coverBusy, setCoverBusy] = useState(false);
   const [profileMsg, setProfileMsg] = useState<string | null>(null);
   const [profileErr, setProfileErr] = useState<string | null>(null);
   const [profileBusy, setProfileBusy] = useState(false);
@@ -100,6 +102,7 @@ export function DoctorAreaPage() {
     setPublicationsUrl(doc.publicationsUrl ?? "");
     setInstagramUrl(doc.instagramUrl ?? "");
     setPhotoUrl(doc.photoUrl ?? "");
+    setCoverUrl(doc.coverUrl ?? "");
     setGender(doc.gender);
     try {
       localStorage.setItem(DOCTOR_TOKEN_KEY, tok);
@@ -242,6 +245,7 @@ export function DoctorAreaPage() {
         setEducationText((full.education ?? []).join("\n"));
         setLanguagesText((full.languages ?? []).join(", "));
         setPhotoUrl(full.photoUrl ?? "");
+        setCoverUrl(full.coverUrl ?? "");
         setWebsiteUrl(full.websiteUrl ?? "");
         setPublicationsUrl(full.publicationsUrl ?? "");
         setInstagramUrl(full.instagramUrl ?? "");
@@ -694,6 +698,49 @@ export function DoctorAreaPage() {
                     setProfileErr(err instanceof ApiError ? err.message : t("errorGeneric"));
                   } finally {
                     setPhotoBusy(false);
+                  }
+                }}
+              />
+            </label>
+          </div>
+          <div className="cover-upload">
+            {coverUrl ? (
+              <img className="cover-preview" src={coverUrl} alt="" />
+            ) : (
+              <div className="cover-preview" aria-hidden />
+            )}
+            <label className="btn btn-secondary file-btn">
+              {coverBusy ? t("loading") : coverUrl ? t("changeCover") : t("uploadCover")}
+              <input
+                type="file"
+                accept="image/*"
+                hidden
+                disabled={!token || coverBusy}
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!file || !token) return;
+                  setCoverBusy(true);
+                  setProfileErr(null);
+                  try {
+                    const dataBase64 = await new Promise<string>((resolve, reject) => {
+                      const reader = new FileReader();
+                      reader.onload = () => resolve(String(reader.result || ""));
+                      reader.onerror = () => reject(new Error("read failed"));
+                      reader.readAsDataURL(file);
+                    });
+                    const res = await api.uploadMyCover(token, {
+                      mimeType: file.type || "image/jpeg",
+                      dataBase64,
+                      filename: file.name,
+                    });
+                    setCoverUrl(res.coverUrl);
+                    setDoctor((prev) => (prev ? { ...prev, coverUrl: res.coverUrl } : prev));
+                    setProfileMsg(t("profileSaved"));
+                  } catch (err) {
+                    setProfileErr(err instanceof ApiError ? err.message : t("errorGeneric"));
+                  } finally {
+                    setCoverBusy(false);
                   }
                 }}
               />

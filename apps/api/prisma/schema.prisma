@@ -69,6 +69,7 @@ model Doctor {
   name                 String
   gender               Gender
   photoUrl             String?
+  coverUrl             String?
   websiteUrl           String?
   publicationsUrl      String?
   instagramUrl         String?

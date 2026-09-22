@@ -255,6 +255,9 @@ doctorsRouter.post("/me/profile", requireDoctorAuth, (req, res) => {
   if (typeof updates.photoUrl === "string") {
     doc.photoUrl = updates.photoUrl.trim() || undefined;
   }
+  if (typeof updates.coverUrl === "string") {
+    doc.coverUrl = updates.coverUrl.trim() || undefined;
+  }
   if (typeof updates.gender === "string") {
     if (updates.gender === "female" || updates.gender === "male" || updates.gender === "other") {
       doc.gender = updates.gender;
@@ -365,6 +368,40 @@ doctorsRouter.post("/me/photo", requireDoctorAuth, (req, res) => {
   const base = process.env.PUBLIC_API_URL || `${req.protocol}://${host}`;
   doc.photoUrl = `${base.replace(/\/$/, "")}/uploads/${safe}`;
   res.json({ photoUrl: doc.photoUrl });
+});
+
+
+doctorsRouter.post("/me/cover", requireDoctorAuth, (req, res) => {
+  const doctorId = req.auth!.sub;
+  const doc = getDoctor(doctorId);
+  if (!doc) {
+    res.status(404).json({ error: "Doctor not found", code: "DOCTOR_NOT_FOUND" });
+    return;
+  }
+  const { mimeType, dataBase64 } = req.body ?? {};
+  if (!dataBase64 || typeof dataBase64 !== "string") {
+    res.status(400).json({ error: "Debes subir una portada", code: "COVER_REQUIRED" });
+    return;
+  }
+  const raw = String(dataBase64).replace(/^data:[^;]+;base64,/, "");
+  const buf = Buffer.from(raw, "base64");
+  if (!buf.length || buf.length > 5 * 1024 * 1024) {
+    res.status(400).json({ error: "Portada inválida o mayor de 5 MB", code: "COVER_TOO_LARGE" });
+    return;
+  }
+  const ext =
+    String(mimeType || "").includes("png") ? "png" :
+    String(mimeType || "").includes("webp") ? "webp" : "jpg";
+  const fs = require("fs") as typeof import("fs");
+  const path = require("path") as typeof import("path");
+  const dir = path.join(process.cwd(), "uploads");
+  fs.mkdirSync(dir, { recursive: true });
+  const safe = `cover-${doctorId}-${Date.now()}.${ext}`;
+  fs.writeFileSync(path.join(dir, safe), buf);
+  const host = req.get("host") || "localhost";
+  const base = process.env.PUBLIC_API_URL || `${req.protocol}://${host}`;
+  doc.coverUrl = `${base.replace(/\/$/, "")}/uploads/${safe}`;
+  res.json({ coverUrl: doc.coverUrl });
 });
 
 doctorsRouter.put("/me/hours", requireDoctorAuth, (req, res) => {

@@ -264,7 +264,11 @@ export function DoctorProfilePage() {
       <div className="profile-layout">
         <div className="profile-main">
           <header className="li-profile-card card">
-            <div className="li-cover" aria-hidden />
+            <div className={`li-cover${doctor.coverUrl ? " has-image" : ""}`} aria-hidden>
+              {doctor.coverUrl ? (
+                <img className="li-cover-img" src={doctor.coverUrl} alt="" />
+              ) : null}
+            </div>
             <div className="li-profile-body">
               <DoctorPortrait
                 name={doctor.name}
