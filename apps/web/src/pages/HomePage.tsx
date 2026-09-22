@@ -4,6 +4,7 @@ import { api, ApiError } from "../api/client";
 import { StatusMessage } from "../components/StatusMessage";
 import { useI18n } from "../i18n/context";
 import type { DoctorSummary, Specialty } from "../types";
+import { LANGUAGE_CATALOG } from "../utils/languagesCatalog";
 import { doctorSpecialtyLine } from "../utils/specialtyLabels";
 
 export function HomePage() {
@@ -19,6 +20,7 @@ export function HomePage() {
   const [specialty, setSpecialty] = useState("");
   const [subspecialty, setSubspecialty] = useState("");
   const [gender, setGender] = useState("");
+  const [language, setLanguage] = useState("");
 
   const selectedSpec = specialties.find((s) => s.id === specialty);
 
@@ -33,6 +35,7 @@ export function HomePage() {
         specialty: specialty || undefined,
         subspecialty: subspecialty || undefined,
         gender: gender || undefined,
+        language: language || undefined,
       });
       setDoctors(list);
     } catch (e) {
@@ -41,7 +44,7 @@ export function HomePage() {
     } finally {
       setLoading(false);
     }
-  }, [nameQ, city, specialty, subspecialty, gender, t]);
+  }, [nameQ, city, specialty, subspecialty, gender, language, t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -69,6 +72,7 @@ export function HomePage() {
     setSpecialty("");
     setSubspecialty("");
     setGender("");
+    setLanguage("");
     setHasSearched(false);
     setDoctors(null);
     setError(null);
@@ -145,6 +149,17 @@ export function HomePage() {
               <option value="female">{t("genderFemale")}</option>
               <option value="male">{t("genderMale")}</option>
               <option value="other">{t("genderOther")}</option>
+            </select>
+          </label>
+          <label>
+            {t("languages")}
+            <select value={language} onChange={(e) => setLanguage(e.target.value)}>
+              <option value="">{t("languageAny")}</option>
+              {LANGUAGE_CATALOG.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {lang === "es" ? l.nameEs : l.name}
+                </option>
+              ))}
             </select>
           </label>
         </div>

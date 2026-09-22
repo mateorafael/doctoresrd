@@ -1,9 +1,11 @@
-import { normalizeOptionalUrl } from "@doctoresrd/shared";
-import { Router } from "express";
 import {
+  normalizeOptionalUrl,
   countReviewTags,
   featuredReviewTags,
+  doctorSpeaksLanguage,
+  normalizeLanguageCode,
 } from "@doctoresrd/shared";
+import { Router } from "express";
 import {
   bookings,
   doctors,
@@ -44,6 +46,10 @@ doctorsRouter.get("/", (req, res) => {
   const gender = req.query.gender
     ? String(req.query.gender).toLowerCase()
     : undefined;
+  const languageRaw = req.query.language ?? req.query.languages;
+  const language = languageRaw
+    ? String(Array.isArray(languageRaw) ? languageRaw[0] : languageRaw).trim()
+    : undefined;
   const lat = req.query.lat !== undefined ? Number(req.query.lat) : undefined;
   const lng = req.query.lng !== undefined ? Number(req.query.lng) : undefined;
   const radiusMiles =
@@ -79,6 +85,9 @@ doctorsRouter.get("/", (req, res) => {
   }
   if (gender) {
     list = list.filter((d) => d.gender === gender);
+  }
+  if (language) {
+    list = list.filter((d) => doctorSpeaksLanguage(d.languages, language));
   }
   if (
     lat !== undefined &&
@@ -188,11 +197,13 @@ doctorsRouter.post("/me/profile", requireDoctorAuth, (req, res) => {
       .filter(Boolean);
   }
   if (Array.isArray(updates.languages)) {
-    doc.languages = updates.languages.map((x: unknown) => String(x).trim()).filter(Boolean);
+    doc.languages = updates.languages
+      .map((x: unknown) => normalizeLanguageCode(String(x)))
+      .filter(Boolean);
   } else if (typeof updates.languages === "string") {
     doc.languages = updates.languages
       .split(",")
-      .map((x: string) => x.trim())
+      .map((x: string) => normalizeLanguageCode(x))
       .filter(Boolean);
   }
   if (Array.isArray(updates.locations)) {
