@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api/client";
+import {
+  DOCTOR_SUMMARY_KEY,
+  DOCTOR_TOKEN_KEY,
+  clearDoctorSession,
+  notifyDoctorAuthChanged,
+} from "../auth/doctorSession";
 import { StatusMessage } from "../components/StatusMessage";
 import { useI18n } from "../i18n/context";
 import { formatDateTime } from "../utils/formatTime";
@@ -10,13 +16,11 @@ import type {
   SlotGenerateResult,
 } from "../types";
 
-const TOKEN_KEY = "doctoresrd-doctor-token";
-const DOCTOR_KEY = "doctoresrd-doctor";
 
 function loadStored(): { token: string; doctor: DoctorSummary } | null {
   try {
-    const token = localStorage.getItem(TOKEN_KEY);
-    const raw = localStorage.getItem(DOCTOR_KEY);
+    const token = localStorage.getItem(DOCTOR_TOKEN_KEY);
+    const raw = localStorage.getItem(DOCTOR_SUMMARY_KEY);
     if (!token || !raw) return null;
     return { token, doctor: JSON.parse(raw) as DoctorSummary };
   } catch {
@@ -44,6 +48,11 @@ export function DoctorAreaPage() {
   const [websiteUrl, setWebsiteUrl] = useState(doctor?.websiteUrl ?? "");
   const [publicationsUrl, setPublicationsUrl] = useState(doctor?.publicationsUrl ?? "");
   const [instagramUrl, setInstagramUrl] = useState(doctor?.instagramUrl ?? "");
+  const [photoUrl, setPhotoUrl] = useState(doctor?.photoUrl ?? "");
+  const [bio, setBio] = useState("");
+  const [educationText, setEducationText] = useState("");
+  const [languagesText, setLanguagesText] = useState("");
+  const [gender, setGender] = useState<"female"|"male"|"other">(doctor?.gender ?? "other");
   const [profileMsg, setProfileMsg] = useState<string | null>(null);
   const [profileErr, setProfileErr] = useState<string | null>(null);
   const [profileBusy, setProfileBusy] = useState(false);
@@ -69,9 +78,12 @@ export function DoctorAreaPage() {
     setWebsiteUrl(doc.websiteUrl ?? "");
     setPublicationsUrl(doc.publicationsUrl ?? "");
     setInstagramUrl(doc.instagramUrl ?? "");
+    setPhotoUrl(doc.photoUrl ?? "");
+    setGender(doc.gender);
     try {
-      localStorage.setItem(TOKEN_KEY, tok);
-      localStorage.setItem(DOCTOR_KEY, JSON.stringify(doc));
+      localStorage.setItem(DOCTOR_TOKEN_KEY, tok);
+      localStorage.setItem(DOCTOR_SUMMARY_KEY, JSON.stringify(doc));
+    notifyDoctorAuthChanged();
     } catch {
       /* ignore */
     }
@@ -84,12 +96,7 @@ export function DoctorAreaPage() {
     setGenResult(null);
     setBilling(null);
     setBillingMsg(null);
-    try {
-      localStorage.removeItem(TOKEN_KEY);
-      localStorage.removeItem(DOCTOR_KEY);
-    } catch {
-      /* ignore */
-    }
+    clearDoctorSession();
   };
 
   const loadBookings = useCallback(
@@ -134,6 +141,18 @@ export function DoctorAreaPage() {
     if (token) {
       void loadBookings(token);
       void loadBilling(token);
+      void api.getMyProfile(token).then((full) => {
+        setBio(full.bio ?? "");
+        setEducationText((full.education ?? []).join("\n"));
+        setLanguagesText((full.languages ?? []).join(", "));
+        setPhotoUrl(full.photoUrl ?? "");
+        setWebsiteUrl(full.websiteUrl ?? "");
+        setPublicationsUrl(full.publicationsUrl ?? "");
+        setInstagramUrl(full.instagramUrl ?? "");
+        setGender(full.gender);
+        setName(full.name);
+        setCity(full.city);
+      }).catch(() => undefined);
     }
   }, [token, loadBookings, loadBilling]);
 
@@ -181,12 +200,13 @@ export function DoctorAreaPage() {
     setProfileMsg(null);
     try {
       const updated = await api.updateMyProfile(
-        { name, city, websiteUrl, publicationsUrl, instagramUrl },
+        { name, city, websiteUrl, publicationsUrl, instagramUrl, photoUrl, bio, gender, education: educationText, languages: languagesText },
         token
       );
       setDoctor(updated);
       try {
-        localStorage.setItem(DOCTOR_KEY, JSON.stringify(updated));
+        localStorage.setItem(DOCTOR_SUMMARY_KEY, JSON.stringify(updated));
+        notifyDoctorAuthChanged();
       } catch {
         /* ignore */
       }
@@ -406,6 +426,44 @@ export function DoctorAreaPage() {
               placeholder="https://instagram.com/..."
               value={instagramUrl}
               onChange={(e) => setInstagramUrl(e.target.value)}
+            />
+          </label>
+          <label>
+            {t("photoUrl")}
+            <input
+              type="url"
+              inputMode="url"
+              value={photoUrl}
+              onChange={(e) => setPhotoUrl(e.target.value)}
+            />
+          </label>
+          <label>
+            {t("gender")}
+            <select value={gender} onChange={(e) => setGender(e.target.value as "female"|"male"|"other")}>
+              <option value="female">{t("genderFemale")}</option>
+              <option value="male">{t("genderMale")}</option>
+              <option value="other">{t("genderOther")}</option>
+            </select>
+          </label>
+          <label>
+            {t("about")}
+            <textarea rows={3} value={bio} onChange={(e) => setBio(e.target.value)} />
+          </label>
+          <label>
+            {t("education")}
+            <textarea
+              rows={3}
+              placeholder={t("educationHint")}
+              value={educationText}
+              onChange={(e) => setEducationText(e.target.value)}
+            />
+          </label>
+          <label>
+            {t("languages")}
+            <input
+              placeholder={t("languagesHint")}
+              value={languagesText}
+              onChange={(e) => setLanguagesText(e.target.value)}
             />
           </label>
           {profileErr && (

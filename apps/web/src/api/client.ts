@@ -164,11 +164,14 @@ export const api = {
       token
     ),
 
+  getMyProfile: (token: string) =>
+    request<DoctorProfile>("/doctors/me", {}, token),
+
   updateMyProfile: (
     updates: Record<string, unknown>,
     token: string
   ) =>
-    request<DoctorSummary>(
+    request<DoctorProfile>(
       "/doctors/me/profile",
       { method: "POST", body: JSON.stringify(updates) },
       token

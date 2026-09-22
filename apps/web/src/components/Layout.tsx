@@ -1,9 +1,25 @@
+import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { useI18n } from "../i18n/context";
 import { api } from "../api/client";
+import {
+  DOCTOR_AUTH_EVENT,
+  isDoctorLoggedIn,
+} from "../auth/doctorSession";
 
 export function Layout() {
   const { t, toggleLang, lang } = useI18n();
+  const [loggedIn, setLoggedIn] = useState(() => isDoctorLoggedIn());
+
+  useEffect(() => {
+    const sync = () => setLoggedIn(isDoctorLoggedIn());
+    window.addEventListener(DOCTOR_AUTH_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(DOCTOR_AUTH_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
 
   return (
     <div className="app-shell">
@@ -23,7 +39,7 @@ export function Layout() {
               to="/doctor"
               className={({ isActive }) => (isActive ? "active" : "")}
             >
-              {t("navDoctor")}
+              {loggedIn ? t("navProfile") : t("navDoctor")}
             </NavLink>
             <button
               type="button"
@@ -41,8 +57,7 @@ export function Layout() {
       </main>
       <footer className="site-footer">
         <p>
-          {t("appName")} · API{" "}
-          <code>{api.baseUrl}</code>
+          {t("appName")} · API <code>{api.baseUrl}</code>
         </p>
       </footer>
     </div>
