@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../api/client";
+import {
+  clearAdminSession,
+  getAdminToken,
+  setAdminToken,
+} from "../auth/adminSession";
 import { StatusMessage } from "../components/StatusMessage";
 import type { DictKey } from "../i18n/dict";
 import { useI18n } from "../i18n/context";
 import type { DoctorSummary } from "../types";
-
-const ADMIN_TOKEN_KEY = "doctoresrd_admin_token";
 
 function verificationLabel(
   status: DoctorSummary["verificationStatus"],
@@ -26,13 +29,7 @@ function verificationLabel(
 
 export function AdminPage() {
   const { t, lang } = useI18n();
-  const [token, setToken] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem(ADMIN_TOKEN_KEY);
-    } catch {
-      return null;
-    }
-  });
+  const [token, setToken] = useState<string | null>(() => getAdminToken());
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
@@ -57,11 +54,7 @@ export function AdminPage() {
         setRows(null);
         if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
           setToken(null);
-          try {
-            localStorage.removeItem(ADMIN_TOKEN_KEY);
-          } catch {
-            /* ignore */
-          }
+          clearAdminSession();
         }
         setActionErr(e instanceof ApiError ? e.message : t("errorGeneric"));
       } finally {
@@ -100,11 +93,7 @@ export function AdminPage() {
     setLoginErr(null);
     try {
       const res = await api.adminLogin(username.trim(), password);
-      try {
-        localStorage.setItem(ADMIN_TOKEN_KEY, res.token);
-      } catch {
-        /* ignore */
-      }
+      setAdminToken(res.token);
       setPassword("");
       setToken(res.token);
     } catch (err) {
@@ -118,11 +107,7 @@ export function AdminPage() {
     setToken(null);
     setRows(null);
     setSelectedId(null);
-    try {
-      localStorage.removeItem(ADMIN_TOKEN_KEY);
-    } catch {
-      /* ignore */
-    }
+    clearAdminSession();
   }
 
   async function resolve(doctorId: string, action: "approve" | "reject") {

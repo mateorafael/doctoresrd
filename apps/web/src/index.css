@@ -990,6 +990,14 @@ textarea:focus {
 
 
 /* Admin */
+.admin-shell .admin-header .logo {
+  cursor: default;
+  pointer-events: none;
+}
+.admin-shell .site-main {
+  max-width: 1100px;
+}
+
 .badge-urgent {
   background: #ffe8e6;
   color: #9b1c1c;
