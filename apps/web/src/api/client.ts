@@ -129,6 +129,7 @@ export const api = {
     comment: string;
     patientDisplayName: string;
     bookingId?: string;
+    tags?: string[];
   }) =>
     request<Review>("/reviews", {
       method: "POST",
@@ -179,6 +180,23 @@ export const api = {
 
   getMyBookings: (token: string) =>
     request<Booking[]>("/doctors/me/bookings", {}, token),
+
+  uploadMyPhoto: (
+    token: string,
+    payload: { mimeType: string; dataBase64: string; filename?: string }
+  ) =>
+    request<{ photoUrl: string }>(
+      "/doctors/me/photo",
+      { method: "POST", body: JSON.stringify(payload) },
+      token
+    ),
+
+  verifyLicense: (token: string) =>
+    request<{ licenseVerifiedUntil: string; message: string }>(
+      "/billing/verify-license",
+      { method: "POST", body: JSON.stringify({}) },
+      token
+    ),
 
   generateSlots: (token: string, body?: { days?: number }) =>
     request<SlotGenerateResult>(

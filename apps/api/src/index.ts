@@ -2,6 +2,7 @@ import "dotenv/config";
 import { useFakeData } from "./db/prisma";
 import cors from "cors";
 import express from "express";
+import path from "path";
 import { getAllowedCorsOrigins } from "./config/origins";
 import { adminRouter } from "./routes/admin";
 import { authRouter } from "./routes/auth";
@@ -45,7 +46,8 @@ app.post(
   }
 );
 
-app.use(express.json());
+app.use(express.json({ limit: "8mb" }));
+app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
 
 app.get("/health", (_req, res) => {
   res.json({

@@ -14,6 +14,7 @@ import type {
   Booking,
   DoctorSummary,
   SlotGenerateResult,
+  Specialty,
 } from "../types";
 
 
@@ -53,6 +54,10 @@ export function DoctorAreaPage() {
   const [educationText, setEducationText] = useState("");
   const [languagesText, setLanguagesText] = useState("");
   const [gender, setGender] = useState<"female"|"male"|"other">(doctor?.gender ?? "other");
+  const [specialties, setSpecialties] = useState<Specialty[]>([]);
+  const [specialtyId, setSpecialtyId] = useState(doctor?.specialtyId ?? "");
+  const [subspecialtyId, setSubspecialtyId] = useState(doctor?.subspecialtyId ?? "");
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [profileMsg, setProfileMsg] = useState<string | null>(null);
   const [profileErr, setProfileErr] = useState<string | null>(null);
   const [profileBusy, setProfileBusy] = useState(false);
@@ -138,6 +143,10 @@ export function DoctorAreaPage() {
   );
 
   useEffect(() => {
+    void api.getSpecialties().then(setSpecialties).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
     if (token) {
       void loadBookings(token);
       void loadBilling(token);
@@ -152,6 +161,8 @@ export function DoctorAreaPage() {
         setGender(full.gender);
         setName(full.name);
         setCity(full.city);
+        setSpecialtyId(full.specialtyId ?? "");
+        setSubspecialtyId(full.subspecialtyId ?? "");
       }).catch(() => undefined);
     }
   }, [token, loadBookings, loadBilling]);
@@ -200,7 +211,7 @@ export function DoctorAreaPage() {
     setProfileMsg(null);
     try {
       const updated = await api.updateMyProfile(
-        { name, city, websiteUrl, publicationsUrl, instagramUrl, photoUrl, bio, gender, education: educationText, languages: languagesText },
+        { name, city, websiteUrl, publicationsUrl, instagramUrl, bio, gender, education: educationText, languages: languagesText, specialtyId, subspecialtyId },
         token
       );
       setDoctor(updated);
@@ -429,14 +440,79 @@ export function DoctorAreaPage() {
             />
           </label>
           <label>
-            {t("photoUrl")}
-            <input
-              type="url"
-              inputMode="url"
-              value={photoUrl}
-              onChange={(e) => setPhotoUrl(e.target.value)}
-            />
+            {t("specialty")}
+            <select
+              value={specialtyId}
+              onChange={(e) => {
+                setSpecialtyId(e.target.value);
+                setSubspecialtyId("");
+              }}
+              required
+            >
+              <option value="">{t("allSpecialties")}</option>
+              {specialties.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {lang === "es" ? s.nameEs : s.name}
+                </option>
+              ))}
+            </select>
           </label>
+          <label>
+            {t("subspecialty")}
+            <select
+              value={subspecialtyId}
+              onChange={(e) => setSubspecialtyId(e.target.value)}
+              disabled={!specialties.find((s) => s.id === specialtyId)?.subspecialties.length}
+            >
+              <option value="">{t("allSpecialties")}</option>
+              {(specialties.find((s) => s.id === specialtyId)?.subspecialties ?? []).map((sub) => (
+                <option key={sub.id} value={sub.id}>
+                  {lang === "es" ? sub.nameEs : sub.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="photo-upload">
+            {photoUrl ? (
+              <img className="photo-preview" src={photoUrl} alt="" />
+            ) : null}
+            <label className="btn btn-secondary file-btn">
+              {photoBusy ? t("loading") : photoUrl ? t("changePhoto") : t("uploadPhoto")}
+              <input
+                type="file"
+                accept="image/*"
+                hidden
+                disabled={!token || photoBusy}
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!file || !token) return;
+                  setPhotoBusy(true);
+                  setProfileErr(null);
+                  try {
+                    const dataBase64 = await new Promise<string>((resolve, reject) => {
+                      const reader = new FileReader();
+                      reader.onload = () => resolve(String(reader.result || ""));
+                      reader.onerror = () => reject(new Error("read failed"));
+                      reader.readAsDataURL(file);
+                    });
+                    const res = await api.uploadMyPhoto(token, {
+                      mimeType: file.type || "image/jpeg",
+                      dataBase64,
+                      filename: file.name,
+                    });
+                    setPhotoUrl(res.photoUrl);
+                    setDoctor((prev) => (prev ? { ...prev, photoUrl: res.photoUrl } : prev));
+                    setProfileMsg(t("profileSaved"));
+                  } catch (err) {
+                    setProfileErr(err instanceof ApiError ? err.message : t("errorGeneric"));
+                  } finally {
+                    setPhotoBusy(false);
+                  }
+                }}
+              />
+            </label>
+          </div>
           <label>
             {t("gender")}
             <select value={gender} onChange={(e) => setGender(e.target.value as "female"|"male"|"other")}>
@@ -482,7 +558,49 @@ export function DoctorAreaPage() {
         </form>
       </section>
 
+      
       <section className="card">
+        <h2>{t("verifyLicense")}</h2>
+        {doctor.licenseVerifiedUntil && new Date(doctor.licenseVerifiedUntil) > new Date() ? (
+          <p className="muted">
+            {t("verifiedUntil")}:{" "}
+            {new Date(doctor.licenseVerifiedUntil).toLocaleDateString(
+              lang === "es" ? "es-DO" : "en-US"
+            )}
+          </p>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={billingBusy}
+            onClick={async () => {
+              if (!token) return;
+              setBillingBusy(true);
+              setBillingErr(null);
+              setBillingMsg(null);
+              try {
+                const res = await api.verifyLicense(token);
+                setDoctor((prev) =>
+                  prev
+                    ? { ...prev, licenseVerifiedUntil: res.licenseVerifiedUntil }
+                    : prev
+                );
+                setBillingMsg(res.message || t("verifyLicenseOk"));
+              } catch (err) {
+                setBillingErr(
+                  err instanceof ApiError ? err.message : t("errorGeneric")
+                );
+              } finally {
+                setBillingBusy(false);
+              }
+            }}
+          >
+            {t("verifyLicense")}
+          </button>
+        )}
+      </section>
+
+<section className="card">
         <h2>{t("generateSlots")}</h2>
         <button
           type="button"

@@ -8,6 +8,7 @@ import {
   startSubscribeCheckout,
 } from "../services/billing";
 import { paymentEvents } from "../data/billingStore";
+import { getDoctor } from "../data/fake";
 import { getPrimaryFrontendUrl } from "../config/origins";
 
 export const billingRouter = Router();
@@ -108,3 +109,20 @@ export async function billingWebhookHandler(
 export function billingModeInfo() {
   return { mode: getBillingMode() };
 }
+
+billingRouter.post("/verify-license", requireDoctorAuth, (req, res) => {
+  const doctorId = req.auth!.sub;
+  const doc = getDoctor(doctorId);
+  if (!doc) {
+    res.status(404).json({ error: "Doctor not found", code: "DOCTOR_NOT_FOUND" });
+    return;
+  }
+  const until = new Date();
+  until.setFullYear(until.getFullYear() + 1);
+  doc.licenseVerifiedUntil = until.toISOString();
+  res.json({
+    mode: "fake",
+    licenseVerifiedUntil: doc.licenseVerifiedUntil,
+    message: "Licencia verificada por 1 año (modo demo).",
+  });
+});
