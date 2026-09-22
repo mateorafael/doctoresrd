@@ -1,6 +1,7 @@
-import { Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api/client";
+import { setAdminToken } from "../auth/adminSession";
 import {
   DOCTOR_SUMMARY_KEY,
   DOCTOR_TOKEN_KEY,
@@ -38,6 +39,7 @@ function loadStored(): { token: string; doctor: DoctorSummary } | null {
 
 export function DoctorAreaPage() {
   const { t, lang } = useI18n();
+  const navigate = useNavigate();
   const stored = loadStored();
   const [token, setToken] = useState<string | null>(stored?.token ?? null);
   const [doctor, setDoctor] = useState<DoctorSummary | null>(
@@ -270,6 +272,17 @@ export function DoctorAreaPage() {
     setLoginBusy(true);
     setLoginError(null);
     try {
+      // Same portal: if credentials match admin, go to /admin (not doctor session).
+      try {
+        const adminRes = await api.adminLogin(email.trim(), password);
+        clearDoctorSession();
+        setAdminToken(adminRes.token);
+        navigate("/admin", { replace: true });
+        return;
+      } catch {
+        /* not admin — continue as doctor login */
+      }
+
       const res = await api.doctorLogin(email, password);
       if (!res.doctor) {
         setLoginError(t("errorGeneric"));
@@ -447,7 +460,7 @@ export function DoctorAreaPage() {
           <label>
             {t("email")}
             <input
-              type="email"
+              type={mode === "login" ? "text" : "email"}
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -497,14 +510,9 @@ export function DoctorAreaPage() {
     <div className="page">
       <div className="page-head">
         <h1>{t("doctorPortal")}</h1>
-        <div style={{ display: "flex", gap: "0.5rem" }}>
-          <Link to="/admin" className="btn btn-secondary">
-            {t("adminPortal")}
-          </Link>
-          <button type="button" className="btn btn-secondary" onClick={logout}>
-            {t("logout")}
-          </button>
-        </div>
+        <button type="button" className="btn btn-secondary" onClick={logout}>
+          {t("logout")}
+        </button>
       </div>
       <p className="muted">
         {doctor.name} · {doctor.email ?? email}
