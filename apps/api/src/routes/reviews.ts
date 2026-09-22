@@ -1,5 +1,6 @@
 import { Router } from "express";
 import type { Review } from "@doctoresrd/shared";
+import { sanitizeReviewTags } from "@doctoresrd/shared";
 import { getDoctor, isPubliclyListed, nextId, reviews } from "../data/fake";
 
 export const reviewsRouter = Router();
@@ -8,17 +9,21 @@ reviewsRouter.post("/", (req, res) => {
   const { doctorId, stars, comment, patientDisplayName, bookingId, tags } =
     req.body ?? {};
 
-  if (!doctorId || stars === undefined || !comment || !patientDisplayName) {
+  if (!doctorId || !comment || !patientDisplayName) {
     res.status(400).json({
-      error: "doctorId, stars, comment, and patientDisplayName are required",
+      error: "doctorId, comment, and patientDisplayName are required",
     });
     return;
   }
 
-  const starNum = Number(stars);
-  if (!Number.isInteger(starNum) || starNum < 1 || starNum > 5) {
-    res.status(400).json({ error: "stars must be an integer 1–5" });
-    return;
+  // Stars are optional/legacy — product is tag + text only. Accept if provided.
+  let starNum: number | undefined;
+  if (stars !== undefined && stars !== null && stars !== "") {
+    starNum = Number(stars);
+    if (!Number.isInteger(starNum) || starNum < 1 || starNum > 5) {
+      res.status(400).json({ error: "stars must be an integer 1–5 when provided" });
+      return;
+    }
   }
 
   const doc = getDoctor(String(doctorId));
@@ -26,6 +31,8 @@ reviewsRouter.post("/", (req, res) => {
     res.status(404).json({ error: "Doctor not found" });
     return;
   }
+
+  const cleanTags = sanitizeReviewTags(tags);
 
   const review: Review = {
     id: nextId("rev"),
@@ -35,11 +42,13 @@ reviewsRouter.post("/", (req, res) => {
     patientDisplayName: String(patientDisplayName),
     bookingId: bookingId ? String(bookingId) : undefined,
     createdAt: new Date().toISOString(),
-    tags: Array.isArray(tags)
-      ? tags.map((x: unknown) => String(x)).filter(Boolean)
-      : [],
+    tags: cleanTags,
   };
 
   reviews.push(review);
+
+  // Keep ratingsCount as review count for "N reviews" links (not star average).
+  doc.ratingsCount = reviews.filter((r) => r.doctorId === doc.id).length;
+
   res.status(201).json(review);
 });

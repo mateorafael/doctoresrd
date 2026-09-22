@@ -76,10 +76,3 @@ export const SPECIALTY_CATALOG: Specialty[] = [
   ]),
 ];
 
-export const REVIEW_TAG_IDS = ["puntualidad", "amabilidad", "explicacion"] as const;
-export type ReviewTagId = (typeof REVIEW_TAG_IDS)[number];
-
-export const HIGHLY_RATED_MIN_COUNT = 10;
-export const HIGHLY_RATED_MIN_AVG = 4.5;
-export const PUNCTUAL_TAG = "puntualidad";
-export const PUNCTUAL_MIN_REVIEWS = 3;

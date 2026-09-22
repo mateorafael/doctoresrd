@@ -7,7 +7,8 @@
  *    pending / none / rejected (only "verified" counts).
  * 3. Among boosted peers, sort by ascending scheduleFullness (0=empty → 1=full)
  *    so less-full schedules rise (fairness).
- * 4. Non-boosted follow, sorted by rating desc then distance asc (when coords given).
+ * 4. Non-boosted follow, sorted by scheduleFullness asc then distance asc
+ *    (when coords given). Star average is NOT used for ranking.
  */
 
 export type RankableDoctor = {
@@ -15,7 +16,8 @@ export type RankableDoctor = {
   isBoosted: boolean;
   /** 0–1 fraction of near-term slots already booked. */
   scheduleFullness: number;
-  ratingsAvg: number;
+  /** @deprecated Unused in ranking; kept optional for callers that still pass it. */
+  ratingsAvg?: number;
   /** Optional distance in miles from search origin; Infinity if unknown. */
   distanceMiles?: number;
   /**
@@ -56,15 +58,12 @@ export function sortDoctorsByBoostFairness<T extends RankableDoctor>(
     if (a.isBoosted && b.isBoosted) {
       const fullness = a.scheduleFullness - b.scheduleFullness;
       if (fullness !== 0) return fullness;
-      // Stable tie-break: higher rating, then id
-      const rating = b.ratingsAvg - a.ratingsAvg;
-      if (rating !== 0) return rating;
       return a.id.localeCompare(b.id);
     }
 
-    // Non-boosted: rating desc, then distance asc
-    const rating = b.ratingsAvg - a.ratingsAvg;
-    if (rating !== 0) return rating;
+    // Non-boosted: less-full schedules first, then distance
+    const fullness = a.scheduleFullness - b.scheduleFullness;
+    if (fullness !== 0) return fullness;
 
     if (useDistance) {
       const da = a.distanceMiles ?? Number.POSITIVE_INFINITY;

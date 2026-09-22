@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "reviews" ALTER COLUMN "stars" SET DEFAULT 0;
+ALTER TABLE "reviews" ADD COLUMN IF NOT EXISTS "tags" TEXT[] DEFAULT ARRAY[]::TEXT[];

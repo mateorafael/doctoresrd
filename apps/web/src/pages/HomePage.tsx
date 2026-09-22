@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import { StatusMessage } from "../components/StatusMessage";
-import { StarRating } from "../components/StarRating";
 import { useI18n } from "../i18n/context";
 import type { DoctorSummary, Specialty } from "../types";
 import { doctorSpecialtyLine } from "../utils/specialtyLabels";
@@ -20,7 +19,6 @@ export function HomePage() {
   const [specialty, setSpecialty] = useState("");
   const [subspecialty, setSubspecialty] = useState("");
   const [gender, setGender] = useState("");
-  const [minRating, setMinRating] = useState("");
 
   const selectedSpec = specialties.find((s) => s.id === specialty);
 
@@ -35,7 +33,6 @@ export function HomePage() {
         specialty: specialty || undefined,
         subspecialty: subspecialty || undefined,
         gender: gender || undefined,
-        minRating: minRating ? Number(minRating) : undefined,
       });
       setDoctors(list);
     } catch (e) {
@@ -44,7 +41,7 @@ export function HomePage() {
     } finally {
       setLoading(false);
     }
-  }, [nameQ, city, specialty, subspecialty, gender, minRating, t]);
+  }, [nameQ, city, specialty, subspecialty, gender, t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -72,7 +69,6 @@ export function HomePage() {
     setSpecialty("");
     setSubspecialty("");
     setGender("");
-    setMinRating("");
     setHasSearched(false);
     setDoctors(null);
     setError(null);
@@ -151,15 +147,6 @@ export function HomePage() {
               <option value="other">{t("genderOther")}</option>
             </select>
           </label>
-          <label>
-            {t("minRating")}
-            <select value={minRating} onChange={(e) => setMinRating(e.target.value)}>
-              <option value="">{t("genderAny")}</option>
-              <option value="3">3+</option>
-              <option value="4">4+</option>
-              <option value="4.5">4.5+</option>
-            </select>
-          </label>
         </div>
         <div className="filter-actions">
           <button type="submit" className="btn btn-primary">
@@ -223,12 +210,11 @@ export function HomePage() {
                           {doctorSpecialtyLine(d, lang, specialties)}
                         </p>
                         <p className="muted">{d.city}</p>
-                        <p className="rating-line">
-                          <StarRating value={d.ratingsAvg} />
-                          <span>
-                            {d.ratingsAvg.toFixed(1)} ({d.ratingsCount} {t("reviews")})
-                          </span>
-                        </p>
+                        {d.ratingsCount > 0 ? (
+                          <p className="muted small">
+                            {d.ratingsCount} {t("reviews")}
+                          </p>
+                        ) : null}
                       </div>
                     </div>
                   </Link>
