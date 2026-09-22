@@ -3,12 +3,18 @@
  *
  * BILLING_MODE=fake when STRIPE_SECRET_KEY is empty (default).
  * When Stripe keys are present, creates Checkout Sessions and processes webhooks.
- * Doctor.subscriptionStatus / isBoosted (and boostExpiresAt later via Prisma).
+ * Doctor.subscriptionStatus / isBoosted / boostExpiresAt (24h from purchase).
  */
 import Stripe from "stripe";
-import { EXEQUATUR_VERIFY_AMOUNT_DOP, MONTHLY_SUBSCRIPTION_AMOUNT_DOP } from "@doctoresrd/shared";
+import {
+  BOOST_AMOUNT_DOP,
+  BOOST_DURATION_MS,
+  EXEQUATUR_VERIFY_AMOUNT_DOP,
+  MONTHLY_SUBSCRIPTION_AMOUNT_DOP,
+} from "@doctoresrd/shared";
 import { getDoctor, specialties } from "../data/fake";
 import { logPaymentEvent } from "../data/billingStore";
+import { isBoostActive } from "./boostFairness";
 
 export type BillingMode = "fake" | "stripe";
 
@@ -26,7 +32,6 @@ function getStripe(): Stripe | null {
   return new Stripe(key, { apiVersion: "2026-08-26.dahlia" });
 }
 
-const BOOST_DAYS = 30;
 
 export type BillingStatus = {
   mode: BillingMode;
@@ -36,15 +41,20 @@ export type BillingStatus = {
   boostExpiresAt: string | null;
 };
 
+export function computeBoostExpiry(from: Date = new Date()): Date {
+  return new Date(from.getTime() + BOOST_DURATION_MS);
+}
+
 export function getDoctorBillingStatus(doctorId: string): BillingStatus | null {
   const doc = getDoctor(doctorId);
   if (!doc) return null;
+  const boostExpiresAt = doc.boostExpiresAt ?? null;
   return {
     mode: getBillingMode(),
     doctorId,
     subscriptionStatus: doc.subscriptionStatus,
-    isBoosted: doc.isBoosted,
-    boostExpiresAt: null,
+    isBoosted: isBoostActive(doc.isBoosted, boostExpiresAt),
+    boostExpiresAt,
   };
 }
 
@@ -66,22 +76,25 @@ export function fakeSubscribe(doctorId: string) {
   return getDoctorBillingStatus(doctorId)!;
 }
 
-/** Fake: immediately enable boost. */
-export function fakeBoost(doctorId: string) {
+/** Fake: charge RD$100 and enable boost for 24 hours. */
+export function fakeBoost(doctorId: string, now: Date = new Date()) {
   const doc = getDoctor(doctorId);
   if (!doc) throw Object.assign(new Error("Doctor not found"), { code: "DOCTOR_NOT_FOUND" });
+  const expires = computeBoostExpiry(now);
   doc.isBoosted = true;
-  const expires = new Date();
-  expires.setDate(expires.getDate() + BOOST_DAYS);
+  doc.boostExpiresAt = expires.toISOString();
   logPaymentEvent({
     doctorId,
     type: "fake.boost",
-    payload: { isBoosted: true, boostExpiresAt: expires.toISOString() },
+    payload: {
+      isBoosted: true,
+      boostExpiresAt: expires.toISOString(),
+      amount: BOOST_AMOUNT_DOP,
+      currency: "DOP",
+      durationMs: BOOST_DURATION_MS,
+    },
   });
-  return {
-    ...getDoctorBillingStatus(doctorId)!,
-    boostExpiresAt: expires.toISOString(),
-  };
+  return getDoctorBillingStatus(doctorId)!;
 }
 
 export type CheckoutResult =
@@ -152,7 +165,7 @@ export async function startBoostCheckout(
     return {
       mode: "fake",
       status,
-      message: "Fake boost: listing boost marked active (no Stripe charge).",
+      message: `Fake boost: RD$${BOOST_AMOUNT_DOP}/día — destacado por 24 horas (sin cargo Stripe).`,
     };
   }
 
@@ -225,7 +238,9 @@ function applyCheckoutCompleted(session: {
   }
 
   if (kind === "boost") {
+    const expires = computeBoostExpiry();
     doc.isBoosted = true;
+    doc.boostExpiresAt = expires.toISOString();
   } else {
     doc.subscriptionStatus = "active";
     doc.active = true;
@@ -235,7 +250,14 @@ function applyCheckoutCompleted(session: {
     doctorId,
     type: "checkout.session.completed",
     stripeEventId: session.id ?? null,
-    payload: { kind, subscriptionStatus: doc.subscriptionStatus, isBoosted: doc.isBoosted },
+    payload: {
+      kind,
+      subscriptionStatus: doc.subscriptionStatus,
+      isBoosted: doc.isBoosted,
+      boostExpiresAt: doc.boostExpiresAt ?? null,
+      amount: kind === "boost" ? BOOST_AMOUNT_DOP : undefined,
+      currency: kind === "boost" ? "DOP" : undefined,
+    },
   });
 }
 

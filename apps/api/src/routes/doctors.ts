@@ -17,7 +17,7 @@ import {
   refreshScheduleFullness,
 } from "../data/slotStore";
 import { DEFAULT_GENERATE_DAYS } from "../services/constants";
-import { sortDoctorsByBoostFairness } from "../services/boostFairness";
+import { isBoostActive, sortDoctorsByBoostFairness } from "../services/boostFairness";
 import { requireDoctorAuth } from "../middleware/auth";
 
 export const doctorsRouter = Router();
@@ -99,6 +99,7 @@ doctorsRouter.get("/", (req, res) => {
     !Number.isNaN(lat) &&
     !Number.isNaN(lng);
 
+  const now = new Date();
   const rankable = list.map((d) => {
     let dist: number | undefined;
     if (hasOrigin) {
@@ -108,6 +109,7 @@ doctorsRouter.get("/", (req, res) => {
     }
     return {
       ...d,
+      isBoosted: isBoostActive(d.isBoosted, d.boostExpiresAt, now),
       distanceMiles: dist,
       exequaturVerified: d.verificationStatus === "verified",
     };

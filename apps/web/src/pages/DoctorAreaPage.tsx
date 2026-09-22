@@ -380,9 +380,13 @@ export function DoctorAreaPage() {
           <strong>
             {(billing?.isBoosted ?? doctor.isBoosted) ? t("yes") : t("no")}
           </strong>
+          {billing?.boostExpiresAt && (billing?.isBoosted ?? doctor.isBoosted)
+            ? ` · ${t("boostExpires")}: ${new Date(billing.boostExpiresAt).toLocaleString()}`
+            : ""}
           {billing?.mode ? ` · mode=${billing.mode}` : ""}
         </p>
         <p className="muted small">{t("subscribeHint")}</p>
+        <p className="muted small">{t("boostHint")}</p>
         {(billing?.subscriptionStatus ?? doctor.subscriptionStatus) !== "active" && (
           <StatusMessage kind="error">{t("profileNotPublic")}</StatusMessage>
         )}

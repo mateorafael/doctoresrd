@@ -154,7 +154,7 @@ curl 'http://localhost:3001/doctors/doc-1/slots'
 ### Boost fairness
 
 - Pure sort: `sortDoctorsByBoostFairness` in `apps/api/src/services/boostFairness.ts`
-- Used by `GET /doctors`: **boosted first** (ascending `scheduleFullness`), then non-boosted by **rating desc** and **distance asc** (when `lat`/`lng` provided)
+- Used by `GET /doctors`: **boosted first** (only while `boostExpiresAt > now`; ascending `scheduleFullness`), then non-boosted by **rating desc** and **distance asc** (when `lat`/`lng` provided)
 - `scheduleFullness` refreshed from near-term slot store when slots exist
 
 ### Booking failure paths
@@ -220,7 +220,7 @@ New doctors can `POST /auth/doctor/register` — they are added to the in-memory
 When `STRIPE_SECRET_KEY` is empty (or `BILLING_MODE=fake`):
 
 - `POST /billing/subscribe` → sets `subscriptionStatus: "active"` immediately
-- `POST /billing/boost` → sets `isBoosted: true` immediately
+- `POST /billing/boost` → RD$100 / day; sets `isBoosted: true` and `boostExpiresAt` to now+24h
 - Each action appends an in-memory **PaymentEvent** (shape documented for Prisma `PaymentEvent`)
 
 No real charges. Safe to merge and demo offline.

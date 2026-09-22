@@ -59,6 +59,8 @@ export type DoctorSummary = {
   ratingsAvg: number;
   ratingsCount: number;
   isBoosted: boolean;
+  /** ISO timestamp when the current boost ends; inactive when <= now. */
+  boostExpiresAt?: string | null;
   /** 0–1 fraction of near-term slots already booked (fairness demo). */
   scheduleFullness: number;
   active: boolean;
@@ -76,6 +78,18 @@ export const EXEQUATUR_VERIFY_AMOUNT_DOP = 500;
 
 /** Monthly doctor subscription fee (Dominican pesos). */
 export const MONTHLY_SUBSCRIPTION_AMOUNT_DOP = 200;
+
+/** Listing boost fee (Dominican pesos) per day — RD$100.00 DOP. */
+export const BOOST_AMOUNT_DOP = 100;
+
+/**
+ * Stripe minor units for RD$100.00 DOP (centavos).
+ * Configure STRIPE_PRICE_BOOST as a one-time DOP price of 100.00 (unit_amount 10000).
+ */
+export const BOOST_AMOUNT_STRIPE_CENTAVOS = 10000;
+
+/** Boost duration from purchase/activation (24 hours). */
+export const BOOST_DURATION_MS = 24 * 60 * 60 * 1000;
 
 export type DoctorProfile = DoctorSummary & {
   bio?: string;
