@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api/client";
 import { StatusMessage } from "../components/StatusMessage";
 import { useI18n } from "../i18n/context";
+import { formatDateTime } from "../utils/formatTime";
 import type {
   BillingStatus,
   Booking,
@@ -24,7 +25,7 @@ function loadStored(): { token: string; doctor: DoctorSummary } | null {
 }
 
 export function DoctorAreaPage() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const stored = loadStored();
   const [token, setToken] = useState<string | null>(stored?.token ?? null);
   const [doctor, setDoctor] = useState<DoctorSummary | null>(
@@ -443,7 +444,7 @@ export function DoctorAreaPage() {
               <tbody>
                 {bookings.map((b) => (
                   <tr key={b.id}>
-                    <td>{new Date(b.start).toLocaleString()}</td>
+                    <td>{formatDateTime(b.start, lang)}</td>
                     <td>
                       {b.patientName}
                       <br />
