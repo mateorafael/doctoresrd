@@ -236,3 +236,10 @@ export {
   featuredReviewTags,
 } from "./reviewTags";
 export type { ReviewTagId, TagCount } from "./reviewTags";
+
+export {
+  LANGUAGE_CATALOG,
+  normalizeLanguageCode,
+  doctorSpeaksLanguage,
+} from "./languagesCatalog";
+export type { SpokenLanguage } from "./languagesCatalog";

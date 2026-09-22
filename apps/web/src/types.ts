@@ -145,6 +145,8 @@ export type DoctorSearchParams = {
   specialty?: string;
   subspecialty?: string;
   gender?: string;
+  /** Spoken language code (e.g. es, en, fr, ht). */
+  language?: string;
 };
 
 export type BillingStatus = {
