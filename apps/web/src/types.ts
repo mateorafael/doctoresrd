@@ -150,6 +150,12 @@ export type DoctorSearchParams = {
   gender?: string;
   /** Spoken language code (e.g. es, en, fr, ht). */
   language?: string;
+  /** User search origin latitude. */
+  lat?: number;
+  /** User search origin longitude. */
+  lng?: number;
+  /** Search radius in miles (API defaults to 5 when lat/lng present). */
+  radiusMiles?: number;
 };
 
 export type BillingStatus = {

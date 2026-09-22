@@ -94,6 +94,9 @@ export const api = {
         subspecialty: params.subspecialty,
         gender: params.gender,
         language: params.language,
+        lat: params.lat,
+        lng: params.lng,
+        radiusMiles: params.radiusMiles,
       })}`
     ),
 

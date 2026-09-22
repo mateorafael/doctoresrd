@@ -4,6 +4,8 @@ import {
   featuredReviewTags,
   doctorSpeaksLanguage,
   normalizeLanguageCode,
+  DEFAULT_SEARCH_RADIUS_MILES,
+  isUnlimitedSearchRadius,
 } from "@doctoresrd/shared";
 import { Router } from "express";
 import {
@@ -61,10 +63,18 @@ doctorsRouter.get("/", (req, res) => {
     : undefined;
   const lat = req.query.lat !== undefined ? Number(req.query.lat) : undefined;
   const lng = req.query.lng !== undefined ? Number(req.query.lng) : undefined;
+  const hasOriginCoords =
+    lat !== undefined &&
+    lng !== undefined &&
+    !Number.isNaN(lat) &&
+    !Number.isNaN(lng);
+  // When the client sends a search origin, default to 5 miles (not unlimited).
   const radiusMiles =
     req.query.radiusMiles !== undefined
       ? Number(req.query.radiusMiles)
-      : undefined;
+      : hasOriginCoords
+        ? DEFAULT_SEARCH_RADIUS_MILES
+        : undefined;
 
   refreshScheduleFullness();
 
@@ -98,17 +108,16 @@ doctorsRouter.get("/", (req, res) => {
   if (language) {
     list = list.filter((d) => doctorSpeaksLanguage(d.languages, language));
   }
+  // radiusMiles <= 0 ("Sin límite") keeps lat/lng for sorting but does not exclude by distance.
   if (
-    lat !== undefined &&
-    lng !== undefined &&
+    hasOriginCoords &&
     radiusMiles !== undefined &&
-    !Number.isNaN(lat) &&
-    !Number.isNaN(lng) &&
-    !Number.isNaN(radiusMiles)
+    !Number.isNaN(radiusMiles) &&
+    !isUnlimitedSearchRadius(radiusMiles)
   ) {
     list = list.filter((d) =>
       d.locations.some(
-        (loc) => distanceMiles(lat, lng, loc.lat, loc.lng) <= radiusMiles
+        (loc) => distanceMiles(lat!, lng!, loc.lat, loc.lng) <= radiusMiles
       )
     );
   }

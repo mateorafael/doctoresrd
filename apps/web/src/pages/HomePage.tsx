@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
+import {
+  DEFAULT_SEARCH_RADIUS_MILES,
+  SEARCH_RADIUS_OPTIONS_MILES,
+  SEARCH_RADIUS_UNLIMITED_MILES,
+} from "../utils/searchRadius";
 import { api, ApiError } from "../api/client";
 import { StatusMessage } from "../components/StatusMessage";
 import { useI18n } from "../i18n/context";
 import type { DoctorSummary, Specialty } from "../types";
+import { resolveUserLocation } from "../utils/geolocation";
 import { LANGUAGE_CATALOG } from "../utils/languagesCatalog";
 import { doctorSpecialtyLine } from "../utils/specialtyLabels";
 
@@ -14,6 +20,9 @@ export function HomePage() {
   const [hasSearched, setHasSearched] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [locationNote, setLocationNote] = useState<string | null>(null);
+  const [userLat, setUserLat] = useState<number | null>(null);
+  const [userLng, setUserLng] = useState<number | null>(null);
 
   const [nameQ, setNameQ] = useState("");
   const [city, setCity] = useState("");
@@ -21,6 +30,7 @@ export function HomePage() {
   const [subspecialty, setSubspecialty] = useState("");
   const [gender, setGender] = useState("");
   const [language, setLanguage] = useState("");
+  const [radiusMiles, setRadiusMiles] = useState(DEFAULT_SEARCH_RADIUS_MILES);
 
   const selectedSpec = specialties.find((s) => s.id === specialty);
 
@@ -28,7 +38,38 @@ export function HomePage() {
     setHasSearched(true);
     setLoading(true);
     setError(null);
+    setLocationNote(null);
+
     try {
+      const geo = await resolveUserLocation();
+      let lat: number | undefined;
+      let lng: number | undefined;
+
+      if (geo.status === "ok") {
+        lat = geo.lat;
+        lng = geo.lng;
+        setUserLat(lat);
+        setUserLng(lng);
+        setLocationNote(t("locationUsing"));
+      } else {
+        setUserLat(null);
+        setUserLng(null);
+        if (geo.status === "denied") {
+          setLocationNote(t("locationDenied"));
+        } else if (geo.status === "unsupported") {
+          setLocationNote(t("locationUnsupported"));
+        } else {
+          setLocationNote(t("locationUnavailable"));
+        }
+
+        const cityTrim = city.trim();
+        if (!cityTrim) {
+          setDoctors(null);
+          setError(t("locationNeedCity"));
+          return;
+        }
+      }
+
       const list = await api.searchDoctors({
         q: nameQ.trim() || undefined,
         city: city.trim() || undefined,
@@ -36,6 +77,9 @@ export function HomePage() {
         subspecialty: subspecialty || undefined,
         gender: gender || undefined,
         language: language || undefined,
+        lat,
+        lng,
+        radiusMiles: lat !== undefined && lng !== undefined ? radiusMiles : undefined,
       });
       setDoctors(list);
     } catch (e) {
@@ -44,7 +88,7 @@ export function HomePage() {
     } finally {
       setLoading(false);
     }
-  }, [nameQ, city, specialty, subspecialty, gender, language, t]);
+  }, [nameQ, city, specialty, subspecialty, gender, language, radiusMiles, t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -73,6 +117,10 @@ export function HomePage() {
     setSubspecialty("");
     setGender("");
     setLanguage("");
+    setRadiusMiles(DEFAULT_SEARCH_RADIUS_MILES);
+    setUserLat(null);
+    setUserLng(null);
+    setLocationNote(null);
     setHasSearched(false);
     setDoctors(null);
     setError(null);
@@ -83,10 +131,16 @@ export function HomePage() {
     return lang === "es" ? s.nameEs : s.name;
   }
 
+  function radiusLabel(n: number) {
+    if (n <= 0) return t("radiusUnlimited");
+    return lang === "es" ? `${n} millas` : `${n} miles`;
+  }
+
   return (
     <div className="page">
       <h1>{t("searchTitle")}</h1>
       <p className="muted">{t("tagline")}</p>
+      <p className="muted small">{t("locationPromptHint")}</p>
 
       <form className="filters card" onSubmit={onSubmit}>
         <div className="filter-grid">
@@ -109,6 +163,23 @@ export function HomePage() {
               placeholder={t("cityPlaceholder")}
               autoComplete="address-level2"
             />
+          </label>
+          <label>
+            {t("radiusMiles")}
+            <select
+              value={radiusMiles}
+              onChange={(e) => setRadiusMiles(Number(e.target.value))}
+              aria-label={t("radiusNearYou")}
+            >
+              {SEARCH_RADIUS_OPTIONS_MILES.map((n) => (
+                <option key={n} value={n}>
+                  {radiusLabel(n)}
+                </option>
+              ))}
+              <option value={SEARCH_RADIUS_UNLIMITED_MILES}>
+                {t("radiusUnlimited")}
+              </option>
+            </select>
           </label>
           <label>
             {t("specialty")}
@@ -192,6 +263,14 @@ export function HomePage() {
       {hasSearched && (
         <section aria-live="polite">
           <h2 className="section-title">{t("results")}</h2>
+          {locationNote && !error && (
+            <p className="muted small" role="status">
+              {locationNote}
+              {userLat != null && userLng != null
+                ? ` · ${radiusLabel(radiusMiles)}`
+                : null}
+            </p>
+          )}
           {loading && <StatusMessage kind="loading">{t("loading")}</StatusMessage>}
           {!loading && error && (
             <StatusMessage kind="error" onRetry={() => void runSearch()} retryLabel={t("retry")}>
