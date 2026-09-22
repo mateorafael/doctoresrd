@@ -3,6 +3,8 @@ import type {
   AuthTokenResponse,
   BillingCheckoutResult,
   BillingStatus,
+  CalendarConnectResult,
+  CalendarStatus,
   Booking,
   DoctorProfile,
   DoctorSearchParams,
@@ -261,6 +263,24 @@ export const api = {
     request<DoctorSummary>(
       `/admin/verifications/${doctorId}`,
       { method: "PATCH", body: JSON.stringify({ action }) },
+      token
+    ),
+
+
+  getCalendarStatus: (token: string) =>
+    request<CalendarStatus>("/doctors/me/calendar", {}, token),
+
+  connectCalendar: (token: string) =>
+    request<CalendarConnectResult>(
+      "/doctors/me/calendar/connect",
+      {},
+      token
+    ),
+
+  disconnectCalendar: (token: string) =>
+    request<CalendarStatus>(
+      "/doctors/me/calendar",
+      { method: "DELETE" },
       token
     ),
 

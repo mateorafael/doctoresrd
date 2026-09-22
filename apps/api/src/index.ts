@@ -6,6 +6,7 @@ import path from "path";
 import { getAllowedCorsOrigins } from "./config/origins";
 import { adminRouter } from "./routes/admin";
 import { authRouter } from "./routes/auth";
+import { googleCalendarCallbackHandler } from "./routes/calendar";
 import { bookingsRouter } from "./routes/bookings";
 import {
   billingRouter,
@@ -57,6 +58,9 @@ app.get("/health", (_req, res) => {
 });
 
 app.use("/auth", authRouter);
+app.get("/auth/google/callback", (req, res) => {
+  void googleCalendarCallbackHandler(req, res);
+});
 app.use("/doctors", doctorsRouter);
 app.use("/bookings", bookingsRouter);
 app.use("/reviews", reviewsRouter);

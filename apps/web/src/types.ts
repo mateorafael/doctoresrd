@@ -160,3 +160,14 @@ export type BillingCheckoutResult =
       checkoutUrl: string;
       sessionId: string;
     };
+
+export type CalendarStatus = {
+  connected: boolean;
+  email?: string;
+  connectedAt?: string;
+};
+
+export type CalendarConnectResult = {
+  url: string;
+  fake?: boolean;
+};

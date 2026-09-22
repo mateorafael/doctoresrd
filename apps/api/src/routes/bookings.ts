@@ -2,6 +2,7 @@ import { Router } from "express";
 import { getDoctor, isPubliclyListed } from "../data/fake";
 import { fakeBookingStore } from "../data/slotStore";
 import { createBooking } from "../services/bookingService";
+import { syncBookingToCalendar } from "../services/googleCalendar";
 
 export const bookingsRouter = Router();
 
@@ -34,6 +35,9 @@ bookingsRouter.post("/", (req, res) => {
     });
     return;
   }
+
+  // Best-effort Google Calendar event; booking succeeds even if this fails.
+  void syncBookingToCalendar(result.booking).catch(() => undefined);
 
   res.status(201).json(result.booking);
 });
