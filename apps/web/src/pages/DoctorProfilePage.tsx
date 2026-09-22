@@ -43,6 +43,7 @@ export function DoctorProfilePage() {
   const [reviewName, setReviewName] = useState("");
   const [reviewStars, setReviewStars] = useState(5);
   const [reviewComment, setReviewComment] = useState("");
+  const [reviewTags, setReviewTags] = useState<string[]>([]);
   const [reviewBusy, setReviewBusy] = useState(false);
   const [reviewMsg, setReviewMsg] = useState<string | null>(null);
   const [reviewErr, setReviewErr] = useState<string | null>(null);
@@ -97,6 +98,23 @@ export function DoctorProfilePage() {
     return list.filter((s) => s.locationId === activeLocId).slice(0, 8);
   }, [slots, activeLocId]);
 
+  const highlights = useMemo(() => {
+    if (!doctor) return [] as { key: string; title: string; desc: string; icon: string }[];
+    const items: { key: string; title: string; desc: string; icon: string }[] = [];
+    if (doctor.ratingsCount >= 10 && doctor.ratingsAvg >= 4.5) {
+      items.push({ key: "rated", title: t("highlyRated"), desc: t("highlyRatedDesc"), icon: "★" });
+    }
+    const punctual = reviews.filter((r) => (r.tags ?? []).includes("puntualidad")).length;
+    if (punctual >= 3) {
+      items.push({ key: "punctual", title: t("goodWait"), desc: t("goodWaitDesc"), icon: "⏱" });
+    }
+    if (doctor.licenseVerifiedUntil && new Date(doctor.licenseVerifiedUntil) > new Date()) {
+      items.push({ key: "verified", title: t("verifiedProfile"), desc: t("verifiedDesc"), icon: "✓" });
+    }
+    return items;
+  }, [doctor, reviews, t]);
+
+
   async function onReview(e: FormEvent) {
     e.preventDefault();
     if (!id) return;
@@ -109,12 +127,14 @@ export function DoctorProfilePage() {
         stars: reviewStars,
         comment: reviewComment,
         patientDisplayName: reviewName,
+        tags: reviewTags,
       });
       setReviews((prev) => [rev, ...prev]);
       setReviewMsg(t("reviewThanks"));
       setReviewComment("");
       setReviewName("");
       setReviewStars(5);
+      setReviewTags([]);
     } catch (err) {
       setReviewErr(err instanceof ApiError ? err.message : t("errorGeneric"));
     } finally {
@@ -260,35 +280,23 @@ export function DoctorProfilePage() {
 
           <section className="card profile-panel">
             {tab === "highlights" && (
+              highlights.length === 0 ? (
+                <p className="muted">{t("noHighlights")}</p>
+              ) : (
               <ul className="highlights-grid">
-                <li>
-                  <span className="hi-icon" aria-hidden>
-                    ★
-                  </span>
-                  <div>
-                    <strong>{t("highlyRated")}</strong>
-                    <p className="muted">{t("highlyRatedDesc")}</p>
-                  </div>
-                </li>
-                <li>
-                  <span className="hi-icon" aria-hidden>
-                    ⏱
-                  </span>
-                  <div>
-                    <strong>{t("goodWait")}</strong>
-                    <p className="muted">{t("goodWaitDesc")}</p>
-                  </div>
-                </li>
-                <li>
-                  <span className="hi-icon" aria-hidden>
-                    ✓
-                  </span>
-                  <div>
-                    <strong>{t("newPatients")}</strong>
-                    <p className="muted">{t("verifiedProfile")}</p>
-                  </div>
-                </li>
+                {highlights.map((h) => (
+                  <li key={h.key}>
+                    <span className="hi-icon" aria-hidden>
+                      {h.icon}
+                    </span>
+                    <div>
+                      <strong>{h.title}</strong>
+                      <p className="muted">{h.desc}</p>
+                    </div>
+                  </li>
+                ))}
               </ul>
+              )
             )}
 
             {tab === "about" && (
@@ -418,6 +426,31 @@ export function DoctorProfilePage() {
                       ))}
                     </select>
                   </label>
+                  <fieldset className="tag-fieldset">
+                    <legend>{t("reviewTags")}</legend>
+                    {(
+                      [
+                        ["puntualidad", "tagPunctuality"],
+                        ["amabilidad", "tagKindness"],
+                        ["explicacion", "tagClear"],
+                      ] as const
+                    ).map(([id, key]) => (
+                      <label key={id} className="tag-chip">
+                        <input
+                          type="checkbox"
+                          checked={reviewTags.includes(id)}
+                          onChange={(e) => {
+                            setReviewTags((prev) =>
+                              e.target.checked
+                                ? [...prev, id]
+                                : prev.filter((x) => x !== id)
+                            );
+                          }}
+                        />
+                        {t(key)}
+                      </label>
+                    ))}
+                  </fieldset>
                   <label>
                     {t("comment")}
                     <textarea

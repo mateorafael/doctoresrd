@@ -818,3 +818,10 @@ textarea:focus {
     align-items: center;
   }
 }
+
+
+.photo-upload { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.photo-preview { width: 96px; height: 96px; border-radius: 50%; object-fit: cover; border: 2px solid var(--violet, #7c3aed); }
+.file-btn { cursor: pointer; display: inline-flex; }
+.tag-fieldset { border: 1px solid #e5e7eb; border-radius: 8px; padding: 0.75rem; display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.tag-chip { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.9rem; }

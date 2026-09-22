@@ -5,7 +5,7 @@ import { getDoctor, nextId, reviews } from "../data/fake";
 export const reviewsRouter = Router();
 
 reviewsRouter.post("/", (req, res) => {
-  const { doctorId, stars, comment, patientDisplayName, bookingId } =
+  const { doctorId, stars, comment, patientDisplayName, bookingId, tags } =
     req.body ?? {};
 
   if (!doctorId || stars === undefined || !comment || !patientDisplayName) {
@@ -34,6 +34,9 @@ reviewsRouter.post("/", (req, res) => {
     patientDisplayName: String(patientDisplayName),
     bookingId: bookingId ? String(bookingId) : undefined,
     createdAt: new Date().toISOString(),
+    tags: Array.isArray(tags)
+      ? tags.map((x: unknown) => String(x)).filter(Boolean)
+      : [],
   };
 
   reviews.push(review);

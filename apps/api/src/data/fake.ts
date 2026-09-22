@@ -5,119 +5,11 @@ import type {
   PracticeLocation,
   Review,
   Slot,
-  Specialty,
   WeeklyHours,
 } from "@doctoresrd/shared";
+import { SPECIALTY_CATALOG } from "@doctoresrd/shared";
 
-export const specialties: Specialty[] = [
-  {
-    id: "spec-cardiology",
-    name: "Cardiology",
-    nameEs: "Cardiología",
-    subspecialties: [
-      {
-        id: "sub-interventional",
-        specialtyId: "spec-cardiology",
-        name: "Interventional Cardiology",
-        nameEs: "Cardiología intervencionista",
-      },
-      {
-        id: "sub-electrophysiology",
-        specialtyId: "spec-cardiology",
-        name: "Electrophysiology",
-        nameEs: "Electrofisiología",
-      },
-    ],
-  },
-  {
-    id: "spec-dermatology",
-    name: "Dermatology",
-    nameEs: "Dermatología",
-    subspecialties: [
-      {
-        id: "sub-cosmetic-derm",
-        specialtyId: "spec-dermatology",
-        name: "Cosmetic Dermatology",
-        nameEs: "Dermatología cosmética",
-      },
-    ],
-  },
-  {
-    id: "spec-pediatrics",
-    name: "Pediatrics",
-    nameEs: "Pediatría",
-    subspecialties: [
-      {
-        id: "sub-neonatology",
-        specialtyId: "spec-pediatrics",
-        name: "Neonatology",
-        nameEs: "Neonatología",
-      },
-    ],
-  },
-  {
-    id: "spec-general",
-    name: "General Practice",
-    nameEs: "Medicina general",
-    subspecialties: [],
-  },
-  {
-    id: "spec-obgyn",
-    name: "Obstetrics & Gynecology",
-    nameEs: "Ginecología y obstetricia",
-    subspecialties: [
-      {
-        id: "sub-maternal-fetal",
-        specialtyId: "spec-obgyn",
-        name: "Maternal-Fetal Medicine",
-        nameEs: "Medicina materno-fetal",
-      },
-    ],
-  },
-  {
-    id: "spec-dentistry",
-    name: "Dentistry",
-    nameEs: "Odontología",
-    subspecialties: [
-      {
-        id: "sub-general-dentistry",
-        specialtyId: "spec-dentistry",
-        name: "General Dentistry",
-        nameEs: "Odontología general",
-      },
-      {
-        id: "sub-orthodontics",
-        specialtyId: "spec-dentistry",
-        name: "Orthodontics",
-        nameEs: "Ortodoncia",
-      },
-      {
-        id: "sub-endodontics",
-        specialtyId: "spec-dentistry",
-        name: "Endodontics",
-        nameEs: "Endodoncia",
-      },
-      {
-        id: "sub-periodontics",
-        specialtyId: "spec-dentistry",
-        name: "Periodontics",
-        nameEs: "Periodoncia",
-      },
-      {
-        id: "sub-oral-surgery",
-        specialtyId: "spec-dentistry",
-        name: "Oral Surgery",
-        nameEs: "Cirugía oral",
-      },
-      {
-        id: "sub-pediatric-dentistry",
-        specialtyId: "spec-dentistry",
-        name: "Pediatric Dentistry",
-        nameEs: "Odontopediatría",
-      },
-    ],
-  },
-];
+export const specialties = SPECIALTY_CATALOG;
 
 const locations: PracticeLocation[] = [
   {
@@ -471,6 +363,7 @@ export function toSummary(d: DoctorProfile): DoctorSummary {
     scheduleFullness,
     active,
     subscriptionStatus,
+    licenseVerifiedUntil,
   } = d;
   return {
     id,
@@ -494,6 +387,7 @@ export function toSummary(d: DoctorProfile): DoctorSummary {
     scheduleFullness,
     active,
     subscriptionStatus,
+    licenseVerifiedUntil,
   };
 }
 

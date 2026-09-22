@@ -54,6 +54,7 @@ export type DoctorSummary = {
   scheduleFullness: number;
   active: boolean;
   subscriptionStatus: "none" | "active" | "past_due" | "canceled";
+  licenseVerifiedUntil?: string | null;
 };
 
 export type DoctorProfile = DoctorSummary & {
@@ -96,6 +97,7 @@ export type Review = {
   patientDisplayName: string;
   bookingId?: string;
   createdAt: string;
+  tags?: string[];
 };
 
 export type AuthTokenResponse = {

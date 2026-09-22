@@ -61,6 +61,7 @@ export type DoctorSummary = {
   scheduleFullness: number;
   active: boolean;
   subscriptionStatus: "none" | "active" | "past_due" | "canceled";
+  licenseVerifiedUntil?: string | null;
 };
 
 export type DoctorProfile = DoctorSummary & {
@@ -102,6 +103,7 @@ export type Review = {
   patientDisplayName: string;
   bookingId?: string;
   createdAt: string;
+  tags?: string[];
 };
 
 export type AuthTokenResponse = {
@@ -179,3 +181,14 @@ export function hrefForUrl(raw: string | undefined | null): string | null {
     return /^https?:\/\//i.test(t) ? t : `https://${t}`;
   }
 }
+
+
+export {
+  SPECIALTY_CATALOG,
+  REVIEW_TAG_IDS,
+  HIGHLY_RATED_MIN_COUNT,
+  HIGHLY_RATED_MIN_AVG,
+  PUNCTUAL_TAG,
+  PUNCTUAL_MIN_REVIEWS,
+} from "./specialtiesCatalog";
+export type { ReviewTagId } from "./specialtiesCatalog";
