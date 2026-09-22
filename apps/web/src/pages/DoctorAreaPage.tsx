@@ -41,6 +41,9 @@ export function DoctorAreaPage() {
 
   const [name, setName] = useState(doctor?.name ?? "");
   const [city, setCity] = useState(doctor?.city ?? "");
+  const [websiteUrl, setWebsiteUrl] = useState(doctor?.websiteUrl ?? "");
+  const [publicationsUrl, setPublicationsUrl] = useState(doctor?.publicationsUrl ?? "");
+  const [instagramUrl, setInstagramUrl] = useState(doctor?.instagramUrl ?? "");
   const [profileMsg, setProfileMsg] = useState<string | null>(null);
   const [profileErr, setProfileErr] = useState<string | null>(null);
   const [profileBusy, setProfileBusy] = useState(false);
@@ -63,6 +66,9 @@ export function DoctorAreaPage() {
     setDoctor(doc);
     setName(doc.name);
     setCity(doc.city);
+    setWebsiteUrl(doc.websiteUrl ?? "");
+    setPublicationsUrl(doc.publicationsUrl ?? "");
+    setInstagramUrl(doc.instagramUrl ?? "");
     try {
       localStorage.setItem(TOKEN_KEY, tok);
       localStorage.setItem(DOCTOR_KEY, JSON.stringify(doc));
@@ -174,7 +180,10 @@ export function DoctorAreaPage() {
     setProfileErr(null);
     setProfileMsg(null);
     try {
-      const updated = await api.updateMyProfile({ name, city }, token);
+      const updated = await api.updateMyProfile(
+        { name, city, websiteUrl, publicationsUrl, instagramUrl },
+        token
+      );
       setDoctor(updated);
       try {
         localStorage.setItem(DOCTOR_KEY, JSON.stringify(updated));
@@ -311,7 +320,7 @@ export function DoctorAreaPage() {
   return (
     <div className="page">
       <div className="page-head">
-        <h1>{t("navDoctor")}</h1>
+        <h1>{t("doctorPortal")}</h1>
         <button type="button" className="btn btn-secondary" onClick={logout}>
           {t("logout")}
         </button>
@@ -368,6 +377,36 @@ export function DoctorAreaPage() {
           <label>
             {t("city")}
             <input value={city} onChange={(e) => setCity(e.target.value)} />
+          </label>
+          <label>
+            {t("labelWebsite")}
+            <input
+              type="url"
+              inputMode="url"
+              placeholder="https://"
+              value={websiteUrl}
+              onChange={(e) => setWebsiteUrl(e.target.value)}
+            />
+          </label>
+          <label>
+            {t("labelPublications")}
+            <input
+              type="url"
+              inputMode="url"
+              placeholder="https://"
+              value={publicationsUrl}
+              onChange={(e) => setPublicationsUrl(e.target.value)}
+            />
+          </label>
+          <label>
+            {t("labelInstagram")}
+            <input
+              type="url"
+              inputMode="url"
+              placeholder="https://instagram.com/..."
+              value={instagramUrl}
+              onChange={(e) => setInstagramUrl(e.target.value)}
+            />
           </label>
           {profileErr && (
             <StatusMessage kind="error">{profileErr}</StatusMessage>

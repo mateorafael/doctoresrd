@@ -1,3 +1,4 @@
+import { normalizeOptionalUrl } from "@doctoresrd/shared";
 import { Router } from "express";
 import {
   bookings,
@@ -128,6 +129,18 @@ doctorsRouter.post("/me/profile", requireDoctorAuth, (req, res) => {
     if (updates.gender === "female" || updates.gender === "male" || updates.gender === "other") {
       doc.gender = updates.gender;
     }
+  }
+  const urlFields = ["websiteUrl", "publicationsUrl", "instagramUrl"] as const;
+  try {
+    for (const key of urlFields) {
+      if (key in updates) {
+        const normalized = normalizeOptionalUrl(updates[key]);
+        doc[key] = normalized;
+      }
+    }
+  } catch {
+    res.status(400).json({ error: "Invalid URL", code: "INVALID_URL" });
+    return;
   }
   res.json(toSummary(doc));
 });

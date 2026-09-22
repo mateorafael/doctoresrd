@@ -45,6 +45,9 @@ export type DoctorSummary = {
   subspecialtyNameEs?: string;
   city: string;
   photoUrl?: string;
+  websiteUrl?: string;
+  publicationsUrl?: string;
+  instagramUrl?: string;
   ratingsAvg: number;
   ratingsCount: number;
   isBoosted: boolean;
