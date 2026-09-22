@@ -54,6 +54,9 @@ export type DoctorSummary = {
   scheduleFullness: number;
   active: boolean;
   subscriptionStatus: "none" | "active" | "past_due" | "canceled";
+  exequaturNumber?: string;
+  exequaturSpecialtyId?: string;
+  verificationStatus: "none" | "pending" | "verified" | "rejected";
   licenseVerifiedUntil?: string | null;
 };
 
@@ -128,6 +131,8 @@ export type SlotGenerateResult = {
 };
 
 export type DoctorSearchParams = {
+  q?: string;
+  name?: string;
   city?: string;
   specialty?: string;
   subspecialty?: string;

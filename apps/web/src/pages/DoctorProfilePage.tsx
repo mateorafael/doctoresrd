@@ -43,10 +43,14 @@ function DoctorPortrait({
   name,
   photoUrl,
   sizeClass = "",
+  verified = false,
+  sealLabel = "Verified",
 }: {
   name: string;
   photoUrl?: string;
   sizeClass?: string;
+  verified?: boolean;
+  sealLabel?: string;
 }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -56,21 +60,28 @@ function DoctorPortrait({
   const showPhoto = Boolean(photoUrl) && !failed;
 
   return (
-    <div className={`li-avatar ${sizeClass}`.trim()} aria-hidden={!showPhoto}>
-      {showPhoto ? (
-        <img
-          src={photoUrl}
-          alt={name}
-          loading="lazy"
-          decoding="async"
-          referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
-        />
-      ) : (
-        <span className="li-avatar-fallback" aria-hidden>
-          {doctorInitials(name)}
+    <div className={`li-avatar-wrap ${sizeClass}`.trim()}>
+      <div className="li-avatar" aria-hidden={!showPhoto}>
+        {showPhoto ? (
+          <img
+            src={photoUrl}
+            alt={name}
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setFailed(true)}
+          />
+        ) : (
+          <span className="li-avatar-fallback" aria-hidden>
+            {doctorInitials(name)}
+          </span>
+        )}
+      </div>
+      {verified ? (
+        <span className="exequatur-seal" title={sealLabel} aria-label={sealLabel}>
+          ✓
         </span>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -154,7 +165,7 @@ export function DoctorProfilePage() {
     if (punctual >= 3) {
       items.push({ key: "punctual", title: t("goodWait"), desc: t("goodWaitDesc"), icon: "⏱" });
     }
-    if (doctor.licenseVerifiedUntil && new Date(doctor.licenseVerifiedUntil) > new Date()) {
+    if (doctor.verificationStatus === "verified") {
       items.push({ key: "verified", title: t("verifiedProfile"), desc: t("verifiedDesc"), icon: "✓" });
     }
     return items;
@@ -242,7 +253,12 @@ export function DoctorProfilePage() {
           <header className="li-profile-card card">
             <div className="li-cover" aria-hidden />
             <div className="li-profile-body">
-              <DoctorPortrait name={doctor.name} photoUrl={doctor.photoUrl} />
+              <DoctorPortrait
+                name={doctor.name}
+                photoUrl={doctor.photoUrl}
+                verified={doctor.verificationStatus === "verified"}
+                sealLabel={t("exequaturSeal")}
+              />
               <div className="li-identity">
                 <h1>
                   {doctor.name}

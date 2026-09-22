@@ -112,6 +112,7 @@ export async function registerDoctorUser(input: {
     scheduleFullness: 0,
     active: true,
     subscriptionStatus: "none",
+    verificationStatus: "none",
     bio: undefined,
     education: [],
     languages: ["es"],

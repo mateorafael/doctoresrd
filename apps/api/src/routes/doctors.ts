@@ -6,6 +6,7 @@ import {
   distanceMiles,
   getDoctor,
   getLocationsForDoctor,
+  isPubliclyListed,
   reviews,
   toSummary,
   specialties,
@@ -22,6 +23,9 @@ import { requireDoctorAuth } from "../middleware/auth";
 export const doctorsRouter = Router();
 
 doctorsRouter.get("/", (req, res) => {
+  const nameQ = (req.query.q ?? req.query.name)
+    ? String(req.query.q ?? req.query.name).toLowerCase().trim()
+    : undefined;
   const city = req.query.city ? String(req.query.city).toLowerCase() : undefined;
   const specialty = req.query.specialty
     ? String(req.query.specialty).toLowerCase()
@@ -44,8 +48,11 @@ doctorsRouter.get("/", (req, res) => {
 
   refreshScheduleFullness();
 
-  let list = doctors.filter((d) => d.active);
+  let list = doctors.filter((d) => isPubliclyListed(d));
 
+  if (nameQ) {
+    list = list.filter((d) => d.name.toLowerCase().includes(nameQ));
+  }
   if (city) {
     list = list.filter((d) => d.city.toLowerCase().includes(city));
   }
@@ -99,7 +106,11 @@ doctorsRouter.get("/", (req, res) => {
         ...d.locations.map((loc) => distanceMiles(lat!, lng!, loc.lat, loc.lng))
       );
     }
-    return { ...d, distanceMiles: dist };
+    return {
+      ...d,
+      distanceMiles: dist,
+      exequaturVerified: d.verificationStatus === "verified",
+    };
   });
 
   const sorted = sortDoctorsByBoostFairness(rankable, {
@@ -311,30 +322,31 @@ doctorsRouter.post("/me/slots/generate", requireDoctorAuth, async (req, res) => 
   });
 });
 
-doctorsRouter.get("/:id", (req, res) => {
-  const doc = getDoctor(req.params.id);
-  if (!doc) {
-    res.status(404).json({ error: "Doctor not found" });
-    return;
+
+function requirePublicDoctor(id: string, res: import("express").Response) {
+  const doc = getDoctor(id);
+  if (!doc || !isPubliclyListed(doc)) {
+    res.status(404).json({ error: "Doctor not found", code: "DOCTOR_NOT_FOUND" });
+    return null;
   }
+  return doc;
+}
+
+doctorsRouter.get("/:id", (req, res) => {
+  const doc = requirePublicDoctor(req.params.id, res);
+  if (!doc) return;
   res.json(doc);
 });
 
 doctorsRouter.get("/:id/locations", (req, res) => {
-  const doc = getDoctor(req.params.id);
-  if (!doc) {
-    res.status(404).json({ error: "Doctor not found" });
-    return;
-  }
+  const doc = requirePublicDoctor(req.params.id, res);
+  if (!doc) return;
   res.json(getLocationsForDoctor(req.params.id));
 });
 
 doctorsRouter.get("/:id/slots", async (req, res) => {
-  const doc = getDoctor(req.params.id);
-  if (!doc) {
-    res.status(404).json({ error: "Doctor not found" });
-    return;
-  }
+  const doc = requirePublicDoctor(req.params.id, res);
+  if (!doc) return;
   const locationId = req.query.locationId
     ? String(req.query.locationId)
     : undefined;
@@ -351,10 +363,7 @@ doctorsRouter.get("/:id/slots", async (req, res) => {
 });
 
 doctorsRouter.get("/:id/reviews", (req, res) => {
-  const doc = getDoctor(req.params.id);
-  if (!doc) {
-    res.status(404).json({ error: "Doctor not found" });
-    return;
-  }
+  const doc = requirePublicDoctor(req.params.id, res);
+  if (!doc) return;
   res.json(reviews.filter((r) => r.doctorId === req.params.id));
 });

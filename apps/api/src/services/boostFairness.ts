@@ -3,9 +3,11 @@
  *
  * Rules:
  * 1. Doctors with an active boost come first.
- * 2. Among boosted, sort by ascending scheduleFullness (0=empty → 1=full)
+ * 2. Within the same boost group, exequátur-verified doctors rank above
+ *    pending / none / rejected (only "verified" counts).
+ * 3. Among boosted peers, sort by ascending scheduleFullness (0=empty → 1=full)
  *    so less-full schedules rise (fairness).
- * 3. Non-boosted follow, sorted by rating desc then distance asc (when coords given).
+ * 4. Non-boosted follow, sorted by rating desc then distance asc (when coords given).
  */
 
 export type RankableDoctor = {
@@ -16,12 +18,21 @@ export type RankableDoctor = {
   ratingsAvg: number;
   /** Optional distance in miles from search origin; Infinity if unknown. */
   distanceMiles?: number;
+  /**
+   * True when verificationStatus === "verified".
+   * Pending / none / rejected are treated as not verified.
+   */
+  exequaturVerified?: boolean;
 };
 
 export type SortDoctorsOptions = {
   /** Prefer closer doctors among non-boosted when true and distanceMiles set. */
   useDistance?: boolean;
 };
+
+function isVerified(d: RankableDoctor): boolean {
+  return d.exequaturVerified === true;
+}
 
 /**
  * Pure comparator / sort for search ranking. Does not mutate input.
@@ -34,6 +45,12 @@ export function sortDoctorsByBoostFairness<T extends RankableDoctor>(
   return [...doctors].sort((a, b) => {
     if (a.isBoosted !== b.isBoosted) {
       return a.isBoosted ? -1 : 1;
+    }
+
+    const aVer = isVerified(a);
+    const bVer = isVerified(b);
+    if (aVer !== bVer) {
+      return aVer ? -1 : 1;
     }
 
     if (a.isBoosted && b.isBoosted) {

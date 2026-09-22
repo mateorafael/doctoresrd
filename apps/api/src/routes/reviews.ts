@@ -1,6 +1,6 @@
 import { Router } from "express";
 import type { Review } from "@doctoresrd/shared";
-import { getDoctor, nextId, reviews } from "../data/fake";
+import { getDoctor, isPubliclyListed, nextId, reviews } from "../data/fake";
 
 export const reviewsRouter = Router();
 
@@ -21,7 +21,8 @@ reviewsRouter.post("/", (req, res) => {
     return;
   }
 
-  if (!getDoctor(String(doctorId))) {
+  const doc = getDoctor(String(doctorId));
+  if (!doc || !isPubliclyListed(doc)) {
     res.status(404).json({ error: "Doctor not found" });
     return;
   }

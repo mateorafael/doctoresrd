@@ -38,6 +38,8 @@ export type WeeklyHours = {
   closeTime: string;
 };
 
+export type VerificationStatus = "none" | "pending" | "verified" | "rejected";
+
 export type DoctorSummary = {
   id: string;
   name: string;
@@ -61,8 +63,19 @@ export type DoctorSummary = {
   scheduleFullness: number;
   active: boolean;
   subscriptionStatus: "none" | "active" | "past_due" | "canceled";
+  /** Dominican exequátur number submitted for verification. */
+  exequaturNumber?: string;
+  /** Specialty catalog id used for the exequátur verification request. */
+  exequaturSpecialtyId?: string;
+  verificationStatus: VerificationStatus;
   licenseVerifiedUntil?: string | null;
 };
+
+/** Fee (Dominican pesos) for exequátur verification. */
+export const EXEQUATUR_VERIFY_AMOUNT_DOP = 500;
+
+/** Monthly doctor subscription fee (Dominican pesos). */
+export const MONTHLY_SUBSCRIPTION_AMOUNT_DOP = 200;
 
 export type DoctorProfile = DoctorSummary & {
   bio?: string;

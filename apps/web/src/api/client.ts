@@ -86,6 +86,7 @@ export const api = {
   searchDoctors: (params: DoctorSearchParams) =>
     request<DoctorSummary[]>(
       `/doctors${qs({
+        q: params.q ?? params.name,
         city: params.city,
         specialty: params.specialty,
         subspecialty: params.subspecialty,
@@ -191,10 +192,45 @@ export const api = {
       token
     ),
 
-  verifyLicense: (token: string) =>
-    request<{ licenseVerifiedUntil: string; message: string }>(
-      "/billing/verify-license",
-      { method: "POST", body: JSON.stringify({}) },
+  verifyExequatur: (
+    token: string,
+    body: { exequaturNumber: string; specialtyId: string }
+  ) =>
+    request<{
+      mode: string;
+      amount: number;
+      currency: string;
+      verificationStatus: string;
+      exequaturNumber: string;
+      exequaturSpecialtyId: string;
+      message: string;
+    }>(
+      "/billing/verify-exequatur",
+      { method: "POST", body: JSON.stringify(body) },
+      token
+    ),
+
+  adminLogin: (email: string, password: string) =>
+    request<AuthTokenResponse>("/auth/admin/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
+
+  listVerifications: (token: string, status: "pending" | "all" = "pending") =>
+    request<DoctorSummary[]>(
+      `/admin/verifications?status=${status}`,
+      {},
+      token
+    ),
+
+  resolveVerification: (
+    token: string,
+    doctorId: string,
+    action: "approve" | "reject"
+  ) =>
+    request<DoctorSummary>(
+      `/admin/verifications/${doctorId}`,
+      { method: "PATCH", body: JSON.stringify({ action }) },
       token
     ),
 
