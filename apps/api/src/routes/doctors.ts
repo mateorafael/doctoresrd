@@ -8,6 +8,7 @@ import {
   getLocationsForDoctor,
   reviews,
   toSummary,
+  specialties,
 } from "../data/fake";
 import {
   ensureSlotsForQuery,
@@ -114,6 +115,16 @@ doctorsRouter.get("/me/bookings", requireDoctorAuth, (req, res) => {
   res.json(bookings.filter((b) => b.doctorId === doctorId));
 });
 
+doctorsRouter.get("/me", requireDoctorAuth, (req, res) => {
+  const doctorId = req.auth!.sub;
+  const doc = getDoctor(doctorId);
+  if (!doc) {
+    res.status(404).json({ error: "Doctor not found", code: "DOCTOR_NOT_FOUND" });
+    return;
+  }
+  res.json(doc);
+});
+
 doctorsRouter.post("/me/profile", requireDoctorAuth, (req, res) => {
   const doctorId = req.auth!.sub;
   const doc = getDoctor(doctorId);
@@ -122,13 +133,73 @@ doctorsRouter.post("/me/profile", requireDoctorAuth, (req, res) => {
     return;
   }
   const updates = req.body ?? {};
-  if (typeof updates.name === "string") doc.name = updates.name;
-  if (typeof updates.city === "string") doc.city = updates.city;
+  if (typeof updates.name === "string") doc.name = updates.name.trim();
+  if (typeof updates.city === "string") doc.city = updates.city.trim();
   if (typeof updates.bio === "string") doc.bio = updates.bio;
+  if (typeof updates.photoUrl === "string") {
+    doc.photoUrl = updates.photoUrl.trim() || undefined;
+  }
   if (typeof updates.gender === "string") {
     if (updates.gender === "female" || updates.gender === "male" || updates.gender === "other") {
       doc.gender = updates.gender;
     }
+  }
+  if (typeof updates.specialtyId === "string") {
+    const spec = specialties.find((s) => s.id === updates.specialtyId);
+    if (spec) {
+      doc.specialtyId = spec.id;
+      doc.specialtyName = spec.name;
+      doc.specialtyNameEs = spec.nameEs;
+      if (typeof updates.subspecialtyId === "string" && updates.subspecialtyId) {
+        const sub = spec.subspecialties.find((s) => s.id === updates.subspecialtyId);
+        if (sub) {
+          doc.subspecialtyId = sub.id;
+          doc.subspecialtyName = sub.name;
+          doc.subspecialtyNameEs = sub.nameEs;
+        }
+      } else {
+        doc.subspecialtyId = undefined;
+        doc.subspecialtyName = undefined;
+        doc.subspecialtyNameEs = undefined;
+      }
+    }
+  }
+  if (Array.isArray(updates.education)) {
+    doc.education = updates.education.map((x: unknown) => String(x).trim()).filter(Boolean);
+  } else if (typeof updates.education === "string") {
+    doc.education = updates.education
+      .split(/\n/)
+      .map((x: string) => x.trim())
+      .filter(Boolean);
+  }
+  if (Array.isArray(updates.languages)) {
+    doc.languages = updates.languages.map((x: unknown) => String(x).trim()).filter(Boolean);
+  } else if (typeof updates.languages === "string") {
+    doc.languages = updates.languages
+      .split(",")
+      .map((x: string) => x.trim())
+      .filter(Boolean);
+  }
+  if (Array.isArray(updates.locations)) {
+    doc.locations = updates.locations.map((loc: Record<string, unknown>, i: number) => ({
+      id: typeof loc.id === "string" && loc.id ? loc.id : `loc-${doctorId}-${i + 1}`,
+      doctorId,
+      name: String(loc.name ?? "").trim() || "Consultorio",
+      address: String(loc.address ?? "").trim(),
+      city: String(loc.city ?? doc.city).trim(),
+      lat: Number(loc.lat) || 0,
+      lng: Number(loc.lng) || 0,
+      phone: loc.phone ? String(loc.phone).trim() : undefined,
+    }));
+    if (doc.locations[0]?.city) doc.city = doc.locations[0].city;
+  }
+  if (Array.isArray(updates.hours)) {
+    doc.hours = updates.hours.map((h: Record<string, unknown>) => ({
+      locationId: String(h.locationId ?? ""),
+      dayOfWeek: Number(h.dayOfWeek) || 0,
+      openTime: String(h.openTime ?? "09:00"),
+      closeTime: String(h.closeTime ?? "17:00"),
+    }));
   }
   const urlFields = ["websiteUrl", "publicationsUrl", "instagramUrl"] as const;
   try {
@@ -142,7 +213,7 @@ doctorsRouter.post("/me/profile", requireDoctorAuth, (req, res) => {
     res.status(400).json({ error: "Invalid URL", code: "INVALID_URL" });
     return;
   }
-  res.json(toSummary(doc));
+  res.json(doc);
 });
 
 doctorsRouter.post("/me/photo", requireDoctorAuth, (req, res) => {
@@ -161,8 +232,22 @@ doctorsRouter.post("/me/photo", requireDoctorAuth, (req, res) => {
 });
 
 doctorsRouter.put("/me/hours", requireDoctorAuth, (req, res) => {
+  const doctorId = req.auth!.sub;
+  const doc = getDoctor(doctorId);
+  if (!doc) {
+    res.status(404).json({ error: "Doctor not found", code: "DOCTOR_NOT_FOUND" });
+    return;
+  }
   const hours = req.body?.hours ?? req.body ?? [];
-  res.json({ ok: true, hours, doctorId: req.auth!.sub });
+  if (Array.isArray(hours)) {
+    doc.hours = hours.map((h: Record<string, unknown>) => ({
+      locationId: String(h.locationId ?? ""),
+      dayOfWeek: Number(h.dayOfWeek) || 0,
+      openTime: String(h.openTime ?? "09:00"),
+      closeTime: String(h.closeTime ?? "17:00"),
+    }));
+  }
+  res.json({ ok: true, hours: doc.hours, doctorId });
 });
 
 /**

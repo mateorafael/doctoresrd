@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { hrefForUrl } from "../utils/urls";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import { StatusMessage } from "../components/StatusMessage";
 import { StarRating } from "../components/StarRating";
 import { useI18n } from "../i18n/context";
 import type { DictKey } from "../i18n/dict";
-import type { DoctorProfile, Review, Specialty } from "../types";
+import type { DoctorProfile, PracticeLocation, Review, Slot, Specialty } from "../types";
 import { formatTime } from "../utils/formatTime";
+import { mapsEmbedUrl, mapsSearchUrl } from "../utils/maps";
 import { doctorSpecialtyLine } from "../utils/specialtyLabels";
+import { hrefForUrl } from "../utils/urls";
 
 const DAY_KEYS: DictKey[] = [
   "daySun",
@@ -20,22 +21,11 @@ const DAY_KEYS: DictKey[] = [
   "daySat",
 ];
 
-function mapsUrl(lat: number, lng: number, address: string): string {
-  const q = encodeURIComponent(`${address} @${lat},${lng}`);
-  return `https://www.google.com/maps/search/?api=1&query=${q}`;
-}
+type Tab = "highlights" | "about" | "location" | "reviews";
 
-function mapsEmbedUrl(lat: number, lng: number, address: string): string {
-  const key = import.meta.env.VITE_GOOGLE_MAPS_EMBED_KEY as string | undefined;
-  if (key) {
-    return `https://www.google.com/maps/embed/v1/place?key=${key}&q=${encodeURIComponent(
-      `${lat},${lng}`
-    )}`;
-  }
-  // Keyless iframe fallback via search query
-  return `https://maps.google.com/maps?q=${encodeURIComponent(
-    `${address} ${lat},${lng}`
-  )}&z=15&output=embed`;
+function isSlotOpen(s: Slot): boolean {
+  if (s.status) return s.status === "open";
+  return s.available !== false;
 }
 
 export function DoctorProfilePage() {
@@ -44,8 +34,11 @@ export function DoctorProfilePage() {
   const [specialties, setSpecialties] = useState<Specialty[]>([]);
   const [doctor, setDoctor] = useState<DoctorProfile | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
+  const [slots, setSlots] = useState<Slot[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("highlights");
+  const [activeLocId, setActiveLocId] = useState("");
 
   const [reviewName, setReviewName] = useState("");
   const [reviewStars, setReviewStars] = useState(5);
@@ -61,9 +54,7 @@ export function DoctorProfilePage() {
       .then((specs) => {
         if (!cancelled) setSpecialties(specs);
       })
-      .catch(() => {
-        /* catalog fallback optional */
-      });
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -74,12 +65,15 @@ export function DoctorProfilePage() {
     setLoading(true);
     setError(null);
     try {
-      const [doc, revs] = await Promise.all([
+      const [doc, revs, slotList] = await Promise.all([
         api.getDoctor(id),
         api.getReviews(id),
+        api.getSlots(id).catch(() => [] as Slot[]),
       ]);
       setDoctor(doc);
       setReviews(revs);
+      setSlots(slotList);
+      setActiveLocId((prev) => prev || doc.locations[0]?.id || "");
     } catch (e) {
       setDoctor(null);
       setError(e instanceof ApiError ? e.message : t("errorGeneric"));
@@ -91,6 +85,17 @@ export function DoctorProfilePage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const activeLoc: PracticeLocation | undefined = useMemo(() => {
+    if (!doctor) return undefined;
+    return doctor.locations.find((l) => l.id === activeLocId) ?? doctor.locations[0];
+  }, [doctor, activeLocId]);
+
+  const openSlots = useMemo(() => {
+    const list = slots.filter(isSlotOpen);
+    if (!activeLocId) return list.slice(0, 8);
+    return list.filter((s) => s.locationId === activeLocId).slice(0, 8);
+  }, [slots, activeLocId]);
 
   async function onReview(e: FormEvent) {
     e.preventDefault();
@@ -138,201 +143,344 @@ export function DoctorProfilePage() {
     );
   }
 
+  const website = hrefForUrl(doctor.websiteUrl);
+  const publications = hrefForUrl(doctor.publicationsUrl);
+  const instagram = hrefForUrl(doctor.instagramUrl);
+  const snippet = reviews[0];
+  const embedSrc = activeLoc ? mapsEmbedUrl(activeLoc) : "";
+  const mapsHref = activeLoc ? mapsSearchUrl(activeLoc) : "";
+
   return (
-    <div className="page">
-      <p>
+    <div className="page profile-page">
+      <p className="back-link">
         <Link to="/">{t("back")}</Link>
       </p>
 
-      <header className="profile-header card">
-        <div className="avatar avatar-lg" aria-hidden>
-          {doctor.photoUrl ? (
-            <img src={doctor.photoUrl} alt="" />
-          ) : (
-            doctor.name.charAt(0)
-          )}
-        </div>
-        <div>
-          <h1>
-            {doctor.name}
-            {doctor.isBoosted && (
-              <span className="badge badge-boost">{t("boosted")}</span>
+      <div className="profile-layout">
+        <div className="profile-main">
+          <header className="profile-header-block card">
+            <div className="profile-header-row">
+              <div className="profile-avatar-lg">
+                {doctor.photoUrl ? (
+                  <img src={doctor.photoUrl} alt={doctor.name} />
+                ) : (
+                  <span aria-hidden>{doctor.name.charAt(0)}</span>
+                )}
+              </div>
+              <div className="profile-header-text">
+                <h1>
+                  {doctor.name}
+                  {doctor.isBoosted ? (
+                    <span className="badge badge-boost">{t("boosted")}</span>
+                  ) : null}
+                </h1>
+                <p className="profile-specialty">
+                  {doctorSpecialtyLine(doctor, lang, specialties)}
+                </p>
+                {activeLoc ? (
+                  <p className="profile-address muted">
+                    {activeLoc.address}, {activeLoc.city}
+                  </p>
+                ) : (
+                  <p className="muted">{doctor.city}</p>
+                )}
+                {(website || publications || instagram) && (
+                  <ul className="profile-links">
+                    {website ? (
+                      <li>
+                        <a href={website} target="_blank" rel="noopener noreferrer">
+                          {t("labelWebsite")}
+                        </a>
+                      </li>
+                    ) : null}
+                    {publications ? (
+                      <li>
+                        <a href={publications} target="_blank" rel="noopener noreferrer">
+                          {t("labelPublications")}
+                        </a>
+                      </li>
+                    ) : null}
+                    {instagram ? (
+                      <li>
+                        <a href={instagram} target="_blank" rel="noopener noreferrer">
+                          {t("labelInstagram")}
+                        </a>
+                      </li>
+                    ) : null}
+                  </ul>
+                )}
+              </div>
+            </div>
+
+            <div className="ratings-summary">
+              <div className="ratings-score">
+                <div className="ratings-number">{doctor.ratingsAvg.toFixed(2)}</div>
+                <StarRating value={doctor.ratingsAvg} size="md" />
+                <div className="muted small">
+                  {doctor.ratingsCount} {t("reviews")}
+                </div>
+              </div>
+              <div className="ratings-snippet">
+                {snippet ? (
+                  <>
+                    <p className="snippet-quote">“{snippet.comment}”</p>
+                    <p className="muted small">— {snippet.patientDisplayName}</p>
+                  </>
+                ) : (
+                  <p className="muted">{t("noResults")}</p>
+                )}
+                <button type="button" className="linkish" onClick={() => setTab("reviews")}>
+                  {t("seeAllReviews")}
+                </button>
+              </div>
+            </div>
+          </header>
+
+          <div className="profile-tabs" role="tablist">
+            {(
+              [
+                ["highlights", "highlights"],
+                ["about", "aboutTab"],
+                ["location", "locationTab"],
+                ["reviews", "reviewsTab"],
+              ] as const
+            ).map(([idTab, key]) => (
+              <button
+                key={idTab}
+                type="button"
+                role="tab"
+                aria-selected={tab === idTab}
+                className={tab === idTab ? "tab active" : "tab"}
+                onClick={() => setTab(idTab)}
+              >
+                {t(key)}
+              </button>
+            ))}
+          </div>
+
+          <section className="card profile-panel">
+            {tab === "highlights" && (
+              <ul className="highlights-grid">
+                <li>
+                  <span className="hi-icon" aria-hidden>
+                    ★
+                  </span>
+                  <div>
+                    <strong>{t("highlyRated")}</strong>
+                    <p className="muted">{t("highlyRatedDesc")}</p>
+                  </div>
+                </li>
+                <li>
+                  <span className="hi-icon" aria-hidden>
+                    ⏱
+                  </span>
+                  <div>
+                    <strong>{t("goodWait")}</strong>
+                    <p className="muted">{t("goodWaitDesc")}</p>
+                  </div>
+                </li>
+                <li>
+                  <span className="hi-icon" aria-hidden>
+                    ✓
+                  </span>
+                  <div>
+                    <strong>{t("newPatients")}</strong>
+                    <p className="muted">{t("verifiedProfile")}</p>
+                  </div>
+                </li>
+              </ul>
             )}
-          </h1>
-          <p className="muted">
-            {doctorSpecialtyLine(doctor, lang, specialties)}
-          </p>
-          <p className="muted">{doctor.city}</p>
-          <p className="rating-line">
-            <StarRating value={doctor.ratingsAvg} size="md" />
-            <span>
-              {doctor.ratingsAvg.toFixed(1)} ({doctor.ratingsCount} {t("reviews")})
-            </span>
-          </p>
-          {doctor.bio && <p>{doctor.bio}</p>}
-          {(doctor.websiteUrl || doctor.publicationsUrl || doctor.instagramUrl) && (
-            <ul className="profile-links">
-              {hrefForUrl(doctor.websiteUrl) && (
-                <li>
-                  <a
-                    href={hrefForUrl(doctor.websiteUrl)!}
-                    target="_blank"
-                    rel="noopener noreferrer"
+
+            {tab === "about" && (
+              <div className="about-block">
+                <h2>{t("about")}</h2>
+                <p>{doctor.bio || "—"}</p>
+                <h3>{t("education")}</h3>
+                {doctor.education?.length ? (
+                  <ul className="plain-list">
+                    {doctor.education.map((ed) => (
+                      <li key={ed}>{ed}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="muted">—</p>
+                )}
+                <h3>{t("languages")}</h3>
+                <p>{doctor.languages?.join(", ") || "—"}</p>
+              </div>
+            )}
+
+            {tab === "location" && (
+              <div className="location-panel">
+                {doctor.locations.length > 1 && (
+                  <label className="loc-select">
+                    {t("chooseLocation")}
+                    <select
+                      value={activeLoc?.id ?? ""}
+                      onChange={(e) => setActiveLocId(e.target.value)}
+                    >
+                      {doctor.locations.map((loc) => (
+                        <option key={loc.id} value={loc.id}>
+                          {loc.name} — {loc.city}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {activeLoc ? (
+                  <>
+                    <h3>{activeLoc.name}</h3>
+                    <p>
+                      {activeLoc.address}, {activeLoc.city}
+                    </p>
+                    {activeLoc.phone ? <p className="muted">{activeLoc.phone}</p> : null}
+                    <a
+                      className="maps-link"
+                      href={mapsHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {t("openMaps")}
+                    </a>
+                    <div className="map-embed">
+                      <iframe
+                        title={`Mapa ${activeLoc.name}`}
+                        src={embedSrc}
+                        loading="lazy"
+                        referrerPolicy="no-referrer-when-downgrade"
+                        allowFullScreen
+                      />
+                    </div>
+                    <p className="muted small map-query-hint" data-map-q={embedSrc}>
+                      {/* debug-friendly: src always includes q= with address */}
+                    </p>
+                    <h4>{t("hours")}</h4>
+                    <ul className="hours-list">
+                      {doctor.hours
+                        .filter((h) => h.locationId === activeLoc.id)
+                        .map((h) => (
+                          <li key={`${h.locationId}-${h.dayOfWeek}`}>
+                            {t(DAY_KEYS[h.dayOfWeek])}: {formatTime(h.openTime, lang)}–
+                            {formatTime(h.closeTime, lang)}
+                          </li>
+                        ))}
+                    </ul>
+                  </>
+                ) : (
+                  <p className="muted">—</p>
+                )}
+              </div>
+            )}
+
+            {tab === "reviews" && (
+              <div className="reviews-panel">
+                <h2>{t("reviewsTitle")}</h2>
+                {reviews.length === 0 ? (
+                  <StatusMessage kind="empty">{t("noResults")}</StatusMessage>
+                ) : (
+                  <ul className="review-list">
+                    {reviews.map((r) => (
+                      <li key={r.id}>
+                        <div className="review-head">
+                          <strong>{r.patientDisplayName}</strong>
+                          <StarRating value={r.stars} />
+                        </div>
+                        <p>{r.comment}</p>
+                        <p className="muted small">
+                          {new Date(r.createdAt).toLocaleDateString(
+                            lang === "es" ? "es-DO" : "en-US"
+                          )}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <h3>{t("leaveReview")}</h3>
+                <form className="stack-form" onSubmit={onReview}>
+                  <label>
+                    {t("yourName")}
+                    <input
+                      required
+                      value={reviewName}
+                      onChange={(e) => setReviewName(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    {t("stars")}
+                    <select
+                      value={reviewStars}
+                      onChange={(e) => setReviewStars(Number(e.target.value))}
+                    >
+                      {[5, 4, 3, 2, 1].map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    {t("comment")}
+                    <textarea
+                      required
+                      rows={3}
+                      value={reviewComment}
+                      onChange={(e) => setReviewComment(e.target.value)}
+                    />
+                  </label>
+                  {reviewErr ? <StatusMessage kind="error">{reviewErr}</StatusMessage> : null}
+                  {reviewMsg ? <StatusMessage kind="success">{reviewMsg}</StatusMessage> : null}
+                  <button type="submit" className="btn btn-primary" disabled={reviewBusy}>
+                    {reviewBusy ? t("loading") : t("submitReview")}
+                  </button>
+                </form>
+              </div>
+            )}
+          </section>
+        </div>
+
+        <aside className="profile-booking card">
+          <h2>{t("bookCardTitle")}</h2>
+          <p className="muted small">{t("bookCardSub")}</p>
+
+          {doctor.locations.length > 0 && (
+            <label>
+              {t("chooseLocation")}
+              <select
+                value={activeLoc?.id ?? ""}
+                onChange={(e) => setActiveLocId(e.target.value)}
+              >
+                {doctor.locations.map((loc) => (
+                  <option key={loc.id} value={loc.id}>
+                    {loc.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          <h3 className="booking-slots-title">{t("availableSlots")}</h3>
+          {openSlots.length === 0 ? (
+            <p className="muted small">{t("noSlotsHere")}</p>
+          ) : (
+            <ul className="booking-slot-list">
+              {openSlots.map((s) => (
+                <li key={s.id}>
+                  <Link
+                    className="slot-chip"
+                    to={`/doctors/${doctor.id}/book?slot=${encodeURIComponent(s.id)}`}
                   >
-                    {t("labelWebsite")}
-                  </a>
+                    {formatTime(s.start, lang)}
+                  </Link>
                 </li>
-              )}
-              {hrefForUrl(doctor.publicationsUrl) && (
-                <li>
-                  <a
-                    href={hrefForUrl(doctor.publicationsUrl)!}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    {t("labelPublications")}
-                  </a>
-                </li>
-              )}
-              {hrefForUrl(doctor.instagramUrl) && (
-                <li>
-                  <a
-                    href={hrefForUrl(doctor.instagramUrl)!}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    {t("labelInstagram")}
-                  </a>
-                </li>
-              )}
+              ))}
             </ul>
           )}
-          <Link to={`/doctors/${doctor.id}/book`} className="btn btn-primary">
+
+          <Link to={`/doctors/${doctor.id}/book`} className="btn btn-primary booking-cta">
             {t("bookCta")}
           </Link>
-        </div>
-      </header>
-
-      <div className="profile-grid">
-        <section className="card">
-          <h2>{t("education")}</h2>
-          {doctor.education?.length ? (
-            <ul>
-              {doctor.education.map((ed) => (
-                <li key={ed}>{ed}</li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">—</p>
-          )}
-          <h2>{t("languages")}</h2>
-          <p>{doctor.languages?.join(", ") || "—"}</p>
-        </section>
-
-        <section className="card">
-          <h2>{t("locations")}</h2>
-          {doctor.locations.map((loc) => (
-            <article key={loc.id} className="location-block">
-              <h3>{loc.name}</h3>
-              <p>
-                {loc.address}, {loc.city}
-              </p>
-              {loc.phone && <p className="muted">{loc.phone}</p>}
-              <a
-                href={mapsUrl(loc.lat, loc.lng, `${loc.address}, ${loc.city}`)}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {t("openMaps")}
-              </a>
-              <div className="map-embed">
-                <iframe
-                  title={`Map ${loc.name}`}
-                  src={mapsEmbedUrl(loc.lat, loc.lng, `${loc.address}, ${loc.city}`)}
-                  loading="lazy"
-                  referrerPolicy="no-referrer-when-downgrade"
-                  allowFullScreen
-                />
-              </div>
-              <h4>{t("hours")}</h4>
-              <ul className="hours-list">
-                {doctor.hours
-                  .filter((h) => h.locationId === loc.id)
-                  .map((h) => (
-                    <li key={`${h.locationId}-${h.dayOfWeek}`}>
-                      {t(DAY_KEYS[h.dayOfWeek])}: {formatTime(h.openTime, lang)}–{formatTime(h.closeTime, lang)}
-                    </li>
-                  ))}
-              </ul>
-            </article>
-          ))}
-        </section>
+        </aside>
       </div>
-
-      <section className="card">
-        <h2>{t("reviewsTitle")}</h2>
-        {reviews.length === 0 ? (
-          <StatusMessage kind="empty">{t("noResults")}</StatusMessage>
-        ) : (
-          <ul className="review-list">
-            {reviews.map((r) => (
-              <li key={r.id}>
-                <div className="review-head">
-                  <strong>{r.patientDisplayName}</strong>
-                  <StarRating value={r.stars} />
-                </div>
-                <p>{r.comment}</p>
-                <p className="muted small">
-                  {new Date(r.createdAt).toLocaleDateString()}
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        <h3>{t("leaveReview")}</h3>
-        <form className="stack-form" onSubmit={onReview}>
-          <label>
-            {t("yourName")}
-            <input
-              required
-              value={reviewName}
-              onChange={(e) => setReviewName(e.target.value)}
-            />
-          </label>
-          <label>
-            {t("stars")}
-            <select
-              value={reviewStars}
-              onChange={(e) => setReviewStars(Number(e.target.value))}
-            >
-              {[5, 4, 3, 2, 1].map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {t("comment")}
-            <textarea
-              required
-              rows={3}
-              value={reviewComment}
-              onChange={(e) => setReviewComment(e.target.value)}
-            />
-          </label>
-          {reviewErr && (
-            <StatusMessage kind="error">{reviewErr}</StatusMessage>
-          )}
-          {reviewMsg && (
-            <StatusMessage kind="success">{reviewMsg}</StatusMessage>
-          )}
-          <button type="submit" className="btn btn-primary" disabled={reviewBusy}>
-            {reviewBusy ? t("loading") : t("submitReview")}
-          </button>
-        </form>
-      </section>
     </div>
   );
 }
