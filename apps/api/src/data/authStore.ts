@@ -148,6 +148,7 @@ export async function registerDoctorUser(input: {
     ratingsAvg: 0,
     ratingsCount: 0,
     isBoosted: false,
+    boostExpiresAt: null,
     scheduleFullness: 0,
     active: true,
     subscriptionStatus: "none",

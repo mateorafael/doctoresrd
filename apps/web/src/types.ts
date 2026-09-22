@@ -51,6 +51,7 @@ export type DoctorSummary = {
   ratingsAvg: number;
   ratingsCount: number;
   isBoosted: boolean;
+  boostExpiresAt?: string | null;
   scheduleFullness: number;
   active: boolean;
   subscriptionStatus: "none" | "active" | "past_due" | "canceled";

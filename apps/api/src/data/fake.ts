@@ -8,6 +8,7 @@ import type {
   WeeklyHours,
 } from "@doctoresrd/shared";
 import { SPECIALTY_CATALOG } from "@doctoresrd/shared";
+import { isBoostActive } from "../services/boostFairness";
 
 export const specialties = SPECIALTY_CATALOG;
 
@@ -352,6 +353,7 @@ export function nextId(prefix: string): string {
 }
 
 export function toSummary(d: DoctorProfile): DoctorSummary {
+  const now = new Date();
   const {
     id,
     name,
@@ -371,6 +373,7 @@ export function toSummary(d: DoctorProfile): DoctorSummary {
     ratingsAvg,
     ratingsCount,
     isBoosted,
+    boostExpiresAt,
     scheduleFullness,
     active,
     subscriptionStatus,
@@ -397,7 +400,8 @@ export function toSummary(d: DoctorProfile): DoctorSummary {
     instagramUrl,
     ratingsAvg,
     ratingsCount,
-    isBoosted,
+    isBoosted: isBoostActive(isBoosted, boostExpiresAt, now),
+    boostExpiresAt: boostExpiresAt ?? null,
     scheduleFullness,
     active,
     subscriptionStatus,

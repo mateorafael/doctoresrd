@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  BOOST_AMOUNT_DOP,
+  BOOST_AMOUNT_STRIPE_CENTAVOS,
+  BOOST_DURATION_MS,
+} from "@doctoresrd/shared";
+import {
   computeScheduleFullness,
   isBoostActive,
   sortDoctorsByBoostFairness,
@@ -188,6 +193,69 @@ describe("isBoostActive", () => {
     assert.equal(
       isBoostActive(true, "2026-09-22T00:00:00.000Z", now),
       true
+    );
+  });
+});
+
+describe("boost pricing constants", () => {
+  it("exposes RD$100 per day (100 DOP; 10000 Stripe centavos)", () => {
+    assert.equal(BOOST_AMOUNT_DOP, 100);
+    assert.equal(BOOST_AMOUNT_STRIPE_CENTAVOS, 10000);
+    assert.equal(BOOST_DURATION_MS, 24 * 60 * 60 * 1000);
+  });
+});
+
+describe("boost expiry ranking", () => {
+  it("treats boost as active within 24h of purchase", () => {
+    const now = new Date("2026-09-21T12:00:00.000Z");
+    const expires = new Date(now.getTime() + BOOST_DURATION_MS);
+    assert.equal(isBoostActive(true, expires.toISOString(), now), true);
+    // just before expiry
+    assert.equal(
+      isBoostActive(true, expires.toISOString(), new Date(expires.getTime() - 1)),
+      true
+    );
+  });
+
+  it("treats expired boost as not active", () => {
+    const now = new Date("2026-09-21T12:00:00.000Z");
+    const expired = new Date(now.getTime() - 1);
+    assert.equal(isBoostActive(true, expired.toISOString(), now), false);
+  });
+
+  it("does not rank expired boost as boosted", () => {
+    const now = new Date("2026-09-21T12:00:00.000Z");
+    const expiredAt = new Date(now.getTime() - 60_000).toISOString();
+    const activeUntil = new Date(now.getTime() + BOOST_DURATION_MS).toISOString();
+
+    const doctors = [
+      {
+        id: "expired-boost",
+        isBoosted: isBoostActive(true, expiredAt, now),
+        scheduleFullness: 0.1,
+        ratingsAvg: 5,
+      },
+      {
+        id: "active-boost",
+        isBoosted: isBoostActive(true, activeUntil, now),
+        scheduleFullness: 0.5,
+        ratingsAvg: 4,
+      },
+      {
+        id: "never-boosted",
+        isBoosted: isBoostActive(false, null, now),
+        scheduleFullness: 0,
+        ratingsAvg: 4.9,
+      },
+    ];
+
+    const sorted = sortDoctorsByBoostFairness(doctors);
+    assert.equal(sorted[0].id, "active-boost");
+    assert.equal(sorted[0].isBoosted, true);
+    assert.ok(sorted.slice(1).every((d) => !d.isBoosted));
+    assert.equal(
+      sorted.find((d) => d.id === "expired-boost")!.isBoosted,
+      false
     );
   });
 });
