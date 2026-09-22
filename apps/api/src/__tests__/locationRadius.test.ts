@@ -15,9 +15,10 @@ function filterByRadius(lat: number, lng: number, radiusMiles: number) {
   let list = doctors.filter(isPubliclyListed);
   if (!isUnlimitedSearchRadius(radiusMiles)) {
     list = list.filter((d) =>
-      d.locations.some(
-        (loc) => distanceMiles(lat, lng, loc.lat, loc.lng) <= radiusMiles
-      )
+      d.locations.some((loc) => {
+        if (loc.lat == null || loc.lng == null) return false;
+        return distanceMiles(lat, lng, loc.lat, loc.lng) <= radiusMiles;
+      })
     );
   }
   return list;
@@ -55,11 +56,12 @@ describe("GET /doctors radius filter (matching logic)", () => {
     assert.ok(!ids.has("doc-2"), "doc-2 Santiago excluded");
 
     for (const d of hits) {
-      const minDist = Math.min(
-        ...d.locations.map((loc) =>
-          distanceMiles(SD_ORIGIN.lat, SD_ORIGIN.lng, loc.lat, loc.lng)
-        )
-      );
+      const dists = d.locations
+        .filter((loc) => loc.lat != null && loc.lng != null)
+        .map((loc) =>
+          distanceMiles(SD_ORIGIN.lat, SD_ORIGIN.lng, loc.lat!, loc.lng!)
+        );
+      const minDist = Math.min(...dists);
       assert.ok(minDist <= 5, `${d.id} distance ${minDist} should be <= 5`);
     }
   });

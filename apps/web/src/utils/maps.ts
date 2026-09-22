@@ -9,6 +9,8 @@ export function locationQuery(loc: PracticeLocation): string {
 
 function hasCoords(loc: PracticeLocation): boolean {
   return (
+    loc.lat != null &&
+    loc.lng != null &&
     Number.isFinite(loc.lat) &&
     Number.isFinite(loc.lng) &&
     Math.abs(loc.lat) > 0.01 &&

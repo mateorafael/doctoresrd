@@ -20,8 +20,8 @@ export type PracticeLocation = {
   name: string;
   address: string;
   city: string;
-  lat: number;
-  lng: number;
+  lat?: number;
+  lng?: number;
   phone?: string;
 };
 

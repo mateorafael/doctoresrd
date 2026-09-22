@@ -16,6 +16,7 @@ import {
   getDoctor,
   getLocationsForDoctor,
   isPubliclyListed,
+  nextId,
   recountApprovedRatings,
   reviews,
   toSummary,
@@ -24,9 +25,12 @@ import {
 import {
   ensureSlotsForQuery,
   generateSlotsForDoctor,
+  listSlotsForDoctor,
   refreshScheduleFullness,
+  setWeekAvailability,
+  deleteSlotsForLocation,
 } from "../data/slotStore";
-import { DEFAULT_GENERATE_DAYS } from "../services/constants";
+import { DEFAULT_GENERATE_DAYS, SLOT_LENGTH_MINUTES } from "../services/constants";
 import { isBoostActive, sortDoctorsByBoostFairness } from "../services/boostFairness";
 import { requireDoctorAuth } from "../middleware/auth";
 import {
@@ -116,9 +120,10 @@ doctorsRouter.get("/", (req, res) => {
     !isUnlimitedSearchRadius(radiusMiles)
   ) {
     list = list.filter((d) =>
-      d.locations.some(
-        (loc) => distanceMiles(lat!, lng!, loc.lat, loc.lng) <= radiusMiles
-      )
+      d.locations.some((loc) => {
+        if (loc.lat == null || loc.lng == null) return false;
+        return distanceMiles(lat!, lng!, loc.lat, loc.lng) <= radiusMiles;
+      })
     );
   }
 
@@ -132,9 +137,10 @@ doctorsRouter.get("/", (req, res) => {
   const rankable = list.map((d) => {
     let dist: number | undefined;
     if (hasOrigin) {
-      dist = Math.min(
-        ...d.locations.map((loc) => distanceMiles(lat!, lng!, loc.lat, loc.lng))
-      );
+      const dists = d.locations
+        .filter((loc) => loc.lat != null && loc.lng != null)
+        .map((loc) => distanceMiles(lat!, lng!, loc.lat!, loc.lng!));
+      dist = dists.length ? Math.min(...dists) : undefined;
     }
     return {
       ...d,
@@ -302,16 +308,28 @@ doctorsRouter.post("/me/profile", requireDoctorAuth, (req, res) => {
       .filter(Boolean);
   }
   if (Array.isArray(updates.locations)) {
-    doc.locations = updates.locations.map((loc: Record<string, unknown>, i: number) => ({
-      id: typeof loc.id === "string" && loc.id ? loc.id : `loc-${doctorId}-${i + 1}`,
-      doctorId,
-      name: String(loc.name ?? "").trim() || "Consultorio",
-      address: String(loc.address ?? "").trim(),
-      city: String(loc.city ?? doc.city).trim(),
-      lat: Number(loc.lat) || 0,
-      lng: Number(loc.lng) || 0,
-      phone: loc.phone ? String(loc.phone).trim() : undefined,
-    }));
+    doc.locations = updates.locations.map((loc: Record<string, unknown>, i: number) => {
+      const latRaw = loc.lat;
+      const lngRaw = loc.lng;
+      const lat =
+        latRaw === undefined || latRaw === null || latRaw === ""
+          ? undefined
+          : Number(latRaw);
+      const lng =
+        lngRaw === undefined || lngRaw === null || lngRaw === ""
+          ? undefined
+          : Number(lngRaw);
+      return {
+        id: typeof loc.id === "string" && loc.id ? loc.id : `loc-${doctorId}-${i + 1}`,
+        doctorId,
+        name: String(loc.name ?? "").trim() || "Consultorio",
+        address: String(loc.address ?? "").trim(),
+        city: String(loc.city ?? doc.city).trim(),
+        lat: lat !== undefined && Number.isFinite(lat) ? lat : undefined,
+        lng: lng !== undefined && Number.isFinite(lng) ? lng : undefined,
+        phone: loc.phone ? String(loc.phone).trim() : undefined,
+      };
+    });
     if (doc.locations[0]?.city) doc.city = doc.locations[0].city;
   }
   if (Array.isArray(updates.hours)) {
@@ -423,6 +441,201 @@ doctorsRouter.put("/me/hours", requireDoctorAuth, (req, res) => {
   res.json({ ok: true, hours: doc.hours, doctorId });
 });
 
+doctorsRouter.get("/me/locations", requireDoctorAuth, (req, res) => {
+  const doctorId = req.auth!.sub;
+  res.json(getLocationsForDoctor(doctorId));
+});
+
+doctorsRouter.post("/me/locations", requireDoctorAuth, (req, res) => {
+  const doctorId = req.auth!.sub;
+  const doc = getDoctor(doctorId);
+  if (!doc) {
+    res.status(404).json({ error: "Doctor not found", code: "DOCTOR_NOT_FOUND" });
+    return;
+  }
+  const body = req.body ?? {};
+  const name = String(body.name ?? "").trim();
+  const address = String(body.address ?? "").trim();
+  const city = String(body.city ?? doc.city ?? "").trim();
+  if (!name || !address || !city) {
+    res.status(400).json({
+      error: "name, address y city son requeridos",
+      code: "LOCATION_FIELDS_REQUIRED",
+    });
+    return;
+  }
+  const lat =
+    body.lat === undefined || body.lat === null || body.lat === ""
+      ? undefined
+      : Number(body.lat);
+  const lng =
+    body.lng === undefined || body.lng === null || body.lng === ""
+      ? undefined
+      : Number(body.lng);
+  const loc = {
+    id: nextId("loc"),
+    doctorId,
+    name,
+    address,
+    city,
+    lat: lat !== undefined && Number.isFinite(lat) ? lat : undefined,
+    lng: lng !== undefined && Number.isFinite(lng) ? lng : undefined,
+    phone: body.phone ? String(body.phone).trim() : undefined,
+  };
+  doc.locations = [...doc.locations, loc];
+  if (!doc.city && city) doc.city = city;
+  res.status(201).json(loc);
+});
+
+doctorsRouter.put("/me/locations/:id", requireDoctorAuth, (req, res) => {
+  const doctorId = req.auth!.sub;
+  const doc = getDoctor(doctorId);
+  if (!doc) {
+    res.status(404).json({ error: "Doctor not found", code: "DOCTOR_NOT_FOUND" });
+    return;
+  }
+  const idx = doc.locations.findIndex((l) => l.id === req.params.id);
+  if (idx < 0) {
+    res.status(404).json({ error: "Consultorio no encontrado", code: "LOCATION_NOT_FOUND" });
+    return;
+  }
+  const body = req.body ?? {};
+  const cur = doc.locations[idx]!;
+  const next = { ...cur };
+  if (typeof body.name === "string") next.name = body.name.trim() || cur.name;
+  if (typeof body.address === "string") next.address = body.address.trim();
+  if (typeof body.city === "string") next.city = body.city.trim();
+  if ("phone" in body) {
+    next.phone = body.phone ? String(body.phone).trim() : undefined;
+  }
+  if ("lat" in body) {
+    const lat =
+      body.lat === undefined || body.lat === null || body.lat === ""
+        ? undefined
+        : Number(body.lat);
+    next.lat = lat !== undefined && Number.isFinite(lat) ? lat : undefined;
+  }
+  if ("lng" in body) {
+    const lng =
+      body.lng === undefined || body.lng === null || body.lng === ""
+        ? undefined
+        : Number(body.lng);
+    next.lng = lng !== undefined && Number.isFinite(lng) ? lng : undefined;
+  }
+  doc.locations[idx] = next;
+  res.json(next);
+});
+
+doctorsRouter.delete("/me/locations/:id", requireDoctorAuth, (req, res) => {
+  const doctorId = req.auth!.sub;
+  const doc = getDoctor(doctorId);
+  if (!doc) {
+    res.status(404).json({ error: "Doctor not found", code: "DOCTOR_NOT_FOUND" });
+    return;
+  }
+  const locId = req.params.id;
+  const before = doc.locations.length;
+  doc.locations = doc.locations.filter((l) => l.id !== locId);
+  if (doc.locations.length === before) {
+    res.status(404).json({ error: "Consultorio no encontrado", code: "LOCATION_NOT_FOUND" });
+    return;
+  }
+  doc.hours = doc.hours.filter((h) => h.locationId !== locId);
+  deleteSlotsForLocation(doctorId, locId);
+  res.json({ ok: true, id: locId });
+});
+
+doctorsRouter.get("/me/slots", requireDoctorAuth, (req, res) => {
+  const doctorId = req.auth!.sub;
+  const locationId = req.query.locationId ? String(req.query.locationId) : undefined;
+  const from = req.query.from ? new Date(String(req.query.from)) : undefined;
+  const to = req.query.to ? new Date(String(req.query.to)) : undefined;
+  const slots = listSlotsForDoctor(doctorId, { locationId, from, to }).map((s) => ({
+    id: s.id,
+    doctorId: s.doctorId,
+    locationId: s.locationId,
+    start: s.start,
+    end: s.end,
+    available: s.status === "open",
+    status: s.status,
+  }));
+  res.json(slots);
+});
+
+/**
+ * PUT /doctors/me/availability
+ * Body: { locationId, weekStart: ISO date, enabledStarts: ISO[] }
+ * Syncs open slots for that location + week (Mon–Sun UTC wall clock).
+ */
+doctorsRouter.put("/me/availability", requireDoctorAuth, (req, res) => {
+  const doctorId = req.auth!.sub;
+  const doc = getDoctor(doctorId);
+  if (!doc) {
+    res.status(404).json({ error: "Doctor not found", code: "DOCTOR_NOT_FOUND" });
+    return;
+  }
+  const locationId = String(req.body?.locationId ?? "");
+  const weekStartRaw = String(req.body?.weekStart ?? "");
+  const enabledStarts = Array.isArray(req.body?.enabledStarts)
+    ? req.body.enabledStarts.map((x: unknown) => String(x))
+    : [];
+  if (!locationId || !weekStartRaw) {
+    res.status(400).json({
+      error: "locationId y weekStart son requeridos",
+      code: "AVAILABILITY_FIELDS_REQUIRED",
+    });
+    return;
+  }
+  if (!doc.locations.some((l) => l.id === locationId)) {
+    res.status(404).json({ error: "Consultorio no encontrado", code: "LOCATION_NOT_FOUND" });
+    return;
+  }
+  const weekStart = startOfUtcDay(new Date(weekStartRaw));
+  if (Number.isNaN(weekStart.getTime())) {
+    res.status(400).json({ error: "weekStart inválido", code: "INVALID_WEEK_START" });
+    return;
+  }
+  const weekEnd = new Date(weekStart);
+  weekEnd.setUTCDate(weekEnd.getUTCDate() + 7);
+
+  const result = setWeekAvailability({
+    doctorId,
+    locationId,
+    weekStart,
+    weekEnd,
+    enabledStarts,
+  });
+
+  // Keep weekly-hours display in sync with marked open slots for this week.
+  doc.hours = [
+    ...doc.hours.filter((h) => h.locationId !== locationId),
+    ...deriveWeeklyHoursFromStarts(locationId, enabledStarts),
+  ];
+
+  refreshScheduleFullness();
+  res.json({
+    ok: true,
+    doctorId,
+    locationId,
+    weekStart: weekStart.toISOString(),
+    weekEnd: weekEnd.toISOString(),
+    created: result.created,
+    deleted: result.deleted,
+    keptBooked: result.keptBooked,
+    openCount: result.slots.filter((s) => s.status === "open").length,
+    hours: doc.hours.filter((h) => h.locationId === locationId),
+    slots: result.slots.map((s) => ({
+      id: s.id,
+      doctorId: s.doctorId,
+      locationId: s.locationId,
+      start: s.start,
+      end: s.end,
+      available: s.status === "open",
+      status: s.status,
+    })),
+  });
+});
+
 /**
  * POST /doctors/me/slots/generate
  * Auth required — generates open slots for the logged-in doctor.
@@ -518,3 +731,58 @@ doctorsRouter.get("/:id/reviews", (req, res) => {
     )
   );
 });
+
+function startOfUtcDay(d: Date): Date {
+  const x = new Date(d);
+  x.setUTCHours(0, 0, 0, 0);
+  return x;
+}
+
+/** Collapse enabled slot starts into WeeklyHours rows for a location. */
+function deriveWeeklyHoursFromStarts(
+  locationId: string,
+  enabledStarts: string[]
+): import("@doctoresrd/shared").WeeklyHours[] {
+  const byDay = new Map<number, number[]>();
+  for (const iso of enabledStarts) {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) continue;
+    const mins = d.getUTCHours() * 60 + d.getUTCMinutes();
+    const dow = d.getUTCDay();
+    const list = byDay.get(dow) ?? [];
+    list.push(mins);
+    byDay.set(dow, list);
+  }
+  const pad = (n: number) => (n < 10 ? `0${n}` : String(n));
+  const toHm = (mins: number) => `${pad(Math.floor(mins / 60))}:${pad(mins % 60)}`;
+  const length = SLOT_LENGTH_MINUTES;
+  const hours: import("@doctoresrd/shared").WeeklyHours[] = [];
+  for (const [dow, minsList] of byDay) {
+    const sorted = [...new Set(minsList)].sort((a, b) => a - b);
+    if (!sorted.length) continue;
+    let rangeStart = sorted[0]!;
+    let prev = sorted[0]!;
+    for (let i = 1; i < sorted.length; i++) {
+      const m = sorted[i]!;
+      if (m === prev + length) {
+        prev = m;
+        continue;
+      }
+      hours.push({
+        locationId,
+        dayOfWeek: dow,
+        openTime: toHm(rangeStart),
+        closeTime: toHm(prev + length),
+      });
+      rangeStart = m;
+      prev = m;
+    }
+    hours.push({
+      locationId,
+      dayOfWeek: dow,
+      openTime: toHm(rangeStart),
+      closeTime: toHm(prev + length),
+    });
+  }
+  return hours;
+}

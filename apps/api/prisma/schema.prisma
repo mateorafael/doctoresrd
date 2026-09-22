@@ -123,8 +123,8 @@ model PracticeLocation {
   name     String
   address  String
   city     String
-  lat      Float
-  lng      Float
+  lat      Float?
+  lng      Float?
   phone    String?
 
   weeklyHours            WeeklyHours[]

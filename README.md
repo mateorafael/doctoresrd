@@ -66,7 +66,11 @@ All responses are **fake/in-memory JSON** matching the data model while `USE_FAK
 | POST | `/doctors/me/photo` | **Bearer JWT** — `{ photoUrl }` |
 | GET | `/doctors/:id/locations` | practice locations |
 | GET | `/doctors/:id/slots` | query: `locationId`, `from`, `to` — regenerates when empty |
-| POST | `/doctors/me/slots/generate` | **Bearer JWT** — body `{ days?, locationId?, from?, to? }` |
+| POST | `/doctors/me/slots/generate` | **Bearer JWT** — body `{ days?, locationId?, from?, to? }` (secondary; prefer week grid) |
+| GET | `/doctors/me/slots` | **Bearer JWT** — query `locationId`, `from`, `to` |
+| PUT | `/doctors/me/availability` | **Bearer JWT** — `{ locationId, weekStart, enabledStarts[] }` week grid sync |
+| GET/POST | `/doctors/me/locations` | **Bearer JWT** — list / create consultorios |
+| PUT/DELETE | `/doctors/me/locations/:id` | **Bearer JWT** — update / delete consultorio |
 | PUT | `/doctors/me/hours` | **Bearer JWT** |
 | GET | `/doctors/me/bookings` | **Bearer JWT** — bookings for logged-in doctor |
 | GET | `/doctors/me/calendar` | **Bearer JWT** — `{ connected, email? }` (no tokens) |
