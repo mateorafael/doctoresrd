@@ -210,11 +210,41 @@ export const api = {
       token
     ),
 
-  adminLogin: (email: string, password: string) =>
+  adminLogin: (username: string, password: string) =>
     request<AuthTokenResponse>("/auth/admin/login", {
       method: "POST",
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ username, password }),
     }),
+
+  listAdminDoctors: (token: string) =>
+    request<DoctorSummary[]>("/admin/doctors", {}, token),
+
+  getAdminDoctor: (token: string, doctorId: string) =>
+    request<DoctorSummary>(`/admin/doctors/${doctorId}`, {}, token),
+
+  adminUpdateDoctor: (
+    token: string,
+    doctorId: string,
+    body: { active?: boolean; email?: string }
+  ) =>
+    request<DoctorSummary>(
+      `/admin/doctors/${doctorId}`,
+      { method: "PATCH", body: JSON.stringify(body) },
+      token
+    ),
+
+  adminPasswordReset: (token: string, doctorId: string) =>
+    request<{
+      ok: boolean;
+      mode: string;
+      resetUrl: string;
+      expiresAt: string;
+      message: string;
+    }>(
+      `/admin/doctors/${doctorId}/password-reset`,
+      { method: "POST", body: JSON.stringify({}) },
+      token
+    ),
 
   listVerifications: (token: string, status: "pending" | "all" = "pending") =>
     request<DoctorSummary[]>(

@@ -59,7 +59,7 @@ All responses are **fake/in-memory JSON** matching the data model while `USE_FAK
 | GET | `/health` | `{ ok: true }` |
 | POST | `/auth/doctor/register` | `{ email, password, name }` → bcrypt hash + JWT |
 | POST | `/auth/doctor/login` | `{ email, password }` → JWT (demo: `maria.fernandez@example.com` / `password123`) |
-| POST | `/auth/admin/login` | JWT (`admin@doctoresrd.com` / `admin123`) |
+| POST | `/auth/admin/login` | `{ username, password }` → admin JWT (env `ADMIN_USERNAME` / `ADMIN_PASSWORD`) |
 | GET | `/doctors` | query: `city`, `specialty`, `subspecialty`, `gender`, `minRating`, `lat`, `lng`, `radiusMiles` — boost fairness sort |
 | GET | `/doctors/:id` | full fake profile |
 | POST | `/doctors/me/profile` | **Bearer JWT** — updates own profile |
@@ -77,8 +77,12 @@ All responses are **fake/in-memory JSON** matching the data model while `USE_FAK
 | POST | `/reviews` | `{ doctorId, stars, comment, patientDisplayName, bookingId? }` |
 | GET | `/doctors/:id/reviews` | reviews for doctor |
 | GET | `/specialties` | specialties + nested subspecialties |
-| GET | `/admin/doctors` | **Admin JWT** — list with `active` + `subscriptionStatus` |
-| PATCH | `/admin/doctors/:id` | **Admin JWT** — `{ active: boolean }` |
+| GET | `/admin/doctors` | **Admin JWT** — all doctors (pending verification first) |
+| GET | `/admin/doctors/:id` | **Admin JWT** — doctor detail |
+| PATCH | `/admin/doctors/:id` | **Admin JWT** — `{ active?: boolean, email?: string }` (email unique) |
+| POST | `/admin/doctors/:id/password-reset` | **Admin JWT** — fake mode returns `resetUrl` |
+| GET | `/admin/verifications` | **Admin JWT** — `?status=pending` or `all` |
+| PATCH | `/admin/verifications/:doctorId` | **Admin JWT** — `{ action: "approve" | "reject" }` |
 
 CORS allows origins from `FRONTEND_URL` plus optional `CORS_ORIGINS` (comma-separated; default `http://localhost:5173`).
 
@@ -185,6 +189,7 @@ React + Vite + TypeScript app in `apps/web` with **react-router** and a simple E
 | `/doctors/:id` | Doctor profile (photo, education, locations, Maps embed/link, hours, reviews + review form) |
 | `/doctors/:id/book` | Guest booking: pick slot → name/phone/email → success or clear API error codes |
 | `/doctor` | Doctor area: register/login (JWT), billing (subscribe/boost), profile, bookings, generate slots |
+| `/admin` | Admin: login (username/password via API env), urgent exequátur queue, all doctors, detail actions |
 
 Loading / empty / error states are handled on each page. Maps use lat/lng (+ address query); optional `VITE_GOOGLE_MAPS_EMBED_KEY` for the official Embed API.
 
@@ -201,10 +206,12 @@ Patients still **guest-book** (no patient accounts in v1).
 
 ### Dev credentials (fake store)
 
-| Role | Email | Password |
-|------|-------|----------|
+| Role | Identifier | Password |
+|------|------------|----------|
 | Doctor (seeded) | `maria.fernandez@example.com` (and other fake doctor emails) | `password123` |
-| Admin | `admin@doctoresrd.com` | `admin123` |
+| Admin | username from `ADMIN_USERNAME` (default `admin`) | `ADMIN_PASSWORD` (default for v1/fake — see `.env.example`) |
+
+Admin credentials are **never** embedded in the frontend. The SPA posts username/password to `POST /auth/admin/login`; the API compares against env vars only.
 
 New doctors can `POST /auth/doctor/register` — they are added to the in-memory doctors list + credential store (Prisma `Doctor.passwordHash` later).
 
@@ -341,6 +348,8 @@ After DNS propagates, set API `FRONTEND_URL` to the canonical SPA origin (e.g. `
 |----------|----------|-------------|
 | `DATABASE_URL` | Yes (real DB) | Neon Postgres URL (`?sslmode=require`) |
 | `JWT_SECRET` | Yes | Long random string (never use the `.env.example` default) |
+| `ADMIN_USERNAME` | Recommended | Admin portal username (default `admin` if unset) |
+| `ADMIN_PASSWORD` | Yes (prod) | Admin portal password — set a strong value on Railway (default only for local/v1 fake) |
 | `FRONTEND_URL` | Yes | Primary SPA origin (Stripe redirects + CORS). Comma-list allowed; first entry is primary. |
 | `CORS_ORIGINS` | No | Extra comma-separated CORS origins (www, Vercel preview, localhost) |
 | `PORT` | No | Railway injects `PORT`; app already reads it |
