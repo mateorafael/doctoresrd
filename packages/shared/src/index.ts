@@ -45,8 +45,10 @@ export type DoctorSummary = {
   gender: "female" | "male" | "other";
   specialtyId: string;
   specialtyName: string;
+  specialtyNameEs?: string;
   subspecialtyId?: string;
   subspecialtyName?: string;
+  subspecialtyNameEs?: string;
   city: string;
   photoUrl?: string;
   ratingsAvg: number;

@@ -104,6 +104,7 @@ export async function registerDoctorUser(input: {
     gender: "other",
     specialtyId: "spec-general",
     specialtyName: "General Practice",
+    specialtyNameEs: "Medicina general",
     city: "Santo Domingo",
     ratingsAvg: 0,
     ratingsCount: 0,

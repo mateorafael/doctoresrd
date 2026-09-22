@@ -51,14 +51,16 @@ doctorsRouter.get("/", (req, res) => {
     list = list.filter(
       (d) =>
         d.specialtyId.toLowerCase() === specialty ||
-        d.specialtyName.toLowerCase().includes(specialty)
+        d.specialtyName.toLowerCase().includes(specialty) ||
+        d.specialtyNameEs?.toLowerCase().includes(specialty)
     );
   }
   if (subspecialty) {
     list = list.filter(
       (d) =>
         d.subspecialtyId?.toLowerCase() === subspecialty ||
-        d.subspecialtyName?.toLowerCase().includes(subspecialty)
+        d.subspecialtyName?.toLowerCase().includes(subspecialty) ||
+        d.subspecialtyNameEs?.toLowerCase().includes(subspecialty)
     );
   }
   if (gender) {

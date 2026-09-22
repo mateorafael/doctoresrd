@@ -5,6 +5,7 @@ import { StatusMessage } from "../components/StatusMessage";
 import { StarRating } from "../components/StarRating";
 import { useI18n } from "../i18n/context";
 import type { DoctorSummary, Specialty } from "../types";
+import { doctorSpecialtyLine } from "../utils/specialtyLabels";
 
 export function HomePage() {
   const { t, lang } = useI18n();
@@ -196,8 +197,7 @@ export function HomePage() {
                         )}
                       </h3>
                       <p className="muted">
-                        {d.specialtyName}
-                        {d.subspecialtyName ? ` · ${d.subspecialtyName}` : ""}
+                        {doctorSpecialtyLine(d, lang, specialties)}
                       </p>
                       <p className="muted">{d.city}</p>
                       <p className="rating-line">
