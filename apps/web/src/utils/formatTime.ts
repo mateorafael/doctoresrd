@@ -2,6 +2,18 @@ import type { Lang } from "../i18n/dict";
 
 const HHMM_RE = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/;
 
+/**
+ * Appointment slots are stored as ISO UTC where the UTC hour/minute are the
+ * intended clinic wall-clock (ScheduleWeekGrid uses setUTCHours). Display must
+ * read those UTC components — not the browser's local zone — so the grid row
+ * label and "Mis reservas" / booking lists stay in sync.
+ *
+ * America/Santo_Domingo is AST (UTC−4, no DST). Applying that zone to stored
+ * Z timestamps would shift every slot by 4h vs the grid. True DR offset would
+ * require rewriting storage; until then UTC wall-clock is the app standard.
+ */
+export const APPOINTMENT_DISPLAY_TIME_ZONE = "UTC";
+
 function pad2(n: number): string {
   return n < 10 ? `0${n}` : String(n);
 }
@@ -21,7 +33,8 @@ function format12(hour24: number, minute: number, lang: Lang): string {
  * Display clock times in 12-hour format.
  * Accepts ISO datetimes (e.g. 2026-09-21T14:30:00.000Z) or HH:mm / HH:mm:ss.
  * Spanish: "9:00 a. m." / "2:30 p. m."; English: "9:00 AM" / "2:30 PM".
- * Does not mutate or convert storage/API values — display only.
+ * ISO values use UTC wall-clock (matches ScheduleWeekGrid). HH:mm is used as-is.
+ * Does not mutate storage/API values — display only.
  */
 export function formatTime(isoOrHHMM: string, lang: Lang): string {
   const trimmed = String(isoOrHHMM ?? "").trim();
@@ -38,10 +51,10 @@ export function formatTime(isoOrHHMM: string, lang: Lang): string {
 
   const d = new Date(trimmed);
   if (Number.isNaN(d.getTime())) return trimmed;
-  return format12(d.getHours(), d.getMinutes(), lang);
+  return format12(d.getUTCHours(), d.getUTCMinutes(), lang);
 }
 
-/** Date (locale) + 12-hour time for booking / slot datetime displays. */
+/** Date (UTC calendar) + 12-hour UTC wall-clock for appointment / slot datetimes. */
 export function formatDateTime(iso: string, lang: Lang): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
@@ -50,6 +63,26 @@ export function formatDateTime(iso: string, lang: Lang): string {
     year: "numeric",
     month: "short",
     day: "numeric",
+    timeZone: APPOINTMENT_DISPLAY_TIME_ZONE,
   });
   return `${datePart}, ${formatTime(iso, lang)}`;
+}
+
+/**
+ * Real timestamps (e.g. review createdAt) in America/Santo_Domingo.
+ * Not for appointment slots — use formatDateTime for those.
+ */
+export function formatLocalDateTime(iso: string, lang: Lang): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const locale = lang === "es" ? "es-DO" : "en-US";
+  return d.toLocaleString(locale, {
+    timeZone: "America/Santo_Domingo",
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
 }

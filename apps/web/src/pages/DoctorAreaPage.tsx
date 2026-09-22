@@ -12,7 +12,7 @@ import { StatusMessage } from "../components/StatusMessage";
 import { ScheduleWeekGrid } from "../components/ScheduleWeekGrid";
 import { LocationsEditor } from "../components/LocationsEditor";
 import { useI18n } from "../i18n/context";
-import { formatDateTime } from "../utils/formatTime";
+import { formatDateTime, formatLocalDateTime } from "../utils/formatTime";
 import { tagLabelKey } from "../utils/reviewTags";
 import type {
   BillingStatus,
@@ -976,7 +976,7 @@ export function DoctorAreaPage() {
                 <div className="review-head">
                   <strong>{r.patientDisplayName}</strong>
                   <span className="muted small">
-                    {formatDateTime(r.createdAt, lang)}
+                    {formatLocalDateTime(r.createdAt, lang)}
                   </span>
                 </div>
                 <p>{r.comment}</p>
