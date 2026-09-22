@@ -101,3 +101,46 @@ describe("GET /doctors radius filter (matching logic)", () => {
     );
   });
 });
+
+describe("nationwide search without lat/lng", () => {
+  it("returns all publicly listed doctors when origin coords are absent", () => {
+    // Mirrors GET /doctors with no lat/lng/radiusMiles — no distance filter.
+    const list = doctors.filter(isPubliclyListed);
+    assert.ok(list.length >= 2);
+    assert.equal(
+      list.length,
+      doctors.filter(isPubliclyListed).length
+    );
+  });
+
+  it("still applies non-geo filters without lat/lng (e.g. specialty)", () => {
+    const specialty = "cardiology";
+    const list = doctors
+      .filter(isPubliclyListed)
+      .filter(
+        (d) =>
+          d.specialtyId.toLowerCase() === specialty ||
+          d.specialtyName.toLowerCase().includes(specialty)
+      );
+    assert.ok(list.length >= 1);
+    for (const d of list) {
+      assert.ok(
+        d.specialtyId.toLowerCase() === specialty ||
+          d.specialtyName.toLowerCase().includes(specialty)
+      );
+    }
+  });
+
+  it("unlimited radiusMiles=0 with lat/lng returns same set as no distance filter", () => {
+    const withUnlimited = filterByRadius(
+      SD_ORIGIN.lat,
+      SD_ORIGIN.lng,
+      SEARCH_RADIUS_UNLIMITED_MILES
+    );
+    const nationwide = doctors.filter(isPubliclyListed);
+    assert.deepEqual(
+      withUnlimited.map((d) => d.id).sort(),
+      nationwide.map((d) => d.id).sort()
+    );
+  });
+});

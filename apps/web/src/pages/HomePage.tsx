@@ -11,6 +11,10 @@ import { useI18n } from "../i18n/context";
 import type { DoctorSummary, Specialty } from "../types";
 import { resolveUserLocation } from "../utils/geolocation";
 import { LANGUAGE_CATALOG } from "../utils/languagesCatalog";
+import {
+  radiusMilesForApi,
+  searchOriginFromGeo,
+} from "../utils/searchPolicy";
 import { doctorSpecialtyLine } from "../utils/specialtyLabels";
 
 export function HomePage() {
@@ -42,33 +46,17 @@ export function HomePage() {
 
     try {
       const geo = await resolveUserLocation();
-      let lat: number | undefined;
-      let lng: number | undefined;
+      const origin = searchOriginFromGeo(geo);
+      // Missing/denied geo: soft nationwide note only — never require city or block.
 
-      if (geo.status === "ok") {
-        lat = geo.lat;
-        lng = geo.lng;
-        setUserLat(lat);
-        setUserLng(lng);
-        setLocationNote(t("locationUsing"));
+      if (origin.applyRadius && origin.lat != null && origin.lng != null) {
+        setUserLat(origin.lat);
+        setUserLng(origin.lng);
       } else {
         setUserLat(null);
         setUserLng(null);
-        if (geo.status === "denied") {
-          setLocationNote(t("locationDenied"));
-        } else if (geo.status === "unsupported") {
-          setLocationNote(t("locationUnsupported"));
-        } else {
-          setLocationNote(t("locationUnavailable"));
-        }
-
-        const cityTrim = city.trim();
-        if (!cityTrim) {
-          setDoctors(null);
-          setError(t("locationNeedCity"));
-          return;
-        }
       }
+      setLocationNote(t(origin.locationNoteKey));
 
       const list = await api.searchDoctors({
         q: nameQ.trim() || undefined,
@@ -77,9 +65,10 @@ export function HomePage() {
         subspecialty: subspecialty || undefined,
         gender: gender || undefined,
         language: language || undefined,
-        lat,
-        lng,
-        radiusMiles: lat !== undefined && lng !== undefined ? radiusMiles : undefined,
+        lat: origin.lat,
+        lng: origin.lng,
+        // Preserve 0 = Sin límite; omit radius entirely without coords.
+        radiusMiles: radiusMilesForApi(radiusMiles, origin.applyRadius),
       });
       setDoctors(list);
     } catch (e) {
