@@ -45,6 +45,7 @@ export type DoctorSummary = {
   subspecialtyNameEs?: string;
   city: string;
   photoUrl?: string;
+  coverUrl?: string;
   websiteUrl?: string;
   publicationsUrl?: string;
   instagramUrl?: string;

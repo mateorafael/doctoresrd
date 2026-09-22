@@ -12,7 +12,7 @@
     "db:migrate:dev": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
     "db:studio": "prisma studio",
-    "test": "tsx --test src/__tests__/boostFairness.test.ts src/__tests__/slotGeneration.test.ts src/__tests__/bookingConflict.test.ts src/__tests__/retry.test.ts src/__tests__/publicListing.test.ts src/__tests__/languageFilter.test.ts src/__tests__/locationRadius.test.ts src/__tests__/adminAuth.test.ts src/__tests__/billingBoost.test.ts src/__tests__/googleCalendar.test.ts src/__tests__/reviewTags.test.ts src/__tests__/reviewModeration.test.ts"
+    "test": "tsx --test src/__tests__/boostFairness.test.ts src/__tests__/slotGeneration.test.ts src/__tests__/bookingConflict.test.ts src/__tests__/retry.test.ts src/__tests__/publicListing.test.ts src/__tests__/languageFilter.test.ts src/__tests__/locationRadius.test.ts src/__tests__/adminAuth.test.ts src/__tests__/billingBoost.test.ts src/__tests__/googleCalendar.test.ts src/__tests__/reviewTags.test.ts src/__tests__/reviewModeration.test.ts src/__tests__/specialtiesCatalog.test.ts"
   },
   "dependencies": {
     "@doctoresrd/shared": "*",

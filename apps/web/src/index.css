@@ -1,18 +1,18 @@
 :root {
-  --bg: #f7f5fb;
+  --bg: #fffaf5;
   --surface: #ffffff;
-  --text: #1e1b2e;
-  --muted: #6b6580;
-  --border: #e4dff0;
-  --primary: #7c3aed;
-  --primary-hover: #6d28d9;
-  --primary-soft: #f3e8ff;
-  --accent: #a78bfa;
+  --text: #1c1917;
+  --muted: #78716c;
+  --border: #e7e5e4;
+  --primary: #EA580C;
+  --primary-hover: #C2410C;
+  --primary-soft: #FFF7ED;
+  --accent: #FB923C;
   --danger: #b42318;
   --success: #067647;
   --radius: 14px;
-  --shadow: 0 1px 3px rgba(30, 27, 46, 0.08);
-  --shadow-lg: 0 8px 28px rgba(88, 28, 135, 0.12);
+  --shadow: 0 1px 3px rgba(28, 25, 23, 0.08);
+  --shadow-lg: 0 8px 28px rgba(194, 65, 12, 0.12);
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
 }
 
@@ -130,7 +130,7 @@ img {
 .nav a:hover,
 .nav a.active {
   color: var(--primary);
-  background: #f3e8ff;
+  background: var(--primary-soft);
 }
 
 .lang-toggle {
@@ -224,7 +224,7 @@ textarea {
 input:focus,
 select:focus,
 textarea:focus {
-  outline: 2px solid #c4b5fd;
+  outline: 2px solid #FDBA74;
   border-color: var(--primary);
 }
 
@@ -308,7 +308,7 @@ textarea:focus {
   font-size: 1.25rem;
   flex-shrink: 0;
   overflow: hidden;
-  border: 2px solid #ede9fe;
+  border: 2px solid #FFEDD5;
 }
 .avatar img {
   width: 100%;
@@ -493,8 +493,8 @@ textarea:focus {
 }
 .slot-btn.selected {
   border-color: var(--primary);
-  background: #f3e8ff;
-  outline: 2px solid #c4b5fd;
+  background: var(--primary-soft);
+  outline: 2px solid #FDBA74;
 }
 
 .success-card {
@@ -545,7 +545,7 @@ textarea:focus {
   text-underline-offset: 2px;
 }
 
-/* === LinkedIn-style violet profile === */
+/* === LinkedIn-style orange profile === */
 .profile-page {
   max-width: 1120px;
 }
@@ -569,7 +569,19 @@ textarea:focus {
   border-radius: var(--radius) var(--radius) 0 0;
   background:
     radial-gradient(circle at 18% 30%, rgba(255, 255, 255, 0.28), transparent 42%),
-    linear-gradient(125deg, #6d28d9 0%, #7c3aed 42%, #a78bfa 100%);
+    linear-gradient(125deg, #C2410C 0%, #EA580C 42%, #FB923C 100%);
+  background-size: cover;
+  background-position: center;
+}
+.li-cover.has-image {
+  background: #e7e5e4;
+}
+.li-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: inherit;
 }
 .li-profile-body {
   position: relative;
@@ -595,7 +607,7 @@ textarea:focus {
   font-size: 3rem;
   font-weight: 700;
   border: 4px solid #fff;
-  box-shadow: 0 0 0 1px #ede9fe, var(--shadow-lg);
+  box-shadow: 0 0 0 1px #FFEDD5, var(--shadow-lg);
   position: relative;
 }
 .exequatur-seal {
@@ -605,14 +617,14 @@ textarea:focus {
   width: 2.15rem;
   height: 2.15rem;
   border-radius: 50%;
-  background: linear-gradient(145deg, #7c3aed, #5b21b6);
+  background: linear-gradient(145deg, #EA580C, #9A3412);
   color: #fff;
   font-size: 1.05rem;
   font-weight: 800;
   display: grid;
   place-items: center;
   border: 3px solid #fff;
-  box-shadow: 0 2px 8px rgba(91, 33, 182, 0.35);
+  box-shadow: 0 2px 8px rgba(194, 65, 12, 0.35);
   z-index: 2;
 }
 .exequatur-disclaimer {
@@ -642,7 +654,7 @@ textarea:focus {
   height: 100%;
   display: grid;
   place-items: center;
-  background: linear-gradient(145deg, #7c3aed, #5b21b6);
+  background: linear-gradient(145deg, #EA580C, #9A3412);
   color: #fff;
   font-size: 2.6rem;
   font-weight: 700;
@@ -773,7 +785,7 @@ textarea:focus {
   color: var(--primary-hover);
   font-weight: 600;
   font-size: 0.9rem;
-  border: 1px solid #ddd6fe;
+  border: 1px solid #FFEDD5;
   text-transform: uppercase;
 }
 
@@ -901,10 +913,10 @@ textarea:focus {
   font-weight: 600;
   font-size: 0.9rem;
   text-decoration: none;
-  border: 1px solid #ddd6fe;
+  border: 1px solid #FFEDD5;
 }
 .slot-chip:hover {
-  background: #ede9fe;
+  background: #FFEDD5;
   text-decoration: none;
 }
 .booking-cta {
@@ -917,9 +929,9 @@ textarea:focus {
   color: var(--primary);
 }
 .badge-boost {
-  background: #f5f3ff;
-  color: #5b21b6;
-  border: 1px solid #ddd6fe;
+  background: #FFF7ED;
+  color: #9A3412;
+  border: 1px solid #FFEDD5;
 }
 
 @media (max-width: 860px) {
@@ -969,7 +981,9 @@ textarea:focus {
 
 
 .photo-upload { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
-.photo-preview { width: 96px; height: 96px; border-radius: 50%; object-fit: cover; border: 2px solid var(--violet, #7c3aed); }
+.photo-preview { width: 96px; height: 96px; border-radius: 50%; object-fit: cover; border: 2px solid var(--primary); }
+.cover-preview { width: 100%; max-width: 420px; height: 96px; border-radius: 8px; object-fit: cover; border: 2px solid var(--primary); background: var(--primary-soft); }
+.cover-upload { display: flex; flex-direction: column; gap: 0.5rem; align-items: flex-start; }
 .file-btn { cursor: pointer; display: inline-flex; }
 .tag-fieldset { border: 1px solid #e5e7eb; border-radius: 8px; padding: 0.75rem; display: flex; flex-wrap: wrap; gap: 0.75rem; }
 .tag-chip { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.9rem; }
@@ -1039,8 +1053,8 @@ textarea:focus {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  background: #f3e8ff;
-  color: #5b21b6;
+  background: var(--primary-soft);
+  color: #9A3412;
   border-radius: 999px;
   padding: 0.2rem 0.65rem;
   font-size: 0.82rem;

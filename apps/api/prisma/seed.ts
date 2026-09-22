@@ -6,6 +6,7 @@ import "dotenv/config";
  *   npm run db:seed
  */
 import { PrismaClient, Gender } from "@prisma/client";
+import { SPECIALTY_CATALOG } from "@doctoresrd/shared";
 import { createHash } from "crypto";
 
 const prisma = new PrismaClient();
@@ -48,102 +49,25 @@ async function main() {
 
   console.log("Seeding specialties…");
 
-  const cardiology = await upsertSpecialty(
-    "seed-spec-cardiology",
-    "Cardiology",
-    "Cardiología",
-    [
-      {
-        id: "seed-sub-interventional",
-        name: "Interventional Cardiology",
-        nameEs: "Cardiología intervencionista",
-      },
-      {
-        id: "seed-sub-electrophysiology",
-        name: "Electrophysiology",
-        nameEs: "Electrofisiología",
-      },
-    ]
-  );
+  for (const s of SPECIALTY_CATALOG) {
+    await upsertSpecialty(
+      s.id,
+      s.name,
+      s.nameEs,
+      s.subspecialties.map((sub) => ({
+        id: sub.id,
+        name: sub.name,
+        nameEs: sub.nameEs,
+      }))
+    );
+  }
 
-  const dermatology = await upsertSpecialty(
-    "seed-spec-dermatology",
-    "Dermatology",
-    "Dermatología",
-    [
-      {
-        id: "seed-sub-cosmetic-derm",
-        name: "Cosmetic Dermatology",
-        nameEs: "Dermatología cosmética",
-      },
-    ]
-  );
-
-  await upsertSpecialty("seed-spec-pediatrics", "Pediatrics", "Pediatría", [
-    {
-      id: "seed-sub-neonatology",
-      name: "Neonatology",
-      nameEs: "Neonatología",
-    },
-  ]);
-
-  await upsertSpecialty(
-    "seed-spec-general",
-    "General Practice",
-    "Medicina general",
-    []
-  );
-
-  await upsertSpecialty(
-    "seed-spec-obgyn",
-    "Obstetrics & Gynecology",
-    "Ginecología y obstetricia",
-    [
-      {
-        id: "seed-sub-maternal-fetal",
-        name: "Maternal-Fetal Medicine",
-        nameEs: "Medicina materno-fetal",
-      },
-    ]
-  );
-
-  await upsertSpecialty(
-    "seed-spec-dentistry",
-    "Dentistry",
-    "Odontología",
-    [
-      {
-        id: "seed-sub-general-dentistry",
-        name: "General Dentistry",
-        nameEs: "Odontología general",
-      },
-      {
-        id: "seed-sub-orthodontics",
-        name: "Orthodontics",
-        nameEs: "Ortodoncia",
-      },
-      {
-        id: "seed-sub-endodontics",
-        name: "Endodontics",
-        nameEs: "Endodoncia",
-      },
-      {
-        id: "seed-sub-periodontics",
-        name: "Periodontics",
-        nameEs: "Periodoncia",
-      },
-      {
-        id: "seed-sub-oral-surgery",
-        name: "Oral Surgery",
-        nameEs: "Cirugía oral",
-      },
-      {
-        id: "seed-sub-pediatric-dentistry",
-        name: "Pediatric Dentistry",
-        nameEs: "Odontopediatría",
-      },
-    ]
-  );
+  const cardiology = await prisma.specialty.findUniqueOrThrow({
+    where: { id: "spec-cardiology" },
+  });
+  const dermatology = await prisma.specialty.findUniqueOrThrow({
+    where: { id: "spec-dermatology" },
+  });
 
   console.log("Seeding doctors…");
 
@@ -152,7 +76,7 @@ async function main() {
     update: {
       name: "Dra. María Fernández",
       specialtyId: cardiology.id,
-      subspecialtyId: "seed-sub-interventional",
+      subspecialtyId: "sub-interventional",
       photoUrl: "https://i.pravatar.cc/300?u=doctoresrd-doc-1",
       websiteUrl: "https://www.clinicaldelcorazon.do",
       publicationsUrl: "https://pubmed.ncbi.nlm.nih.gov/?term=Maria+Fernandez+cardiology",
@@ -174,7 +98,7 @@ async function main() {
         "Fellowship Mount Sinai",
       ],
       specialtyId: cardiology.id,
-      subspecialtyId: "seed-sub-interventional",
+      subspecialtyId: "sub-interventional",
       languages: ["es", "en"],
       active: true,
       boostEnabled: true,
@@ -224,7 +148,7 @@ async function main() {
     update: {
       name: "Dr. Luis Cabrera",
       specialtyId: dermatology.id,
-      subspecialtyId: "seed-sub-cosmetic-derm",
+      subspecialtyId: "sub-cosmetic-derm",
       photoUrl: "https://i.pravatar.cc/300?u=doctoresrd-doc-2",
       websiteUrl: "https://dermabeautysantiago.do",
       instagramUrl: "https://www.instagram.com/drluiscabrera",
@@ -244,7 +168,7 @@ async function main() {
       bio: "Especialista en dermatología clínica y cosmética.",
       education: ["MD PUCMM", "Residency Hospital Regional"],
       specialtyId: dermatology.id,
-      subspecialtyId: "seed-sub-cosmetic-derm",
+      subspecialtyId: "sub-cosmetic-derm",
       languages: ["es", "ht"],
       active: true,
       boostEnabled: true,

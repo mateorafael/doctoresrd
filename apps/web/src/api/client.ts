@@ -215,6 +215,17 @@ export const api = {
       token
     ),
 
+
+  uploadMyCover: (
+    token: string,
+    payload: { mimeType: string; dataBase64: string; filename?: string }
+  ) =>
+    request<{ coverUrl: string }>(
+      "/doctors/me/cover",
+      { method: "POST", body: JSON.stringify(payload) },
+      token
+    ),
+
   verifyExequatur: (
     token: string,
     body: { exequaturNumber: string; specialtyId: string }

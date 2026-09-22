@@ -53,6 +53,8 @@ export type DoctorSummary = {
   subspecialtyNameEs?: string;
   city: string;
   photoUrl?: string;
+  /** LinkedIn-style profile banner; falls back to brand gradient when absent. */
+  coverUrl?: string;
   websiteUrl?: string;
   publicationsUrl?: string;
   instagramUrl?: string;
@@ -261,7 +263,7 @@ export function hrefForUrl(raw: string | undefined | null): string | null {
 }
 
 
-export { SPECIALTY_CATALOG } from "./specialtiesCatalog";
+export { SPECIALTY_CATALOG, findSpecialty, findSubspecialty, countSubspecialties } from "./specialtiesCatalog";
 export {
   REVIEW_TAG_IDS,
   FEATURED_TAG_MIN_COUNT,
