@@ -51,6 +51,9 @@ export type DoctorSummary = {
   subspecialtyNameEs?: string;
   city: string;
   photoUrl?: string;
+  websiteUrl?: string;
+  publicationsUrl?: string;
+  instagramUrl?: string;
   ratingsAvg: number;
   ratingsCount: number;
   isBoosted: boolean;
@@ -142,3 +145,37 @@ export type BookingErrorCode =
   | "SLOT_ALREADY_BOOKED"
   | "MISSING_PATIENT_FIELDS"
   | "DOCTOR_NOT_FOUND";
+
+/** Normalize optional URL: trim, prepend https:// if no scheme; empty -> undefined. Throws on invalid. */
+export function normalizeOptionalUrl(raw: unknown): string | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw !== "string") {
+    throw new Error("INVALID_URL");
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const withScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)
+    ? trimmed
+    : `https://${trimmed}`;
+  let u: URL;
+  try {
+    u = new URL(withScheme);
+  } catch {
+    throw new Error("INVALID_URL");
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") {
+    throw new Error("INVALID_URL");
+  }
+  return u.toString();
+}
+
+/** Safe display href: prepend https:// if missing scheme; returns null if empty/invalid. */
+export function hrefForUrl(raw: string | undefined | null): string | null {
+  if (!raw || !String(raw).trim()) return null;
+  try {
+    return normalizeOptionalUrl(raw) ?? null;
+  } catch {
+    const t = String(raw).trim();
+    return /^https?:\/\//i.test(t) ? t : `https://${t}`;
+  }
+}

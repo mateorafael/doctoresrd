@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { hrefForUrl } from "../utils/urls";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import { StatusMessage } from "../components/StatusMessage";
@@ -169,6 +170,43 @@ export function DoctorProfilePage() {
             </span>
           </p>
           {doctor.bio && <p>{doctor.bio}</p>}
+          {(doctor.websiteUrl || doctor.publicationsUrl || doctor.instagramUrl) && (
+            <ul className="profile-links">
+              {hrefForUrl(doctor.websiteUrl) && (
+                <li>
+                  <a
+                    href={hrefForUrl(doctor.websiteUrl)!}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {t("labelWebsite")}
+                  </a>
+                </li>
+              )}
+              {hrefForUrl(doctor.publicationsUrl) && (
+                <li>
+                  <a
+                    href={hrefForUrl(doctor.publicationsUrl)!}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {t("labelPublications")}
+                  </a>
+                </li>
+              )}
+              {hrefForUrl(doctor.instagramUrl) && (
+                <li>
+                  <a
+                    href={hrefForUrl(doctor.instagramUrl)!}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {t("labelInstagram")}
+                  </a>
+                </li>
+              )}
+            </ul>
+          )}
           <Link to={`/doctors/${doctor.id}/book`} className="btn btn-primary">
             {t("bookCta")}
           </Link>

@@ -63,6 +63,9 @@ model Doctor {
   name                 String
   gender               Gender
   photoUrl             String?
+  websiteUrl           String?
+  publicationsUrl      String?
+  instagramUrl         String?
   bio                  String?
   /// School / education entries (e.g. MD school, fellowship)
   education            String[]       @default([])
