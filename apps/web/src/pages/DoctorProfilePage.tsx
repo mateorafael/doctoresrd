@@ -5,7 +5,8 @@ import { StatusMessage } from "../components/StatusMessage";
 import { StarRating } from "../components/StarRating";
 import { useI18n } from "../i18n/context";
 import type { DictKey } from "../i18n/dict";
-import type { DoctorProfile, Review } from "../types";
+import type { DoctorProfile, Review, Specialty } from "../types";
+import { doctorSpecialtyLine } from "../utils/specialtyLabels";
 
 const DAY_KEYS: DictKey[] = [
   "daySun",
@@ -37,7 +38,8 @@ function mapsEmbedUrl(lat: number, lng: number, address: string): string {
 
 export function DoctorProfilePage() {
   const { id = "" } = useParams();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const [specialties, setSpecialties] = useState<Specialty[]>([]);
   const [doctor, setDoctor] = useState<DoctorProfile | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState(true);
@@ -49,6 +51,21 @@ export function DoctorProfilePage() {
   const [reviewBusy, setReviewBusy] = useState(false);
   const [reviewMsg, setReviewMsg] = useState<string | null>(null);
   const [reviewErr, setReviewErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .getSpecialties()
+      .then((specs) => {
+        if (!cancelled) setSpecialties(specs);
+      })
+      .catch(() => {
+        /* catalog fallback optional */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -141,8 +158,7 @@ export function DoctorProfilePage() {
             )}
           </h1>
           <p className="muted">
-            {doctor.specialtyName}
-            {doctor.subspecialtyName ? ` · ${doctor.subspecialtyName}` : ""}
+            {doctorSpecialtyLine(doctor, lang, specialties)}
           </p>
           <p className="muted">{doctor.city}</p>
           <p className="rating-line">

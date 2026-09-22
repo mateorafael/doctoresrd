@@ -4,7 +4,8 @@ import { api, ApiError } from "../api/client";
 import { StatusMessage } from "../components/StatusMessage";
 import { useI18n } from "../i18n/context";
 import type { DictKey } from "../i18n/dict";
-import type { Booking, DoctorProfile, Slot } from "../types";
+import type { Booking, DoctorProfile, Slot, Specialty } from "../types";
+import { doctorSpecialtyLabel } from "../utils/specialtyLabels";
 
 function isSlotOpen(s: Slot): boolean {
   if (s.status) return s.status === "open";
@@ -21,7 +22,8 @@ export function BookingPage() {
   const { id = "" } = useParams();
   const [searchParams] = useSearchParams();
   const preSlot = searchParams.get("slot") ?? "";
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const [specialties, setSpecialties] = useState<Specialty[]>([]);
 
   const [doctor, setDoctor] = useState<DoctorProfile | null>(null);
   const [slots, setSlots] = useState<Slot[]>([]);
@@ -35,6 +37,21 @@ export function BookingPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [booking, setBooking] = useState<Booking | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .getSpecialties()
+      .then((specs) => {
+        if (!cancelled) setSpecialties(specs);
+      })
+      .catch(() => {
+        /* catalog fallback optional */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -170,7 +187,7 @@ export function BookingPage() {
       </p>
       <h1>{t("bookingTitle")}</h1>
       <p className="muted">
-        {doctor.name} · {doctor.specialtyName}
+        {doctor.name} · {doctorSpecialtyLabel(doctor, lang, specialties)}
       </p>
 
       <section className="card">

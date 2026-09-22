@@ -107,6 +107,44 @@ async function main() {
     ]
   );
 
+  await upsertSpecialty(
+    "seed-spec-dentistry",
+    "Dentistry",
+    "Odontología",
+    [
+      {
+        id: "seed-sub-general-dentistry",
+        name: "General Dentistry",
+        nameEs: "Odontología general",
+      },
+      {
+        id: "seed-sub-orthodontics",
+        name: "Orthodontics",
+        nameEs: "Ortodoncia",
+      },
+      {
+        id: "seed-sub-endodontics",
+        name: "Endodontics",
+        nameEs: "Endodoncia",
+      },
+      {
+        id: "seed-sub-periodontics",
+        name: "Periodontics",
+        nameEs: "Periodoncia",
+      },
+      {
+        id: "seed-sub-oral-surgery",
+        name: "Oral Surgery",
+        nameEs: "Cirugía oral",
+      },
+      {
+        id: "seed-sub-pediatric-dentistry",
+        name: "Pediatric Dentistry",
+        nameEs: "Odontopediatría",
+      },
+    ]
+  );
+
   console.log("Seeding doctors…");
 
   const maria = await prisma.doctor.upsert({
