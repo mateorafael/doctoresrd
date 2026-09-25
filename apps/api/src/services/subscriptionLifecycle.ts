@@ -23,6 +23,9 @@ import {
   logPaymentEvent,
   setSubscriptionRecord,
 } from "../data/billingStore";
+import { moduleLogger } from "../observability/logger";
+
+const log = moduleLogger("billing");
 
 function parseTime(iso: string | null | undefined): number | null {
   if (!iso) return null;
@@ -105,10 +108,7 @@ export function subscriptionLapseMiddleware(
   try {
     lapseEndedSubscriptions();
   } catch (err) {
-    console.warn(
-      "[billing] lapse sweep failed:",
-      err instanceof Error ? err.message : String(err)
-    );
+    log.warn({ err: { message: err instanceof Error ? err.message : String(err) } }, "lapse sweep failed");
   }
   next();
 }

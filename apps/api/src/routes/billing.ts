@@ -20,6 +20,7 @@ import {
 import { paymentEvents } from "../data/billingStore";
 import { isBillingConflictError } from "../services/billingGuards";
 import { getPrimaryFrontendUrl } from "../config/origins";
+import { recordEvent } from "../observability/events";
 
 export const billingRouter = Router();
 
@@ -223,6 +224,15 @@ export async function billingWebhookHandler(
   } catch (err) {
     const code = (err as { code?: string }).code;
     const message = err instanceof Error ? err.message : "Webhook error";
+    recordEvent({
+      type: "webhook.rejected",
+      level: code === "WEBHOOK_SIGNATURE_INVALID" ? "warn" : "error",
+      summary:
+        code === "WEBHOOK_SIGNATURE_INVALID"
+          ? "Webhook de Stripe rechazado: firma inválida o ausente (¿STRIPE_WEBHOOK_SECRET correcto?)"
+          : "Webhook de Stripe rechazado: no se pudo procesar",
+      details: { code: code ?? "WEBHOOK_ERROR", message, signaturePresent: Boolean(sig) },
+    });
     if (code === "WEBHOOK_SIGNATURE_INVALID") {
       res.status(400).json({ error: message, code });
       return;

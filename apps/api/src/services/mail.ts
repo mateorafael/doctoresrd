@@ -6,10 +6,17 @@
  *   MAIL_FROM       – verified sender, e.g. "DoctoresRD <citas@doctoresrd.com>"
  *   MAIL_REPLY_TO   – optional default Reply-To
  *
- * When not configured, sendMail() never throws: it logs a short line (no
- * recipient address, no body) and returns { sent: false, reason: "not_configured" }.
+ * When not configured, sendMail() never throws: it records a
+ * `mail.skipped_unconfigured` event (masked recipient, no body) and returns
+ * { sent: false, reason: "not_configured" }. Sent/failed emails are recorded too.
  * Reusable for cancellation emails, password reset, and a future "report a problem" form.
  */
+
+import { recordEvent } from "../observability/events";
+import { moduleLogger } from "../observability/logger";
+import { maskEmail } from "../observability/redact";
+
+const log = moduleLogger("mail");
 
 export const RESEND_API_URL = "https://api.resend.com/emails";
 const SEND_TIMEOUT_MS = 10_000;
@@ -22,6 +29,8 @@ export type MailMessage = {
   replyTo?: string;
   /** Short label for logs only (e.g. "booking_cancelled"). */
   tag?: string;
+  /** Doctor the email relates to (Registro filter only; never sent). */
+  doctorId?: string;
 };
 
 export type MailResult =
@@ -64,14 +73,25 @@ export function isValidEmail(value: string | undefined | null): boolean {
 
 export async function sendMail(msg: MailMessage): Promise<MailResult> {
   const tag = msg.tag ?? "email";
+  const to = msg.to ? maskEmail(msg.to) : null;
   if (!isMailConfigured()) {
-    console.warn(
-      `[mail] not configured (missing: ${getMissingMailEnv().join(", ")}); skipped "${tag}" email`
-    );
+    const missing = getMissingMailEnv();
+    recordEvent({
+      type: "mail.skipped_unconfigured",
+      summary: `Correo "${tag}" no enviado: el correo no está configurado (faltan ${missing.join(", ")})`,
+      doctorId: msg.doctorId ?? null,
+      details: { tag, to, missingEnv: missing },
+    });
     return { sent: false, reason: "not_configured" };
   }
   if (!isValidEmail(msg.to)) {
-    console.warn(`[mail] invalid recipient; skipped "${tag}" email`);
+    recordEvent({
+      type: "mail.failed",
+      level: "warn",
+      summary: `Correo "${tag}" no enviado: dirección de correo inválida`,
+      doctorId: msg.doctorId ?? null,
+      details: { tag, reason: "invalid_recipient" },
+    });
     return { sent: false, reason: "invalid_recipient" };
   }
 
@@ -103,7 +123,12 @@ export async function sendMail(msg: MailMessage): Promise<MailResult> {
       } catch {
         /* ignore */
       }
-      console.warn(`[mail] send failed for "${tag}" email: HTTP ${res.status} ${detail}`.trim());
+      recordEvent({
+        type: "mail.failed",
+        summary: `Falló el envío del correo "${tag}" (Resend HTTP ${res.status}${detail ? ` ${detail}` : ""})`,
+        doctorId: msg.doctorId ?? null,
+        details: { tag, to, httpStatus: res.status, providerError: detail || null },
+      });
       return { sent: false, reason: "send_failed" };
     }
     let id: string | undefined;
@@ -112,10 +137,22 @@ export async function sendMail(msg: MailMessage): Promise<MailResult> {
     } catch {
       /* ignore */
     }
+    recordEvent({
+      type: "mail.sent",
+      summary: `Correo "${tag}" enviado`,
+      doctorId: msg.doctorId ?? null,
+      details: { tag, to, providerId: id ?? null },
+    });
     return { sent: true, id };
   } catch (err) {
     const name = err instanceof Error ? err.name : "error";
-    console.warn(`[mail] send failed for "${tag}" email: ${name}`);
+    log.warn({ tag, errName: name }, "mail send threw");
+    recordEvent({
+      type: "mail.failed",
+      summary: `Falló el envío del correo "${tag}" (${name === "TimeoutError" ? "tiempo de espera agotado" : "error de red"})`,
+      doctorId: msg.doctorId ?? null,
+      details: { tag, to, error: name },
+    });
     return { sent: false, reason: "send_failed" };
   }
 }

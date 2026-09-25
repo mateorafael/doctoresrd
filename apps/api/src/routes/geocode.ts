@@ -3,6 +3,7 @@ import { requireDoctorAuth } from "../middleware/auth";
 import { GeocodeProviderError } from "../services/geocoding/providers";
 import { GeocodeBusyError, getGeocodeService } from "../services/geocoding/service";
 import { SlidingWindowRateLimiter } from "../services/rateLimit";
+import { recordEvent } from "../observability/events";
 
 /**
  * GET /geocode?q=<address> — doctors only (consultorio editor). The browser
@@ -52,10 +53,17 @@ geocodeRouter.get("/", requireDoctorAuth, async (req, res) => {
       });
       return;
     }
-    console.warn(
-      "[geocode] provider failed:",
-      err instanceof GeocodeProviderError ? err.message : (err as Error)?.message ?? err
-    );
+    recordEvent({
+      type: "geocode.failed",
+      summary: `El buscador de direcciones (${service.providerName}) no respondió; el médico debe colocar el pin a mano`,
+      doctorId: req.auth!.sub,
+      details: {
+        provider: service.providerName,
+        message: err instanceof GeocodeProviderError ? err.message : (err as Error)?.message ?? String(err),
+        queryLength: q.length,
+      },
+    });
+    res.locals.eventRecorded = true;
     res.status(502).json({
       error: "No pudimos buscar la dirección ahora. Coloca el pin en el mapa manualmente.",
       code: "GEOCODE_UNAVAILABLE",

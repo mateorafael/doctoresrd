@@ -9,6 +9,10 @@
 import type { PlanInterval } from "@doctoresrd/shared";
 import { doctors, nextId } from "./fake";
 import { resetPaymentGraceForTests } from "./planGrace";
+import { moduleLogger } from "../observability/logger";
+import { recordPaymentEvent } from "../observability/paymentEvents";
+
+const log = moduleLogger("billing");
 
 export type PaymentEventRecord = {
   id: string;
@@ -37,7 +41,8 @@ export function logPaymentEvent(input: {
     createdAt: new Date().toISOString(),
   };
   paymentEvents.push(row);
-  console.log("[billing] PaymentEvent", JSON.stringify(row));
+  log.info({ paymentEvent: { id: row.id, type: row.type, doctorId: row.doctorId, stripeEventId: row.stripeEventId } }, `PaymentEvent ${row.type}`);
+  recordPaymentEvent(input);
   return row;
 }
 

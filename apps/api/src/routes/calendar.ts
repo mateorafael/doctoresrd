@@ -12,6 +12,7 @@ import {
   isGoogleConfigured,
   saveConnectionFromOAuth,
 } from "../services/googleCalendar";
+import { recordEvent } from "../observability/events";
 
 export const calendarRouter = Router();
 
@@ -102,12 +103,21 @@ export async function googleCalendarCallbackHandler(
     }
     const email = await fetchGoogleEmail(tokens.accessToken);
     saveConnectionFromOAuth(consumed.doctorId, tokens.refreshToken, email);
+    recordEvent({
+      type: "gcal.sync_ok",
+      summary: "Google Calendar conectado",
+      doctorId: consumed.doctorId,
+      details: { step: "oauth_callback" },
+    });
     res.redirect(`${frontend}/doctor?calendar=connected`);
   } catch (err) {
     const e = err as { code?: string; status?: number };
-    console.warn(
-      `[googleCalendar] OAuth callback failed: ${e.code ?? "error"} ${e.status ?? ""}`.trim()
-    );
+    recordEvent({
+      type: "gcal.sync_failed",
+      summary: "Falló la conexión de Google Calendar (el médico debe intentar de nuevo)",
+      doctorId: consumed.doctorId,
+      details: { step: "oauth_callback", code: e.code ?? null, httpStatus: e.status ?? null },
+    });
     res.redirect(`${failRedirect}&reason=exchange_failed`);
   }
 }

@@ -11,8 +11,57 @@ import { getDoctor, toSummary } from "../data/fake";
 import { signToken } from "../middleware/auth";
 import {
   getClientIp,
+  hashClientIp,
   recordDoctorLoginIp,
 } from "../services/reviewSecurity";
+import { recordEvent } from "../observability/events";
+import { maskEmail } from "../observability/redact";
+import { SlidingWindowRateLimiter } from "../services/rateLimit";
+
+/**
+ * auth.login_failed is rate-aware: at most LOGIN_FAIL_EVENTS_PER_IP events per IP
+ * per 15 minutes (a password-guessing bot can't flood the Registro), plus one
+ * "more attempts suppressed" note. Never records the password.
+ */
+export const LOGIN_FAIL_EVENTS_PER_IP = 5;
+export const loginFailEventLimiter = new SlidingWindowRateLimiter(LOGIN_FAIL_EVENTS_PER_IP, 15 * 60 * 1000);
+const suppressedNoted = new Set<string>();
+
+export function recordLoginFailed(
+  req: import("express").Request,
+  kind: "doctor" | "admin",
+  user: string,
+  reason: string
+): void {
+  const ipHash = hashClientIp(getClientIp(req));
+  const masked = kind === "doctor" ? maskEmail(user) : `${user.slice(0, 2)}***`;
+  if (loginFailEventLimiter.isLimited(ipHash)) {
+    if (!suppressedNoted.has(ipHash)) {
+      suppressedNoted.add(ipHash);
+      recordEvent({
+        type: "auth.login_failed",
+        summary: `Muchos intentos fallidos de inicio de sesión desde la misma conexión; no se registran más por 15 min`,
+        details: { kind, ipHash: ipHash.slice(0, 12), suppressed: true },
+      });
+    }
+    return;
+  }
+  suppressedNoted.delete(ipHash);
+  loginFailEventLimiter.record(ipHash);
+  recordEvent({
+    type: "auth.login_failed",
+    summary:
+      kind === "admin"
+        ? `Intento fallido de inicio de sesión de administrador (${masked})`
+        : `Intento fallido de inicio de sesión de médico (${masked})`,
+    details: { kind, user: masked, reason, ipHash: ipHash.slice(0, 12) },
+  });
+}
+
+export function resetLoginFailEventsForTests(): void {
+  loginFailEventLimiter.reset();
+  suppressedNoted.clear();
+}
 
 export const authRouter = Router();
 
@@ -56,7 +105,13 @@ authRouter.post("/doctor/register", async (req, res) => {
       res.status(409).json({ error: "Email already registered", code });
       return;
     }
-    res.status(500).json({ error: "Registration failed" });
+    recordEvent({
+      type: "error.unhandled",
+      summary: "Error inesperado al registrar un médico",
+      details: { message: err instanceof Error ? err.message : String(err) },
+    });
+    res.locals.eventRecorded = true;
+    res.status(500).json({ error: "Registration failed", code: "REGISTRATION_FAILED" });
   }
 });
 
@@ -72,6 +127,7 @@ authRouter.post("/doctor/login", async (req, res) => {
 
   const cred = findDoctorCredByEmail(String(email));
   if (!cred || !(await verifyPassword(String(password), cred.passwordHash))) {
+    recordLoginFailed(req, "doctor", String(email), cred ? "wrong_password" : "unknown_email");
     res.status(401).json({ error: "Invalid email or password", code: "INVALID_CREDENTIALS" });
     return;
   }
@@ -108,6 +164,11 @@ authRouter.post("/admin/login", (req, res) => {
   }
 
   if (!validateAdminLogin(username, password)) {
+    // The /doctor portal tries admin login first with whatever was typed; an email
+    // there is almost always a doctor, whose own login attempt is recorded next.
+    if (username === getAdminUsername() || !username.includes("@")) {
+      recordLoginFailed(req, "admin", username, "invalid_credentials");
+    }
     res.status(401).json({
       error: "Invalid username or password",
       code: "INVALID_CREDENTIALS",

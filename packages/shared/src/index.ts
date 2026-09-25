@@ -440,3 +440,21 @@ export {
   sortBookingsForList,
 } from "./bookingOrder";
 export type { BookingOrderShape, BookingGroup } from "./bookingOrder";
+
+export {
+  EVENT_LEVELS,
+  EVENT_TYPES,
+  EVENT_TYPE_LABELS,
+  CLIENT_ERROR_KINDS,
+  CLIENT_ERROR_MAX_BYTES,
+  isEventLevel,
+  isEventType,
+} from "./events";
+export type {
+  AppEvent,
+  AdminEventsPage,
+  AdminEventsSummary,
+  ClientErrorReport,
+  EventLevel,
+  EventType,
+} from "./events";

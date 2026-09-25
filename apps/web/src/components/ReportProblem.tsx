@@ -32,19 +32,27 @@ import {
 } from "../utils/reportProblem";
 import { StatusMessage } from "./StatusMessage";
 
-type ReportProblemContextValue = { openReportProblem: () => void };
+/** Optional prefill (e.g. from the error screen: type page_error + request id). */
+export type ReportPrefill = Partial<Pick<ReportDraft, "type" | "description">>;
+
+type ReportProblemContextValue = { openReportProblem: (prefill?: ReportPrefill) => void };
 
 const ReportProblemContext = createContext<ReportProblemContextValue | null>(null);
 
+/** Open the report dialog from anywhere under the provider (null outside it). */
+export function useReportProblem(): ReportProblemContextValue | null {
+  return useContext(ReportProblemContext);
+}
+
 /** Hosts the "Reportar problema" dialog; any descendant can open it. */
 export function ReportProblemProvider({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const openReportProblem = useCallback(() => setOpen(true), []);
+  const [open, setOpen] = useState<ReportPrefill | null>(null);
+  const openReportProblem = useCallback((prefill?: ReportPrefill) => setOpen(prefill ?? {}), []);
   const value = useMemo(() => ({ openReportProblem }), [openReportProblem]);
   return (
     <ReportProblemContext.Provider value={value}>
       {children}
-      {open && <ReportProblemDialog onClose={() => setOpen(false)} />}
+      {open && <ReportProblemDialog prefill={open} onClose={() => setOpen(null)} />}
     </ReportProblemContext.Provider>
   );
 }
@@ -226,11 +234,18 @@ function safeLocalStorage(): Storage | null {
 }
 
 /** Stateful dialog: captures page URL + user agent, submits to POST /reports. */
-export function ReportProblemDialog({ onClose }: { onClose: () => void }) {
+export function ReportProblemDialog({
+  onClose,
+  prefill,
+}: {
+  onClose: () => void;
+  prefill?: ReportPrefill;
+}) {
   const { t } = useI18n();
-  const [draft, setDraft] = useState<ReportDraft>(() =>
-    emptyReportDraft(readLoggedInContactEmail(safeLocalStorage()))
-  );
+  const [draft, setDraft] = useState<ReportDraft>(() => ({
+    ...emptyReportDraft(readLoggedInContactEmail(safeLocalStorage())),
+    ...(prefill ?? {}),
+  }));
   const [pageUrl] = useState(() => window.location.href);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

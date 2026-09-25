@@ -15,6 +15,7 @@ import {
   setCalendarConnection,
   type CalendarConnection,
 } from "../data/calendarStore";
+import { recordEvent } from "../observability/events";
 import { getDoctor } from "../data/fake";
 import { getPrimaryFrontendUrl } from "../config/origins";
 import { DR_TIME_ZONE, type Booking } from "@doctoresrd/shared";
@@ -502,9 +503,15 @@ export async function maybeCreateEventForBooking(
     accessToken = await refreshAccessToken(conn.refreshToken);
   } catch (err) {
     const e = err as { status?: number; googleError?: string; code?: string };
-    console.warn(
-      `[googleCalendar] token refresh failed for doctor ${booking.doctorId}: ${e.code ?? "error"} ${e.status ?? ""} ${e.googleError ?? ""}`.trim()
-    );
+    recordEvent({
+      type: "gcal.sync_failed",
+      summary:
+        e.googleError === "invalid_grant"
+          ? "Google Calendar desconectado: el médico debe conectarlo de nuevo (la cita sí se guardó)"
+          : "No se pudo renovar el acceso a Google Calendar (la cita sí se guardó)",
+      doctorId: booking.doctorId,
+      details: { bookingId: booking.id, step: "token_refresh", code: e.code ?? null, httpStatus: e.status ?? null, googleError: e.googleError ?? null },
+    });
     if (e.googleError === "invalid_grant") {
       // Doctor revoked access in Google (or token expired in Testing mode):
       // show "No conectado" so they can reconnect instead of failing silently.
@@ -524,9 +531,12 @@ export async function maybeCreateEventForBooking(
   } catch (err) {
     // Do not fail the booking if Google is down.
     const e = err as { status?: number; code?: string };
-    console.warn(
-      `[googleCalendar] create event failed for booking ${booking.id}: ${e.code ?? "error"} ${e.status ?? ""}`.trim()
-    );
+    recordEvent({
+      type: "gcal.sync_failed",
+      summary: "No se pudo crear el evento en Google Calendar (la cita sí se guardó)",
+      doctorId: booking.doctorId,
+      details: { bookingId: booking.id, step: "create_event", code: e.code ?? null, httpStatus: e.status ?? null },
+    });
     return null;
   }
 }
@@ -550,6 +560,14 @@ export async function syncBookingToCalendar(
       bookingId: booking.id,
       eventId: result.id,
       fake: result.fake,
+    });
+    recordEvent({
+      type: "gcal.sync_ok",
+      summary: result.fake
+        ? "Cita agregada a Google Calendar (modo demostración)"
+        : "Cita agregada a Google Calendar",
+      doctorId: booking.doctorId,
+      details: { bookingId: booking.id, fake: Boolean(result.fake) },
     });
   }
   return result;
@@ -586,12 +604,21 @@ export async function removeCalendarEventForBooking(
     const accessToken = await refreshAccessToken(conn.refreshToken);
     await deleteCalendarEvent(accessToken, record.eventId);
     clearBookingEventId(booking.id);
+    recordEvent({
+      type: "gcal.sync_ok",
+      summary: "Evento de la cita cancelada borrado de Google Calendar",
+      doctorId: booking.doctorId,
+      details: { bookingId: booking.id },
+    });
     return "deleted";
   } catch (err) {
     const e = err as { status?: number; code?: string; googleError?: string };
-    console.warn(
-      `[googleCalendar] delete event failed for booking ${booking.id}: ${e.code ?? "error"} ${e.status ?? ""} ${e.googleError ?? ""}`.trim()
-    );
+    recordEvent({
+      type: "gcal.sync_failed",
+      summary: "No se pudo borrar el evento de Google Calendar de una cita cancelada",
+      doctorId: booking.doctorId,
+      details: { bookingId: booking.id, step: "delete_event", code: e.code ?? null, httpStatus: e.status ?? null, googleError: e.googleError ?? null },
+    });
     if (e.googleError === "invalid_grant") {
       clearCalendarConnection(booking.doctorId);
     }

@@ -10,6 +10,8 @@ import {
 import { buildCancellationEmail } from "../services/bookingEmails";
 import { removeCalendarEventForBooking } from "../services/googleCalendar";
 import { sendMail, type MailResult } from "../services/mail";
+import { recordEvent } from "../observability/events";
+import { formatDrDateTime } from "@doctoresrd/shared";
 
 export type CancelBookingResponse = {
   booking: import("@doctoresrd/shared").Booking;
@@ -50,8 +52,9 @@ export async function notifyBookingCancelled(
   const frontend = getPrimaryFrontendUrl().replace(/\/$/, "");
 
   const [mail, calendar] = await Promise.all([
-    sendMail(
-      buildCancellationEmail({
+    sendMail({
+      doctorId: booking.doctorId,
+      ...buildCancellationEmail({
         to: booking.email,
         patientName: booking.patientName,
         doctorName: doc?.name ?? "Tu médico",
@@ -59,8 +62,8 @@ export async function notifyBookingCancelled(
         location: locationText(booking.doctorId, booking.locationId),
         reason: booking.cancellationReason,
         rebookUrl: `${frontend}/doctors/${encodeURIComponent(booking.doctorId)}`,
-      })
-    ).catch((): MailResult => ({ sent: false, reason: "send_failed" })),
+      }),
+    }).catch((): MailResult => ({ sent: false, reason: "send_failed" })),
     removeCalendarEventForBooking(booking),
   ]);
 
@@ -83,6 +86,18 @@ export async function cancelBookingHandler(req: Request, res: Response): Promise
     return;
   }
   const booking = result.booking;
+  const doc = getDoctor(booking.doctorId);
+  recordEvent({
+    type: "booking.cancelled",
+    summary: `${doc?.name ?? booking.doctorId} canceló la cita del ${formatDrDateTime(booking.start, "es")}`,
+    doctorId: booking.doctorId,
+    details: {
+      bookingId: booking.id,
+      slotId: booking.slotId,
+      start: booking.start,
+      hasReason: Boolean(booking.cancellationReason),
+    },
+  });
   const notice = await notifyBookingCancelled(booking);
   const body: CancelBookingResponse = { booking, ...notice };
   res.json(body);
@@ -92,7 +107,14 @@ export const bookingCancelRouter = Router();
 
 /** POST /doctors/me/bookings/:id/cancel { reason?: string } */
 bookingCancelRouter.post("/me/bookings/:id/cancel", requireDoctorAuth, (req, res) => {
-  void cancelBookingHandler(req, res).catch(() => {
+  void cancelBookingHandler(req, res).catch((err) => {
+    recordEvent({
+      type: "error.unhandled",
+      summary: "Error inesperado al cancelar una cita",
+      doctorId: req.auth?.sub ?? null,
+      details: { message: err instanceof Error ? err.message : String(err) },
+    });
+    res.locals.eventRecorded = true;
     if (!res.headersSent) {
       res.status(500).json({ error: "Cancel failed", code: "CANCEL_ERROR" });
     }

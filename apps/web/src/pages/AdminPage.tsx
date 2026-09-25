@@ -7,6 +7,11 @@ import {
   setAdminToken,
 } from "../auth/adminSession";
 import { AdminReportsPanel } from "../components/AdminReportsPanel";
+import { AdminEventsPanel, type LogFilters } from "../components/AdminEventsPanel";
+import { SystemHealthCard } from "../components/SystemHealthCard";
+import type { SystemHealth } from "../api/client";
+import type { AdminEventsSummary } from "../utils/events";
+import { fillTemplate } from "../utils/bookingCancel";
 import { StatusMessage } from "../components/StatusMessage";
 import type { DictKey } from "../i18n/dict";
 import { useI18n } from "../i18n/context";
@@ -80,10 +85,50 @@ export function AdminPage() {
   const [resetUrl, setResetUrl] = useState<string | null>(null);
   const [detailBusy, setDetailBusy] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
-  const tab = searchParams.get("tab") === "reportes" ? "reports" : "doctors";
+  const tabParam = searchParams.get("tab");
+  const tab: "doctors" | "reports" | "log" =
+    tabParam === "reportes" ? "reports" : tabParam === "registro" ? "log" : "doctors";
+  const [health, setHealth] = useState<SystemHealth | null>(null);
+  const [healthErr, setHealthErr] = useState<string | null>(null);
+  const [eventsSummary, setEventsSummary] = useState<AdminEventsSummary | null>(null);
+  const [logPreset, setLogPreset] = useState<{ key: number; filters: Partial<LogFilters> }>(() => ({
+    key: 0,
+    filters: searchParams.get("q") ? { q: searchParams.get("q") ?? "" } : {},
+  }));
 
-  function selectTab(next: "doctors" | "reports") {
-    setSearchParams(next === "reports" ? { tab: "reportes" } : {}, { replace: true });
+  function selectTab(next: "doctors" | "reports" | "log") {
+    setSearchParams(
+      next === "reports" ? { tab: "reportes" } : next === "log" ? { tab: "registro" } : {},
+      { replace: true }
+    );
+  }
+
+  const loadSummary = useCallback(async (tok: string) => {
+    try {
+      setEventsSummary(await api.getAdminEventsSummary(tok));
+    } catch {
+      /* badge is optional */
+    }
+  }, []);
+
+  const loadHealth = useCallback(async () => {
+    setHealthErr(null);
+    try {
+      setHealth(await api.getHealth());
+    } catch (e) {
+      setHealthErr(e instanceof ApiError ? e.message : t("errorGeneric"));
+    }
+  }, [t]);
+
+  useEffect(() => {
+    if (!token) return;
+    void loadSummary(token);
+    void loadHealth();
+  }, [token, loadSummary, loadHealth]);
+
+  function seeErrors() {
+    setLogPreset((p) => ({ key: p.key + 1, filters: { level: "error" } }));
+    selectTab("log");
   }
 
   const load = useCallback(
@@ -390,7 +435,9 @@ export function AdminPage() {
   return (
     <div className="page">
       <div className="page-head">
-        <h1>{tab === "reports" ? t("adminTabReports") : t("adminDoctors")}</h1>
+        <h1>
+          {tab === "reports" ? t("adminTabReports") : tab === "log" ? t("adminTabLog") : t("adminDoctors")}
+        </h1>
         <button type="button" className="btn btn-secondary" onClick={logout}>
           {t("logout")}
         </button>
@@ -415,12 +462,47 @@ export function AdminPage() {
         >
           {t("adminTabReports")}
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "log"}
+          className={tab === "log" ? "admin-tab is-active" : "admin-tab"}
+          onClick={() => selectTab("log")}
+        >
+          {t("adminTabLog")}
+          {eventsSummary && eventsSummary.errorsLast24h > 0 && (
+            <span
+              className="badge badge-urgent admin-tab__count"
+              title={fillTemplate(t("adminTabLogErrors"), { n: String(eventsSummary.errorsLast24h) })}
+              aria-label={fillTemplate(t("adminTabLogErrors"), { n: String(eventsSummary.errorsLast24h) })}
+            >
+              {eventsSummary.errorsLast24h}
+            </span>
+          )}
+        </button>
       </div>
 
       {tab === "reports" ? (
         <AdminReportsPanel token={token} onAuthError={logout} />
+      ) : tab === "log" ? (
+        <AdminEventsPanel
+          key={logPreset.key}
+          token={token}
+          doctors={(rows ?? []).map((d) => ({ id: d.id, name: d.name }))}
+          summary={eventsSummary}
+          initialFilters={logPreset.filters}
+          onAuthError={logout}
+          onRefreshSummary={() => void loadSummary(token)}
+        />
       ) : (
       <>
+
+      <SystemHealthCard
+        health={health}
+        summary={eventsSummary}
+        error={healthErr}
+        onSeeErrors={seeErrors}
+      />
 
       {loading && <StatusMessage kind="loading">{t("loading")}</StatusMessage>}
       {actionErr && <StatusMessage kind="error">{actionErr}</StatusMessage>}

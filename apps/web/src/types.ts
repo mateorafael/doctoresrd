@@ -146,8 +146,19 @@ export type BookingErrorCode =
   | "MISSING_PATIENT_FIELDS"
   | "DOCTOR_NOT_FOUND";
 
+/** Standard API error body (Step 14): `error` is an object; older bodies had a string. */
+export type ApiErrorObject = {
+  code?: string;
+  /** Spanish, user-friendly message. */
+  message?: string;
+  /** Matches the X-Request-Id header; searchable in /admin → Registro. */
+  requestId?: string | null;
+  detail?: string;
+};
+
 export type ApiErrorBody = {
-  error?: string;
+  error?: string | ApiErrorObject;
+  requestId?: string;
   code?: BookingErrorCode | string;
   /** Offending list index for list validation errors (e.g. education rows). */
   index?: number;
