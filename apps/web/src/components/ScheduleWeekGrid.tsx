@@ -240,11 +240,12 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
         weekStart,
         enabledStarts: [...enabled],
       });
+      setDirty(false);
+      // Reload first: load() clears the message, which hid "Horario guardado" at once.
+      await load();
       setMsg(
         `${t("availabilitySaved")}: +${result.created} / −${result.deleted}`
       );
-      setDirty(false);
-      await load();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t("errorGeneric"));
     } finally {

@@ -1561,6 +1561,7 @@ export function DoctorAreaPage() {
           <StatusMessage
             kind="error"
             onRetry={() => token && void loadPendingReviews(token)}
+            retryLabel={t("retry")}
           >
             {pendingError}
           </StatusMessage>

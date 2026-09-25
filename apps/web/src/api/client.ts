@@ -234,11 +234,16 @@ export const api = {
     tags?: string[];
     /** @deprecated unused in UI */
     stars?: number;
-  }) =>
-    request<Review>("/reviews", {
-      method: "POST",
-      body: JSON.stringify(body),
-    }),
+  }, doctorToken?: string | null) =>
+    request<Review>(
+      "/reviews",
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+      // A logged-in doctor's token lets the API refuse doctor reviews (DOCTOR_CANNOT_REVIEW).
+      doctorToken
+    ),
 
   doctorLogin: (email: string, password: string) =>
     request<AuthTokenResponse>("/auth/doctor/login", {

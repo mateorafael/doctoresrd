@@ -215,12 +215,16 @@ export function DoctorProfilePage() {
     setReviewErr(null);
     setReviewMsg(null);
     try {
-      await api.createReview({
-        doctorId: id,
-        comment: reviewComment,
-        patientDisplayName: reviewName,
-        tags: reviewTags,
-      });
+      await api.createReview(
+        {
+          doctorId: id,
+          comment: reviewComment,
+          patientDisplayName: reviewName,
+          tags: reviewTags,
+        },
+        // Doctors can't review: send the session so the API can say so (it was never sent).
+        getDoctorToken()
+      );
       // Pending reviews stay off the public list until the doctor accepts.
       setReviewMsg(`${t("reviewThanks")} ${t("reviewPendingNote")}`);
       setReviewComment("");

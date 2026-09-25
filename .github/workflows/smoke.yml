@@ -1,0 +1,79 @@
+# Production smoke test: READ-ONLY checks against https://www.doctoresrd.com and https://api.doctoresrd.com.
+# Never logs in, books, pays or writes anything. If it fails, the run fails and GitHub emails the repo owner.
+name: Smoke (producción)
+
+on:
+  schedule:
+    - cron: "0 */6 * * *" # every 6 hours (UTC)
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+concurrency:
+  group: smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  statuses: read
+
+env:
+  SMOKE_WEB_URL: https://www.doctoresrd.com
+  SMOKE_API_URL: https://api.doctoresrd.com
+
+jobs:
+  smoke:
+    name: Smoke read-only en producción
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Wait for the deploy of this commit (API /health version + Vercel status)
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          deadline=$(( $(date +%s) + 600 ))
+          api_ok=""; web_ok=""
+          while [ "$(date +%s)" -lt "$deadline" ]; do
+            if [ -z "$api_ok" ]; then
+              commit=$(curl -fsS --max-time 10 "$SMOKE_API_URL/health" | jq -r '.commit // .version // ""' || true)
+              case "$SHA" in "$commit"*) [ -n "$commit" ] && api_ok=1 && echo "API is on $commit";; esac
+            fi
+            if [ -z "$web_ok" ]; then
+              state=$(gh api "repos/$REPO/commits/$SHA/status" --jq '[.statuses[] | select(.context == "Vercel")][0].state // ""' || true)
+              if [ "$state" = "success" ]; then web_ok=1; echo "Vercel deploy: success"; fi
+              if [ "$state" = "failure" ] || [ "$state" = "error" ]; then echo "::error::Vercel deploy $state for $SHA"; exit 1; fi
+            fi
+            [ -n "$api_ok" ] && [ -n "$web_ok" ] && exit 0
+            sleep 20
+          done
+          # Railway may skip API deploys for web-only changes (watch paths): warn and still check production.
+          [ -z "$api_ok" ] && echo "::warning::API /health did not report $SHA within 10 min (web-only change or slow deploy). Running the smoke test anyway."
+          [ -z "$web_ok" ] && echo "::warning::No Vercel success status for $SHA within 10 min. Running the smoke test anyway."
+          exit 0
+
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install only the e2e workspace
+        run: npm ci -w @doctoresrd/e2e --include-workspace-root=false
+
+      - name: Smoke checks (read-only)
+        working-directory: apps/e2e
+        env:
+          CI: "true"
+        run: npx playwright test --config=playwright.smoke.config.ts
+
+      - name: Upload report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-report-${{ github.run_attempt }}
+          path: |
+            apps/e2e/playwright-report-smoke/
+            apps/e2e/test-results-smoke/
+          retention-days: 7

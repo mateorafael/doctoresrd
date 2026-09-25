@@ -1,0 +1,19 @@
+{
+  "name": "@doctoresrd/e2e",
+  "version": "0.0.1",
+  "private": true,
+  "description": "End-to-end test pack (Playwright) against the local API (fake data) + built web preview.",
+  "scripts": {
+    "test": "playwright test",
+    "test:flows": "playwright test --project=flows",
+    "test:mobile": "playwright test --project=mobile",
+    "report": "playwright show-report",
+    "smoke": "playwright test --config=playwright.smoke.config.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "^22.7.4",
+    "typescript": "^5.6.3"
+  }
+}
