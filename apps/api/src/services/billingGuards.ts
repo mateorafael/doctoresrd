@@ -7,6 +7,11 @@
  *   paid and awaits admin review; "verified" is done (unless the verification has
  *   lapsed, i.e. licenseVerifiedUntil is in the past, which allows a renewal).
  *
+ * Cancel / reactivate (item 6):
+ * - Cancel only while active and not already cancel-pending.
+ * - Reactivate only while active and cancel-pending (before the period ends). After
+ *   it lapses the doctor subscribes again instead.
+ *
  * Each guard returns null when payment is allowed, or a BillingConflict that the
  * route turns into HTTP 409.
  */
@@ -16,7 +21,11 @@ export type BillingConflictCode =
   | "SUBSCRIPTION_ALREADY_ACTIVE"
   | "BOOST_ALREADY_ACTIVE"
   | "VERIFICATION_ALREADY_PENDING"
-  | "ALREADY_VERIFIED";
+  | "ALREADY_VERIFIED"
+  | "SUBSCRIPTION_NOT_ACTIVE"
+  | "SUBSCRIPTION_ALREADY_CANCELED"
+  | "SUBSCRIPTION_NOT_CANCELED"
+  | "NO_STRIPE_SUBSCRIPTION";
 
 export type BillingConflict = {
   code: BillingConflictCode;
@@ -98,6 +107,60 @@ export function verificationConflict(
         verificationStatus: "verified",
         licenseVerifiedUntil: doc.licenseVerifiedUntil ?? null,
       },
+    };
+  }
+  return null;
+}
+
+type SubscriptionState = {
+  subscriptionStatus: string;
+};
+
+type SubscriptionRecordLike = {
+  cancelAtPeriodEnd?: boolean;
+  renewsAt?: string | null;
+};
+
+export function cancelSubscriptionConflict(
+  doc: SubscriptionState,
+  rec: SubscriptionRecordLike
+): BillingConflict | null {
+  if (doc.subscriptionStatus !== "active") {
+    return {
+      code: "SUBSCRIPTION_NOT_ACTIVE",
+      message: "No tienes una suscripción activa. / You don't have an active subscription.",
+      details: { subscriptionStatus: doc.subscriptionStatus },
+    };
+  }
+  if (rec.cancelAtPeriodEnd) {
+    return {
+      code: "SUBSCRIPTION_ALREADY_CANCELED",
+      message:
+        "Tu suscripción ya está cancelada. / Your subscription is already canceled.",
+      details: { subscriptionStatus: "active", subscriptionEndsAt: rec.renewsAt ?? null },
+    };
+  }
+  return null;
+}
+
+export function reactivateSubscriptionConflict(
+  doc: SubscriptionState,
+  rec: SubscriptionRecordLike
+): BillingConflict | null {
+  if (doc.subscriptionStatus !== "active") {
+    return {
+      code: "SUBSCRIPTION_NOT_ACTIVE",
+      message:
+        "Tu suscripción ya terminó; suscríbete de nuevo. / Your subscription has ended; subscribe again.",
+      details: { subscriptionStatus: doc.subscriptionStatus },
+    };
+  }
+  if (!rec.cancelAtPeriodEnd) {
+    return {
+      code: "SUBSCRIPTION_NOT_CANCELED",
+      message:
+        "Tu suscripción no está cancelada. / Your subscription is not canceled.",
+      details: { subscriptionStatus: "active", subscriptionRenewsAt: rec.renewsAt ?? null },
     };
   }
   return null;

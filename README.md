@@ -301,6 +301,14 @@ When `STRIPE_SECRET_KEY` is empty (or `BILLING_MODE=fake`):
 
 Only `none` / `rejected` verification can pay. `GET /billing/status` also returns `subscriptionRenewsAt`, `verificationStatus` and `licenseVerifiedUntil` so the Doctor Area can hide the pay buttons.
 
+**Cancel subscription** (doctor auth, only your own; a `doctorId` naming another doctor is `403`):
+
+- `POST /billing/subscription/cancel` → cancels **at period end**: no more charges, `subscriptionStatus` stays `active` (profile stays public) until the end of the paid period. Stripe: `cancel_at_period_end: true`. Fake: the known renewal date, or same day next month.
+- `POST /billing/subscription/reactivate` → undo before that date (renews normally again).
+- `GET /billing/status` returns `subscriptionCancelAtPeriodEnd` and `subscriptionEndsAt` (and `subscriptionRenewsAt: null` while canceling).
+- After the date the subscription **lapses** to `canceled` (applied before every request and by a 60s sweep), which hides the profile from search and the public profile. The subscribe button returns.
+- `409`: `SUBSCRIPTION_NOT_ACTIVE` (nothing to cancel, or already lapsed: subscribe again), `SUBSCRIPTION_ALREADY_CANCELED`, `SUBSCRIPTION_NOT_CANCELED`, `NO_STRIPE_SUBSCRIPTION` (Stripe mode, no subscription on file).
+
 No real charges. Safe to merge and demo offline.
 
 ### Stripe test mode
@@ -318,6 +326,8 @@ JWT_SECRET=some-long-random-string
 
 Then subscribe/boost return `{ mode: "stripe", checkoutUrl }` — the SPA redirects to Checkout.  
 `POST /billing/webhook` on `checkout.session.completed` updates subscription/boost flags, and `invoice.paid` moves the subscription renewal date forward. If `STRIPE_WEBHOOK_SECRET` is unset, the webhook **loose-parses** JSON (local testing only).
+
+`customer.subscription.updated` syncs status (`active`/`trialing` → active, `past_due`/`unpaid` → past_due, `canceled` → canceled), `cancel_at_period_end` / `cancel_at` and the period end, so cancels from the Stripe Dashboard or portal show up too. `customer.subscription.deleted` sets `canceled` (profile hidden). Events for a subscription that already ended, for a duplicate subscription, or older than the last applied one are ignored. Enable these two events on the webhook endpoint.
 
 The webhook is idempotent: a redelivered event id, or the same checkout session under a new event id, is ignored (`webhook.duplicate_ignored` / `checkout.session.completed.duplicate_ignored`). Unpaid sessions are ignored. If two Checkout sessions were opened before either was paid and both complete, a second boost adds 24h after the current expiry, and a second subscription is logged as `checkout.session.completed.duplicate_subscription` for a manual refund (the original is kept).
 

@@ -6,6 +6,7 @@ import {
   formatRdDate,
   formatRdDateTime,
   msUntilBoostExpires,
+  msUntilSubscriptionEnds,
   subscriptionStatusKey,
   subscriptionUiState,
   verificationUiState,
@@ -108,5 +109,58 @@ describe("409 conflict messages", () => {
     assert.match(dict.es.boostActiveUntil, /\{date\}/);
     assert.match(dict.en.boostActiveUntil, /\{date\}/);
     assert.match(dict.es.subscriptionRenewsOn, /\{date\}/);
+  });
+});
+
+describe("canceled subscription (item 6)", () => {
+  const endsAt = "2026-10-25T12:00:00.000Z";
+
+  it("cancel-pending stays unpayable (subscribe hidden) and shows the end date", () => {
+    const s = subscriptionUiState("active", null, now, { cancelAtPeriodEnd: true, endsAt });
+    assert.deepEqual(s, { kind: "canceling", canPay: false, endsAt });
+    assert.equal(subscriptionStatusKey(s), "subscriptionCanceledPending");
+    assert.equal(msUntilSubscriptionEnds(s, now), 30 * 24 * 60 * 60 * 1000);
+  });
+
+  it("after the end date it is canceled and the subscribe button returns", () => {
+    const later = new Date("2026-10-25T12:00:00.000Z");
+    const s = subscriptionUiState("active", null, later, { cancelAtPeriodEnd: true, endsAt });
+    assert.deepEqual(s, { kind: "canceled", canPay: true });
+    assert.equal(msUntilSubscriptionEnds(s, later), null);
+    assert.deepEqual(subscriptionUiState("canceled", null, later), { kind: "canceled", canPay: true });
+  });
+
+  it("cancel-pending with no known date has no timer", () => {
+    const s = subscriptionUiState("active", null, now, { cancelAtPeriodEnd: true, endsAt: null });
+    assert.deepEqual(s, { kind: "canceling", canPay: false, endsAt: null });
+    assert.equal(msUntilSubscriptionEnds(s, now), null);
+  });
+
+  it("not canceled keeps the active + renewal state", () => {
+    const s = subscriptionUiState("active", endsAt, now, { cancelAtPeriodEnd: false, endsAt: null });
+    assert.equal(s.kind, "active");
+    assert.equal(msUntilSubscriptionEnds(s, now), null);
+  });
+
+  it("maps the cancel/reactivate 409 codes and has the copy in ES and EN", () => {
+    for (const code of [
+      "SUBSCRIPTION_NOT_ACTIVE",
+      "SUBSCRIPTION_ALREADY_CANCELED",
+      "SUBSCRIPTION_NOT_CANCELED",
+      "NO_STRIPE_SUBSCRIPTION",
+    ]) {
+      const key = billingConflictKey(code);
+      assert.ok(key, code);
+      assert.ok(dict.es[key!].length > 0);
+      assert.ok(dict.en[key!].length > 0);
+    }
+    assert.equal(dict.es.cancelSubscription, "Cancelar suscripción");
+    assert.equal(dict.es.reactivateSubscription, "Reactivar");
+    assert.equal(dict.es.subscriptionCanceledPending, "Suscripción cancelada");
+    assert.match(dict.es.subscriptionActiveUntil, /^activa hasta .*\{date\}$/);
+    assert.match(dict.es.cancelSubscriptionConfirmBody, /No se te cobrará más/);
+    assert.match(dict.es.cancelSubscriptionConfirmBody, /\{date\}/);
+    assert.match(dict.es.cancelSubscriptionConfirmBody, /búsquedas/);
+    assert.match(dict.en.cancelSubscriptionConfirmBody, /\{date\}/);
   });
 });

@@ -169,12 +169,22 @@ export type BillingStatus = {
   mode: "fake" | "stripe";
   doctorId: string;
   subscriptionStatus: string;
-  /** Next renewal date when known (only while active). */
+  /** Next renewal date when known (only while active and not canceling). */
   subscriptionRenewsAt?: string | null;
+  /** Doctor canceled: still active (and public) until subscriptionEndsAt, no more charges. */
+  subscriptionCancelAtPeriodEnd?: boolean;
+  /** End of the period already paid, only while cancel-pending. */
+  subscriptionEndsAt?: string | null;
   isBoosted: boolean;
   boostExpiresAt: string | null;
   verificationStatus?: DoctorSummary["verificationStatus"];
   licenseVerifiedUntil?: string | null;
+};
+
+export type SubscriptionChangeResult = {
+  mode: "fake" | "stripe";
+  status: BillingStatus;
+  message: string;
 };
 
 export type BillingCheckoutResult =

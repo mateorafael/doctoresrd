@@ -3,6 +3,7 @@ import type { PracticeLocation,
   AuthTokenResponse,
   BillingCheckoutResult,
   BillingStatus,
+  SubscriptionChangeResult,
   CalendarConnectResult,
   CalendarStatus,
   CancelBookingResult,
@@ -167,6 +168,22 @@ export const api = {
   subscribe: (token: string) =>
     request<BillingCheckoutResult>(
       "/billing/subscribe",
+      { method: "POST", body: JSON.stringify({}) },
+      token
+    ),
+
+  /** Cancel at period end (stays active until the paid period ends). */
+  cancelSubscription: (token: string) =>
+    request<SubscriptionChangeResult>(
+      "/billing/subscription/cancel",
+      { method: "POST", body: JSON.stringify({}) },
+      token
+    ),
+
+  /** Undo a cancel before the paid period ends. */
+  reactivateSubscription: (token: string) =>
+    request<SubscriptionChangeResult>(
+      "/billing/subscription/reactivate",
       { method: "POST", body: JSON.stringify({}) },
       token
     ),

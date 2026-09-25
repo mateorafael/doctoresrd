@@ -25,9 +25,19 @@ import { isBoostActive } from "./boostFairness";
 import {
   assertNoConflict,
   boostConflict,
+  BillingConflictError,
+  cancelSubscriptionConflict,
+  reactivateSubscriptionConflict,
   subscriptionConflict,
   verificationConflict,
 } from "./billingGuards";
+import {
+  applyStripeSubscriptionDeleted,
+  applyStripeSubscriptionUpdated,
+  isCancelPending,
+  lapseEndedSubscriptions,
+  type StripeSubscriptionLike,
+} from "./subscriptionLifecycle";
 
 export type BillingMode = "fake" | "stripe";
 
@@ -50,8 +60,12 @@ export type BillingStatus = {
   mode: BillingMode;
   doctorId: string;
   subscriptionStatus: string;
-  /** Next renewal (end of current period) when known; null otherwise. */
+  /** Next renewal (end of current period) when known; null otherwise (and while canceling). */
   subscriptionRenewsAt: string | null;
+  /** Doctor canceled: stays active (and public) until subscriptionEndsAt, no more charges. */
+  subscriptionCancelAtPeriodEnd: boolean;
+  /** End of the period already paid, only while cancel-pending; null otherwise. */
+  subscriptionEndsAt: string | null;
   isBoosted: boolean;
   boostExpiresAt: string | null;
   verificationStatus: string;
@@ -62,18 +76,24 @@ export function computeBoostExpiry(from: Date = new Date()): Date {
   return new Date(from.getTime() + BOOST_DURATION_MS);
 }
 
-export function getDoctorBillingStatus(doctorId: string): BillingStatus | null {
+export function getDoctorBillingStatus(
+  doctorId: string,
+  now: Date = new Date()
+): BillingStatus | null {
   const doc = getDoctor(doctorId);
   if (!doc) return null;
+  lapseEndedSubscriptions(now, doctorId);
+  const record = getSubscriptionRecord(doctorId);
+  const active = doc.subscriptionStatus === "active";
+  const canceling = active && isCancelPending(doctorId, now);
   const boostExpiresAt = doc.boostExpiresAt ?? null;
   return {
     mode: getBillingMode(),
     doctorId,
     subscriptionStatus: doc.subscriptionStatus,
-    subscriptionRenewsAt:
-      doc.subscriptionStatus === "active"
-        ? getSubscriptionRecord(doctorId).renewsAt ?? null
-        : null,
+    subscriptionRenewsAt: active && !canceling ? record.renewsAt ?? null : null,
+    subscriptionCancelAtPeriodEnd: canceling,
+    subscriptionEndsAt: canceling ? record.renewsAt ?? null : null,
     isBoosted: isBoostActive(doc.isBoosted, boostExpiresAt),
     boostExpiresAt,
     verificationStatus: doc.verificationStatus ?? "none",
@@ -129,7 +149,7 @@ export function fakeSubscribe(doctorId: string, now: Date = new Date()) {
   const renewsAt = addOneMonth(now).toISOString();
   doc.subscriptionStatus = "active";
   doc.active = true;
-  setSubscriptionRecord(doctorId, { renewsAt });
+  setSubscriptionRecord(doctorId, { renewsAt, cancelAtPeriodEnd: false, cancelRequestedAt: null });
   logPaymentEvent({
     doctorId,
     type: "fake.subscribe",
@@ -416,6 +436,8 @@ async function applyCheckoutCompleted(
       setSubscriptionRecord(doctorId, {
         stripeSubscriptionId: subscriptionId ?? existing.stripeSubscriptionId ?? null,
         renewsAt: renewsAt ?? existing.renewsAt ?? null,
+        cancelAtPeriodEnd: false,
+        cancelRequestedAt: null,
       });
     }
   }
@@ -455,6 +477,16 @@ function applyInvoicePaid(invoice: InvoiceLike): void {
     return;
   }
   const existing = getSubscriptionRecord(doctorId);
+  if (existing.endedStripeSubscriptionId === subscriptionId) {
+    // Late invoice for a subscription that already ended (canceled): don't revive it.
+    logPaymentEvent({
+      doctorId,
+      type: "invoice.paid.subscription_ended",
+      stripeEventId: invoice.id ?? null,
+      payload: { subscriptionId },
+    });
+    return;
+  }
   if (existing.stripeSubscriptionId && existing.stripeSubscriptionId !== subscriptionId) {
     // Invoice for an extra (duplicate) subscription; don't let it overwrite the kept one.
     logPaymentEvent({
@@ -495,7 +527,12 @@ export async function handleStripeWebhook(
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
   const stripe = getStripe();
 
-  let event: { id?: string; type: string; data: { object: Record<string, unknown> } };
+  let event: {
+    id?: string;
+    type: string;
+    created?: number;
+    data: { object: Record<string, unknown> };
+  };
 
   if (stripe && webhookSecret && signature) {
     try {
@@ -540,12 +577,189 @@ export async function handleStripeWebhook(
     await applyCheckoutCompleted(event.data.object as CheckoutSessionLike);
   } else if (event.type === "invoice.paid") {
     applyInvoicePaid(event.data.object as InvoiceLike);
+  } else if (event.type === "customer.subscription.updated") {
+    applyStripeSubscriptionUpdated(event.data.object as StripeSubscriptionLike, {
+      eventId: event.id ?? null,
+      eventCreated: event.created ?? null,
+    });
+  } else if (event.type === "customer.subscription.deleted") {
+    applyStripeSubscriptionDeleted(event.data.object as StripeSubscriptionLike, {
+      eventId: event.id ?? null,
+      eventCreated: event.created ?? null,
+    });
   }
 
   // Mark only after a successful apply so a failed attempt can be retried by Stripe.
   if (eventKey) markStripeKeyProcessed(eventKey);
 
   return { received: true, mode };
+}
+
+export type SubscriptionChangeResult = {
+  mode: BillingMode;
+  status: BillingStatus;
+  message: string;
+};
+
+function stripeSubscriptionPeriodEnd(sub: {
+  current_period_end?: number | null;
+  cancel_at?: number | null;
+  items?: { data?: Array<{ current_period_end?: number | null }> };
+}): string | null {
+  return unixToIso(sub.items?.data?.[0]?.current_period_end ?? sub.current_period_end ?? null);
+}
+
+/** Stripe mode: the kept subscription id, or a 409 when there is none to change. */
+function requireStripeSubscription(doctorId: string): { stripe: Stripe; subscriptionId: string } {
+  const stripe = getStripe();
+  if (!stripe) {
+    throw Object.assign(new Error("Stripe is not configured (STRIPE_SECRET_KEY)"), {
+      code: "STRIPE_NOT_CONFIGURED",
+    });
+  }
+  const subscriptionId = getSubscriptionRecord(doctorId).stripeSubscriptionId;
+  if (!subscriptionId) {
+    throw new BillingConflictError({
+      code: "NO_STRIPE_SUBSCRIPTION",
+      message:
+        "No encontramos tu suscripción en Stripe; contáctanos. / We couldn't find your Stripe subscription; contact us.",
+      details: { subscriptionStatus: "active" },
+    });
+  }
+  return { stripe, subscriptionId };
+}
+
+function stripeError(err: unknown): Error {
+  return Object.assign(
+    new Error(`Stripe error: ${err instanceof Error ? err.message : String(err)}`),
+    { code: "STRIPE_ERROR" }
+  );
+}
+
+/**
+ * Doctor cancels (item 6): no more charges; stays active and public until the end of
+ * the period already paid, then lapses (see subscriptionLifecycle).
+ * Stripe: cancel_at_period_end = true. Fake: flag the record; the period end is the
+ * known renewal date, or same day next month when unknown (fake billing cycle).
+ * 409 SUBSCRIPTION_NOT_ACTIVE / SUBSCRIPTION_ALREADY_CANCELED.
+ */
+export async function cancelSubscription(
+  doctorId: string,
+  now: Date = new Date()
+): Promise<SubscriptionChangeResult> {
+  const doc = requireDoctor(doctorId);
+  lapseEndedSubscriptions(now, doctorId);
+  const rec = getSubscriptionRecord(doctorId);
+  assertNoConflict(cancelSubscriptionConflict(doc, rec));
+  const mode = getBillingMode();
+
+  if (mode === "fake") {
+    const known = rec.renewsAt && new Date(rec.renewsAt).getTime() > now.getTime();
+    const endsAt = known ? rec.renewsAt! : addOneMonth(now).toISOString();
+    setSubscriptionRecord(doctorId, {
+      cancelAtPeriodEnd: true,
+      renewsAt: endsAt,
+      cancelRequestedAt: now.toISOString(),
+    });
+    logPaymentEvent({
+      doctorId,
+      type: "fake.subscription.cancel",
+      payload: { subscriptionStatus: "active", cancelAtPeriodEnd: true, endsAt },
+    });
+    return {
+      mode,
+      status: getDoctorBillingStatus(doctorId, now)!,
+      message: "Subscription canceled at period end (fake mode)",
+    };
+  }
+
+  const { stripe, subscriptionId } = requireStripeSubscription(doctorId);
+  let updated: Awaited<ReturnType<Stripe["subscriptions"]["update"]>>;
+  try {
+    updated = await stripe.subscriptions.update(subscriptionId, {
+      cancel_at_period_end: true,
+    });
+  } catch (err) {
+    throw stripeError(err);
+  }
+  const periodEnd = stripeSubscriptionPeriodEnd(
+    updated as unknown as Parameters<typeof stripeSubscriptionPeriodEnd>[0]
+  );
+  const endsAt = unixToIso(updated.cancel_at ?? null) ?? periodEnd ?? rec.renewsAt ?? null;
+  setSubscriptionRecord(doctorId, {
+    cancelAtPeriodEnd: true,
+    renewsAt: endsAt,
+    cancelRequestedAt: now.toISOString(),
+  });
+  logPaymentEvent({
+    doctorId,
+    type: "stripe.subscription.cancel",
+    payload: { subscriptionId, cancelAtPeriodEnd: true, endsAt },
+  });
+  return {
+    mode,
+    status: getDoctorBillingStatus(doctorId, now)!,
+    message: "Subscription will cancel at period end",
+  };
+}
+
+/**
+ * Undo a cancel before the paid period ends: renews normally again.
+ * Stripe: cancel_at_period_end = false.
+ * 409 SUBSCRIPTION_NOT_ACTIVE (already lapsed: subscribe again) / SUBSCRIPTION_NOT_CANCELED.
+ */
+export async function reactivateSubscription(
+  doctorId: string,
+  now: Date = new Date()
+): Promise<SubscriptionChangeResult> {
+  const doc = requireDoctor(doctorId);
+  lapseEndedSubscriptions(now, doctorId);
+  const rec = getSubscriptionRecord(doctorId);
+  assertNoConflict(reactivateSubscriptionConflict(doc, rec));
+  const mode = getBillingMode();
+
+  if (mode === "fake") {
+    setSubscriptionRecord(doctorId, { cancelAtPeriodEnd: false, cancelRequestedAt: null });
+    logPaymentEvent({
+      doctorId,
+      type: "fake.subscription.reactivate",
+      payload: { subscriptionStatus: "active", renewsAt: rec.renewsAt ?? null },
+    });
+    return {
+      mode,
+      status: getDoctorBillingStatus(doctorId, now)!,
+      message: "Subscription reactivated (fake mode)",
+    };
+  }
+
+  const { stripe, subscriptionId } = requireStripeSubscription(doctorId);
+  let updated: Awaited<ReturnType<Stripe["subscriptions"]["update"]>>;
+  try {
+    updated = await stripe.subscriptions.update(subscriptionId, {
+      cancel_at_period_end: false,
+    });
+  } catch (err) {
+    throw stripeError(err);
+  }
+  const renewsAt =
+    stripeSubscriptionPeriodEnd(
+      updated as unknown as Parameters<typeof stripeSubscriptionPeriodEnd>[0]
+    ) ?? rec.renewsAt ?? null;
+  setSubscriptionRecord(doctorId, {
+    cancelAtPeriodEnd: false,
+    cancelRequestedAt: null,
+    renewsAt,
+  });
+  logPaymentEvent({
+    doctorId,
+    type: "stripe.subscription.reactivate",
+    payload: { subscriptionId, renewsAt },
+  });
+  return {
+    mode,
+    status: getDoctorBillingStatus(doctorId, now)!,
+    message: "Subscription reactivated",
+  };
 }
 
 /** Fake: charge RD$500 and set verificationStatus pending (admin must approve). */

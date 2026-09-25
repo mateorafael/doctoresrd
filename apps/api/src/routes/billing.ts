@@ -1,10 +1,12 @@
 import { Router, type Request, type Response } from "express";
 import { requireDoctorAuth } from "../middleware/auth";
 import {
+  cancelSubscription,
   fakeVerifyExequatur,
   getBillingMode,
   getDoctorBillingStatus,
   handleStripeWebhook,
+  reactivateSubscription,
   startBoostCheckout,
   startSubscribeCheckout,
 } from "../services/billing";
@@ -84,6 +86,52 @@ billingRouter.post("/boost", requireDoctorAuth, async (req, res) => {
     res.json(result);
   } catch (err) {
     sendBillingError(res, err, { message: "Boost failed", code: "BILLING_ERROR" });
+  }
+});
+
+/**
+ * Only the owning doctor can change their subscription. The doctor always comes from
+ * the token; a body/query doctorId naming someone else is refused with 403.
+ */
+function forbidOtherDoctor(req: Request, res: Response): boolean {
+  const claimed = (req.body?.doctorId ?? req.query?.doctorId) as unknown;
+  if (claimed !== undefined && claimed !== null && String(claimed) !== req.auth!.sub) {
+    res.status(403).json({
+      error:
+        "Solo el médico dueño puede cambiar esta suscripción. / Only the owning doctor can change this subscription.",
+      code: "FORBIDDEN",
+    });
+    return true;
+  }
+  return false;
+}
+
+/**
+ * POST /billing/subscription/cancel
+ * Doctor auth. Cancel at period end: no more charges, stays active/public until the
+ * end of the paid period, then lapses to canceled (profile hidden).
+ * 409 SUBSCRIPTION_NOT_ACTIVE | SUBSCRIPTION_ALREADY_CANCELED | NO_STRIPE_SUBSCRIPTION.
+ */
+billingRouter.post("/subscription/cancel", requireDoctorAuth, async (req, res) => {
+  if (forbidOtherDoctor(req, res)) return;
+  try {
+    res.json(await cancelSubscription(req.auth!.sub));
+  } catch (err) {
+    sendBillingError(res, err, { message: "Cancel failed", code: "BILLING_ERROR" });
+  }
+});
+
+/**
+ * POST /billing/subscription/reactivate
+ * Doctor auth. Undo a cancel before the paid period ends.
+ * 409 SUBSCRIPTION_NOT_CANCELED | SUBSCRIPTION_NOT_ACTIVE (lapsed: subscribe again).
+ */
+billingRouter.post("/subscription/reactivate", requireDoctorAuth, async (req, res) => {
+  if (forbidOtherDoctor(req, res)) return;
+  try {
+    res.json(await reactivateSubscription(req.auth!.sub));
+  } catch (err) {
+    sendBillingError(res, err, { message: "Reactivate failed", code: "BILLING_ERROR" });
   }
 });
 

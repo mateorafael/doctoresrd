@@ -2,7 +2,9 @@
  * Doctor Area billing UI state (item 5: no paying twice).
  *
  * Mirrors the API guards in apps/api/src/services/billingGuards.ts:
- * - Subscription: can pay unless subscriptionStatus === "active".
+ * - Subscription: can pay unless subscriptionStatus === "active". A canceled
+ *   subscription (item 6) stays active until the end of the paid period ("canceling"),
+ *   so the subscribe button stays hidden until it lapses.
  * - Boost: can pay unless a boost is active (not expired).
  * - Exequátur verification: only "none" / "rejected" can pay. "pending" was paid and
  *   is under review; "verified" is done unless licenseVerifiedUntil has passed.
@@ -20,13 +22,26 @@ function parseTime(iso: string | null | undefined): number | null {
 
 export type SubscriptionUiState =
   | { kind: "active"; canPay: false; renewsAt: string | null }
+  | { kind: "canceling"; canPay: false; endsAt: string | null }
   | { kind: "none" | "past_due" | "canceled"; canPay: true };
+
+export type SubscriptionCancelInfo = {
+  cancelAtPeriodEnd?: boolean | null;
+  endsAt?: string | null;
+};
 
 export function subscriptionUiState(
   status: string | null | undefined,
   renewsAt: string | null | undefined,
-  now: Date = new Date()
+  now: Date = new Date(),
+  cancel: SubscriptionCancelInfo = {}
 ): SubscriptionUiState {
+  if (status === "active" && cancel.cancelAtPeriodEnd) {
+    const t = parseTime(cancel.endsAt);
+    // Past the paid period: it has lapsed (the API hides the profile on its next read).
+    if (t !== null && t <= now.getTime()) return { kind: "canceled", canPay: true };
+    return { kind: "canceling", canPay: false, endsAt: t !== null ? cancel.endsAt! : null };
+  }
   if (status === "active") {
     const t = parseTime(renewsAt);
     // Only show a renewal date we actually know and that is still ahead.
@@ -57,6 +72,17 @@ export function boostUiState(
     return { kind: "active", canPay: false, expiresAt: boostExpiresAt };
   }
   return { kind: "available", canPay: true };
+}
+
+/** Milliseconds until a canceled subscription lapses (to refresh the UI), or null. */
+export function msUntilSubscriptionEnds(
+  state: SubscriptionUiState,
+  now: Date = new Date()
+): number | null {
+  if (state.kind !== "canceling" || !state.endsAt) return null;
+  const t = parseTime(state.endsAt);
+  if (t === null) return null;
+  return Math.max(0, t - now.getTime());
 }
 
 /** Milliseconds until the boost ends (for re-enabling the button), or null. */
@@ -94,6 +120,8 @@ export function subscriptionStatusKey(state: SubscriptionUiState): DictKey {
   switch (state.kind) {
     case "active":
       return "subscriptionActive";
+    case "canceling":
+      return "subscriptionCanceledPending";
     case "past_due":
       return "subscriptionStatusPastDue";
     case "canceled":
@@ -114,6 +142,14 @@ export function billingConflictKey(code: string | null | undefined): DictKey | n
       return "errVERIFICATION_ALREADY_PENDING";
     case "ALREADY_VERIFIED":
       return "errALREADY_VERIFIED";
+    case "SUBSCRIPTION_NOT_ACTIVE":
+      return "errSUBSCRIPTION_NOT_ACTIVE";
+    case "SUBSCRIPTION_ALREADY_CANCELED":
+      return "errSUBSCRIPTION_ALREADY_CANCELED";
+    case "SUBSCRIPTION_NOT_CANCELED":
+      return "errSUBSCRIPTION_NOT_CANCELED";
+    case "NO_STRIPE_SUBSCRIPTION":
+      return "errNO_STRIPE_SUBSCRIPTION";
     default:
       return null;
   }

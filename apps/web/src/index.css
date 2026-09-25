@@ -1600,3 +1600,12 @@ textarea:focus {
 .billing-state-review p {
   margin: 0.2rem 0;
 }
+
+/* Cancel subscription (item 6) */
+.subscription-cancel-panel {
+  margin-top: 0.5rem;
+}
+.billing-state-canceling {
+  margin: 0.25rem 0;
+  color: var(--primary-hover);
+}

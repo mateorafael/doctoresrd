@@ -34,6 +34,7 @@ import {
   formatRdDate,
   formatRdDateTime,
   msUntilBoostExpires,
+  msUntilSubscriptionEnds,
   subscriptionStatusKey,
   subscriptionUiState,
   verificationUiState,
@@ -124,6 +125,9 @@ export function DoctorAreaPage() {
   const [billingBusy, setBillingBusy] = useState(false);
   const [billingMsg, setBillingMsg] = useState<string | null>(null);
   const [billingErr, setBillingErr] = useState<string | null>(null);
+  /** Cancel-subscription confirm step open (item 6). */
+  const [subCancelOpen, setSubCancelOpen] = useState(false);
+  const [subChangeBusy, setSubChangeBusy] = useState(false);
   const [verifyBusy, setVerifyBusy] = useState(false);
   const [verifyMsg, setVerifyMsg] = useState<string | null>(null);
   const [verifyErr, setVerifyErr] = useState<string | null>(null);
@@ -171,6 +175,7 @@ export function DoctorAreaPage() {
     setBilling(null);
     setBillingMsg(null);
     setBillingErr(null);
+    setSubCancelOpen(false);
     setVerifyMsg(null);
     setVerifyErr(null);
     setCalendarStatus(null);
@@ -335,6 +340,31 @@ export function DoctorAreaPage() {
     }, Math.min(wait, 2_147_483_647));
     return () => window.clearTimeout(id);
   }, [boostExpiryAt, token, loadBilling]);
+
+  // When a canceled subscription reaches its end date, show it as ended (subscribe
+  // button returns) and refresh from the API, which hides the profile.
+  const subEndsMs = msUntilSubscriptionEnds(
+    subscriptionUiState(
+      billing?.subscriptionStatus ?? doctor?.subscriptionStatus,
+      billing?.subscriptionRenewsAt ?? null,
+      new Date(nowTick),
+      {
+        cancelAtPeriodEnd: billing?.subscriptionCancelAtPeriodEnd,
+        endsAt: billing?.subscriptionEndsAt ?? null,
+      }
+    ),
+    new Date(nowTick)
+  );
+  const subEndsAt = subEndsMs === null ? null : billing?.subscriptionEndsAt ?? null;
+  useEffect(() => {
+    if (!subEndsAt) return;
+    const wait = Math.max(0, new Date(subEndsAt).getTime() - Date.now()) + 500;
+    const id = window.setTimeout(() => {
+      setNowTick(Date.now());
+      if (token) void loadBilling(token);
+    }, Math.min(wait, 2_147_483_647));
+    return () => window.clearTimeout(id);
+  }, [subEndsAt, token, loadBilling]);
 
   /** Show a friendly message for 409 "already paid" errors and resync state. */
   function handleBillingError(
@@ -532,6 +562,46 @@ export function DoctorAreaPage() {
     }
   }
 
+  /** Cancel at period end, or undo that (item 6). */
+  async function changeSubscription(action: "cancel" | "reactivate") {
+    if (!token) return;
+    setSubChangeBusy(true);
+    setBillingErr(null);
+    setBillingMsg(null);
+    try {
+      const result =
+        action === "cancel"
+          ? await api.cancelSubscription(token)
+          : await api.reactivateSubscription(token);
+      setBilling(result.status);
+      setDoctor((prev) =>
+        prev
+          ? {
+              ...prev,
+              subscriptionStatus: result.status
+                .subscriptionStatus as DoctorSummary["subscriptionStatus"],
+            }
+          : prev
+      );
+      setNowTick(Date.now());
+      setSubCancelOpen(false);
+      if (action === "cancel") {
+        const endsAt = result.status.subscriptionEndsAt;
+        setBillingMsg(
+          endsAt
+            ? fillTemplate(t("subscriptionCanceledOk"), { date: formatRdDate(endsAt, lang) })
+            : t("subscriptionCanceledOkNoDate")
+        );
+      } else {
+        setBillingMsg(t("subscriptionReactivatedOk"));
+      }
+    } catch (err) {
+      setSubCancelOpen(false);
+      handleBillingError(err);
+    } finally {
+      setSubChangeBusy(false);
+    }
+  }
 
   async function onConnectCalendar() {
     if (!token) return;
@@ -655,7 +725,11 @@ export function DoctorAreaPage() {
   const subState = subscriptionUiState(
     billing?.subscriptionStatus ?? doctor.subscriptionStatus,
     billing?.subscriptionRenewsAt ?? null,
-    billingNow
+    billingNow,
+    {
+      cancelAtPeriodEnd: billing?.subscriptionCancelAtPeriodEnd,
+      endsAt: billing?.subscriptionEndsAt ?? null,
+    }
   );
   const boostState = boostUiState(
     billing?.isBoosted ?? doctor.isBoosted,
@@ -686,17 +760,94 @@ export function DoctorAreaPage() {
           <div className="billing-state">
             <h3>{t("subscription")}</h3>
             {subState.kind === "active" ? (
-              <p className="billing-state-on">
-                <strong>✓ {t("subscriptionActive")}</strong>
-                {subState.renewsAt ? (
-                  <span className="muted small">
-                    {" · "}
-                    {fillTemplate(t("subscriptionRenewsOn"), {
-                      date: formatRdDate(subState.renewsAt, lang),
-                    })}
-                  </span>
-                ) : null}
-              </p>
+              <>
+                <p className="billing-state-on">
+                  <strong>✓ {t("subscriptionActive")}</strong>
+                  {subState.renewsAt ? (
+                    <span className="muted small">
+                      {" · "}
+                      {fillTemplate(t("subscriptionRenewsOn"), {
+                        date: formatRdDate(subState.renewsAt, lang),
+                      })}
+                    </span>
+                  ) : null}
+                </p>
+                {!subCancelOpen ? (
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    disabled={subChangeBusy || billingBusy}
+                    onClick={() => {
+                      setBillingMsg(null);
+                      setBillingErr(null);
+                      setSubCancelOpen(true);
+                    }}
+                  >
+                    {t("cancelSubscription")}
+                  </button>
+                ) : (
+                  <div
+                    className="cancel-booking-panel subscription-cancel-panel"
+                    role="group"
+                    aria-label={t("cancelSubscription")}
+                  >
+                    <p>
+                      <strong>{t("cancelSubscriptionConfirmTitle")}</strong>
+                    </p>
+                    <p className="small">
+                      {subState.renewsAt
+                        ? fillTemplate(t("cancelSubscriptionConfirmBody"), {
+                            date: formatRdDate(subState.renewsAt, lang),
+                          })
+                        : t("cancelSubscriptionConfirmBodyNoDate")}
+                    </p>
+                    <p className="muted small">{t("cancelSubscriptionConfirmUndo")}</p>
+                    <div className="cancel-booking-actions">
+                      <button
+                        type="button"
+                        className="btn btn-danger-solid"
+                        disabled={subChangeBusy}
+                        onClick={() => void changeSubscription("cancel")}
+                      >
+                        {subChangeBusy ? t("cancellingSubscription") : t("confirmCancelSubscription")}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        disabled={subChangeBusy}
+                        onClick={() => setSubCancelOpen(false)}
+                      >
+                        {t("keepSubscription")}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : subState.kind === "canceling" ? (
+              <>
+                <p className="billing-state-canceling">
+                  <strong>{t("subscriptionCanceledPending")}</strong>
+                  {subState.endsAt ? (
+                    <span className="small">
+                      {" · "}
+                      {fillTemplate(t("subscriptionActiveUntil"), {
+                        date: formatRdDate(subState.endsAt, lang),
+                      })}
+                    </span>
+                  ) : null}
+                </p>
+                <p className="muted small">
+                  {subState.endsAt ? t("subscriptionCanceledHint") : t("subscriptionCanceledHintNoDate")}
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={subChangeBusy}
+                  onClick={() => void changeSubscription("reactivate")}
+                >
+                  {subChangeBusy ? t("reactivatingSubscription") : t("reactivateSubscription")}
+                </button>
+              </>
             ) : (
               <>
                 <p className="muted small">
