@@ -244,7 +244,7 @@ In the doctor portal (**Mis reservas**), each upcoming booking has **Cancelar ci
 
 ### Email (Resend)
 
-`apps/api/src/services/mail.ts` sends via the [Resend](https://resend.com) HTTP API (no SDK). Reusable for password reset / "report a problem" later.
+`apps/api/src/services/mail.ts` sends via the [Resend](https://resend.com) HTTP API (no SDK). Used for cancellation emails and "Reportar problema"; reusable for password reset later.
 
 1. Sign up at resend.com (free: 3,000 emails/month, 100/day).
 2. **Domains → Add domain** → `doctoresrd.com` (region us-east-1). Add the DNS records Resend shows in **GoDaddy** (MX + TXT/SPF on `send`, DKIM TXT `resend._domainkey`; optional DMARC TXT `_dmarc`), then **Verify**. Until the domain is verified Resend only delivers to your own account email.
@@ -253,6 +253,14 @@ In the doctor portal (**Mis reservas**), each upcoming booking has **Cancelar ci
 5. Verify: `curl https://api.doctoresrd.com/health` → `"mail":"configured"` (otherwise `mailMissingEnv` lists missing var names).
 
 Without these vars nothing crashes: the API logs `[mail] not configured …` (no recipient/body in logs) and returns `emailSent:false`.
+
+## Report a problem ("Reportar problema")
+
+A **⚑ Reportar problema** link sits in the site footer (every public page) and next to *Cerrar sesión* in the doctor area. It opens a dialog (bottom sheet on phones, 16px inputs): tipo (Error en la página, Problema con una cita, Pago, Perfil de un médico, Otro), descripción (10–2000 chars), optional contact email (prefilled for logged-in doctors). The page URL and user agent are captured automatically; the logged-in user id/role comes from the Bearer token on the server.
+
+- `POST /reports` — public. 400 with a Spanish `error` + `code`/`field` on bad input; 429 after **5 reports per IP per hour** (`Retry-After`); a hidden `website` honeypot field makes the API answer 201 but store/email nothing. Success: `201 { ok, id, message: "Gracias, recibimos tu reporte." }`.
+- Every report is stored (in-memory now; Prisma `ProblemReport` / `problem_reports` table for later), then emailed to `REPORTS_TO` (default `rafaelarturomateo@gmail.com`) via `services/mail.ts`, subject `[DoctoresRD] Reporte: <tipo>`, Reply-To = the reporter's email when given. Email failure never fails the submission.
+- Admin → **Reportes** tab (`/admin?tab=reportes`): newest first, with a *Resuelto* toggle (`GET /admin/reports`, `PATCH /admin/reports/:id { resolved }`, admin token required). This is the fallback while email isn't configured.
 
 ## Doctor blocks time ("Bloquear horario")
 
@@ -459,6 +467,7 @@ After DNS propagates, set API `FRONTEND_URL` to the canonical SPA origin (e.g. `
 | `RESEND_API_KEY` | Email | Resend API key (`re_...`) for patient emails (cancellations) |
 | `MAIL_FROM` | Email | Sender on a Resend-verified domain, e.g. `DoctoresRD <citas@doctoresrd.com>` |
 | `MAIL_REPLY_TO` | Optional | Default Reply-To address |
+| `REPORTS_TO` | Optional | Recipient for "Reportar problema" emails (default `rafaelarturomateo@gmail.com`) |
 
 #### Web (Vercel)
 

@@ -349,3 +349,25 @@ export {
   consultorioPlaceLabel,
   doctorLocationLabel,
 } from "./locationLabels";
+
+export {
+  PROBLEM_REPORT_TYPES,
+  PROBLEM_REPORT_TYPE_LABELS,
+  REPORT_DESCRIPTION_MIN_LENGTH,
+  REPORT_DESCRIPTION_MAX_LENGTH,
+  REPORT_EMAIL_MAX_LENGTH,
+  REPORT_PAGE_URL_MAX_LENGTH,
+  REPORT_USER_AGENT_MAX_LENGTH,
+  REPORT_HONEYPOT_FIELD,
+  isProblemReportType,
+  problemReportTypeLabel,
+  validateProblemReport,
+  isProblemReportHoneypotHit,
+} from "./problemReports";
+export type {
+  ProblemReportType,
+  ProblemReportInput,
+  ProblemReport,
+  ProblemReportErrorCode,
+  ValidateProblemReportResult,
+} from "./problemReports";

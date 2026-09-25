@@ -287,3 +287,27 @@ model PaymentEvent {
   @@index([createdAt])
   @@map("payment_events")
 }
+
+/// "Reportar problema" submissions (also emailed to REPORTS_TO).
+model ProblemReport {
+  id              String    @id @default(cuid())
+  /// page_error | appointment | payment | doctor_profile | other
+  type            String
+  description     String
+  contactEmail    String?
+  pageUrl         String?
+  userAgent       String?
+  /// Logged-in user at submit time (doctor id or admin id), from the JWT.
+  userId          String?
+  userRole        String?
+  /// Hashed client IP (server-only anti-abuse).
+  submitterIpHash String?
+  emailSent       Boolean   @default(false)
+  resolved        Boolean   @default(false)
+  resolvedAt      DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@index([createdAt])
+  @@index([resolved, createdAt])
+  @@map("problem_reports")
+}

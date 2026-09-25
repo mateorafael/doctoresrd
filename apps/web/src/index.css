@@ -1941,3 +1941,227 @@ textarea:focus {
 .location-no-coords { color: var(--warning, #b45309); margin-top: 0.2rem; }
 .location-coords-hint { margin: 0; }
 .location-coords-tools { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+
+/* "Reportar problema": unobtrusive link + dialog (bottom sheet on phones). */
+.link-button {
+  background: none;
+  border: 0;
+  padding: 0.35rem 0.25rem;
+  font: inherit;
+  color: var(--primary);
+  cursor: pointer;
+  text-decoration: none;
+}
+.link-button:hover {
+  text-decoration: underline;
+}
+.link-button:focus-visible {
+  outline: 2px solid #fdba74;
+  border-radius: 4px;
+}
+.report-problem-link {
+  font-size: 0.85rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.report-problem-link:hover {
+  color: var(--primary);
+}
+.site-footer__links {
+  margin: -0.5rem 0 0.25rem;
+}
+.page-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.report-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(28, 25, 23, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+.report-dialog {
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  width: 100%;
+  max-width: 520px;
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  padding: 1rem 1.1rem 1.1rem;
+  border-top: 4px solid var(--primary);
+}
+.report-dialog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.25rem;
+}
+.report-dialog__head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.report-dialog__close {
+  background: none;
+  border: 0;
+  font-size: 1.6rem;
+  line-height: 1;
+  width: 44px;
+  height: 44px;
+  margin: -0.5rem -0.5rem -0.5rem 0;
+  cursor: pointer;
+  color: var(--muted);
+  border-radius: 8px;
+}
+.report-dialog__close:hover {
+  color: var(--text);
+  background: var(--primary-soft);
+}
+.report-dialog__done {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+.report-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+.report-form__intro {
+  margin: 0;
+}
+.report-form input,
+.report-form select,
+.report-form textarea {
+  font-size: 16px;
+  width: 100%;
+  min-width: 0;
+}
+.report-form textarea {
+  resize: vertical;
+  min-height: 7rem;
+}
+.report-form__meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-weight: 400;
+}
+.report-form__count--low {
+  color: var(--danger);
+}
+.report-form__page {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.report-form__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.report-hp {
+  position: absolute;
+  left: -10000px;
+  top: auto;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+@media (max-width: 520px) {
+  .report-overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .report-dialog {
+    max-width: none;
+    max-height: 100vh;
+    max-height: 100dvh;
+    border-radius: var(--radius) var(--radius) 0 0;
+    padding-bottom: calc(1.1rem + env(safe-area-inset-bottom, 0px));
+  }
+  .report-form__actions .btn {
+    flex: 1;
+  }
+}
+
+/* Admin tabs + Reportes list */
+.admin-tabs {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--border);
+  margin: 0.5rem 0 1rem;
+}
+.admin-tab {
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  padding: 0.5rem 0.9rem;
+  font: inherit;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+}
+.admin-tab.is-active {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+}
+.admin-reports {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.admin-report--resolved {
+  opacity: 0.7;
+}
+.admin-report__head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.admin-report__date {
+  margin-left: auto;
+}
+.admin-report__desc {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0.5rem 0;
+}
+.admin-report__meta {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0 0 0.6rem;
+}
+.admin-report__meta > div {
+  display: flex;
+  gap: 0.5rem;
+}
+.admin-report__meta dt {
+  color: var(--muted);
+  min-width: 4.5rem;
+}
+.admin-report__meta dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.admin-report__toggle {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+.admin-report__toggle input {
+  width: 1.15rem;
+  height: 1.15rem;
+}

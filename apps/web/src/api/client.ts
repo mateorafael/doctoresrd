@@ -20,7 +20,15 @@ import type { PracticeLocation,
   Specialty,
 } from "../types";
 
-const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3001";
+import type {
+  ProblemReport,
+  ProblemReportInput,
+} from "../utils/problemReports";
+
+export type AdminProblemReport = ProblemReport & { emailSent: boolean };
+
+// `?.` so node:test (no Vite) can import this module; Vite still inlines the value.
+const API_URL = import.meta.env?.VITE_API_URL ?? "http://localhost:3001";
 
 export class ApiError extends Error {
   status: number;
@@ -467,6 +475,27 @@ export const api = {
     request<{ ok: boolean; id: string }>(
       `/doctors/me/locations/${id}`,
       { method: "DELETE" },
+      token
+    ),
+
+  /** "Reportar problema": public; token (doctor/admin) optional to tag the user. */
+  submitProblemReport: (
+    body: ProblemReportInput & { website?: string },
+    token?: string | null
+  ) =>
+    request<{ ok: boolean; id?: string; message: string }>(
+      "/reports",
+      { method: "POST", body: JSON.stringify(body) },
+      token
+    ),
+
+  listAdminReports: (token: string) =>
+    request<AdminProblemReport[]>("/admin/reports", {}, token),
+
+  setAdminReportResolved: (token: string, id: string, resolved: boolean) =>
+    request<AdminProblemReport>(
+      `/admin/reports/${id}`,
+      { method: "PATCH", body: JSON.stringify({ resolved }) },
       token
     ),
 };
