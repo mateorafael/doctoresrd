@@ -9,6 +9,7 @@ import { useI18n } from "../i18n/context";
 import type { DictKey } from "../i18n/dict";
 import type { DoctorProfile, FeaturedTag, PracticeLocation, Review, Specialty } from "../types";
 import { REVIEW_TAG_OPTIONS, tagLabelKey } from "../utils/reviewTags";
+import { ReviewTag, ReviewTagList } from "../components/ReviewTag";
 import { formatDate, formatTime } from "../utils/formatTime";
 import { mapsEmbedUrl, mapsSearchUrl } from "../utils/maps";
 import { locationAddressLine, locationOptionLabel } from "../utils/locationLabels";
@@ -333,16 +334,12 @@ export function DoctorProfilePage() {
                     {doctor.ratingsCount} {t("reviews")}
                   </button>
                 </div>
-                {featuredTags.length > 0 ? (
-                  <ul className="featured-tag-list" aria-label={t("featuredTags")}>
-                    {featuredTags.map((ft) => (
-                      <li key={ft.id} className="featured-tag-chip">
-                        {t(tagLabelKey(ft.id))}
-                        <span className="muted small"> · {ft.count}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
+                <ReviewTagList
+                  className="featured-tag-list"
+                  ariaLabel={t("featuredTags")}
+                  tags={featuredTags}
+                  labelFor={(id) => t(tagLabelKey(id))}
+                />
                 <ProfileLinks
                   websiteUrl={doctor.websiteUrl}
                   publicationsUrl={doctor.publicationsUrl}
@@ -481,15 +478,10 @@ export function DoctorProfilePage() {
                     <div className="review-head">
                       <strong>{r.patientDisplayName}</strong>
                     </div>
-                    {(r.tags ?? []).length > 0 ? (
-                      <ul className="review-tag-list">
-                        {(r.tags ?? []).map((tag) => (
-                          <li key={tag} className="review-tag-chip">
-                            {t(tagLabelKey(tag))}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
+                    <ReviewTagList
+                      tags={(r.tags ?? []).map((id) => ({ id }))}
+                      labelFor={(id) => t(tagLabelKey(id))}
+                    />
                     <p>{r.comment}</p>
                     <p className="muted small">
                       {formatDate(r.createdAt, lang)}
@@ -509,23 +501,22 @@ export function DoctorProfilePage() {
                   onChange={(e) => setReviewName(e.target.value)}
                 />
               </label>
-              <fieldset className="tag-fieldset">
+              <fieldset className="tag-fieldset review-tag-picker">
                 <legend>{t("reviewTags")}</legend>
                 {REVIEW_TAG_OPTIONS.map((tagId) => (
-                  <label key={tagId} className="tag-chip">
-                    <input
-                      type="checkbox"
-                      checked={reviewTags.includes(tagId)}
-                      onChange={(e) => {
-                        setReviewTags((prev) =>
-                          e.target.checked
-                            ? [...prev, tagId]
-                            : prev.filter((x) => x !== tagId)
-                        );
-                      }}
-                    />
-                    {t(tagLabelKey(tagId))}
-                  </label>
+                  <ReviewTag
+                    key={tagId}
+                    tagId={tagId}
+                    label={t(tagLabelKey(tagId))}
+                    selected={reviewTags.includes(tagId)}
+                    onToggle={(checked) => {
+                      setReviewTags((prev) =>
+                        checked
+                          ? prev.includes(tagId) ? prev : [...prev, tagId]
+                          : prev.filter((x) => x !== tagId)
+                      );
+                    }}
+                  />
                 ))}
               </fieldset>
               <label>

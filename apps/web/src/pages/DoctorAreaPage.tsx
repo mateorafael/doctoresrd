@@ -41,6 +41,7 @@ import {
 } from "../components/BillingNotices";
 import { formatDateTime } from "../utils/formatTime";
 import { tagLabelKey } from "../utils/reviewTags";
+import { ReviewTagList } from "../components/ReviewTag";
 import type {
   BillingStatus,
   CalendarStatus,
@@ -1581,15 +1582,10 @@ export function DoctorAreaPage() {
                   </span>
                 </div>
                 <p>{r.comment}</p>
-                {r.tags && r.tags.length > 0 ? (
-                  <ul className="review-tag-list">
-                    {r.tags.map((tag) => (
-                      <li key={tag} className="review-tag-chip">
-                        {t(tagLabelKey(tag))}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
+                <ReviewTagList
+                  tags={(r.tags ?? []).map((id) => ({ id }))}
+                  labelFor={(id) => t(tagLabelKey(id))}
+                />
                 <div className="row-actions" style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
                   <button
                     type="button"
