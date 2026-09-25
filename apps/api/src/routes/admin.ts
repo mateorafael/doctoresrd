@@ -4,6 +4,11 @@ import {
   createPasswordReset,
   updateDoctorEmail,
 } from "../data/authStore";
+import {
+  listProblemReports,
+  setProblemReportResolved,
+  toAdminProblemReport,
+} from "../data/reportStore";
 import { requireAdminAuth } from "../middleware/auth";
 import { adminResolveVerification } from "../services/billing";
 
@@ -117,4 +122,23 @@ adminRouter.patch("/verifications/:doctorId", (req, res) => {
       .status(code === "DOCTOR_NOT_FOUND" ? 404 : 400)
       .json({ error: message, code: code ?? "VERIFICATION_ERROR" });
   }
+});
+
+/** "Reportar problema" submissions, newest first. */
+adminRouter.get("/reports", (_req, res) => {
+  res.json(listProblemReports().map(toAdminProblemReport));
+});
+
+/** Mark a report resolved / reopen it: body { resolved: boolean }. */
+adminRouter.patch("/reports/:id", (req, res) => {
+  if (typeof req.body?.resolved !== "boolean") {
+    res.status(400).json({ error: "resolved must be a boolean", code: "INVALID_RESOLVED" });
+    return;
+  }
+  const report = setProblemReportResolved(req.params.id, req.body.resolved);
+  if (!report) {
+    res.status(404).json({ error: "Report not found", code: "REPORT_NOT_FOUND" });
+    return;
+  }
+  res.json(toAdminProblemReport(report));
 });

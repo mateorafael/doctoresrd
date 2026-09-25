@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AdminShell } from "./components/AdminShell";
 import { Layout } from "./components/Layout";
+import { ReportProblemProvider } from "./components/ReportProblem";
 import { I18nProvider } from "./i18n/context";
 import { BookingPage } from "./pages/BookingPage";
 import { AdminPage } from "./pages/AdminPage";
@@ -12,6 +13,7 @@ export default function App() {
   return (
     <I18nProvider>
       <BrowserRouter>
+        <ReportProblemProvider>
         <Routes>
           {/* Admin is a separate app shell — not inside doctor Layout nav. */}
           <Route path="admin" element={<AdminShell />}>
@@ -25,6 +27,7 @@ export default function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
+        </ReportProblemProvider>
       </BrowserRouter>
     </I18nProvider>
   );

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import {
   clearAdminSession,
   getAdminToken,
   setAdminToken,
 } from "../auth/adminSession";
+import { AdminReportsPanel } from "../components/AdminReportsPanel";
 import { StatusMessage } from "../components/StatusMessage";
 import type { DictKey } from "../i18n/dict";
 import { useI18n } from "../i18n/context";
@@ -42,6 +43,12 @@ export function AdminPage() {
   const [emailDraft, setEmailDraft] = useState("");
   const [resetUrl, setResetUrl] = useState<string | null>(null);
   const [detailBusy, setDetailBusy] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = searchParams.get("tab") === "reportes" ? "reports" : "doctors";
+
+  function selectTab(next: "doctors" | "reports") {
+    setSearchParams(next === "reports" ? { tab: "reportes" } : {}, { replace: true });
+  }
 
   const load = useCallback(
     async (tok: string) => {
@@ -103,12 +110,12 @@ export function AdminPage() {
     }
   }
 
-  function logout() {
+  const logout = useCallback(() => {
     setToken(null);
     setRows(null);
     setSelectedId(null);
     clearAdminSession();
-  }
+  }, []);
 
   async function resolve(doctorId: string, action: "approve" | "reject") {
     if (!token) return;
@@ -332,11 +339,37 @@ export function AdminPage() {
   return (
     <div className="page">
       <div className="page-head">
-        <h1>{t("adminDoctors")}</h1>
+        <h1>{tab === "reports" ? t("adminTabReports") : t("adminDoctors")}</h1>
         <button type="button" className="btn btn-secondary" onClick={logout}>
           {t("logout")}
         </button>
       </div>
+
+      <div className="admin-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "doctors"}
+          className={tab === "doctors" ? "admin-tab is-active" : "admin-tab"}
+          onClick={() => selectTab("doctors")}
+        >
+          {t("adminTabDoctors")}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "reports"}
+          className={tab === "reports" ? "admin-tab is-active" : "admin-tab"}
+          onClick={() => selectTab("reports")}
+        >
+          {t("adminTabReports")}
+        </button>
+      </div>
+
+      {tab === "reports" ? (
+        <AdminReportsPanel token={token} onAuthError={logout} />
+      ) : (
+      <>
 
       {loading && <StatusMessage kind="loading">{t("loading")}</StatusMessage>}
       {actionErr && <StatusMessage kind="error">{actionErr}</StatusMessage>}
@@ -445,6 +478,8 @@ export function AdminPage() {
           </tbody>
         </table>
       </div>
+      </>
+      )}
     </div>
   );
 }

@@ -13,6 +13,7 @@ import {
   billingWebhookHandler,
 } from "./routes/billing";
 import { doctorsRouter } from "./routes/doctors";
+import { reportsRouter } from "./routes/reports";
 import { reviewsRouter } from "./routes/reviews";
 import { specialtiesRouter } from "./routes/specialties";
 import { getBillingMode } from "./services/billing";
@@ -71,6 +72,7 @@ app.get("/health", (_req, res) => {
     googleCalendarMissingEnv: getMissingGoogleEnv(),
     mail: getMailMode(),
     mailMissingEnv: getMissingMailEnv(),
+    reportsToConfigured: Boolean(process.env.REPORTS_TO?.trim()),
   });
 });
 
@@ -81,6 +83,7 @@ app.get("/auth/google/callback", (req, res) => {
 app.use("/doctors", doctorsRouter);
 app.use("/bookings", bookingsRouter);
 app.use("/reviews", reviewsRouter);
+app.use("/reports", reportsRouter);
 app.use("/specialties", specialtiesRouter);
 app.use("/admin", adminRouter);
 app.use("/billing", billingRouter);

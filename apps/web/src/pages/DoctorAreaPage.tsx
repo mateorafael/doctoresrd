@@ -8,6 +8,7 @@ import {
   clearDoctorSession,
   notifyDoctorAuthChanged,
 } from "../auth/doctorSession";
+import { ReportProblemButton } from "../components/ReportProblem";
 import { StatusMessage } from "../components/StatusMessage";
 import { ScheduleWeekGrid } from "../components/ScheduleWeekGrid";
 import { ScheduleBlocksPanel } from "../components/ScheduleBlocksPanel";
@@ -800,9 +801,12 @@ export function DoctorAreaPage() {
     <div className="page">
       <div className="page-head">
         <h1>{t("doctorPortal")}</h1>
-        <button type="button" className="btn btn-secondary" onClick={logout}>
-          {t("logout")}
-        </button>
+        <div className="page-head-actions">
+          <ReportProblemButton />
+          <button type="button" className="btn btn-secondary" onClick={logout}>
+            {t("logout")}
+          </button>
+        </div>
       </div>
       <p className="muted">
         {doctor.name} · {doctor.email ?? email}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { useI18n } from "../i18n/context";
+import { ReportProblemButton } from "./ReportProblem";
 import {
   DOCTOR_AUTH_EVENT,
   isDoctorLoggedIn,
@@ -67,6 +68,9 @@ export function Layout() {
       </main>
       <footer className="site-footer">
         <p>{t("footerCredit")}</p>
+        <p className="site-footer__links">
+          <ReportProblemButton />
+        </p>
       </footer>
     </div>
   );
