@@ -17,6 +17,10 @@ import { reviewsRouter } from "./routes/reviews";
 import { specialtiesRouter } from "./routes/specialties";
 import { getBillingMode } from "./services/billing";
 import {
+  lapseEndedSubscriptions,
+  subscriptionLapseMiddleware,
+} from "./services/subscriptionLifecycle";
+import {
   getGoogleCalendarMode,
   getMissingGoogleEnv,
 } from "./services/googleCalendar";
@@ -42,6 +46,9 @@ app.use(
     },
   })
 );
+
+// Canceled subscriptions whose paid period ended lapse before any read (profile hidden).
+app.use(subscriptionLapseMiddleware);
 
 // Stripe webhook needs raw body for signature verification
 app.post(
@@ -77,6 +84,11 @@ app.use("/reviews", reviewsRouter);
 app.use("/specialties", specialtiesRouter);
 app.use("/admin", adminRouter);
 app.use("/billing", billingRouter);
+
+// Also sweep periodically so lapses are logged even without traffic.
+setInterval(() => {
+  lapseEndedSubscriptions();
+}, 60_000).unref();
 
 app.listen(PORT, () => {
   console.log(`API listening on http://localhost:${PORT}`);

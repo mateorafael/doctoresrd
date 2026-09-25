@@ -44,6 +44,18 @@ export type SubscriptionRecord = {
   stripeSubscriptionId?: string | null;
   /** ISO timestamp of the next renewal / end of the current period, when known. */
   renewsAt?: string | null;
+  /**
+   * Doctor asked to cancel (item 6): no more charges, the subscription stays active
+   * until renewsAt (end of the period already paid) and then lapses to "canceled".
+   * Stripe: subscription.cancel_at_period_end.
+   */
+  cancelAtPeriodEnd?: boolean;
+  /** ISO timestamp of the cancel request (for support/audit). */
+  cancelRequestedAt?: string | null;
+  /** A Stripe subscription that has ended; late events for it are ignored. */
+  endedStripeSubscriptionId?: string | null;
+  /** `created` (unix seconds) of the last customer.subscription.* event applied. */
+  lastSubscriptionEventAt?: number | null;
 };
 
 const subscriptionRecords = new Map<string, SubscriptionRecord>();
@@ -61,11 +73,18 @@ export function setSubscriptionRecord(
   return next;
 }
 
+export function listSubscriptionRecords(): Array<[string, SubscriptionRecord]> {
+  return [...subscriptionRecords.entries()];
+}
+
 export function findDoctorIdByStripeSubscription(
   stripeSubscriptionId: string
 ): string | null {
   for (const [doctorId, rec] of subscriptionRecords) {
     if (rec.stripeSubscriptionId === stripeSubscriptionId) return doctorId;
+  }
+  for (const [doctorId, rec] of subscriptionRecords) {
+    if (rec.endedStripeSubscriptionId === stripeSubscriptionId) return doctorId;
   }
   return null;
 }
