@@ -9,16 +9,23 @@ import { useEffect, useId, useRef, useState } from "react";
  * - Keyboard: shows on :focus-visible; Escape hides it until focus/hover leaves.
  * - Touch: a tap toggles it; tapping anywhere else closes it.
  * The native `title` stays as a fallback; the tooltip is linked via aria-describedby.
+ *
+ * Item 10: the check is a blue "verified" badge (blue fill, white inner ring, extra blue outer ring,
+ * soft shadow) so it pops against the orange brand and the photo. Everything scales from one
+ * `--seal-size` CSS variable, so `size="sm"` (or a custom `--seal-size`) keeps the same look smaller.
  */
 export function VerifiedSeal({
   label,
   tooltip,
+  size = "md",
   className = "",
 }: {
   /** Short accessible name of the seal, e.g. "Exequátur verificado". */
   label: string;
   /** Tooltip text, e.g. "Este usuario ha verificado su exequátur". */
   tooltip: string;
+  /** "md" (default) next to the large profile photo; "sm" for inline/list reuse. */
+  size?: "md" | "sm";
   className?: string;
 }) {
   const tooltipId = `verified-tip-${useId().replace(/:/g, "")}`;
@@ -40,7 +47,7 @@ export function VerifiedSeal({
   return (
     <span
       ref={rootRef}
-      className={`verified-seal${stateClass} ${className}`.trim()}
+      className={`verified-seal${size === "sm" ? " verified-seal--sm" : ""}${stateClass} ${className}`.trim()}
       data-verified-seal
       onMouseLeave={() => setDismissed(false)}
     >
@@ -66,7 +73,9 @@ export function VerifiedSeal({
           }
         }}
       >
-        <span aria-hidden>✓</span>
+        <svg className="exequatur-seal-check" viewBox="0 0 24 24" aria-hidden focusable="false">
+          <path d="M5.5 12.5l4.25 4.25L18.5 8" />
+        </svg>
       </button>
       <span role="tooltip" id={tooltipId} className="verified-tooltip">
         {tooltip}

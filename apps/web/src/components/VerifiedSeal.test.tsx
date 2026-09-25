@@ -41,7 +41,8 @@ describe("VerifiedSeal tooltip (item 9)", () => {
       assert.match(html, new RegExp(`aria-label="${dict[lang].exequaturSeal}"`));
       assert.match(html, new RegExp(`title="${EXPECTED[lang]}"`));
       assert.match(html, /<button type="button" class="exequatur-seal"/);
-      assert.match(html, /✓/);
+      // Item 10: the check mark is a crisp SVG inside the blue badge, hidden from assistive tech.
+      assert.match(html, /<svg class="exequatur-seal-check" viewBox="0 0 24 24" aria-hidden="true" focusable="false">/);
     });
   }
 
@@ -50,5 +51,12 @@ describe("VerifiedSeal tooltip (item 9)", () => {
     assert.match(html, /class="verified-seal"/);
     assert.doesNotMatch(html, /is-open/);
     assert.match(html, /aria-expanded="false"/);
+  });
+
+  it("supports a smaller size for reuse (item 10)", () => {
+    const md = renderToStaticMarkup(createElement(VerifiedSeal, { label: "x", tooltip: "y" }));
+    assert.doesNotMatch(md, /verified-seal--sm/);
+    const sm = renderToStaticMarkup(createElement(VerifiedSeal, { label: "x", tooltip: "y", size: "sm" }));
+    assert.match(sm, /class="verified-seal verified-seal--sm"/);
   });
 });
