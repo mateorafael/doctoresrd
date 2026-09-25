@@ -5,6 +5,7 @@ import type {
   SlotRecord,
 } from "@doctoresrd/shared";
 import type { BookingStore } from "../services/bookingService";
+import type { CancellationStore } from "../services/bookingCancellation";
 import {
   defaultGenerateRange,
   generateSlots,
@@ -124,6 +125,30 @@ export const fakeBookingStore: BookingStore = {
   },
   nextBookingId() {
     return nextId("book");
+  },
+};
+
+/** Fake store for doctor-initiated cancellations. */
+export const fakeCancellationStore: CancellationStore = {
+  findBooking(bookingId: string) {
+    return bookings.find((b) => b.id === bookingId);
+  },
+  saveBooking(booking: Booking) {
+    const idx = bookings.findIndex((b) => b.id === booking.id);
+    if (idx >= 0) bookings[idx] = booking;
+    else bookings.push(booking);
+    return booking;
+  },
+  freeSlot(booking: Booking) {
+    const existing = slotsById.get(booking.slotId);
+    slotsById.set(booking.slotId, {
+      id: booking.slotId,
+      doctorId: booking.doctorId,
+      locationId: booking.locationId,
+      start: existing?.start ?? booking.start,
+      end: existing?.end ?? booking.end,
+      status: "open",
+    });
   },
 };
 

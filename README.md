@@ -232,6 +232,28 @@ Refresh tokens are stored **server-only** (never returned to the SPA); they live
 
 Callback failures redirect to `/doctor?calendar=error&reason=…` (`access_denied`, `invalid_state`, `scope_denied`, `no_refresh_token`, `exchange_failed`, `not_configured`), each shown as a specific message.
 
+## Doctor cancels a booking + patient email
+
+In the doctor portal (**Mis reservas**), each upcoming booking has **Cancelar cita** → confirm panel with an optional message for the patient. `POST /doctors/me/bookings/:id/cancel` (`{ reason? }`, doctor JWT):
+
+- Only the owning doctor can cancel (`403 FORBIDDEN` otherwise); past/completed → `409 BOOKING_NOT_CANCELLABLE`; twice → `409 ALREADY_CANCELLED`.
+- The booking is kept with `status: "cancelled"`, `cancelledAt`, `cancellationReason`; the slot goes back to `open` (bookable again).
+- If the booking created a Google Calendar event, it is deleted (skipped when not connected).
+- The patient gets a Spanish email (doctor, date + 12h time in America/Santo_Domingo, location, doctor's message, link to rebook).
+- Response: `{ booking, emailSent, emailError?: "not_configured" | "invalid_recipient" | "send_failed", calendar }`. The cancellation succeeds even when the email can't be sent; the portal tells the doctor to call the patient.
+
+### Email (Resend)
+
+`apps/api/src/services/mail.ts` sends via the [Resend](https://resend.com) HTTP API (no SDK). Reusable for password reset / "report a problem" later.
+
+1. Sign up at resend.com (free: 3,000 emails/month, 100/day).
+2. **Domains → Add domain** → `doctoresrd.com` (region us-east-1). Add the DNS records Resend shows in **GoDaddy** (MX + TXT/SPF on `send`, DKIM TXT `resend._domainkey`; optional DMARC TXT `_dmarc`), then **Verify**. Until the domain is verified Resend only delivers to your own account email.
+3. **API Keys → Create** (permission: Sending access).
+4. Railway (API) env: `RESEND_API_KEY=re_...`, `MAIL_FROM=DoctoresRD <citas@doctoresrd.com>` (any address on the verified domain), optional `MAIL_REPLY_TO=...`. Redeploy.
+5. Verify: `curl https://api.doctoresrd.com/health` → `"mail":"configured"` (otherwise `mailMissingEnv` lists missing var names).
+
+Without these vars nothing crashes: the API logs `[mail] not configured …` (no recipient/body in logs) and returns `emailSent:false`.
+
 ## Auth & billing (Step 12)
 
 Doctors authenticate with **email + password**. Passwords are hashed with **bcrypt**; API issues a signed **JWT** (`Authorization: Bearer <token>`). All `/doctors/me/*` and `/billing/*` (except webhook) routes require a doctor token. Admin routes require an admin token.
@@ -400,6 +422,9 @@ After DNS propagates, set API `FRONTEND_URL` to the canonical SPA origin (e.g. `
 | `GOOGLE_CLIENT_SECRET` | Calendar | OAuth 2.0 client secret |
 | `GOOGLE_CALENDAR_REDIRECT_URI` | Calendar | Exact callback URL, e.g. `https://api.doctoresrd.com/auth/google/callback` |
 | `GOOGLE_CALENDAR_FAKE` | Optional | `true` forces simulated calendar connect (demos) when Google creds are missing; default only locally |
+| `RESEND_API_KEY` | Email | Resend API key (`re_...`) for patient emails (cancellations) |
+| `MAIL_FROM` | Email | Sender on a Resend-verified domain, e.g. `DoctoresRD <citas@doctoresrd.com>` |
+| `MAIL_REPLY_TO` | Optional | Default Reply-To address |
 
 #### Web (Vercel)
 

@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api/client";
 import { setAdminToken } from "../auth/adminSession";
 import {
@@ -25,6 +25,12 @@ import type {
   Specialty,
 } from "../types";
 import { calendarErrorKey } from "../utils/calendarReason";
+import {
+  bookingStatusKey,
+  cancelResultMessageKey,
+  fillTemplate,
+  isBookingCancellable,
+} from "../utils/bookingCancel";
 
 
 function loadStored(): { token: string; doctor: DoctorSummary } | null {
@@ -79,6 +85,10 @@ export function DoctorAreaPage() {
   const [bookings, setBookings] = useState<Booking[] | null>(null);
   const [bookingsLoading, setBookingsLoading] = useState(false);
   const [bookingsError, setBookingsError] = useState<string | null>(null);
+  const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelBusy, setCancelBusy] = useState(false);
+  const [cancelMsg, setCancelMsg] = useState<{ kind: "success" | "error"; text: string } | null>(null);
 
   const [pendingReviews, setPendingReviews] = useState<Review[] | null>(null);
   const [pendingLoading, setPendingLoading] = useState(false);
@@ -125,6 +135,8 @@ export function DoctorAreaPage() {
     setToken(null);
     setDoctor(null);
     setBookings(null);
+    setCancelTargetId(null);
+    setCancelMsg(null);
     setPendingReviews(null);
     setPendingMsg(null);
     setPendingError(null);
@@ -153,6 +165,42 @@ export function DoctorAreaPage() {
     },
     [t]
   );
+
+  function openCancel(bookingId: string) {
+    setCancelTargetId(bookingId);
+    setCancelReason("");
+    setCancelMsg(null);
+  }
+
+  function closeCancel() {
+    setCancelTargetId(null);
+    setCancelReason("");
+  }
+
+  async function confirmCancel(b: Booking) {
+    if (!token) return;
+    setCancelBusy(true);
+    setCancelMsg(null);
+    try {
+      const res = await api.cancelMyBooking(b.id, cancelReason.trim(), token);
+      setBookings((prev) =>
+        prev ? prev.map((x) => (x.id === res.booking.id ? res.booking : x)) : prev
+      );
+      const text = fillTemplate(t(cancelResultMessageKey(res)), {
+        email: b.email,
+        phone: b.phone,
+      });
+      setCancelMsg({ kind: res.emailSent ? "success" : "error", text });
+      closeCancel();
+    } catch (e) {
+      setCancelMsg({
+        kind: "error",
+        text: e instanceof ApiError ? e.message : t("errorGeneric"),
+      });
+    } finally {
+      setCancelBusy(false);
+    }
+  }
 
   const loadPendingReviews = useCallback(
     async (tok: string) => {
@@ -1050,6 +1098,9 @@ export function DoctorAreaPage() {
         {!bookingsLoading && !bookingsError && bookings && bookings.length === 0 && (
           <StatusMessage kind="empty">{t("noResults")}</StatusMessage>
         )}
+        {cancelMsg && (
+          <StatusMessage kind={cancelMsg.kind}>{cancelMsg.text}</StatusMessage>
+        )}
         {!bookingsLoading && bookings && bookings.length > 0 && (
           <div className="table-wrap">
             <table className="data-table">
@@ -1058,20 +1109,97 @@ export function DoctorAreaPage() {
                   <th>{t("when")}</th>
                   <th>{t("patient")}</th>
                   <th>{t("status")}</th>
+                  <th>{t("actions")}</th>
                 </tr>
               </thead>
               <tbody>
-                {bookings.map((b) => (
-                  <tr key={b.id}>
-                    <td>{formatDateTime(b.start, lang)}</td>
-                    <td>
-                      {b.patientName}
-                      <br />
-                      <span className="muted small">{b.phone}</span>
-                    </td>
-                    <td>{b.status}</td>
-                  </tr>
-                ))}
+                {bookings.map((b) => {
+                  const isCancelled = b.status === "cancelled";
+                  const statusKey = bookingStatusKey(b.status);
+                  const cancellable = isBookingCancellable(b);
+                  const confirming = cancelTargetId === b.id;
+                  return (
+                    <Fragment key={b.id}>
+                      <tr className={isCancelled ? "booking-row-cancelled" : undefined}>
+                        <td>{formatDateTime(b.start, lang)}</td>
+                        <td>
+                          {b.patientName}
+                          <br />
+                          <span className="muted small">{b.phone}</span>
+                          <br />
+                          <span className="muted small">{b.email}</span>
+                        </td>
+                        <td>
+                          <span className={`badge ${isCancelled ? "badge-cancelled" : "badge-booking"}`}>
+                            {statusKey ? t(statusKey) : b.status}
+                          </span>
+                          {isCancelled && b.cancellationReason ? (
+                            <div className="muted small">
+                              {t("cancellationReasonPrefix")} {b.cancellationReason}
+                            </div>
+                          ) : null}
+                        </td>
+                        <td>
+                          {cancellable && !confirming ? (
+                            <button
+                              type="button"
+                              className="btn btn-danger"
+                              disabled={cancelBusy}
+                              onClick={() => openCancel(b.id)}
+                            >
+                              {t("cancelBooking")}
+                            </button>
+                          ) : null}
+                        </td>
+                      </tr>
+                      {confirming && (
+                        <tr>
+                          <td colSpan={4}>
+                            <div className="cancel-booking-panel" role="group" aria-label={t("cancelBooking")}>
+                              <p>
+                                <strong>
+                                  {fillTemplate(t("cancelBookingConfirmTitle"), { name: b.patientName })}
+                                </strong>
+                              </p>
+                              <p className="muted small">
+                                {formatDateTime(b.start, lang)} ·{" "}
+                                {fillTemplate(t("cancelBookingConfirmHint"), { email: b.email })}
+                              </p>
+                              <label>
+                                {t("cancelReasonLabel")}
+                                <textarea
+                                  value={cancelReason}
+                                  maxLength={1000}
+                                  placeholder={t("cancelReasonPlaceholder")}
+                                  onChange={(e) => setCancelReason(e.target.value)}
+                                  disabled={cancelBusy}
+                                />
+                              </label>
+                              <div className="cancel-booking-actions">
+                                <button
+                                  type="button"
+                                  className="btn btn-danger-solid"
+                                  disabled={cancelBusy}
+                                  onClick={() => void confirmCancel(b)}
+                                >
+                                  {cancelBusy ? t("cancellingBooking") : t("confirmCancelBooking")}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary"
+                                  disabled={cancelBusy}
+                                  onClick={closeCancel}
+                                >
+                                  {t("keepBooking")}
+                                </button>
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -119,10 +119,15 @@ export type Booking = {
   patientName: string;
   phone: string;
   email: string;
-  status: "pending" | "confirmed" | "canceled" | "completed";
+  /** "cancelled" matches the Prisma BookingStatus enum. */
+  status: "pending" | "confirmed" | "cancelled" | "completed";
   start: string;
   end: string;
   createdAt: string;
+  /** ISO timestamp when the doctor cancelled the booking. */
+  cancelledAt?: string;
+  /** Optional message the doctor sent to the patient when cancelling. */
+  cancellationReason?: string;
 };
 
 /** Moderation lifecycle for patient reviews. */

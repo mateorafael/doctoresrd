@@ -5,8 +5,11 @@
  */
 
 import {
+  clearBookingEventId,
   clearCalendarConnection,
   createOAuthState,
+  getBookingEventId,
+  setBookingEventId,
   getCalendarConnection,
   getCalendarStatus,
   setCalendarConnection,
@@ -392,6 +395,29 @@ export async function createCalendarEvent(
   };
 }
 
+/**
+ * Delete an event from the doctor's primary calendar. 404/410 (already gone)
+ * count as success. Injectable via setGoogleHttpClient for tests.
+ */
+export async function deleteCalendarEvent(
+  accessToken: string,
+  eventId: string
+): Promise<void> {
+  const res = await httpClient.fetch(
+    `${GOOGLE_EVENTS_URL}/${encodeURIComponent(eventId)}?sendUpdates=none`,
+    {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+  if (!res.ok && res.status !== 404 && res.status !== 410) {
+    throw Object.assign(new Error("Delete event failed"), {
+      code: "DELETE_EVENT_FAILED",
+      status: res.status,
+    });
+  }
+}
+
 export async function revokeGoogleToken(token: string): Promise<void> {
   if (!token || token.startsWith("fake-")) return;
   try {
@@ -514,6 +540,7 @@ export async function syncBookingToCalendar(
 ): Promise<CreateEventResult | null> {
   const result = await maybeCreateEventForBooking(booking);
   if (result) {
+    setBookingEventId(booking.id, booking.doctorId, result.id, result.fake);
     createdEventLog.push({
       doctorId: booking.doctorId,
       bookingId: booking.id,
@@ -526,4 +553,44 @@ export async function syncBookingToCalendar(
 
 export function clearCreatedEventLog(): void {
   createdEventLog.length = 0;
+}
+
+export type CalendarRemovalResult =
+  | "deleted"
+  | "no_event"
+  | "not_connected"
+  | "failed";
+
+/**
+ * After a doctor cancels: delete the Google Calendar event created for the
+ * booking, if any. Never throws — cancellation succeeds regardless.
+ */
+export async function removeCalendarEventForBooking(
+  booking: Pick<Booking, "id" | "doctorId">
+): Promise<CalendarRemovalResult> {
+  const record = getBookingEventId(booking.id);
+  if (!record) return "no_event";
+  const conn = getCalendarConnection(booking.doctorId);
+  if (!conn) return "not_connected";
+
+  if (record.fake || conn.fake || conn.refreshToken.startsWith("fake-")) {
+    clearBookingEventId(booking.id);
+    return "deleted";
+  }
+
+  try {
+    const accessToken = await refreshAccessToken(conn.refreshToken);
+    await deleteCalendarEvent(accessToken, record.eventId);
+    clearBookingEventId(booking.id);
+    return "deleted";
+  } catch (err) {
+    const e = err as { status?: number; code?: string; googleError?: string };
+    console.warn(
+      `[googleCalendar] delete event failed for booking ${booking.id}: ${e.code ?? "error"} ${e.status ?? ""} ${e.googleError ?? ""}`.trim()
+    );
+    if (e.googleError === "invalid_grant") {
+      clearCalendarConnection(booking.doctorId);
+    }
+    return "failed";
+  }
 }

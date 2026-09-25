@@ -177,7 +177,9 @@ model Slot {
   start      DateTime
   end        DateTime
   status     SlotStatus       @default(open)
-  booking    Booking?
+  /// Re-bookable after a cancellation, so a slot may have several bookings
+  /// (at most one that is not cancelled).
+  bookings   Booking[]
 
   @@index([locationId, start])
   @@index([status])
@@ -186,17 +188,22 @@ model Slot {
 }
 
 model Booking {
-  id          String        @id @default(cuid())
-  slotId      String        @unique
-  slot        Slot          @relation(fields: [slotId], references: [id], onDelete: Restrict)
-  patientName String
-  phone       String
-  email       String
-  status      BookingStatus @default(confirmed)
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
-  review      Review?
+  id                 String        @id @default(cuid())
+  slotId             String
+  slot               Slot          @relation(fields: [slotId], references: [id], onDelete: Restrict)
+  patientName        String
+  phone              String
+  email              String
+  status             BookingStatus @default(confirmed)
+  /// Set when the doctor cancels; the slot goes back to open.
+  cancelledAt        DateTime?
+  /// Optional message from the doctor, included in the patient email.
+  cancellationReason String?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  review             Review?
 
+  @@index([slotId])
   @@index([status])
   @@index([email])
   @@map("bookings")

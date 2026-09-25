@@ -95,10 +95,15 @@ export type Booking = {
   patientName: string;
   phone: string;
   email: string;
-  status: "pending" | "confirmed" | "canceled" | "completed";
+  /** "cancelled" matches the Prisma BookingStatus enum. */
+  status: "pending" | "confirmed" | "cancelled" | "completed";
   start: string;
   end: string;
   createdAt: string;
+  /** ISO timestamp when the doctor cancelled the booking. */
+  cancelledAt?: string;
+  /** Optional message the doctor sent to the patient when cancelling. */
+  cancellationReason?: string;
 };
 
 export type ReviewStatus = "pending" | "approved" | "rejected";
@@ -187,6 +192,14 @@ export type CalendarStatus = {
   configured?: boolean;
   /** Demo mode — no real Google events are created. */
   fake?: boolean;
+};
+
+/** POST /doctors/me/bookings/:id/cancel */
+export type CancelBookingResult = {
+  booking: Booking;
+  emailSent: boolean;
+  emailError?: "not_configured" | "invalid_recipient" | "send_failed";
+  calendar: "deleted" | "no_event" | "not_connected" | "failed";
 };
 
 export type CalendarConnectResult = {
