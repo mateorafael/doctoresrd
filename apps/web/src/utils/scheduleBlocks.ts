@@ -1,14 +1,13 @@
 import type { Lang } from "../i18n/dict";
 import type { ScheduleBlock, ScheduleBlockRequest } from "../types";
-import { formatTime } from "./formatTime";
+import { formatDrDate, formatDrTime, scheduleBlockIntervals } from "./drTime";
 
 /**
- * Client mirror of @doctoresrd/shared scheduleBlocks: which week-grid cells
- * a block covers. Same wall-clock convention as ScheduleWeekGrid (a 9:00 cell
- * on 2026-10-05 is 2026-10-05T09:00:00.000Z).
+ * Which week-grid cells a doctor block covers. Block dates / hours are
+ * Dominican wall-clock time, and the intervals come from the shared rules
+ * (packages/shared/src/scheduleBlocks.ts): a 9:00–12:00 block on 2026-10-05
+ * covers 13:00Z–16:00Z, i.e. exactly the 9:00–11:30 a. m. cells.
  */
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 function parseDate(raw: string | null | undefined): number {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(raw ?? "").trim());
@@ -27,17 +26,9 @@ type BlockShape = Pick<
   "locationId" | "startDate" | "endDate" | "allDay" | "startTime" | "endTime"
 >;
 
+/** Blocked [start, end) instants (ms), one per day — see scheduleBlockIntervals. */
 export function blockIntervals(block: BlockShape): Array<[number, number]> {
-  const start = parseDate(block.startDate);
-  const end = parseDate(block.endDate);
-  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return [];
-  if (block.allDay) return [[start, end + DAY_MS]];
-  const s = parseTime(block.startTime);
-  const e = parseTime(block.endTime);
-  if (Number.isNaN(s) || Number.isNaN(e) || e <= s) return [];
-  const out: Array<[number, number]> = [];
-  for (let d = start; d <= end; d += DAY_MS) out.push([d + s * 60_000, d + e * 60_000]);
-  return out;
+  return scheduleBlockIntervals(block);
 }
 
 /** Block covering [startIso, startIso + minutes) at a location, if any. */
@@ -106,17 +97,9 @@ export function toBlockRequest(f: BlockFormState): ScheduleBlockRequest {
   };
 }
 
-/** "lun, 5 oct 2026" for a YYYY-MM-DD (no time-zone shift). */
+/** "lun, 5 oct 2026" for a YYYY-MM-DD (a Dominican calendar date, no shift). */
 export function formatBlockDate(ymd: string, lang: Lang): string {
-  const t = parseDate(ymd);
-  if (Number.isNaN(t)) return ymd;
-  return new Date(t).toLocaleDateString(lang === "es" ? "es-DO" : "en-US", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  return formatDrDate(ymd, lang, "weekday");
 }
 
 /** Human summary: dates + "Todo el día" / "9:00 a. m. – 12:00 p. m.". */
@@ -132,6 +115,6 @@ export function formatBlockSummary(
   const end = block.endTime === "24:00" ? "00:00" : String(block.endTime);
   const hours = block.allDay
     ? allDayLabel
-    : `${formatTime(String(block.startTime), lang)} – ${formatTime(end, lang)}`;
+    : `${formatDrTime(String(block.startTime), lang)} – ${formatDrTime(end, lang)}`;
   return { dates, hours };
 }

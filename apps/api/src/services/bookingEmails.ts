@@ -2,38 +2,19 @@
  * Patient-facing booking emails (Spanish). Times always in Dominican Republic
  * time zone, 12-hour clock.
  */
+import { DR_TIME_ZONE, formatDrDate, formatDrTime } from "@doctoresrd/shared";
 import { escapeHtml, type MailMessage } from "./mail";
 
-export const APPOINTMENT_TIME_ZONE = "America/Santo_Domingo";
+export const APPOINTMENT_TIME_ZONE = DR_TIME_ZONE;
 
-/** "martes, 22 de septiembre de 2026" (DR time zone). */
+/** "martes, 22 de septiembre de 2026" (DR time zone, plain spaces). */
 export function formatAppointmentDateEs(iso: string): string {
-  return plainSpaces(
-    new Intl.DateTimeFormat("es-DO", {
-      timeZone: APPOINTMENT_TIME_ZONE,
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    }).format(new Date(iso))
-  );
-}
-
-/** ICU emits NBSP / narrow NBSP; use plain spaces for email clients. */
-function plainSpaces(s: string): string {
-  return s.replace(/[\u00a0\u202f]/g, " ");
+  return formatDrDate(iso, "es", "long");
 }
 
 /** "11:00 a. m." (DR time zone, 12-hour). */
 export function formatAppointmentTimeEs(iso: string): string {
-  return plainSpaces(
-    new Intl.DateTimeFormat("es-DO", {
-      timeZone: APPOINTMENT_TIME_ZONE,
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    }).format(new Date(iso))
-  );
+  return formatDrTime(iso, "es");
 }
 
 export type CancellationEmailInput = {

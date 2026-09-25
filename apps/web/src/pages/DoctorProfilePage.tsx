@@ -9,7 +9,7 @@ import { useI18n } from "../i18n/context";
 import type { DictKey } from "../i18n/dict";
 import type { DoctorProfile, FeaturedTag, PracticeLocation, Review, Specialty } from "../types";
 import { REVIEW_TAG_OPTIONS, tagLabelKey } from "../utils/reviewTags";
-import { formatTime } from "../utils/formatTime";
+import { formatDate, formatTime } from "../utils/formatTime";
 import { mapsEmbedUrl, mapsSearchUrl } from "../utils/maps";
 import { locationAddressLine, locationOptionLabel } from "../utils/locationLabels";
 import { languageLabel, sanitizeLanguageList } from "../utils/languagesCatalog";
@@ -465,9 +465,7 @@ export function DoctorProfilePage() {
                     ) : null}
                     <p>{r.comment}</p>
                     <p className="muted small">
-                      {new Date(r.createdAt).toLocaleDateString(
-                        lang === "es" ? "es-DO" : "en-US"
-                      )}
+                      {formatDate(r.createdAt, lang)}
                     </p>
                   </li>
                 ))}

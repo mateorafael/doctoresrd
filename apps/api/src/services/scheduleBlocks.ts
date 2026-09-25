@@ -1,4 +1,6 @@
 import {
+  DR_TIME_ZONE,
+  drTodayKey,
   scheduleBlockCovers,
   scheduleBlockEndsAt,
   type Booking,
@@ -6,7 +8,7 @@ import {
 } from "@doctoresrd/shared";
 
 /** Dominican Republic (UTC-4, no DST) — used for "today" checks. */
-export const BLOCK_TIME_ZONE = "America/Santo_Domingo";
+export const BLOCK_TIME_ZONE = DR_TIME_ZONE;
 
 /** Store interface so the fake in-memory store and Prisma can share the path. */
 export interface ScheduleBlockStore {
@@ -19,12 +21,7 @@ export interface ScheduleBlockStore {
 
 /** Today's date (YYYY-MM-DD) in the Dominican Republic. */
 export function todayInDr(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: BLOCK_TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
+  return drTodayKey(now);
 }
 
 /** Bookings that still hold a patient's time (can conflict with a block). */

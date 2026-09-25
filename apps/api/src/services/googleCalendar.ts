@@ -17,7 +17,7 @@ import {
 } from "../data/calendarStore";
 import { getDoctor } from "../data/fake";
 import { getPrimaryFrontendUrl } from "../config/origins";
-import type { Booking } from "@doctoresrd/shared";
+import { DR_TIME_ZONE, type Booking } from "@doctoresrd/shared";
 
 function isFakeDataEnabled(): boolean {
   return (process.env.USE_FAKE_DATA ?? "true").toLowerCase() !== "false";
@@ -349,8 +349,12 @@ export type CreateEventInput = {
   endIso: string;
 };
 
-/** Doctors are in the Dominican Republic (UTC-4, no DST). */
-export const CALENDAR_TIME_ZONE = "America/Santo_Domingo";
+/**
+ * Doctors are in the Dominican Republic (UTC-4, no DST). Event start/end are
+ * the booking's real UTC instants (e.g. 13:00Z), which Google shows as
+ * 9:00 a. m. in this zone.
+ */
+export const CALENDAR_TIME_ZONE = DR_TIME_ZONE;
 
 export type CreateEventResult = {
   id: string;

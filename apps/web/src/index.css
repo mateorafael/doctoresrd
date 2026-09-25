@@ -2840,3 +2840,41 @@ label,
     background: #fdba74;
   }
 }
+
+/* "Mis reservas": Próximas / Pasadas groups (desktop table + phone cards) */
+.bookings-table .booking-group-row th {
+  background: transparent;
+  border-bottom: 1px solid var(--border);
+  padding: 1rem 0.5rem 0.4rem;
+  text-align: left;
+}
+.bookings-table .booking-group:first-of-type .booking-group-row th {
+  padding-top: 0.5rem;
+}
+.bookings-table .booking-group-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.bookings-table .booking-group--past .booking-group-title {
+  color: var(--muted);
+}
+.bookings-table .booking-group-count {
+  font-weight: 500;
+  color: var(--muted);
+}
+@media (max-width: 640px) {
+  .data-table--cards.bookings-table tr.booking-group-row,
+  .data-table--cards.bookings-table tr.booking-group-empty {
+    border: 0;
+    background: transparent;
+    padding: 0.25rem 0 0;
+    margin-bottom: 0.4rem;
+  }
+  .data-table--cards.bookings-table tr.booking-group-row th {
+    display: block;
+    border: 0;
+    padding: 0.5rem 0 0;
+  }
+}

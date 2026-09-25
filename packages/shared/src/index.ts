@@ -36,11 +36,14 @@ export type PracticeLocation = {
   phone?: string;
 };
 
+/** Weekly opening hours, in Dominican wall-clock time (see drTime.ts). */
 export type WeeklyHours = {
   locationId: string;
-  /** 0 = Sunday … 6 = Saturday */
+  /** 0 = Sunday … 6 = Saturday (Dominican calendar day) */
   dayOfWeek: number;
+  /** "HH:mm", Dominican time */
   openTime: string;
+  /** "HH:mm", Dominican time */
   closeTime: string;
 };
 
@@ -197,10 +200,12 @@ export type AvailabilityException = {
   id: string;
   doctorId: string;
   locationId?: string;
-  /** ISO date (YYYY-MM-DD) or full ISO datetime (date portion used). */
+  /** Dominican calendar date (YYYY-MM-DD); for a full ISO string the date portion is used. */
   date: string;
   type: "block" | "special_hours";
+  /** "HH:mm", Dominican time */
   openTime?: string;
+  /** "HH:mm", Dominican time */
   closeTime?: string;
   note?: string;
 };
@@ -371,3 +376,33 @@ export type {
   ProblemReportErrorCode,
   ValidateProblemReportResult,
 } from "./problemReports";
+
+export {
+  DR_TIME_ZONE,
+  DR_UTC_OFFSET_MINUTES,
+  isValidInstant,
+  parseDateKey,
+  parseHm,
+  toDrWallClock,
+  fromDrWallClock,
+  drWallClockToIso,
+  drDateKey,
+  drTodayKey,
+  addDaysToDateKey,
+  dateKeyDayOfWeek,
+  drWeekStartMonday,
+  drDayStart,
+  dateKeyFromInput,
+  formatDrTime,
+  formatDrDate,
+  formatDrDateTime,
+} from "./drTime";
+export type { DrLang, DrWallClock, DrDateStyle, InstantInput } from "./drTime";
+
+export {
+  isUpcomingBooking,
+  bookingGroup,
+  partitionBookings,
+  sortBookingsForList,
+} from "./bookingOrder";
+export type { BookingOrderShape, BookingGroup } from "./bookingOrder";

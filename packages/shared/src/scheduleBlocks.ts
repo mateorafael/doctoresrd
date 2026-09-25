@@ -3,10 +3,12 @@
  * range of hours repeated on every day of a date range. Blocked time is never
  * offered to patients, and the doctor cannot open slots inside it.
  *
- * Times follow the same wall-clock convention as the schedule week grid
- * (a grid cell at 9:00 on 2026-10-05 is `2026-10-05T09:00:00.000Z`), so a
- * block from 9:00 to 12:00 covers exactly the 9:00–11:30 cells.
+ * Dates and hours are Dominican wall-clock time (America/Santo_Domingo,
+ * UTC-4, see drTime.ts), like the week grid: a block from 9:00 to 12:00 on
+ * 2026-10-05 covers the instants 2026-10-05T13:00Z–16:00Z, i.e. exactly the
+ * 9:00–11:30 a. m. cells, whatever the viewer's own time zone.
  */
+import { fromDrWallClock } from "./drTime";
 
 export type ScheduleBlock = {
   id: string;
@@ -174,19 +176,24 @@ export function validateScheduleBlockInput(
   };
 }
 
-/** Blocked [start, end) intervals (ms) — one per day of the block. */
+/**
+ * Blocked [start, end) intervals as real instants (ms) — one per day of the
+ * block. Days start at 00:00 Dominican time (04:00Z).
+ */
 export function scheduleBlockIntervals(
   block: Pick<ScheduleBlock, "startDate" | "endDate" | "allDay" | "startTime" | "endTime">
 ): Array<[number, number]> {
   const start = parseBlockDate(block.startDate);
   const end = parseBlockDate(block.endDate);
   if (Number.isNaN(start) || Number.isNaN(end) || end < start) return [];
-  if (block.allDay) return [[start, end + DAY_MS]];
+  const firstDay = fromDrWallClock(block.startDate.trim()).getTime();
+  const lastDay = fromDrWallClock(block.endDate.trim()).getTime();
+  if (block.allDay) return [[firstDay, lastDay + DAY_MS]];
   const s = parseBlockTime(block.startTime);
   const e = parseBlockTime(block.endTime);
   if (Number.isNaN(s) || Number.isNaN(e) || e <= s) return [];
   const out: Array<[number, number]> = [];
-  for (let day = start; day <= end; day += DAY_MS) {
+  for (let day = firstDay; day <= lastDay; day += DAY_MS) {
     out.push([day + s * 60_000, day + e * 60_000]);
   }
   return out;

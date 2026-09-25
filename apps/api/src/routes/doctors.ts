@@ -17,6 +17,12 @@ import {
   type EducationEntry,
   type EducationErrorCode,
   type Gender,
+  addDaysToDateKey,
+  dateKeyFromInput,
+  drDayStart,
+  isValidInstant,
+  sortBookingsForList,
+  toDrWallClock,
 } from "@doctoresrd/shared";
 import { Router } from "express";
 import {
@@ -236,7 +242,8 @@ doctorsRouter.get("/", (req, res) => {
 // Protected /me/* routes (Bearer JWT required)
 doctorsRouter.get("/me/bookings", requireDoctorAuth, (req, res) => {
   const doctorId = req.auth!.sub;
-  res.json(bookings.filter((b) => b.doctorId === doctorId));
+  // Upcoming first (soonest first), then past / cancelled (most recent first).
+  res.json(sortBookingsForList(bookings.filter((b) => b.doctorId === doctorId)));
 });
 
 /** Pending patient reviews awaiting doctor Accept / Decline. */
@@ -635,8 +642,9 @@ doctorsRouter.get("/me/slots", requireDoctorAuth, (req, res) => {
 
 /**
  * PUT /doctors/me/availability
- * Body: { locationId, weekStart: ISO date, enabledStarts: ISO[] }
- * Syncs open slots for that location + week (Mon–Sun UTC wall clock).
+ * Body: { locationId, weekStart: "YYYY-MM-DD" (Dominican Monday), enabledStarts: ISO[] }
+ * Syncs open slots for that location + week: Mon 00:00 – next Mon 00:00
+ * Dominican time. enabledStarts are real UTC instants (9:00 a. m. DR = 13:00Z).
  */
 doctorsRouter.put("/me/availability", requireDoctorAuth, (req, res) => {
   const doctorId = req.auth!.sub;
@@ -661,13 +669,13 @@ doctorsRouter.put("/me/availability", requireDoctorAuth, (req, res) => {
     res.status(404).json({ error: "Consultorio no encontrado", code: "LOCATION_NOT_FOUND" });
     return;
   }
-  const weekStart = startOfUtcDay(new Date(weekStartRaw));
-  if (Number.isNaN(weekStart.getTime())) {
+  const weekStartKey = dateKeyFromInput(weekStartRaw);
+  if (!weekStartKey) {
     res.status(400).json({ error: "weekStart inválido", code: "INVALID_WEEK_START" });
     return;
   }
-  const weekEnd = new Date(weekStart);
-  weekEnd.setUTCDate(weekEnd.getUTCDate() + 7);
+  const weekStart = drDayStart(weekStartKey);
+  const weekEnd = drDayStart(addDaysToDateKey(weekStartKey, 7));
 
   const result = setWeekAvailability({
     doctorId,
@@ -804,23 +812,17 @@ doctorsRouter.get("/:id/reviews", (req, res) => {
   );
 });
 
-function startOfUtcDay(d: Date): Date {
-  const x = new Date(d);
-  x.setUTCHours(0, 0, 0, 0);
-  return x;
-}
-
-/** Collapse enabled slot starts into WeeklyHours rows for a location. */
+/** Collapse enabled slot starts into WeeklyHours rows (Dominican wall clock). */
 function deriveWeeklyHoursFromStarts(
   locationId: string,
   enabledStarts: string[]
 ): import("@doctoresrd/shared").WeeklyHours[] {
   const byDay = new Map<number, number[]>();
   for (const iso of enabledStarts) {
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) continue;
-    const mins = d.getUTCHours() * 60 + d.getUTCMinutes();
-    const dow = d.getUTCDay();
+    if (!isValidInstant(iso)) continue;
+    const w = toDrWallClock(iso);
+    const mins = w.hour * 60 + w.minute;
+    const dow = w.dayOfWeek;
     const list = byDay.get(dow) ?? [];
     list.push(mins);
     byDay.set(dow, list);

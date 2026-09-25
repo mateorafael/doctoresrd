@@ -6,7 +6,7 @@ import { StatusMessage } from "../components/StatusMessage";
 import { useI18n } from "../i18n/context";
 import type { DictKey } from "../i18n/dict";
 import type { Booking, DoctorProfile, Slot, Specialty } from "../types";
-import { formatDateTime, formatTime } from "../utils/formatTime";
+import { BookingConfirmation, BookingWhenLine } from "../components/BookingSummary";
 import { doctorSpecialtyLabel } from "../utils/specialtyLabels";
 import { locationOptionLabel } from "../utils/locationLabels";
 import { PHONE_QUERY } from "../utils/useMediaQuery";
@@ -141,45 +141,16 @@ export function BookingPage() {
   if (booking) {
     return (
       <div className="page">
-        <div className="card success-card">
-          <StatusMessage kind="success">{t("bookingSuccess")}</StatusMessage>
-          <p>
-            <strong>{doctor.name}</strong>
-          </p>
-          <p>
-            {t("bookingId")}: <code>{booking.id}</code>
-          </p>
-          <p>
-            {t("when")}:{" "}
-            {formatDateTime(booking.start, lang)} –{" "}
-            {formatTime(booking.end, lang)}
-          </p>
-          <p>
-            {t("patient")}: {booking.patientName}
-          </p>
-          <div className="filter-actions success-actions">
-            <Link to={`/doctors/${doctor.id}`} className="btn btn-secondary">
-              {t("profile")}
-            </Link>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => {
-                setBooking(null);
-                setSelectedSlotId("");
-                void load();
-              }}
-            >
-              {t("bookAnother")}
-            </button>
-            <Link
-              to={`/doctors/${doctor.id}`}
-              className="btn btn-secondary"
-            >
-              {t("leaveReview")}
-            </Link>
-          </div>
-        </div>
+        <BookingConfirmation
+          doctorId={doctor.id}
+          doctorName={doctor.name}
+          booking={booking}
+          onBookAnother={() => {
+            setBooking(null);
+            setSelectedSlotId("");
+            void load();
+          }}
+        />
       </div>
     );
   }
@@ -236,9 +207,7 @@ export function BookingPage() {
 
       {selected && (
         <form className="card stack-form booking-form" onSubmit={onSubmit} ref={formRef}>
-          <p className="muted">
-            {t("when")}: {formatDateTime(selected.start, lang)}
-          </p>
+          <BookingWhenLine start={selected.start} />
           <label>
             {t("patientName")}
             <input
