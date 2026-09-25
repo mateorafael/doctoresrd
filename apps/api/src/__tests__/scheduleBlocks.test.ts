@@ -3,6 +3,11 @@ import { describe, it, beforeEach, afterEach } from "node:test";
 import type { Server } from "node:http";
 import express from "express";
 import {
+  addDaysToDateKey,
+  drTodayKey,
+  drWallClockToIso,
+  drWeekStartMonday,
+  drDayStart,
   scheduleBlockCovers,
   scheduleBlockIntervals,
   validateScheduleBlockInput,
@@ -24,13 +29,14 @@ import { resetMailHttpClient, setMailHttpClient } from "../services/mail";
 
 const DAY = 24 * 60 * 60 * 1000;
 
-/** YYYY-MM-DD, `n` days from today (UTC wall clock, like the week grid). */
+/** YYYY-MM-DD, `n` days from today in the Dominican Republic (like the week grid). */
 function dayKey(n: number): string {
-  return new Date(Date.now() + n * DAY).toISOString().slice(0, 10);
+  return addDaysToDateKey(drTodayKey(), n);
 }
 
+/** Instant of a Dominican wall-clock time (a week-grid cell): 09:00 → 13:00Z. */
 function iso(date: string, hm: string): string {
-  return `${date}T${hm}:00.000Z`;
+  return drWallClockToIso(date, hm);
 }
 
 let slotCounter = 0;
@@ -152,6 +158,11 @@ describe("schedule block rules (shared)", () => {
       endTime: "12:00",
     };
     assert.equal(scheduleBlockIntervals(block).length, 3);
+    // 9:00–12:00 Dominican time (UTC-4) = 13:00Z–16:00Z.
+    assert.deepEqual(scheduleBlockIntervals(block)[0], [
+      Date.parse("2026-10-05T13:00:00.000Z"),
+      Date.parse("2026-10-05T16:00:00.000Z"),
+    ]);
     const at = (date: string, hm: string, locationId = "loc-1") => ({
       locationId,
       start: iso(date, hm),
@@ -302,10 +313,9 @@ describe("doctor blocks time", () => {
       });
       assert.equal(status, 201);
     });
-    const d = new Date(iso(date, "00:00"));
-    const dow = d.getUTCDay();
-    const weekStart = new Date(d.getTime() - ((dow + 6) % 7) * DAY);
-    const weekEnd = new Date(weekStart.getTime() + 7 * DAY);
+    const monday = drWeekStartMonday(date);
+    const weekStart = drDayStart(monday);
+    const weekEnd = drDayStart(addDaysToDateKey(monday, 7));
     const result = setWeekAvailability({
       doctorId: "doc-1",
       locationId: "loc-1",

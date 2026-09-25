@@ -2,7 +2,17 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../api/client";
 import { useI18n } from "../i18n/context";
 import type { PracticeLocation, ScheduleBlock, Slot } from "../types";
-import { formatTime } from "../utils/formatTime";
+import {
+  SLOT_MINUTES,
+  countByGridDay,
+  currentGridWeekStart,
+  gridCellStartIso,
+  gridRows,
+  gridWeek,
+  shiftGridWeek,
+  slotCellKey,
+} from "../utils/scheduleGrid";
+import { drDayStart } from "../utils/drTime";
 import { findBlockForCell } from "../utils/scheduleBlocks";
 import { locationOptionLabel } from "../utils/locationLabels";
 import { StatusMessage } from "./StatusMessage";
@@ -13,39 +23,6 @@ import {
   dayWindowStartFor,
   initialDayWindowStart,
 } from "../utils/dayWindow";
-
-const SLOT_MINUTES = 30;
-const HOUR_START = 7; // 7:00
-const HOUR_END = 20; // last slot ends at 20:00 → last start 19:30
-
-function pad2(n: number): string {
-  return n < 10 ? `0${n}` : String(n);
-}
-
-/** Monday 00:00 UTC of the week containing `d`. */
-export function startOfWeekMondayUTC(d: Date): Date {
-  const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-  const day = x.getUTCDay();
-  const diff = day === 0 ? -6 : 1 - day;
-  x.setUTCDate(x.getUTCDate() + diff);
-  return x;
-}
-
-function addDaysUTC(d: Date, days: number): Date {
-  const x = new Date(d);
-  x.setUTCDate(x.getUTCDate() + days);
-  return x;
-}
-
-function dateKeyUTC(d: Date): string {
-  return d.toISOString().slice(0, 10);
-}
-
-function slotStartISO(day: Date, hour: number, minute: number): string {
-  const x = new Date(day);
-  x.setUTCHours(hour, minute, 0, 0);
-  return x.toISOString();
-}
 
 type CellState = "off" | "open" | "booked" | "blocked";
 
@@ -97,14 +74,18 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
   );
   const locationId = controlledLoc || internalLocId;
 
-  const [weekStart, setWeekStart] = useState(() => startOfWeekMondayUTC(new Date()));
+  /**
+   * Monday (YYYY-MM-DD) of the shown week. Days, rows and cells are Dominican
+   * wall-clock time whatever the browser's zone; cell keys are UTC instants.
+   */
+  const [weekStart, setWeekStart] = useState(() => currentGridWeekStart());
   /** Phones show a few days at a time (day strip switches); desktop shows the whole week. */
   const isPhone = useMediaQuery(PHONE_QUERY);
   const [dayStart, setDayStart] = useState(() =>
-    initialDayWindowStart(startOfWeekMondayUTC(new Date()).getTime(), Date.now())
+    initialDayWindowStart(drDayStart(currentGridWeekStart()).getTime(), Date.now())
   );
   useEffect(() => {
-    setDayStart(initialDayWindowStart(weekStart.getTime(), Date.now()));
+    setDayStart(initialDayWindowStart(drDayStart(weekStart).getTime(), Date.now()));
   }, [weekStart]);
   const [enabled, setEnabled] = useState<Set<string>>(() => new Set());
   const [booked, setBooked] = useState<Set<string>>(() => new Set());
@@ -135,23 +116,10 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
     }
   }
 
-  const weekEnd = useMemo(() => addDaysUTC(weekStart, 7), [weekStart]);
-  const days = useMemo(
-    () => Array.from({ length: 7 }, (_, i) => addDaysUTC(weekStart, i)),
-    [weekStart]
-  );
+  const week = useMemo(() => gridWeek(weekStart), [weekStart]);
+  const days = week.days;
 
-  const hourRows = useMemo(() => {
-    const rows: { hour: number; minute: number; label: string }[] = [];
-    for (let h = HOUR_START; h < HOUR_END; h++) {
-      for (let m = 0; m < 60; m += SLOT_MINUTES) {
-        if (h === HOUR_END - 1 && m + SLOT_MINUTES > 60) break;
-        const label = formatTime(`${pad2(h)}:${pad2(m)}`, lang);
-        rows.push({ hour: h, minute: m, label });
-      }
-    }
-    return rows;
-  }, [lang]);
+  const hourRows = useMemo(() => gridRows(lang), [lang]);
 
   const editToken = mode === "edit" ? (props as EditProps).token : "";
   const bookDoctorId = mode === "book" ? (props as BookProps).doctorId : "";
@@ -170,13 +138,14 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
       if (mode === "edit") {
         const slots = await api.getMySlots(editToken, {
           locationId,
-          from: weekStart.toISOString(),
-          to: weekEnd.toISOString(),
+          from: week.from,
+          to: week.to,
         });
         const nextEnabled = new Set<string>();
         const nextBooked = new Set<string>();
         for (const s of slots) {
-          const key = new Date(s.start).toISOString();
+          const key = slotCellKey(s.start);
+          if (!key) continue;
           if (s.status === "booked" || s.status === "blocked") {
             nextBooked.add(key);
             nextEnabled.add(key);
@@ -191,15 +160,16 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
       } else {
         const slots = await api.getSlots(bookDoctorId, {
           locationId,
-          from: weekStart.toISOString(),
-          to: weekEnd.toISOString(),
+          from: week.from,
+          to: week.to,
         });
         const nextOpen = new Map<string, Slot>();
         const nextEnabled = new Set<string>();
         for (const s of slots) {
           if (s.status && s.status !== "open") continue;
           if (s.available === false) continue;
-          const key = new Date(s.start).toISOString();
+          const key = slotCellKey(s.start);
+          if (!key) continue;
           nextOpen.set(key, s);
           nextEnabled.add(key);
         }
@@ -214,28 +184,28 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
       setLoading(false);
     }
     // reloadKey: parent bumps it when bookings / blocks change.
-  }, [mode, editToken, bookDoctorId, locationId, weekStart, weekEnd, t, reloadKey]);
+  }, [mode, editToken, bookDoctorId, locationId, week, t, reloadKey]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  function blockAt(day: Date, hour: number, minute: number): ScheduleBlock | undefined {
+  function blockAt(day: string, hour: number, minute: number): ScheduleBlock | undefined {
     if (mode !== "edit" || !blocks.length) return undefined;
-    return findBlockForCell(blocks, locationId, slotStartISO(day, hour, minute), SLOT_MINUTES);
+    return findBlockForCell(blocks, locationId, gridCellStartIso(day, hour, minute), SLOT_MINUTES);
   }
 
-  function cellState(day: Date, hour: number, minute: number): CellState {
-    const key = slotStartISO(day, hour, minute);
+  function cellState(day: string, hour: number, minute: number): CellState {
+    const key = gridCellStartIso(day, hour, minute);
     if (booked.has(key)) return "booked";
     if (blockAt(day, hour, minute)) return "blocked";
     if (enabled.has(key)) return "open";
     return "off";
   }
 
-  function toggleCell(day: Date, hour: number, minute: number) {
+  function toggleCell(day: string, hour: number, minute: number) {
     if (mode !== "edit") return;
-    const key = slotStartISO(day, hour, minute);
+    const key = gridCellStartIso(day, hour, minute);
     if (booked.has(key)) return;
     // Blocked time cannot be toggled open (unblock it first).
     if (blockAt(day, hour, minute)) return;
@@ -249,9 +219,9 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
     setMsg(null);
   }
 
-  function selectOpenCell(day: Date, hour: number, minute: number) {
+  function selectOpenCell(day: string, hour: number, minute: number) {
     if (mode !== "book") return;
-    const key = slotStartISO(day, hour, minute);
+    const key = gridCellStartIso(day, hour, minute);
     const slot = openByStart.get(key);
     if (!slot) return;
     (props as BookProps).onSelectSlot?.(slot);
@@ -266,7 +236,8 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
     try {
       const result = await api.saveWeekAvailability(token, {
         locationId,
-        weekStart: weekStart.toISOString(),
+        // Dominican calendar Monday; the API syncs Mon 00:00 – next Mon 00:00 DR time.
+        weekStart,
         enabledStarts: [...enabled],
       });
       setMsg(
@@ -281,7 +252,7 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
     }
   }
 
-  const weekLabel = `${dateKeyUTC(weekStart)} – ${dateKeyUTC(addDaysUTC(weekStart, 6))}`;
+  const weekLabel = `${days[0]} – ${days[6]}`;
 
   if (!locations.length) {
     return (
@@ -314,12 +285,7 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
     : days.map((_, i) => i);
   const visibleDays = visibleIdx.map((i) => ({ d: days[i]!, i }));
   // Open (book) / enabled (edit) slots per weekday, for the phone day strip.
-  const openCountByDay = days.map((d) => {
-    const key = dateKeyUTC(d);
-    let n = 0;
-    for (const k of enabled) if (k.startsWith(key) && !booked.has(k)) n++;
-    return n;
-  });
+  const openCountByDay = countByGridDay(days, enabled, booked);
   const wrapClass = [
     "schedule-week",
     mode === "book" ? "schedule-week--book" : "schedule-week--edit",
@@ -356,7 +322,7 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
             type="button"
             className="btn btn-secondary schedule-prev-week"
             aria-label={t("prevWeek")}
-            onClick={() => setWeekStart((w) => addDaysUTC(w, -7))}
+            onClick={() => setWeekStart((w) => shiftGridWeek(w, -1))}
           >
             <span aria-hidden>←</span>
             <span className="schedule-nav-text">{t("prevWeek")}</span>
@@ -366,7 +332,7 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
             type="button"
             className="btn btn-secondary schedule-next-week"
             aria-label={t("nextWeek")}
-            onClick={() => setWeekStart((w) => addDaysUTC(w, 7))}
+            onClick={() => setWeekStart((w) => shiftGridWeek(w, 1))}
           >
             <span className="schedule-nav-text">{t("nextWeek")}</span>
             <span aria-hidden>→</span>
@@ -374,7 +340,7 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
           <button
             type="button"
             className="btn btn-secondary schedule-this-week"
-            onClick={() => setWeekStart(startOfWeekMondayUTC(new Date()))}
+            onClick={() => setWeekStart(currentGridWeekStart())}
           >
             {t("thisWeek")}
           </button>
@@ -400,19 +366,19 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
             const count = openCountByDay[i] ?? 0;
             return (
               <button
-                key={dateKeyUTC(d)}
+                key={d}
                 type="button"
                 className={`schedule-day-pill${shown ? " is-shown" : ""}${
                   count > 0 ? " has-slots" : ""
                 }`}
                 aria-pressed={shown}
-                aria-label={`${t(dayKeys[i]!)} ${dateKeyUTC(d)}${
+                aria-label={`${t(dayKeys[i]!)} ${d}${
                   count > 0 ? ` · ${count}` : ""
                 }`}
                 onClick={() => setDayStart(dayWindowStartFor(i, PHONE_VISIBLE_DAYS))}
               >
                 <span className="schedule-day-pill__dow">{t(dayKeys[i]!)}</span>
-                <span className="schedule-day-pill__date">{d.getUTCDate()}</span>
+                <span className="schedule-day-pill__date">{Number(d.slice(8, 10))}</span>
                 <span className="schedule-day-pill__dot" aria-hidden />
               </button>
             );
@@ -429,9 +395,9 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
             <tr>
               <th className="schedule-time-col">{t("hour")}</th>
               {visibleDays.map(({ d, i }) => (
-                <th key={dateKeyUTC(d)}>
+                <th key={d}>
                   <div>{t(dayKeys[i]!)}</div>
-                  <div className="muted small">{dateKeyUTC(d).slice(5)}</div>
+                  <div className="muted small">{d.slice(5)}</div>
                 </th>
               ))}
             </tr>
@@ -442,7 +408,7 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
                 <th className="schedule-time-col">{row.label}</th>
                 {visibleDays.map(({ d }) => {
                   const state = cellState(d, row.hour, row.minute);
-                  const key = slotStartISO(d, row.hour, row.minute);
+                  const key = gridCellStartIso(d, row.hour, row.minute);
                   const slot = openByStart.get(key);
                   const isSelected =
                     mode === "book" &&
@@ -451,7 +417,7 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
                   if (mode === "book") {
                     const canBook = state === "open" && Boolean(slot);
                     return (
-                      <td key={dateKeyUTC(d)}>
+                      <td key={d}>
                         <button
                           type="button"
                           className={`schedule-cell schedule-cell--${state}${
@@ -467,7 +433,7 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
                           onClick={() => selectOpenCell(d, row.hour, row.minute)}
                         >
                           <span className="visually-hidden">
-                            {row.label} {dateKeyUTC(d)}
+                            {row.label} {d}
                           </span>
                         </button>
                       </td>
@@ -479,7 +445,7 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
                     ? `${t("slotBlocked")}${blk.note ? ` — ${blk.note}` : ""}`
                     : "";
                   return (
-                    <td key={dateKeyUTC(d)}>
+                    <td key={d}>
                       <button
                         type="button"
                         className={`schedule-cell schedule-cell--${state}${
@@ -501,7 +467,7 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
                         onClick={() => toggleCell(d, row.hour, row.minute)}
                       >
                         <span className="visually-hidden">
-                          {row.label} {dateKeyUTC(d)}
+                          {row.label} {d}
                           {blk ? ` ${blockTitle}` : ""}
                         </span>
                       </button>

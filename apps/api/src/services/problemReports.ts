@@ -9,6 +9,7 @@
  * visible in /admin → Reportes.
  */
 import {
+  DR_TIME_ZONE,
   problemReportTypeLabel,
   type ProblemReportInput,
 } from "@doctoresrd/shared";
@@ -18,7 +19,6 @@ import {
   type StoredProblemReport,
 } from "../data/reportStore";
 import type { AuthPayload } from "../middleware/auth";
-import { APPOINTMENT_TIME_ZONE } from "./bookingEmails";
 import { escapeHtml, isValidEmail, sendMail, type MailMessage } from "./mail";
 import { SlidingWindowRateLimiter } from "./rateLimit";
 
@@ -37,7 +37,7 @@ export function getReportsRecipient(): string {
 
 function formatReportDate(iso: string): string {
   return new Intl.DateTimeFormat("es-DO", {
-    timeZone: APPOINTMENT_TIME_ZONE,
+    timeZone: DR_TIME_ZONE,
     dateStyle: "long",
     timeStyle: "short",
     hour12: true,

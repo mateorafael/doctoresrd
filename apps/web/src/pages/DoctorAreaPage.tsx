@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { Fragment, useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api/client";
 import { setAdminToken } from "../auth/adminSession";
 import {
@@ -12,6 +12,7 @@ import { ReportProblemButton } from "../components/ReportProblem";
 import { StatusMessage } from "../components/StatusMessage";
 import { ScheduleWeekGrid } from "../components/ScheduleWeekGrid";
 import { ScheduleBlocksPanel } from "../components/ScheduleBlocksPanel";
+import { BookingsTable } from "../components/BookingsTable";
 import { LocationsEditor } from "../components/LocationsEditor";
 import { LanguagePicker } from "../components/LanguageCombobox";
 import { EducationEditor } from "../components/EducationEditor";
@@ -65,12 +66,7 @@ import {
   verificationUiState,
 } from "../utils/billingState";
 import { sanitizeLanguageList } from "../utils/languagesCatalog";
-import {
-  bookingStatusKey,
-  cancelResultMessageKey,
-  fillTemplate,
-  isBookingCancellable,
-} from "../utils/bookingCancel";
+import { cancelResultMessageKey, fillTemplate } from "../utils/bookingCancel";
 
 
 function loadStored(): { token: string; doctor: DoctorSummary } | null {
@@ -1486,111 +1482,16 @@ export function DoctorAreaPage() {
           <StatusMessage kind={cancelMsg.kind}>{cancelMsg.text}</StatusMessage>
         )}
         {!bookingsLoading && bookings && bookings.length > 0 && (
-          <div className="table-wrap">
-            <table className="data-table data-table--cards">
-              <thead>
-                <tr>
-                  <th>{t("when")}</th>
-                  <th>{t("patient")}</th>
-                  <th>{t("status")}</th>
-                  <th>{t("actions")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {bookings.map((b) => {
-                  const isCancelled = b.status === "cancelled";
-                  const statusKey = bookingStatusKey(b.status);
-                  const cancellable = isBookingCancellable(b);
-                  const confirming = cancelTargetId === b.id;
-                  return (
-                    <Fragment key={b.id}>
-                      <tr className={isCancelled ? "booking-row-cancelled" : undefined}>
-                        <td data-label={t("when")}>{formatDateTime(b.start, lang)}</td>
-                        <td data-label={t("patient")}>
-                          <div>
-                            {b.patientName}
-                            <br />
-                            <span className="muted small">{b.phone}</span>
-                            <br />
-                            <span className="muted small">{b.email}</span>
-                          </div>
-                        </td>
-                        <td data-label={t("status")}>
-                          <div>
-                            <span className={`badge ${isCancelled ? "badge-cancelled" : "badge-booking"}`}>
-                              {statusKey ? t(statusKey) : b.status}
-                            </span>
-                            {isCancelled && b.cancellationReason ? (
-                              <div className="muted small">
-                                {t("cancellationReasonPrefix")} {b.cancellationReason}
-                              </div>
-                            ) : null}
-                          </div>
-                        </td>
-                        <td className={cancellable && !confirming ? "td-actions" : "td-actions td-empty"}>
-                          {cancellable && !confirming ? (
-                            <button
-                              type="button"
-                              className="btn btn-danger"
-                              disabled={cancelBusy}
-                              onClick={() => openCancel(b.id)}
-                            >
-                              {t("cancelBooking")}
-                            </button>
-                          ) : null}
-                        </td>
-                      </tr>
-                      {confirming && (
-                        <tr className="booking-cancel-row">
-                          <td colSpan={4}>
-                            <div className="cancel-booking-panel" role="group" aria-label={t("cancelBooking")}>
-                              <p>
-                                <strong>
-                                  {fillTemplate(t("cancelBookingConfirmTitle"), { name: b.patientName })}
-                                </strong>
-                              </p>
-                              <p className="muted small">
-                                {formatDateTime(b.start, lang)} ·{" "}
-                                {fillTemplate(t("cancelBookingConfirmHint"), { email: b.email })}
-                              </p>
-                              <label>
-                                {t("cancelReasonLabel")}
-                                <textarea
-                                  value={cancelReason}
-                                  maxLength={1000}
-                                  placeholder={t("cancelReasonPlaceholder")}
-                                  onChange={(e) => setCancelReason(e.target.value)}
-                                  disabled={cancelBusy}
-                                />
-                              </label>
-                              <div className="cancel-booking-actions">
-                                <button
-                                  type="button"
-                                  className="btn btn-danger-solid"
-                                  disabled={cancelBusy}
-                                  onClick={() => void confirmCancel(b)}
-                                >
-                                  {cancelBusy ? t("cancellingBooking") : t("confirmCancelBooking")}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn btn-secondary"
-                                  disabled={cancelBusy}
-                                  onClick={closeCancel}
-                                >
-                                  {t("keepBooking")}
-                                </button>
-                              </div>
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <BookingsTable
+            bookings={bookings}
+            cancelTargetId={cancelTargetId}
+            cancelReason={cancelReason}
+            cancelBusy={cancelBusy}
+            onOpenCancel={openCancel}
+            onCloseCancel={closeCancel}
+            onCancelReasonChange={setCancelReason}
+            onConfirmCancel={(b) => void confirmCancel(b)}
+          />
         )}
       </section>
     </div>

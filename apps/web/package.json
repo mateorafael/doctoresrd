@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --import tsx --test src/utils/searchPolicy.test.ts src/utils/locationLabels.test.ts src/utils/queryString.test.ts src/utils/calendarReason.test.ts src/utils/bookingCancel.test.ts src/utils/scheduleBlocks.test.ts src/utils/languagesCatalog.test.ts src/utils/billingState.test.ts src/components/BillingNotices.test.tsx src/components/VerifiedSeal.test.tsx src/utils/educationDraft.test.ts src/components/Education.test.tsx src/components/ProfileUrlInput.test.tsx src/utils/locationDraft.test.ts src/components/LocationsEditorView.test.tsx src/components/ReportProblem.test.tsx src/utils/dayWindow.test.ts src/components/Logo.test.tsx",
+    "test": "node --import tsx --test src/utils/searchPolicy.test.ts src/utils/locationLabels.test.ts src/utils/queryString.test.ts src/utils/calendarReason.test.ts src/utils/bookingCancel.test.ts src/utils/scheduleBlocks.test.ts src/utils/languagesCatalog.test.ts src/utils/billingState.test.ts src/components/BillingNotices.test.tsx src/components/VerifiedSeal.test.tsx src/utils/educationDraft.test.ts src/components/Education.test.tsx src/components/ProfileUrlInput.test.tsx src/utils/locationDraft.test.ts src/components/LocationsEditorView.test.tsx src/components/ReportProblem.test.tsx src/utils/dayWindow.test.ts src/components/Logo.test.tsx src/utils/drTimeViews.test.tsx && npm run test:tz",
+    "test:tz": "TZ=Asia/Tokyo node --import tsx --test src/utils/drTimeViews.test.tsx src/utils/scheduleBlocks.test.ts src/utils/billingState.test.ts && TZ=America/Los_Angeles node --import tsx --test src/utils/drTimeViews.test.tsx src/utils/scheduleBlocks.test.ts src/utils/billingState.test.ts",
     "check:mobile": "node scripts/mobile-overflow-check.mjs"
   },
   "dependencies": {

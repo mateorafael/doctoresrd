@@ -4,17 +4,11 @@ import { useI18n } from "../i18n/context";
 import { fillTemplate } from "../utils/bookingCancel";
 import { problemReportTypeLabel } from "../utils/problemReports";
 import { StatusMessage } from "./StatusMessage";
+import { formatDrDateTime } from "../utils/drTime";
 
+/** Report time in Dominican time (12-hour), whatever the admin's own zone. */
 function formatReportDate(iso: string, lang: "es" | "en"): string {
-  try {
-    return new Intl.DateTimeFormat(lang === "es" ? "es-DO" : "en-US", {
-      timeZone: "America/Santo_Domingo",
-      dateStyle: "medium",
-      timeStyle: "short",
-    }).format(new Date(iso));
-  } catch {
-    return iso;
-  }
+  return formatDrDateTime(iso, lang);
 }
 
 type ViewProps = {

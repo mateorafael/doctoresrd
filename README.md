@@ -68,11 +68,11 @@ All responses are **fake/in-memory JSON** matching the data model while `USE_FAK
 | GET | `/doctors/:id/slots` | query: `locationId`, `from`, `to` — regenerates when empty |
 | POST | `/doctors/me/slots/generate` | **Bearer JWT** — body `{ days?, locationId?, from?, to? }` (secondary; prefer week grid) |
 | GET | `/doctors/me/slots` | **Bearer JWT** — query `locationId`, `from`, `to` |
-| PUT | `/doctors/me/availability` | **Bearer JWT** — `{ locationId, weekStart, enabledStarts[] }` week grid sync |
+| PUT | `/doctors/me/availability` | **Bearer JWT** — `{ locationId, weekStart: "YYYY-MM-DD" (Dominican Monday), enabledStarts[]: UTC ISO }` week grid sync (Mon 00:00 – next Mon 00:00, Dominican time) |
 | GET/POST | `/doctors/me/locations` | **Bearer JWT** — list / create consultorios |
 | PUT/DELETE | `/doctors/me/locations/:id` | **Bearer JWT** — update / delete consultorio |
 | PUT | `/doctors/me/hours` | **Bearer JWT** |
-| GET | `/doctors/me/bookings` | **Bearer JWT** — bookings for logged-in doctor |
+| GET | `/doctors/me/bookings` | **Bearer JWT** — bookings for logged-in doctor: upcoming first (soonest first), then past / cancelled (most recent first) |
 | GET | `/doctors/me/calendar` | **Bearer JWT** — `{ connected, email? }` (no tokens) |
 | GET | `/doctors/me/calendar/connect` | **Bearer JWT** — `{ url }` Google OAuth (fake connect only in local demo mode; `503 GOOGLE_NOT_CONFIGURED` in prod without creds) |
 | DELETE | `/doctors/me/calendar` | **Bearer JWT** — disconnect / revoke |
@@ -271,7 +271,17 @@ Doctor Area → *Horario de disponibilidad* → **Bloquear horario**: whole days
 - `POST /doctors/me/blocks` `{ startDate, endDate, allDay, startTime?, endTime?, locationId?, note?, acknowledgeConflicts?, cancelBookingIds?, cancellationReason? }` — if bookings fall inside and `acknowledgeConflicts` is not `true`, responds `409 BLOCK_HAS_CONFLICTS` with the list. Bookings in `cancelBookingIds` go through the same cancel path as "Cancelar cita" (patient email when Resend is configured); the rest are kept.
 - `DELETE /doctors/me/blocks/:id` — unblock; open slots in that time become bookable again.
 
-Blocked time is hidden from `GET /doctors/:id/slots`, `POST /bookings` rejects it (`409 SLOT_BLOCKED`), and the week grid shows it striped and won't open cells inside it. Blocks use the same wall-clock hours as the week grid. Prisma model `ScheduleBlock` (migration `20260925100000_schedule_blocks`).
+Blocked time is hidden from `GET /doctors/:id/slots`, `POST /bookings` rejects it (`409 SLOT_BLOCKED`), and the week grid shows it striped and won't open cells inside it. Blocks use the same Dominican wall-clock hours as the week grid (see "Time zone" below). Prisma model `ScheduleBlock` (migration `20260925100000_schedule_blocks`).
+
+## Time zone (Dominican Republic)
+
+One convention everywhere (`packages/shared/src/drTime.ts`):
+
+- **Stored / API instants are real UTC** ISO strings (slot and booking `start`/`end`, `createdAt`, …).
+- **Everything people see or pick is Dominican wall-clock time** (`America/Santo_Domingo`, UTC-4 all year, no DST), whatever the browser's or server's own time zone: week-grid rows and days, weekly hours (`openTime`/`closeTime`), availability exceptions, block dates and hours, "Mis reservas", patient emails, Google Calendar events, admin.
+- So a doctor marking **9:00 a. m.** on 2026-10-05 stores `2026-10-05T13:00:00.000Z`, and every view shows 9:00 a. m.
+
+Helpers (use these, never `Date#getHours` / `setHours` / `toLocale*` without a zone): `toDrWallClock`, `fromDrWallClock`, `drWallClockToIso`, `drDateKey`, `drTodayKey`, `drWeekStartMonday`, `drDayStart`, `formatDrTime`, `formatDrDate`, `formatDrDateTime`. The web app imports them from source via `apps/web/src/utils/drTime.ts`. `npm test` also runs the time tests with `TZ=Asia/Tokyo` and `TZ=America/Los_Angeles` (`test:tz` in each app).
 
 ## Auth & billing (Step 12)
 

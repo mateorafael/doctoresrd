@@ -1,9 +1,20 @@
-import type {
-  AvailabilityException,
-  SlotRecord,
-  WeeklyHours,
+import {
+  addDaysToDateKey,
+  dateKeyDayOfWeek,
+  drDateKey,
+  fromDrWallClock,
+  type AvailabilityException,
+  type SlotRecord,
+  type WeeklyHours,
 } from "@doctoresrd/shared";
 import { SLOT_LENGTH_MINUTES } from "./constants";
+
+/*
+ * Weekly hours and exceptions are Dominican wall-clock time (openTime "09:00"
+ * = 9:00 a. m. in Santo Domingo); generated slots are real UTC instants
+ * (9:00 a. m. → 13:00Z). Days are Dominican calendar days, independent of the
+ * server's own TZ.
+ */
 
 export type GenerateSlotsInput = {
   doctorId: string;
@@ -30,16 +41,6 @@ function parseHm(hm: string): { h: number; m: number } {
   return { h: h ?? 0, m: m ?? 0 };
 }
 
-function dateKeyUTC(d: Date): string {
-  return d.toISOString().slice(0, 10);
-}
-
-function startOfUtcDay(d: Date): Date {
-  const x = new Date(d);
-  x.setUTCHours(0, 0, 0, 0);
-  return x;
-}
-
 /** Deterministic slot id for fake/store layer (location + start). */
 export function slotIdFor(locationId: string, start: Date): string {
   return `slot-${locationId}-${start.toISOString()}`;
@@ -57,18 +58,19 @@ function overlaps(
 type DayWindow = { openTime: string; closeTime: string } | null;
 
 /**
- * Resolve open windows for a location on a UTC calendar day,
+ * Resolve open windows for a location on a Dominican calendar day
+ * ("YYYY-MM-DD", or an instant whose Dominican date is used),
  * applying AvailabilityException (block / special_hours).
  */
 export function resolveDayWindows(
   locationId: string,
   doctorId: string,
-  day: Date,
+  day: string | Date,
   weeklyHours: WeeklyHours[],
   exceptions: AvailabilityException[] = []
 ): DayWindow[] {
-  const key = dateKeyUTC(day);
-  const dow = day.getUTCDay();
+  const key = typeof day === "string" ? day : drDateKey(day);
+  const dow = dateKeyDayOfWeek(key);
 
   const dayExceptions = exceptions.filter((ex) => {
     const exKey = ex.date.slice(0, 10);
@@ -120,12 +122,12 @@ export function generateSlots(input: GenerateSlotsInput): GenerateSlotsResult {
   let created = 0;
   let skippedOverlapping = 0;
 
-  const fromDay = startOfUtcDay(input.from);
-  const toDay = startOfUtcDay(input.to);
+  const fromDay = drDateKey(input.from);
+  const toDay = drDateKey(input.to);
 
   for (const locationId of input.locationIds) {
     const locExisting = byLocation.get(locationId) ?? [];
-    const cursor = new Date(fromDay);
+    let cursor = fromDay;
 
     while (cursor <= toDay) {
       const windows = resolveDayWindows(
@@ -140,10 +142,8 @@ export function generateSlots(input: GenerateSlotsInput): GenerateSlotsResult {
         if (!win) continue;
         const { h: openH, m: openM } = parseHm(win.openTime);
         const { h: closeH, m: closeM } = parseHm(win.closeTime);
-        const open = new Date(cursor);
-        open.setUTCHours(openH, openM, 0, 0);
-        const close = new Date(cursor);
-        close.setUTCHours(closeH, closeM, 0, 0);
+        const open = fromDrWallClock(cursor, openH, openM);
+        const close = fromDrWallClock(cursor, closeH, closeM);
 
         for (
           let t = open.getTime();
@@ -192,7 +192,7 @@ export function generateSlots(input: GenerateSlotsInput): GenerateSlotsResult {
         }
       }
 
-      cursor.setUTCDate(cursor.getUTCDate() + 1);
+      cursor = addDaysToDateKey(cursor, 1);
     }
   }
 
@@ -210,7 +210,7 @@ export function generateSlots(input: GenerateSlotsInput): GenerateSlotsResult {
   return { slots, created, skippedOverlapping };
 }
 
-/** Convenience: next N days from now (UTC). */
+/** Convenience: next N days from now. */
 export function defaultGenerateRange(
   days = 14,
   now: Date = new Date()

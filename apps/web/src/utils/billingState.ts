@@ -10,9 +10,10 @@
  *   is under review; "verified" is done unless licenseVerifiedUntil has passed.
  */
 import type { DictKey, Lang } from "../i18n/dict";
+import { DR_TIME_ZONE, formatDrDate, formatDrDateTime } from "./drTime";
 
 /** República Dominicana: UTC-4 all year (no DST). */
-export const RD_TIME_ZONE = "America/Santo_Domingo";
+export const RD_TIME_ZONE = DR_TIME_ZONE;
 
 function parseTime(iso: string | null | undefined): number | null {
   if (!iso) return null;
@@ -155,49 +156,17 @@ export function billingConflictKey(code: string | null | undefined): DictKey | n
   }
 }
 
-type RdParts = { year: string; month: string; day: string; hour: number; minute: string };
-
-function rdParts(d: Date, lang: Lang): RdParts {
-  const locale = lang === "es" ? "es-DO" : "en-US";
-  const parts = new Intl.DateTimeFormat(locale, {
-    timeZone: RD_TIME_ZONE,
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(d);
-  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
-  return {
-    year: get("year"),
-    month: get("month").replace(/\.$/, ""),
-    day: get("day"),
-    hour: Number(get("hour")) % 24,
-    minute: get("minute"),
-  };
-}
-
 /** Date only, in RD time: "25 oct 2026" / "Oct 25, 2026". */
 export function formatRdDate(iso: string, lang: Lang): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  const p = rdParts(d, lang);
-  return lang === "es" ? `${p.day} ${p.month} ${p.year}` : `${p.month} ${p.day}, ${p.year}`;
+  return formatDrDate(iso, lang);
 }
 
 /**
  * Date + 12-hour time in RD time, regardless of the viewer's own time zone:
- * "26 sep 2026, 3:30 p. m." / "Sep 26, 2026, 3:30 PM".
+ * "26 sept 2026, 3:30 p. m." / "Sep 26, 2026, 3:30 PM".
  */
 export function formatRdDateTime(iso: string, lang: Lang): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  const p = rdParts(d, lang);
-  const h12 = p.hour % 12 === 0 ? 12 : p.hour % 12;
-  const pm = p.hour >= 12;
-  const suffix = lang === "es" ? (pm ? "p. m." : "a. m.") : pm ? "PM" : "AM";
-  return `${formatRdDate(iso, lang)}, ${h12}:${p.minute} ${suffix}`;
+  return formatDrDateTime(iso, lang);
 }
 
 /**

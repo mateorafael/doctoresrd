@@ -10,6 +10,7 @@ import type {
 } from "../types";
 import { fillTemplate } from "../utils/bookingCancel";
 import { formatDateTime, formatTime } from "../utils/formatTime";
+import { drTodayKey } from "../utils/drTime";
 import {
   blockTimeOptions,
   formatBlockSummary,
@@ -21,16 +22,7 @@ import { StatusMessage } from "./StatusMessage";
 
 /** Today (YYYY-MM-DD) in the Dominican Republic. */
 function todayInDr(): string {
-  try {
-    return new Intl.DateTimeFormat("en-CA", {
-      timeZone: "America/Santo_Domingo",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(new Date());
-  } catch {
-    return new Date().toISOString().slice(0, 10);
-  }
+  return drTodayKey();
 }
 
 const TIME_OPTIONS = blockTimeOptions();

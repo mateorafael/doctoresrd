@@ -9,6 +9,10 @@ import {
   validateBlockForm,
   type BlockFormState,
 } from "./scheduleBlocks";
+import { drWallClockToIso } from "./drTime";
+
+/** Week-grid cell instant: Dominican wall-clock (09:00 → 13:00Z). */
+const cell = (date: string, hm: string) => drWallClockToIso(date, hm);
 
 const base = {
   locationId: null as string | null,
@@ -22,20 +26,20 @@ const base = {
 describe("schedule blocks (web)", () => {
   it("marks the week-grid cells covered by an hour range", () => {
     const blocks = [{ ...base, locationId: "loc-1" }];
-    assert.ok(findBlockForCell(blocks, "loc-1", "2026-10-06T09:00:00.000Z"));
-    assert.ok(findBlockForCell(blocks, "loc-1", "2026-10-06T11:30:00.000Z"));
-    assert.equal(findBlockForCell(blocks, "loc-1", "2026-10-06T12:00:00.000Z"), undefined);
-    assert.equal(findBlockForCell(blocks, "loc-1", "2026-10-08T10:00:00.000Z"), undefined);
-    assert.equal(findBlockForCell(blocks, "loc-2", "2026-10-06T10:00:00.000Z"), undefined);
-    assert.ok(findBlockForCell([base], "loc-2", "2026-10-06T10:00:00.000Z"), "all locations");
+    assert.ok(findBlockForCell(blocks, "loc-1", cell("2026-10-06", "09:00")));
+    assert.ok(findBlockForCell(blocks, "loc-1", cell("2026-10-06", "11:30")));
+    assert.equal(findBlockForCell(blocks, "loc-1", cell("2026-10-06", "12:00")), undefined);
+    assert.equal(findBlockForCell(blocks, "loc-1", cell("2026-10-08", "10:00")), undefined);
+    assert.equal(findBlockForCell(blocks, "loc-2", cell("2026-10-06", "10:00")), undefined);
+    assert.ok(findBlockForCell([base], "loc-2", cell("2026-10-06", "10:00")), "all locations");
   });
 
   it("all-day blocks cover the whole date range", () => {
     const allDay = { ...base, allDay: true, startTime: null, endTime: null };
     assert.equal(blockIntervals(allDay).length, 1);
-    assert.ok(findBlockForCell([allDay], "loc-1", "2026-10-05T07:00:00.000Z"));
-    assert.ok(findBlockForCell([allDay], "loc-1", "2026-10-07T19:30:00.000Z"));
-    assert.equal(findBlockForCell([allDay], "loc-1", "2026-10-08T07:00:00.000Z"), undefined);
+    assert.ok(findBlockForCell([allDay], "loc-1", cell("2026-10-05", "07:00")));
+    assert.ok(findBlockForCell([allDay], "loc-1", cell("2026-10-07", "19:30")));
+    assert.equal(findBlockForCell([allDay], "loc-1", cell("2026-10-08", "07:00")), undefined);
   });
 
   it("validates the form and builds the request", () => {
