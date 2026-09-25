@@ -610,35 +610,68 @@ textarea:focus {
   box-shadow: 0 0 0 1px #FFEDD5, var(--shadow-lg);
   position: relative;
 }
-/* Item 9: the wrapper holds the seal's position; the seal itself is a button with a tooltip. */
+/* Item 9: the wrapper holds the seal's position; the seal itself is a button with a tooltip.
+   Inline by default (reusable anywhere); pinned to the photo's corner inside the avatar. */
 .verified-seal {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+}
+.li-avatar-wrap > .verified-seal {
   position: absolute;
-  right: 6px;
-  bottom: 10px;
+  right: 8px;
+  bottom: 8px;
   z-index: 2;
 }
 .exequatur-seal {
+  /* Item 10: blue "verified" badge with a white inner ring and an extra blue outer ring so it
+     pops against the orange brand and the photo. Everything scales from --seal-size. */
+  --seal-size: 2.5rem;
+  --seal-blue: #1D9BF0;
+  --seal-blue-deep: #2563EB;
+  --seal-ring: #1D4ED8;
+  --seal-inner: max(2px, calc(var(--seal-size) * 0.08));
+  --seal-outer: max(1.5px, calc(var(--seal-size) * 0.07));
   position: relative;
   padding: 0;
   margin: 0;
   font-family: inherit;
   line-height: 1;
   cursor: help;
-  width: 2.15rem;
-  height: 2.15rem;
+  width: var(--seal-size);
+  height: var(--seal-size);
   border-radius: 50%;
-  background: linear-gradient(145deg, #EA580C, #9A3412);
+  background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.28), transparent 55%),
+    linear-gradient(145deg, var(--seal-blue) 0%, var(--seal-blue-deep) 100%);
   color: #fff;
-  font-size: 1.05rem;
-  font-weight: 800;
   display: grid;
   place-items: center;
-  border: 3px solid #fff;
-  box-shadow: 0 2px 8px rgba(194, 65, 12, 0.35);
+  border: var(--seal-inner) solid #fff;
+  box-shadow:
+    0 0 0 var(--seal-outer) var(--seal-ring),
+    0 3px 10px rgba(29, 78, 216, 0.4),
+    0 1px 2px rgba(15, 23, 42, 0.25);
+}
+.exequatur-seal-check {
+  width: 64%;
+  height: 64%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 0 rgba(15, 23, 42, 0.2));
 }
 .exequatur-seal:focus-visible {
   outline: 2px solid var(--primary);
-  outline-offset: 2px;
+  /* Sit just outside the blue outer ring. */
+  outline-offset: calc(var(--seal-outer) + 2px);
+}
+.verified-seal--sm .exequatur-seal {
+  --seal-size: 1.25rem;
+}
+.verified-seal--sm .verified-tooltip {
+  top: calc(100% + 8px);
 }
 .verified-tooltip {
   position: absolute;
@@ -1029,9 +1062,10 @@ textarea:focus {
     font-size: 2rem;
   }
   .exequatur-seal {
-    width: 1.75rem;
-    height: 1.75rem;
-    font-size: 0.9rem;
+    --seal-size: 2.1rem;
+  }
+  .verified-seal--sm .exequatur-seal {
+    --seal-size: 1.25rem;
   }
   .li-cover {
     height: 132px;
