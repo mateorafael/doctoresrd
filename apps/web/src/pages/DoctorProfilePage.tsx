@@ -9,6 +9,7 @@ import type { DoctorProfile, FeaturedTag, PracticeLocation, Review, Specialty } 
 import { REVIEW_TAG_OPTIONS, tagLabelKey } from "../utils/reviewTags";
 import { formatTime } from "../utils/formatTime";
 import { mapsEmbedUrl, mapsSearchUrl } from "../utils/maps";
+import { languageLabel, sanitizeLanguageList } from "../utils/languagesCatalog";
 import { doctorSpecialtyLine } from "../utils/specialtyLabels";
 import { hrefForUrl } from "../utils/urls";
 
@@ -387,9 +388,9 @@ export function DoctorProfilePage() {
           <section id="profile-section-languages" className="card li-section-card">
             <h2>{t("languages")}</h2>
             {doctor.languages?.length ? (
-              <ul className="li-chip-list">
-                {doctor.languages.map((langCode) => (
-                  <li key={langCode}>{langCode}</li>
+              <ul className="li-chip-list li-chip-list--names">
+                {sanitizeLanguageList(doctor.languages).map((langCode) => (
+                  <li key={langCode}>{languageLabel(langCode, lang)}</li>
                 ))}
               </ul>
             ) : (

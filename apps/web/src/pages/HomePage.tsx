@@ -6,11 +6,11 @@ import {
   SEARCH_RADIUS_UNLIMITED_MILES,
 } from "../utils/searchRadius";
 import { api, ApiError } from "../api/client";
+import { LanguageCombobox } from "../components/LanguageCombobox";
 import { StatusMessage } from "../components/StatusMessage";
 import { useI18n } from "../i18n/context";
 import type { DoctorSummary, Specialty } from "../types";
 import { resolveUserLocation } from "../utils/geolocation";
-import { LANGUAGE_CATALOG } from "../utils/languagesCatalog";
 import {
   radiusMilesForApi,
   searchOriginFromGeo,
@@ -211,17 +211,17 @@ export function HomePage() {
               <option value="other">{t("genderOther")}</option>
             </select>
           </label>
-          <label>
-            {t("languages")}
-            <select value={language} onChange={(e) => setLanguage(e.target.value)}>
-              <option value="">{t("languageAny")}</option>
-              {LANGUAGE_CATALOG.map((l) => (
-                <option key={l.code} value={l.code}>
-                  {lang === "es" ? l.nameEs : l.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="field">
+            <label htmlFor="search-language">{t("languages")}</label>
+            <LanguageCombobox
+              inputId="search-language"
+              value={language}
+              onSelect={setLanguage}
+              onClear={() => setLanguage("")}
+              anyLabel={t("languageAny")}
+              placeholder={t("languageAny")}
+            />
+          </div>
         </div>
         <div className="filter-actions">
           <button type="submit" className="btn btn-primary">

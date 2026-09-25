@@ -12,6 +12,7 @@ import { StatusMessage } from "../components/StatusMessage";
 import { ScheduleWeekGrid } from "../components/ScheduleWeekGrid";
 import { ScheduleBlocksPanel } from "../components/ScheduleBlocksPanel";
 import { LocationsEditor } from "../components/LocationsEditor";
+import { LanguagePicker } from "../components/LanguageCombobox";
 import { useI18n } from "../i18n/context";
 import { formatDateTime } from "../utils/formatTime";
 import { tagLabelKey } from "../utils/reviewTags";
@@ -27,6 +28,7 @@ import type {
   Specialty,
 } from "../types";
 import { calendarErrorKey } from "../utils/calendarReason";
+import { sanitizeLanguageList } from "../utils/languagesCatalog";
 import {
   bookingStatusKey,
   cancelResultMessageKey,
@@ -73,7 +75,7 @@ export function DoctorAreaPage() {
   const [showGenerateAdvanced, setShowGenerateAdvanced] = useState(false);
   const [bio, setBio] = useState("");
   const [educationText, setEducationText] = useState("");
-  const [languagesText, setLanguagesText] = useState("");
+  const [languages, setLanguages] = useState<string[]>([]);
   const [gender, setGender] = useState<"female"|"male"|"other">(doctor?.gender ?? "other");
   const [specialties, setSpecialties] = useState<Specialty[]>([]);
   const [specialtyId, setSpecialtyId] = useState(doctor?.specialtyId ?? "");
@@ -327,7 +329,7 @@ export function DoctorAreaPage() {
       void api.getMyProfile(token).then((full) => {
         setBio(full.bio ?? "");
         setEducationText((full.education ?? []).join("\n"));
-        setLanguagesText((full.languages ?? []).join(", "));
+        setLanguages(sanitizeLanguageList(full.languages ?? []));
         setPhotoUrl(full.photoUrl ?? "");
         setCoverUrl(full.coverUrl ?? "");
         setWebsiteUrl(full.websiteUrl ?? "");
@@ -398,7 +400,7 @@ export function DoctorAreaPage() {
     setProfileMsg(null);
     try {
       const updated = await api.updateMyProfile(
-        { name, city, websiteUrl, publicationsUrl, instagramUrl, bio, gender, education: educationText, languages: languagesText, specialtyId, subspecialtyId },
+        { name, city, websiteUrl, publicationsUrl, instagramUrl, bio, gender, education: educationText, languages, specialtyId, subspecialtyId },
         token
       );
       setDoctor(updated);
@@ -868,14 +870,15 @@ export function DoctorAreaPage() {
               onChange={(e) => setEducationText(e.target.value)}
             />
           </label>
-          <label>
-            {t("languages")}
-            <input
-              placeholder={t("languagesHint")}
-              value={languagesText}
-              onChange={(e) => setLanguagesText(e.target.value)}
+          <div className="field">
+            <label htmlFor="profile-languages">{t("languages")}</label>
+            <LanguagePicker
+              inputId="profile-languages"
+              value={languages}
+              onChange={setLanguages}
             />
-          </label>
+            <span className="muted small field-hint">{t("languagesHint")}</span>
+          </div>
           {profileErr && (
             <StatusMessage kind="error">{profileErr}</StatusMessage>
           )}
