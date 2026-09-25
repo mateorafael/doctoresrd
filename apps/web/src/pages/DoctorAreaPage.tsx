@@ -66,7 +66,7 @@ import {
   verificationUiState,
 } from "../utils/billingState";
 import { sanitizeLanguageList } from "../utils/languagesCatalog";
-import { cancelResultMessageKey, fillTemplate } from "../utils/bookingCancel";
+import { cancelResultMessageKey, fillTemplate, refreshAfterCancel } from "../utils/bookingCancel";
 
 
 function loadStored(): { token: string; doctor: DoctorSummary } | null {
@@ -268,7 +268,10 @@ export function DoctorAreaPage() {
       });
       setCancelMsg({ kind: res.emailSent ? "success" : "error", text });
       closeCancel();
-      void loadBlocks(token);
+      refreshAfterCancel({
+        reloadBlocks: () => void loadBlocks(token),
+        bumpGridReloadKey: () => setGridReloadKey((k) => k + 1),
+      });
     } catch (e) {
       setCancelMsg({
         kind: "error",

@@ -5,6 +5,7 @@ import {
   cancelResultMessageKey,
   fillTemplate,
   isBookingCancellable,
+  refreshAfterCancel,
 } from "./bookingCancel";
 import { dict } from "../i18n/dict";
 
@@ -52,5 +53,21 @@ describe("cancel result messages", () => {
     }
     assert.equal(dict.es.bookingStatusCancelled, "Cancelada");
     assert.equal(dict.es.cancelBooking, "Cancelar cita");
+  });
+});
+
+describe("refreshAfterCancel (schedule grid shows the freed slot without reload)", () => {
+  it("reloads blocks and bumps the week grid reloadKey", () => {
+    const calls: string[] = [];
+    let gridKey = 0;
+    refreshAfterCancel({
+      reloadBlocks: () => calls.push("blocks"),
+      bumpGridReloadKey: () => {
+        gridKey += 1;
+        calls.push("grid");
+      },
+    });
+    assert.deepEqual(calls, ["blocks", "grid"]);
+    assert.equal(gridKey, 1);
   });
 });

@@ -183,6 +183,20 @@ img {
   margin: 0 0 0.35rem;
   font-size: 1.6rem;
 }
+/* Home (item 21): before any search the page is only the search card, centered in the hero
+   area between header and footer (phones: near the top, see the max-width: 640px block). */
+.site-main:has(> .home-page--idle) {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-bottom: calc(2.5rem + 6vh);
+}
+.home-page--idle {
+  width: 100%;
+}
+.home-page--idle .filters {
+  margin-bottom: 0;
+}
 .page-head {
   display: flex;
   align-items: center;
@@ -2540,6 +2554,10 @@ label,
   /* Home / search results */
   .filters .filter-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .site-main:has(> .home-page--idle) {
+    justify-content: flex-start;
+    padding-bottom: 2rem;
   }
   .search-results {
     scroll-margin-top: 4.5rem;
