@@ -1,5 +1,6 @@
 import { Outlet } from "react-router-dom";
 import { useI18n } from "../i18n/context";
+import { Logo } from "./Logo";
 
 /** Minimal chrome for /admin — no doctor Profile/Search nav. */
 export function AdminShell() {
@@ -9,12 +10,7 @@ export function AdminShell() {
     <div className="app-shell admin-shell">
       <header className="site-header admin-header">
         <div className="header-inner">
-          <span className="logo" aria-label={t("adminDoctors")}>
-            <span className="logo-mark" aria-hidden>
-              +
-            </span>
-            {t("appName")} · {t("adminDoctors")}
-          </span>
+          <Logo suffix={`· ${t("adminDoctors")}`} />
           <nav className="nav" aria-label="Admin">
             <button
               type="button"

@@ -103,6 +103,26 @@ img {
   gap: 0.4rem;
   text-decoration: none;
 }
+/* Wordmark (item 17): "Doctores" in the text color, "RD" in brand orange. */
+.logo {
+  position: relative; /* anchors the visually hidden brand name */
+}
+.logo-text {
+  min-width: 0;
+}
+.wordmark__doctores {
+  color: var(--text);
+}
+.wordmark__rd {
+  color: var(--primary); /* #EA580C */
+}
+/* Dark backgrounds: keep orange, but the lighter #FB923C for contrast. */
+.wordmark--on-dark .wordmark__doctores {
+  color: #fff;
+}
+.wordmark--on-dark .wordmark__rd {
+  color: var(--accent); /* #FB923C */
+}
 .logo-mark {
   display: inline-grid;
   place-items: center;
@@ -2408,6 +2428,9 @@ label,
   .logo {
     min-width: 0;
     white-space: nowrap;
+    overflow: hidden;
+  }
+  .logo-text {
     overflow: hidden;
     text-overflow: ellipsis;
   }

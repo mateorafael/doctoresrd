@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useI18n } from "../i18n/context";
+import { Logo } from "./Logo";
 import { ReportProblemButton } from "./ReportProblem";
 import {
   DOCTOR_AUTH_EVENT,
@@ -60,12 +61,7 @@ export function Layout() {
       <div className="site-bg-scrim" aria-hidden />
       <header className="site-header">
         <div className="header-inner">
-          <Link to="/" className="logo" aria-label={t("appName")}>
-            <span className="logo-mark" aria-hidden>
-              +
-            </span>
-            {t("appName")}
-          </Link>
+          <Logo to="/" />
           <div className="header-actions">
             <nav
               id="site-nav"
