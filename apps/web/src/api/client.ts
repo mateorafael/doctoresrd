@@ -26,6 +26,8 @@ export class ApiError extends Error {
   status: number;
   code?: string;
   index?: number;
+  /** Offending field name (e.g. "websiteUrl" for INVALID_URL). */
+  field?: string;
 
   constructor(status: number, body: ApiErrorBody) {
     super(body.error ?? `Request failed (${status})`);
@@ -33,6 +35,7 @@ export class ApiError extends Error {
     this.status = status;
     this.code = body.code;
     this.index = typeof body.index === "number" ? body.index : undefined;
+    this.field = typeof body.field === "string" ? body.field : undefined;
   }
 }
 

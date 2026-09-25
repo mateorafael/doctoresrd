@@ -14,6 +14,15 @@ import { ScheduleBlocksPanel } from "../components/ScheduleBlocksPanel";
 import { LocationsEditor } from "../components/LocationsEditor";
 import { LanguagePicker } from "../components/LanguageCombobox";
 import { EducationEditor } from "../components/EducationEditor";
+import { ProfileUrlInput } from "../components/ProfileUrlInput";
+import {
+  isProfileUrlField,
+  profileUrlDraftsFrom,
+  profileUrlDraftsToSave,
+  profileUrlErrorKey,
+  type ProfileUrlDrafts,
+  type ProfileUrlErrors,
+} from "../utils/profileUrlDraft";
 import {
   draftRowsToEducation,
   educationErrorMessage,
@@ -92,9 +101,17 @@ export function DoctorAreaPage() {
 
   const [name, setName] = useState(doctor?.name ?? "");
   const [city, setCity] = useState(doctor?.city ?? "");
-  const [websiteUrl, setWebsiteUrl] = useState(doctor?.websiteUrl ?? "");
-  const [publicationsUrl, setPublicationsUrl] = useState(doctor?.publicationsUrl ?? "");
-  const [instagramUrl, setInstagramUrl] = useState(doctor?.instagramUrl ?? "");
+  // Link inputs hold what the doctor types ("miclinica.com", "@usuario"); saved as full URLs.
+  const [websiteUrl, setWebsiteUrl] = useState(() => profileUrlDraftsFrom(doctor).websiteUrl);
+  const [publicationsUrl, setPublicationsUrl] = useState(() => profileUrlDraftsFrom(doctor).publicationsUrl);
+  const [instagramUrl, setInstagramUrl] = useState(() => profileUrlDraftsFrom(doctor).instagramUrl);
+  const [urlErrors, setUrlErrors] = useState<ProfileUrlErrors>({});
+  const setUrlDrafts = (d: ProfileUrlDrafts) => {
+    setWebsiteUrl(d.websiteUrl);
+    setPublicationsUrl(d.publicationsUrl);
+    setInstagramUrl(d.instagramUrl);
+    setUrlErrors({});
+  };
   const [photoUrl, setPhotoUrl] = useState(doctor?.photoUrl ?? "");
   const [coverUrl, setCoverUrl] = useState(doctor?.coverUrl ?? "");
   const [locations, setLocations] = useState<PracticeLocation[]>([]);
@@ -161,9 +178,7 @@ export function DoctorAreaPage() {
     setDoctor(doc);
     setName(doc.name);
     setCity(doc.city);
-    setWebsiteUrl(doc.websiteUrl ?? "");
-    setPublicationsUrl(doc.publicationsUrl ?? "");
-    setInstagramUrl(doc.instagramUrl ?? "");
+    setUrlDrafts(profileUrlDraftsFrom(doc));
     setPhotoUrl(doc.photoUrl ?? "");
     setCoverUrl(doc.coverUrl ?? "");
     setGender(doc.gender ?? null);
@@ -439,9 +454,7 @@ export function DoctorAreaPage() {
         setLanguages(sanitizeLanguageList(full.languages ?? []));
         setPhotoUrl(full.photoUrl ?? "");
         setCoverUrl(full.coverUrl ?? "");
-        setWebsiteUrl(full.websiteUrl ?? "");
-        setPublicationsUrl(full.publicationsUrl ?? "");
-        setInstagramUrl(full.instagramUrl ?? "");
+        setUrlDrafts(profileUrlDraftsFrom(full));
         setGender(full.gender ?? null);
         setName(full.name);
         setCity(full.city);
@@ -511,13 +524,22 @@ export function DoctorAreaPage() {
       return;
     }
     setEducationErrRow(null);
+    const links = profileUrlDraftsToSave({ websiteUrl, publicationsUrl, instagramUrl });
+    if (!links.ok) {
+      setUrlErrors(links.errors);
+      setProfileErr(t(profileUrlErrorKey(links.firstField)));
+      document.getElementById(`profile-url-${links.firstField}`)?.focus();
+      return;
+    }
+    setUrlErrors({});
     setProfileBusy(true);
     try {
       const updated = await api.updateMyProfile(
-        { name, city, websiteUrl, publicationsUrl, instagramUrl, bio, gender, education: edu.entries, languages, specialtyId, subspecialtyId },
+        { name, city, ...links.values, bio, gender, education: edu.entries, languages, specialtyId, subspecialtyId },
         token
       );
       setDoctor(updated);
+      setUrlDrafts(profileUrlDraftsFrom(updated));
       setEducationRows(educationToDraftRows(updated.education));
       try {
         localStorage.setItem(DOCTOR_SUMMARY_KEY, JSON.stringify(updated));
@@ -530,6 +552,12 @@ export function DoctorAreaPage() {
       if (err instanceof ApiError && isEducationErrorCode(err.code)) {
         setEducationErrRow(err.index ?? null);
         setProfileErr(educationErrorMessage(err.code, err.index, t));
+        return;
+      }
+      if (err instanceof ApiError && err.code === "INVALID_URL" && isProfileUrlField(err.field)) {
+        const field = err.field;
+        setUrlErrors({ [field]: true });
+        setProfileErr(t(profileUrlErrorKey(field)));
         return;
       }
       setProfileErr(err instanceof ApiError ? err.message : t("errorGeneric"));
@@ -995,36 +1023,31 @@ export function DoctorAreaPage() {
             {t("city")}
             <input value={city} onChange={(e) => setCity(e.target.value)} />
           </label>
-          <label>
-            {t("labelWebsite")}
-            <input
-              type="url"
-              inputMode="url"
-              placeholder="https://"
-              value={websiteUrl}
-              onChange={(e) => setWebsiteUrl(e.target.value)}
-            />
-          </label>
-          <label>
-            {t("labelPublications")}
-            <input
-              type="url"
-              inputMode="url"
-              placeholder="https://"
-              value={publicationsUrl}
-              onChange={(e) => setPublicationsUrl(e.target.value)}
-            />
-          </label>
-          <label>
-            {t("labelInstagram")}
-            <input
-              type="url"
-              inputMode="url"
-              placeholder="https://instagram.com/..."
-              value={instagramUrl}
-              onChange={(e) => setInstagramUrl(e.target.value)}
-            />
-          </label>
+          <ProfileUrlInput
+            field="websiteUrl"
+            label={t("labelWebsite")}
+            value={websiteUrl}
+            onChange={setWebsiteUrl}
+            invalid={!!urlErrors.websiteUrl}
+            onValidityChange={(bad) => setUrlErrors((prev) => ({ ...prev, websiteUrl: bad }))}
+          />
+          <ProfileUrlInput
+            field="publicationsUrl"
+            label={t("labelPublications")}
+            value={publicationsUrl}
+            onChange={setPublicationsUrl}
+            invalid={!!urlErrors.publicationsUrl}
+            onValidityChange={(bad) => setUrlErrors((prev) => ({ ...prev, publicationsUrl: bad }))}
+          />
+          <ProfileUrlInput
+            field="instagramUrl"
+            label={t("labelInstagram")}
+            value={instagramUrl}
+            onChange={setInstagramUrl}
+            invalid={!!urlErrors.instagramUrl}
+            onValidityChange={(bad) => setUrlErrors((prev) => ({ ...prev, instagramUrl: bad }))}
+          />
+          <p className="muted small url-field__hint">{t("urlHint")}</p>
           <label>
             {t("specialty")}
             <select

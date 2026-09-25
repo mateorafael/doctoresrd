@@ -1872,3 +1872,69 @@ textarea:focus {
     width: 100%;
   }
 }
+
+/* Doctor profile link inputs: fixed "https://" prefix so doctors just type miclinica.com. */
+.url-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.url-field > label {
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.url-input {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  overflow: hidden;
+}
+.url-input:focus-within {
+  outline: 2px solid #FDBA74;
+  border-color: var(--primary);
+}
+.url-input__prefix {
+  display: flex;
+  align-items: center;
+  padding: 0 0.5rem 0 0.65rem;
+  background: var(--primary-soft);
+  border-right: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.9rem;
+  user-select: none;
+  white-space: nowrap;
+}
+.url-input input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  font-size: 0.9rem;
+}
+.url-input input:focus {
+  outline: none;
+}
+.url-field.has-error .url-input {
+  border-color: var(--danger);
+}
+.url-field__error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.85rem;
+}
+.url-field__hint {
+  margin: -0.35rem 0 0;
+}
+
+/* iOS zooms into inputs under 16px: keep the profile form fields at 16px on phones. */
+@media (max-width: 720px) {
+  .stack-form input,
+  .stack-form select,
+  .stack-form textarea,
+  .url-input input,
+  .url-input__prefix {
+    font-size: 16px;
+  }
+}
