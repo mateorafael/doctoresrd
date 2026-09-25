@@ -55,6 +55,7 @@ import { calendarRouter } from "./calendar";
 import { bookingCancelRouter } from "./bookingCancel";
 import { scheduleBlocksRouter } from "./scheduleBlocks";
 import { deleteBlocksForLocation } from "../data/blockStore";
+import { parseLocationInput } from "../services/locationInput";
 
 export const doctorsRouter = Router();
 
@@ -542,35 +543,23 @@ doctorsRouter.post("/me/locations", requireDoctorAuth, (req, res) => {
     res.status(404).json({ error: "Doctor not found", code: "DOCTOR_NOT_FOUND" });
     return;
   }
-  const body = req.body ?? {};
-  const name = String(body.name ?? "").trim();
-  const address = String(body.address ?? "").trim();
-  // City is optional: the consultorio is located by its address and map pin.
-  const city = optionalLocationCity(body.city);
-  if (!name || !address) {
-    res.status(400).json({
-      error: "name y address son requeridos",
-      code: "LOCATION_FIELDS_REQUIRED",
-    });
+  // Only name + address are required; city, phone and map coordinates are
+  // optional (without coordinates it just doesn't show in distance search).
+  const parsed = parseLocationInput(req.body, { partial: false });
+  if (!parsed.ok) {
+    res.status(400).json({ error: parsed.error, code: parsed.code });
     return;
   }
-  const lat =
-    body.lat === undefined || body.lat === null || body.lat === ""
-      ? undefined
-      : Number(body.lat);
-  const lng =
-    body.lng === undefined || body.lng === null || body.lng === ""
-      ? undefined
-      : Number(body.lng);
+  const v = parsed.value;
   const loc = {
     id: nextId("loc"),
     doctorId,
-    name,
-    address,
-    city,
-    lat: lat !== undefined && Number.isFinite(lat) ? lat : undefined,
-    lng: lng !== undefined && Number.isFinite(lng) ? lng : undefined,
-    phone: body.phone ? String(body.phone).trim() : undefined,
+    name: v.name!,
+    address: v.address!,
+    city: v.city,
+    lat: v.lat,
+    lng: v.lng,
+    phone: v.phone,
   };
   doc.locations = [...doc.locations, loc];
   res.status(201).json(loc);
@@ -588,28 +577,20 @@ doctorsRouter.put("/me/locations/:id", requireDoctorAuth, (req, res) => {
     res.status(404).json({ error: "Consultorio no encontrado", code: "LOCATION_NOT_FOUND" });
     return;
   }
-  const body = req.body ?? {};
-  const cur = doc.locations[idx]!;
-  const next = { ...cur };
-  if (typeof body.name === "string") next.name = body.name.trim() || cur.name;
-  if (typeof body.address === "string") next.address = body.address.trim();
-  if ("city" in body) next.city = optionalLocationCity(body.city);
-  if ("phone" in body) {
-    next.phone = body.phone ? String(body.phone).trim() : undefined;
+  const parsed = parseLocationInput(req.body, { partial: true });
+  if (!parsed.ok) {
+    res.status(400).json({ error: parsed.error, code: parsed.code });
+    return;
   }
-  if ("lat" in body) {
-    const lat =
-      body.lat === undefined || body.lat === null || body.lat === ""
-        ? undefined
-        : Number(body.lat);
-    next.lat = lat !== undefined && Number.isFinite(lat) ? lat : undefined;
-  }
-  if ("lng" in body) {
-    const lng =
-      body.lng === undefined || body.lng === null || body.lng === ""
-        ? undefined
-        : Number(body.lng);
-    next.lng = lng !== undefined && Number.isFinite(lng) ? lng : undefined;
+  const v = parsed.value;
+  const next = { ...doc.locations[idx]! };
+  if (v.name !== undefined) next.name = v.name;
+  if (v.address !== undefined) next.address = v.address;
+  if (v.hasCity) next.city = v.city;
+  if (v.hasPhone) next.phone = v.phone;
+  if (v.hasCoords) {
+    next.lat = v.lat;
+    next.lng = v.lng;
   }
   doc.locations[idx] = next;
   res.json(next);

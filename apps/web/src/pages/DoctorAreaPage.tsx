@@ -1200,14 +1200,6 @@ export function DoctorAreaPage() {
           {profileMsg && (
             <StatusMessage kind="success">{profileMsg}</StatusMessage>
           )}
-          <LocationsEditor
-            token={token}
-            locations={locations}
-            onChange={(locs) => {
-              if (locs.length < locations.length) void loadBlocks(token);
-              setLocations(locs);
-            }}
-          />
           <button
             type="submit"
             className="btn btn-primary"
@@ -1216,6 +1208,16 @@ export function DoctorAreaPage() {
             {profileBusy ? t("loading") : t("saveProfile")}
           </button>
         </form>
+        {/* Outside the profile form: consultorios save on their own, and a
+            nested form swallowed "Agregar consultorio" (page reload, nothing saved). */}
+        <LocationsEditor
+          token={token}
+          locations={locations}
+          onChange={(locs) => {
+            if (locs.length < locations.length) void loadBlocks(token);
+            setLocations(locs);
+          }}
+        />
       </section>
 
       

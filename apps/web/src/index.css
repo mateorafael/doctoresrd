@@ -1938,3 +1938,6 @@ textarea:focus {
     font-size: 16px;
   }
 }
+.location-no-coords { color: var(--warning, #b45309); margin-top: 0.2rem; }
+.location-coords-hint { margin: 0; }
+.location-coords-tools { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }

@@ -431,9 +431,10 @@ export const api = {
       name: string;
       address: string;
       city?: string;
-      phone?: string;
-      lat?: number;
-      lng?: number;
+      phone?: string | null;
+      /** null/omitted = no map location yet (not in distance search). */
+      lat?: number | null;
+      lng?: number | null;
     },
     token: string
   ) =>
@@ -449,9 +450,10 @@ export const api = {
       name: string;
       address: string;
       city?: string;
-      phone?: string;
-      lat?: number;
-      lng?: number;
+      phone?: string | null;
+      /** null clears the map location. */
+      lat?: number | null;
+      lng?: number | null;
     }>,
     token: string
   ) =>

@@ -370,6 +370,30 @@ export const dict = {
     locationUpdated: "Consultorio actualizado.",
     locationRemoved: "Consultorio eliminado.",
     confirmRemoveLocation: "¿Eliminar este consultorio y sus horarios asociados?",
+    locationAddedNoCoords:
+      "Consultorio agregado. Aún no tiene ubicación en el mapa: no aparecerá en búsquedas por distancia hasta que le agregues latitud y longitud (botón Editar).",
+    locationUpdatedNoCoords:
+      "Consultorio actualizado. Aún no tiene ubicación en el mapa: no aparecerá en búsquedas por distancia hasta que le agregues latitud y longitud.",
+    locationNoCoordsBadge: "Sin ubicación en el mapa: no aparece en búsquedas por distancia",
+    locationCoordsHint:
+      "Opcional. Sin latitud y longitud el consultorio se guarda igual, pero no aparecerá en búsquedas por distancia. Puedes pegar “18.4725, -69.9392” copiado de Google Maps (clic derecho sobre el lugar).",
+    useMyLocation: "Usar mi ubicación actual",
+    findOnGoogleMaps: "Buscar la dirección en Google Maps",
+    locationGeoDenied:
+      "No pudimos obtener tu ubicación (permiso denegado). Escribe las coordenadas o guarda el consultorio sin ellas.",
+    locationGeoUnavailable:
+      "No pudimos obtener tu ubicación. Escribe las coordenadas o guarda el consultorio sin ellas.",
+    locationGeoFilled: "Coordenadas completadas con tu ubicación actual. Revísalas antes de guardar.",
+    locationErrRequired: "Escribe el nombre y la dirección del consultorio.",
+    locationErrCoordsIncomplete:
+      "Escribe la latitud y la longitud juntas, o deja ambas vacías para guardar sin ubicación en el mapa.",
+    locationErrCoordsInvalid:
+      "Coordenadas inválidas: la latitud va de -90 a 90 y la longitud de -180 a 180 (ej.: 18.4725 y -69.9392).",
+    locationErrNotFound: "Ese consultorio ya no existe. Recarga la página.",
+    locationErrNetwork: "No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.",
+    locationErrSession: "Tu sesión expiró. Vuelve a iniciar sesión para guardar el consultorio.",
+    locationErrSave: "No se pudo guardar el consultorio. Inténtalo de nuevo.",
+    locationErrRemove: "No se pudo eliminar el consultorio. Inténtalo de nuevo.",
     blockTitle: "Bloquear horario",
     blockHint: "Bloquea días completos (vacaciones, congresos) o un rango de horas. Los pacientes no podrán reservar en ese tiempo.",
     blockFromDate: "Desde",
@@ -780,6 +804,30 @@ export const dict = {
     locationUpdated: "Location updated.",
     locationRemoved: "Location removed.",
     confirmRemoveLocation: "Remove this location and its associated slots?",
+    locationAddedNoCoords:
+      "Location added. It has no map location yet: it won't appear in distance searches until you add its latitude and longitude (Edit button).",
+    locationUpdatedNoCoords:
+      "Location updated. It has no map location yet: it won't appear in distance searches until you add its latitude and longitude.",
+    locationNoCoordsBadge: "No map location: not shown in distance searches",
+    locationCoordsHint:
+      "Optional. Without latitude and longitude the location is still saved, but it won't appear in distance searches. You can paste “18.4725, -69.9392” copied from Google Maps (right-click the place).",
+    useMyLocation: "Use my current location",
+    findOnGoogleMaps: "Find the address on Google Maps",
+    locationGeoDenied:
+      "We couldn't get your location (permission denied). Type the coordinates or save the location without them.",
+    locationGeoUnavailable:
+      "We couldn't get your location. Type the coordinates or save the location without them.",
+    locationGeoFilled: "Coordinates filled with your current location. Check them before saving.",
+    locationErrRequired: "Enter the location's name and address.",
+    locationErrCoordsIncomplete:
+      "Enter latitude and longitude together, or leave both empty to save without a map location.",
+    locationErrCoordsInvalid:
+      "Invalid coordinates: latitude goes from -90 to 90 and longitude from -180 to 180 (e.g. 18.4725 and -69.9392).",
+    locationErrNotFound: "That location no longer exists. Reload the page.",
+    locationErrNetwork: "Couldn't reach the server. Check your connection and try again.",
+    locationErrSession: "Your session expired. Log in again to save the location.",
+    locationErrSave: "Couldn't save the location. Please try again.",
+    locationErrRemove: "Couldn't remove the location. Please try again.",
     blockTitle: "Block time",
     blockHint: "Block whole days (vacation, conferences) or a range of hours. Patients won't be able to book during that time.",
     blockFromDate: "From",
