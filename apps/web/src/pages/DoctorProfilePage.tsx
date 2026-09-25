@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import { ScheduleWeekGrid } from "../components/ScheduleWeekGrid";
 import { StatusMessage } from "../components/StatusMessage";
+import { VerifiedSeal } from "../components/VerifiedSeal";
 import { useI18n } from "../i18n/context";
 import type { DictKey } from "../i18n/dict";
 import type { DoctorProfile, FeaturedTag, PracticeLocation, Review, Specialty } from "../types";
@@ -43,12 +44,14 @@ function DoctorPortrait({
   sizeClass = "",
   verified = false,
   sealLabel = "Verified",
+  sealTooltip = "This user has verified their exequátur",
 }: {
   name: string;
   photoUrl?: string;
   sizeClass?: string;
   verified?: boolean;
   sealLabel?: string;
+  sealTooltip?: string;
 }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -76,9 +79,7 @@ function DoctorPortrait({
         )}
       </div>
       {verified ? (
-        <span className="exequatur-seal" title={sealLabel} aria-label={sealLabel}>
-          ✓
-        </span>
+        <VerifiedSeal label={sealLabel} tooltip={sealTooltip} />
       ) : null}
     </div>
   );
@@ -266,6 +267,7 @@ export function DoctorProfilePage() {
                 photoUrl={doctor.photoUrl}
                 verified={doctor.verificationStatus === "verified"}
                 sealLabel={t("exequaturSeal")}
+                sealTooltip={t("exequaturSealTooltip")}
               />
               <div className="li-identity">
                 <h1>
