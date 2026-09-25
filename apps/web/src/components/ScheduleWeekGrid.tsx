@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../api/client";
 import { useI18n } from "../i18n/context";
-import type { PracticeLocation, Slot } from "../types";
+import type { PracticeLocation, ScheduleBlock, Slot } from "../types";
 import { formatTime } from "../utils/formatTime";
+import { findBlockForCell } from "../utils/scheduleBlocks";
 import { StatusMessage } from "./StatusMessage";
 
 const SLOT_MINUTES = 30;
@@ -38,7 +39,7 @@ function slotStartISO(day: Date, hour: number, minute: number): string {
   return x.toISOString();
 }
 
-type CellState = "off" | "open" | "booked";
+type CellState = "off" | "open" | "booked" | "blocked";
 
 type EditProps = {
   mode?: "edit";
@@ -51,6 +52,10 @@ type EditProps = {
   onSelectSlot?: never;
   hideLocationSelect?: never;
   compact?: boolean;
+  /** Doctor-blocked time: shown striped and cannot be toggled open. */
+  blocks?: ScheduleBlock[];
+  /** Change to force a reload (e.g. after bookings were cancelled). */
+  reloadKey?: number;
 };
 
 type BookProps = {
@@ -66,6 +71,8 @@ type BookProps = {
   hideLocationSelect?: boolean;
   compact?: boolean;
   token?: never;
+  blocks?: never;
+  reloadKey?: never;
 };
 
 export type ScheduleWeekGridProps = EditProps | BookProps;
@@ -132,6 +139,8 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
 
   const editToken = mode === "edit" ? (props as EditProps).token : "";
   const bookDoctorId = mode === "book" ? (props as BookProps).doctorId : "";
+  const blocks = mode === "edit" ? (props as EditProps).blocks ?? [] : [];
+  const reloadKey = mode === "edit" ? (props as EditProps).reloadKey ?? 0 : 0;
 
   const load = useCallback(async () => {
     if (!locationId) return;
@@ -188,15 +197,22 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
     } finally {
       setLoading(false);
     }
-  }, [mode, editToken, bookDoctorId, locationId, weekStart, weekEnd, t]);
+    // reloadKey: parent bumps it when bookings / blocks change.
+  }, [mode, editToken, bookDoctorId, locationId, weekStart, weekEnd, t, reloadKey]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
+  function blockAt(day: Date, hour: number, minute: number): ScheduleBlock | undefined {
+    if (mode !== "edit" || !blocks.length) return undefined;
+    return findBlockForCell(blocks, locationId, slotStartISO(day, hour, minute), SLOT_MINUTES);
+  }
+
   function cellState(day: Date, hour: number, minute: number): CellState {
     const key = slotStartISO(day, hour, minute);
     if (booked.has(key)) return "booked";
+    if (blockAt(day, hour, minute)) return "blocked";
     if (enabled.has(key)) return "open";
     return "off";
   }
@@ -205,6 +221,8 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
     if (mode !== "edit") return;
     const key = slotStartISO(day, hour, minute);
     if (booked.has(key)) return;
+    // Blocked time cannot be toggled open (unblock it first).
+    if (blockAt(day, hour, minute)) return;
     setEnabled((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
@@ -397,24 +415,35 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
                     );
                   }
 
+                  const blk = blockAt(d, row.hour, row.minute);
+                  const blockTitle = blk
+                    ? `${t("slotBlocked")}${blk.note ? ` — ${blk.note}` : ""}`
+                    : "";
                   return (
                     <td key={dateKeyUTC(d)}>
                       <button
                         type="button"
-                        className={`schedule-cell schedule-cell--${state}`}
-                        disabled={state === "booked" || loading}
-                        aria-pressed={state !== "off"}
+                        className={`schedule-cell schedule-cell--${state}${
+                          blk && state === "booked" ? " schedule-cell--booked-in-block" : ""
+                        }`}
+                        disabled={state === "booked" || state === "blocked" || loading}
+                        aria-pressed={state === "open" || state === "booked"}
                         title={
                           state === "booked"
-                            ? t("slotBookedLocked")
-                            : state === "open"
-                              ? t("slotEnabled")
-                              : t("slotDisabled")
+                            ? blk
+                              ? `${t("slotBookedInBlock")}${blk.note ? ` — ${blk.note}` : ""}`
+                              : t("slotBookedLocked")
+                            : state === "blocked"
+                              ? blockTitle
+                              : state === "open"
+                                ? t("slotEnabled")
+                                : t("slotDisabled")
                         }
                         onClick={() => toggleCell(d, row.hour, row.minute)}
                       >
                         <span className="visually-hidden">
                           {row.label} {dateKeyUTC(d)}
+                          {blk ? ` ${blockTitle}` : ""}
                         </span>
                       </button>
                     </td>
@@ -438,6 +467,11 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
           <span>
             <i className="schedule-swatch schedule-cell--booked" />{" "}
             {t("slotBookedLocked")}
+          </span>
+        ) : null}
+        {mode === "edit" ? (
+          <span>
+            <i className="schedule-swatch schedule-cell--blocked" /> {t("slotBlocked")}
           </span>
         ) : null}
         {mode === "book" ? (

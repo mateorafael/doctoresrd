@@ -42,6 +42,8 @@ import {
 } from "../services/reviewSecurity";
 import { calendarRouter } from "./calendar";
 import { bookingCancelRouter } from "./bookingCancel";
+import { scheduleBlocksRouter } from "./scheduleBlocks";
+import { deleteBlocksForLocation } from "../data/blockStore";
 
 export const doctorsRouter = Router();
 
@@ -49,6 +51,8 @@ export const doctorsRouter = Router();
 doctorsRouter.use(calendarRouter);
 // Doctor cancels a booking + patient email (Bearer doctor JWT)
 doctorsRouter.use(bookingCancelRouter);
+// Doctor blocks time (vacation, conference, hours) (Bearer doctor JWT)
+doctorsRouter.use(scheduleBlocksRouter);
 
 doctorsRouter.get("/", (req, res) => {
   const nameQ = (req.query.q ?? req.query.name)
@@ -545,6 +549,7 @@ doctorsRouter.delete("/me/locations/:id", requireDoctorAuth, (req, res) => {
   }
   doc.hours = doc.hours.filter((h) => h.locationId !== locId);
   deleteSlotsForLocation(doctorId, locId);
+  deleteBlocksForLocation(doctorId, locId);
   res.json({ ok: true, id: locId });
 });
 
@@ -625,6 +630,7 @@ doctorsRouter.put("/me/availability", requireDoctorAuth, (req, res) => {
     created: result.created,
     deleted: result.deleted,
     keptBooked: result.keptBooked,
+    skippedBlocked: result.skippedBlocked,
     openCount: result.slots.filter((s) => s.status === "open").length,
     hours: doc.hours.filter((h) => h.locationId === locationId),
     slots: result.slots.map((s) => ({

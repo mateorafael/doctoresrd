@@ -9,7 +9,7 @@ import {
 } from "../services/bookingCancellation";
 import { buildCancellationEmail } from "../services/bookingEmails";
 import { removeCalendarEventForBooking } from "../services/googleCalendar";
-import { sendMail } from "../services/mail";
+import { sendMail, type MailResult } from "../services/mail";
 
 export type CancelBookingResponse = {
   booking: import("@doctoresrd/shared").Booking;
@@ -32,18 +32,20 @@ function locationText(doctorId: string, locationId: string): string | undefined 
   return [loc.name, loc.address, loc.city].filter(Boolean).join(", ") || undefined;
 }
 
-export async function cancelBookingHandler(req: Request, res: Response): Promise<void> {
-  const doctorId = req.auth!.sub;
-  const result = cancelBooking(store, {
-    bookingId: String(req.params.id),
-    doctorId,
-    reason: req.body?.reason,
-  });
-  if (!result.ok) {
-    res.status(result.status).json({ error: result.error, code: result.code });
-    return;
-  }
-  const booking = result.booking;
+/** Current cancellation store (fake by default; swappable in tests). */
+export function getCancellationStore(): CancellationStore {
+  return store;
+}
+
+export type CancellationNotice = Omit<CancelBookingResponse, "booking">;
+
+/**
+ * After a doctor cancellation: email the patient (when mail is configured)
+ * and remove the Google Calendar event. Never throws.
+ */
+export async function notifyBookingCancelled(
+  booking: import("@doctoresrd/shared").Booking
+): Promise<CancellationNotice> {
   const doc = getDoctor(booking.doctorId);
   const frontend = getPrimaryFrontendUrl().replace(/\/$/, "");
 
@@ -58,16 +60,31 @@ export async function cancelBookingHandler(req: Request, res: Response): Promise
         reason: booking.cancellationReason,
         rebookUrl: `${frontend}/doctors/${encodeURIComponent(booking.doctorId)}`,
       })
-    ),
+    ).catch((): MailResult => ({ sent: false, reason: "send_failed" })),
     removeCalendarEventForBooking(booking),
   ]);
 
-  const body: CancelBookingResponse = {
-    booking,
+  return {
     emailSent: mail.sent,
     ...(mail.sent ? {} : { emailError: mail.reason }),
     calendar,
   };
+}
+
+export async function cancelBookingHandler(req: Request, res: Response): Promise<void> {
+  const doctorId = req.auth!.sub;
+  const result = cancelBooking(store, {
+    bookingId: String(req.params.id),
+    doctorId,
+    reason: req.body?.reason,
+  });
+  if (!result.ok) {
+    res.status(result.status).json({ error: result.error, code: result.code });
+    return;
+  }
+  const booking = result.booking;
+  const notice = await notifyBookingCancelled(booking);
+  const body: CancelBookingResponse = { booking, ...notice };
   res.json(body);
 }
 

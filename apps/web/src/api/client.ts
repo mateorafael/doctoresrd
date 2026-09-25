@@ -6,6 +6,9 @@ import type { PracticeLocation,
   CalendarConnectResult,
   CalendarStatus,
   CancelBookingResult,
+  CreateScheduleBlockResult,
+  ScheduleBlock,
+  ScheduleBlockRequest,
   Booking,
   DoctorProfile,
   DoctorSearchParams,
@@ -198,6 +201,38 @@ export const api = {
       token
     ),
 
+  getMyBlocks: (token: string) =>
+    request<ScheduleBlock[]>("/doctors/me/blocks", {}, token),
+
+  /** Validate a block and list upcoming bookings inside it (nothing is saved). */
+  previewBlock: (body: ScheduleBlockRequest, token: string) =>
+    request<{ conflicts: Booking[] }>(
+      "/doctors/me/blocks/preview",
+      { method: "POST", body: JSON.stringify(body) },
+      token
+    ),
+
+  createBlock: (
+    body: ScheduleBlockRequest & {
+      acknowledgeConflicts?: boolean;
+      cancelBookingIds?: string[];
+      cancellationReason?: string;
+    },
+    token: string
+  ) =>
+    request<CreateScheduleBlockResult>(
+      "/doctors/me/blocks",
+      { method: "POST", body: JSON.stringify(body) },
+      token
+    ),
+
+  deleteBlock: (blockId: string, token: string) =>
+    request<{ ok: boolean; id: string }>(
+      `/doctors/me/blocks/${encodeURIComponent(blockId)}`,
+      { method: "DELETE" },
+      token
+    ),
+
   getPendingReviews: (token: string) =>
     request<Review[]>("/doctors/me/reviews/pending", {}, token),
 
@@ -359,6 +394,7 @@ export const api = {
       created: number;
       deleted: number;
       keptBooked: number;
+      skippedBlocked?: number;
       openCount: number;
       slots: Slot[];
     }>("/doctors/me/availability", {

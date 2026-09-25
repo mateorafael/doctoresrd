@@ -33,6 +33,8 @@ export type BookingResult = BookingSuccess | BookingFailure;
 export interface BookingStore {
   findSlot(slotId: string): SlotRecord | undefined;
   markSlotBooked(slotId: string): SlotRecord | undefined;
+  /** True when the doctor has blocked this time (optional for older stores). */
+  isSlotBlocked?(slot: SlotRecord): boolean;
   createBooking(booking: Booking): Booking;
   nextBookingId(): string;
 }
@@ -113,6 +115,15 @@ export function createBooking(
       ok: false,
       code: "SLOT_NOT_OPEN",
       error: `Slot is not open (status: ${slot.status})`,
+      status: 409,
+    };
+  }
+
+  if (store.isSlotBlocked?.(slot)) {
+    return {
+      ok: false,
+      code: "SLOT_BLOCKED",
+      error: "Este horario no está disponible.",
       status: 409,
     };
   }

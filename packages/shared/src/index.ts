@@ -232,6 +232,7 @@ export type BookingErrorCode =
   | "SLOT_NOT_OPEN"
   | "SLOT_ALREADY_BOOKED"
   | "MISSING_PATIENT_FIELDS"
+  | "SLOT_BLOCKED"
   | "DOCTOR_NOT_FOUND";
 
 /** Normalize optional URL: trim, prepend https:// if no scheme; empty -> undefined. Throws on invalid. */
@@ -291,3 +292,22 @@ export {
   doctorSpeaksLanguage,
 } from "./languagesCatalog";
 export type { SpokenLanguage } from "./languagesCatalog";
+
+export {
+  MAX_SCHEDULE_BLOCK_DAYS,
+  MAX_SCHEDULE_BLOCK_NOTE_LENGTH,
+  parseBlockDate,
+  parseBlockTime,
+  validateScheduleBlockInput,
+  scheduleBlockIntervals,
+  scheduleBlockAppliesToLocation,
+  scheduleBlockCovers,
+  findCoveringBlock,
+  scheduleBlockEndsAt,
+} from "./scheduleBlocks";
+export type {
+  ScheduleBlock,
+  ScheduleBlockInput,
+  ScheduleBlockErrorCode,
+  ValidateScheduleBlockResult,
+} from "./scheduleBlocks";
