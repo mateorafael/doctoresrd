@@ -198,6 +198,19 @@ function scenarios(doctorId) {
       },
     },
     {
+      name: "admin-log",
+      run: async (p) => {
+        await loginVia(p, ADMIN_USER, ADMIN_PASSWORD);
+        await p.waitForURL(/\/admin/, { timeout: 15000 });
+        await settle(p);
+        await p.locator(".admin-tab").nth(2).click();
+        await settle(p);
+        // Expand the newest event to check the details box (request id, JSON) fits too.
+        await p.locator(".event-row__head").first().click().catch(() => {});
+        await p.waitForTimeout(200);
+      },
+    },
+    {
       name: "admin-doctor-detail",
       run: async (p) => {
         await loginVia(p, ADMIN_USER, ADMIN_PASSWORD);

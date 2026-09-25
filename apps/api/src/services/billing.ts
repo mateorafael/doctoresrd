@@ -55,6 +55,9 @@ import {
   lapseEndedSubscriptions,
   type StripeSubscriptionLike,
 } from "./subscriptionLifecycle";
+import { moduleLogger } from "../observability/logger";
+
+const log = moduleLogger("billing");
 
 export type BillingMode = "fake" | "stripe";
 
@@ -694,10 +697,7 @@ async function fetchSubscriptionRenewsAt(subscriptionId: string): Promise<string
     };
     return unixToIso(sub.items?.data?.[0]?.current_period_end ?? sub.current_period_end);
   } catch (err) {
-    console.warn(
-      "[billing] could not read subscription period:",
-      err instanceof Error ? err.message : String(err)
-    );
+    log.warn({ err: { message: err instanceof Error ? err.message : String(err) } }, "could not read subscription period");
     return null;
   }
 }

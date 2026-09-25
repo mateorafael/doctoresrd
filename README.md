@@ -415,6 +415,50 @@ curl -s -X POST http://localhost:3001/billing/boost -H "Authorization: Bearer $T
 ```
 
 
+## Observabilidad (Step 14)
+
+When something "randomly" fails, there are two places to look — both free, nothing to configure.
+
+### Where things are recorded
+
+| Where | Who | What |
+|-------|-----|------|
+| **Admin → Registro** (`/admin?tab=registro`) | Rafael (admin) | Important events in plain Spanish: citas creadas/canceladas, pagos (inicio, éxito, fallo), webhooks de Stripe (recibidos/rechazados), cambios de suscripción, exequátur enviado, impulsos comprados/vencidos, correos (enviado / falló / no enviado porque el correo no está configurado), Google Calendar (ok/falló), buscador de direcciones falló, reportes de problema, inicios de sesión fallidos, acciones del admin, errores del servidor y errores del navegador. |
+| **Railway → API service → Logs** | Developers | Every request as one JSON line (pino): `requestId`, `method`, `path` (no query string), `status`, `durationMs`, `userId` + `role`, `errorCode`; plus every Registro event and full stack traces for unexpected errors. Pretty (colored) lines locally in a terminal. |
+| **Admin home → "Salud del sistema"** | Rafael | API version (git commit), uptime, data mode (prueba en memoria vs base de datos), status of Stripe, correo, Google Calendar and the address search (from `/health`), and errors in the last 24 h. The **Registro** tab shows a red badge with the number of errors in the last 24 h. |
+
+Event types: `booking.created`, `booking.cancelled`, `payment.checkout_started`, `payment.succeeded`, `payment.failed`, `webhook.received`, `webhook.rejected`, `subscription.status_changed`, `verification.submitted`, `boost.purchased`, `boost.expired`, `mail.sent`, `mail.failed`, `mail.skipped_unconfigured`, `gcal.sync_ok`, `gcal.sync_failed`, `geocode.failed`, `report.created`, `auth.login_failed`, `admin.action`, `error.unhandled`, `client.error`. Levels: `info`, `warn` (aviso), `error`.
+
+**Storage.** Today (`USE_FAKE_DATA=true`) the Registro is an in-memory ring buffer of the last 5,000 events — it is cleared when Railway restarts or deploys. The Prisma model `EventLog` (table `event_logs`, migration `20260925160000_event_log`, additive) is ready: with `USE_FAKE_DATA=false` (Step 16) events are written to Postgres through the same repository (memory stays as fallback if the DB is down) and events older than **90 days** are pruned daily. Railway logs keep their own retention.
+
+### Tracing a request id
+
+1. Every API response has an `X-Request-Id` header (a caller-supplied `X-Request-Id` is reused if it is safe; otherwise a 12-character id is generated). Every error body is:
+
+   ```json
+   { "error": { "code": "SLOT_ALREADY_BOOKED", "message": "Alguien acaba de reservar este horario. Elige otro horario.", "requestId": "3f9a0b1c2d4e" }, "code": "SLOT_ALREADY_BOOKED" }
+   ```
+
+   `message` is always Spanish and user-friendly. Unexpected errors return `500 INTERNAL_ERROR` with a generic Spanish message that includes the code; the full stack goes only to the logs and the Registro (`error.unhandled`).
+2. The web app shows the code in server-error messages ("… (código: 3f9a0b1c2d4e)") and on the "Algo salió mal" screen ("Código del error: c-…").
+3. **Rafael:** paste the code in **Registro → Buscar**; expand the row to see details and copy the code.
+   **Developers:** search the code in Railway Logs (`requestId:"3f9a0b1c2d4e"`, or just the id) to get every log line of that request, or `GET /admin/events?q=<id>`.
+
+`GET /admin/events` (admin token) — `level=error,warn`, `type=<exact>` or prefix like `payment.`, `doctorId`, `q` (text / request id), `from` / `to` (`YYYY-MM-DD`, Dominican calendar days), `page`, `pageSize` (≤ 200). `GET /admin/events/summary` — errors/warnings in the last 24 h.
+
+### Browser errors
+
+A React error boundary shows a friendly screen ("Algo salió mal", reload, **Reportar problema** prefilled with the error code and page). `window.onerror`, unhandled promise rejections, the error boundary, and API calls that fail with 5xx are posted to `POST /client-errors` (public, 8 KB max, 10 per IP per 10 min + 300 per hour overall, max 10 per page load) and recorded as `client.error`.
+
+### What is redacted
+
+- Never logged or stored: passwords, tokens/JWTs, `Authorization` headers, cookies, Stripe signatures and keys, password-reset links, card numbers (Luhn check), API keys.
+- Emails are masked (`ma***@example.com`), phone numbers keep only the last 2 digits, URLs lose their query string and hash, long text is truncated.
+- Patient names/emails/phones are not put in events (booking events carry ids and times only). Client error reports keep only the page path, a scrubbed message/stack, the browser user agent and a salted IP hash prefix.
+- Failed logins record a masked username and a salted IP hash, at most 5 per IP per 15 minutes (then one "suppressed" note).
+
+Env (all optional): `LOG_LEVEL` (`info` default; `debug` also logs `/health` checks), `LOG_PRETTY=1|0` (force pretty/JSON). Railway provides `RAILWAY_GIT_COMMIT_SHA` automatically (shown as the version).
+
 ## Mobile layout check
 
 Phones (≤640px) get a menu button in the header, a 3-day view with a day strip in both week grids,
@@ -548,6 +592,9 @@ After DNS propagates, set API `FRONTEND_URL` to the canonical SPA origin (e.g. `
 | `GEOCODER` | Optional | Consultorio address → map pin provider: `nominatim` (default, OpenStreetMap, no key) or `google` |
 | `GOOGLE_MAPS_API_KEY` | Optional | Only for `GEOCODER=google` (Geocoding API); without it the API falls back to Nominatim |
 | `GEOCODER_CONTACT_EMAIL` | Optional | Contact sent to Nominatim in the User-Agent/`email` param (default `REPORTS_TO` or `rafaelarturomateo@gmail.com`) |
+| `LOG_LEVEL` | Optional | pino level: `info` (default), `debug`, `warn`… (Observabilidad) |
+| `LOG_PRETTY` | Optional | `1` = colored lines, `0` = JSON; default JSON on Railway (not a TTY) |
+| `RAILWAY_GIT_COMMIT_SHA` | Auto | Set by Railway; shown as the API version in `/health` and admin "Salud del sistema" |
 
 #### Web (Vercel)
 

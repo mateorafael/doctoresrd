@@ -319,3 +319,28 @@ model ProblemReport {
   @@index([resolved, createdAt])
   @@map("problem_reports")
 }
+
+/// Event log ("Registro" in /admin): business/integration events, redacted.
+/// Written through the EventRepository (src/observability/events.ts); pruned after 90 days.
+model EventLog {
+  id        String   @id
+  /// info | warn | error
+  level     String
+  /// booking.created, payment.failed, mail.skipped_unconfigured, client.error, …
+  type      String
+  /// Short Spanish summary for the admin.
+  summary   String
+  doctorId  String?
+  requestId String?
+  actorId   String?
+  actorRole String?
+  details   Json?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([level, createdAt])
+  @@index([type, createdAt])
+  @@index([doctorId, createdAt])
+  @@index([requestId])
+  @@map("event_logs")
+}

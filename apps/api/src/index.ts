@@ -1,116 +1,70 @@
 import "dotenv/config";
 import { useFakeData } from "./db/prisma";
-import cors from "cors";
-import express from "express";
-import path from "path";
+import { createApp } from "./app";
 import { getAllowedCorsOrigins } from "./config/origins";
-import { adminRouter } from "./routes/admin";
-import { authRouter } from "./routes/auth";
-import { googleCalendarCallbackHandler } from "./routes/calendar";
-import { bookingsRouter } from "./routes/bookings";
-import {
-  billingRouter,
-  billingWebhookHandler,
-} from "./routes/billing";
-import { doctorsRouter } from "./routes/doctors";
-import { geocodeRouter } from "./routes/geocode";
-import { reportsRouter } from "./routes/reports";
-import { reviewsRouter } from "./routes/reviews";
-import { specialtiesRouter } from "./routes/specialties";
-import { getBillingMode } from "./services/billing";
-import { getGeocodeService } from "./services/geocoding/service";
-import {
-  lapseEndedSubscriptions,
-  subscriptionLapseMiddleware,
-} from "./services/subscriptionLifecycle";
-import {
-  getGoogleCalendarMode,
-  getMissingGoogleEnv,
-} from "./services/googleCalendar";
 import { ensureAuthSeeded } from "./data/authStore";
+import { logger } from "./observability/logger";
+import { pruneOldEvents, recordEvent } from "./observability/events";
+import { getVersionInfo } from "./observability/version";
+import { getBillingMode } from "./services/billing";
+import { expireEndedBoosts } from "./services/boostExpiry";
+import { getGeocodeService } from "./services/geocoding/service";
+import { getGoogleCalendarMode, getMissingGoogleEnv } from "./services/googleCalendar";
 import { getMailMode, getMissingMailEnv } from "./services/mail";
+import { lapseEndedSubscriptions } from "./services/subscriptionLifecycle";
 
 ensureAuthSeeded();
 
 const PORT = Number(process.env.PORT) || 3001;
-const allowedOrigins = getAllowedCorsOrigins();
 
-const app = express();
-
-app.use(
-  cors({
-    origin(origin, callback) {
-      // Non-browser clients (curl, health checks) omit Origin.
-      if (!origin || allowedOrigins.includes(origin)) {
-        callback(null, true);
-        return;
-      }
-      callback(null, false);
+process.on("unhandledRejection", (reason) => {
+  logger.error({ err: reason }, "unhandled promise rejection");
+  recordEvent({
+    type: "error.unhandled",
+    summary: "Promesa rechazada sin manejar en el servidor",
+    details: {
+      message: reason instanceof Error ? reason.message : String(reason),
+      stack: reason instanceof Error ? (reason.stack ?? "").split("\n").slice(0, 8).join("\n") : undefined,
     },
-  })
-);
-
-// Canceled subscriptions whose paid period ended lapse before any read (profile hidden).
-app.use(subscriptionLapseMiddleware);
-
-// Stripe webhook needs raw body for signature verification
-app.post(
-  "/billing/webhook",
-  express.raw({ type: "application/json" }),
-  (req, res) => {
-    void billingWebhookHandler(req, res);
-  }
-);
-
-app.use(express.json({ limit: "8mb" }));
-app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
-
-app.get("/health", (_req, res) => {
-  res.json({
-    ok: true,
-    billingMode: getBillingMode(),
-    // Names only — never values.
-    googleCalendar: getGoogleCalendarMode(),
-    googleCalendarMissingEnv: getMissingGoogleEnv(),
-    mail: getMailMode(),
-    mailMissingEnv: getMissingMailEnv(),
-    reportsToConfigured: Boolean(process.env.REPORTS_TO?.trim()),
-    geocoder: getGeocodeService().providerName,
   });
 });
 
-app.use("/auth", authRouter);
-app.get("/auth/google/callback", (req, res) => {
-  void googleCalendarCallbackHandler(req, res);
+process.on("uncaughtException", (err) => {
+  logger.fatal({ err }, "uncaught exception; exiting");
+  // Let Railway restart the process (restartPolicyType = ON_FAILURE).
+  setTimeout(() => process.exit(1), 200).unref();
 });
-app.use("/doctors", doctorsRouter);
-app.use("/geocode", geocodeRouter);
-app.use("/bookings", bookingsRouter);
-app.use("/reviews", reviewsRouter);
-app.use("/reports", reportsRouter);
-app.use("/specialties", specialtiesRouter);
-app.use("/admin", adminRouter);
-app.use("/billing", billingRouter);
 
-// Also sweep periodically so lapses are logged even without traffic.
+const app = createApp();
+
+// Sweep periodically so lapses / expired boosts are recorded even without traffic.
 setInterval(() => {
   lapseEndedSubscriptions();
+  expireEndedBoosts();
 }, 60_000).unref();
 
+// Event log retention (DB mode only): prune events older than 90 days, daily.
+void pruneOldEvents();
+setInterval(() => void pruneOldEvents(), 24 * 60 * 60 * 1000).unref();
+
 app.listen(PORT, () => {
-  console.log(`API listening on http://localhost:${PORT}`);
-  console.log(`USE_FAKE_DATA=${useFakeData} (set false to use Postgres in later steps)`);
-  console.log(`BILLING_MODE=${getBillingMode()} (fake when STRIPE_SECRET_KEY empty)`);
-  console.log(`CORS allowed origins: ${allowedOrigins.join(", ")}`);
   const gcal = getGoogleCalendarMode();
-  console.log(
-    `GOOGLE_CALENDAR=${gcal}` +
-      (gcal === "configured" ? "" : ` (missing: ${getMissingGoogleEnv().join(", ")})`)
-  );
-  console.log(`GEOCODER=${getGeocodeService().providerName}`);
   const mail = getMailMode();
-  console.log(
-    `MAIL=${mail}` +
-      (mail === "configured" ? " (Resend)" : ` (missing: ${getMissingMailEnv().join(", ")}; emails are skipped)`)
+  const v = getVersionInfo();
+  logger.info(
+    {
+      port: PORT,
+      version: v.version,
+      dataMode: v.dataMode,
+      useFakeData,
+      billingMode: getBillingMode(),
+      corsOrigins: getAllowedCorsOrigins(),
+      googleCalendar: gcal,
+      googleCalendarMissingEnv: gcal === "configured" ? [] : getMissingGoogleEnv(),
+      geocoder: getGeocodeService().providerName,
+      mail,
+      mailMissingEnv: mail === "configured" ? [] : getMissingMailEnv(),
+    },
+    `API listening on http://localhost:${PORT} (version ${v.version}, ${v.dataMode} data)`
   );
 });

@@ -9,6 +9,9 @@
  *   key we fall back to Nominatim (logged) so geocoding never silently breaks.
  */
 import { DEFAULT_REPORTS_TO } from "../problemReports";
+import { moduleLogger } from "../../observability/logger";
+
+const log = moduleLogger("geocode");
 
 export type GeocodeResult = {
   /** Human-readable address (Spanish), without the trailing country name. */
@@ -163,9 +166,9 @@ export function createProviderFromEnv(env: NodeJS.ProcessEnv = process.env, fetc
   if (choice === "google") {
     const apiKey = env.GOOGLE_MAPS_API_KEY?.trim();
     if (apiKey) return createGoogleProvider({ apiKey, fetchImpl });
-    console.warn("[geocode] GEOCODER=google but GOOGLE_MAPS_API_KEY is empty; using Nominatim");
+    log.warn("GEOCODER=google but GOOGLE_MAPS_API_KEY is empty; using Nominatim");
   } else if (choice !== "nominatim") {
-    console.warn(`[geocode] unknown GEOCODER=${choice}; using Nominatim`);
+    log.warn(`unknown GEOCODER=${choice}; using Nominatim`);
   }
   return createNominatimProvider({
     fetchImpl,

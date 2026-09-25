@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AdminShell } from "./components/AdminShell";
+import { RouteErrorBoundary } from "./components/ErrorBoundary";
 import { Layout } from "./components/Layout";
 import { ReportProblemProvider } from "./components/ReportProblem";
 import { I18nProvider } from "./i18n/context";
@@ -14,6 +15,7 @@ export default function App() {
     <I18nProvider>
       <BrowserRouter>
         <ReportProblemProvider>
+        <RouteErrorBoundary>
         <Routes>
           {/* Admin is a separate app shell — not inside doctor Layout nav. */}
           <Route path="admin" element={<AdminShell />}>
@@ -27,6 +29,7 @@ export default function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
+        </RouteErrorBoundary>
         </ReportProblemProvider>
       </BrowserRouter>
     </I18nProvider>

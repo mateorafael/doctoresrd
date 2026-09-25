@@ -22,6 +22,8 @@ import type { PracticeLocation,
   Specialty,
 } from "../types";
 
+import { reportClientError } from "../utils/clientErrors";
+import type { AdminEventsPage, AdminEventsSummary } from "../utils/events";
 import type {
   ProblemReport,
   ProblemReportInput,
@@ -29,8 +31,60 @@ import type {
 
 export type AdminProblemReport = ProblemReport & { emailSent: boolean };
 
+export type SystemHealth = {
+  ok: boolean;
+  version: string;
+  commit: string | null;
+  startedAt?: string;
+  uptimeSeconds: number;
+  dataMode: "fake" | "database";
+  billingMode: "fake" | "stripe" | string;
+  stripeWebhookConfigured?: boolean;
+  googleCalendar: string;
+  googleCalendarMissingEnv?: string[];
+  mail: "configured" | "not_configured" | string;
+  mailMissingEnv?: string[];
+  geocoder: string;
+};
+
+export type AdminEventsParams = {
+  level?: string;
+  type?: string;
+  doctorId?: string;
+  q?: string;
+  /** YYYY-MM-DD (Dominican calendar day). */
+  from?: string;
+  to?: string;
+  page?: number;
+  pageSize?: number;
+};
+
 // `?.` so node:test (no Vite) can import this module; Vite still inlines the value.
 const API_URL = import.meta.env?.VITE_API_URL ?? "http://localhost:3001";
+
+/** Pull code/message/requestId out of old (`error: string`) and new (`error: {…}`) bodies. */
+export function parseApiErrorBody(
+  status: number,
+  body: ApiErrorBody | null | undefined,
+  headerRequestId?: string | null
+): { message: string; code?: string; requestId?: string } {
+  const b = body ?? {};
+  const obj = b.error && typeof b.error === "object" ? b.error : null;
+  const message =
+    (obj?.message ?? (typeof b.error === "string" ? b.error : undefined)) || `Request failed (${status})`;
+  const code = obj?.code ?? b.code;
+  const requestId = obj?.requestId ?? b.requestId ?? headerRequestId ?? undefined;
+  return { message, code: code ?? undefined, requestId: requestId ?? undefined };
+}
+
+/**
+ * User-facing text for an error: server errors (5xx / network) get the request id
+ * appended so Rafael can find it in /admin → Registro.
+ */
+export function withRequestId(message: string, status: number, requestId?: string): string {
+  if (!requestId || status < 500 || message.includes(requestId)) return message;
+  return `${message} (código: ${requestId})`;
+}
 
 export class ApiError extends Error {
   status: number;
@@ -38,12 +92,16 @@ export class ApiError extends Error {
   index?: number;
   /** Offending field name (e.g. "websiteUrl" for INVALID_URL). */
   field?: string;
+  /** Server request id (X-Request-Id), for support / Registro. */
+  requestId?: string;
 
-  constructor(status: number, body: ApiErrorBody) {
-    super(body.error ?? `Request failed (${status})`);
+  constructor(status: number, body: ApiErrorBody, headerRequestId?: string | null) {
+    const parsed = parseApiErrorBody(status, body, headerRequestId);
+    super(withRequestId(parsed.message, status, parsed.requestId));
     this.name = "ApiError";
     this.status = status;
-    this.code = body.code;
+    this.code = parsed.code;
+    this.requestId = parsed.requestId;
     this.index = typeof body.index === "number" ? body.index : undefined;
     this.field = typeof body.field === "string" ? body.field : undefined;
   }
@@ -70,7 +128,10 @@ async function request<T>(
     res = await fetch(`${API_URL}${path}`, { ...options, headers });
   } catch {
     throw new ApiError(0, {
-      error: "Network error — is the API running?",
+      error: {
+        code: "NETWORK_ERROR",
+        message: "No pudimos conectar con el servidor. Revisa tu conexión e intenta de nuevo.",
+      },
       code: "NETWORK_ERROR",
     });
   }
@@ -86,7 +147,17 @@ async function request<T>(
   }
 
   if (!res.ok) {
-    throw new ApiError(res.status, (data as ApiErrorBody) ?? {});
+    const err = new ApiError(res.status, (data as ApiErrorBody) ?? {}, res.headers.get("X-Request-Id"));
+    if (res.status >= 500) {
+      reportClientError({
+        kind: "api",
+        message: `${options.method ?? "GET"} ${path.split("?")[0]} → ${res.status} ${err.code ?? ""}`.trim(),
+        apiPath: path,
+        status: res.status,
+        requestId: err.requestId,
+      });
+    }
+    throw err;
   }
   return data as T;
 }
@@ -519,4 +590,27 @@ export const api = {
       { method: "PATCH", body: JSON.stringify({ resolved }) },
       token
     ),
+
+  /** Public /health: version, uptime, data mode, integration status (names only). */
+  getHealth: () => request<SystemHealth>("/health"),
+
+  /** Registro (admin): newest first, filters + pagination. */
+  listAdminEvents: (token: string, params: AdminEventsParams = {}) =>
+    request<AdminEventsPage>(
+      `/admin/events${qs({
+        level: params.level,
+        type: params.type,
+        doctorId: params.doctorId,
+        q: params.q,
+        from: params.from,
+        to: params.to,
+        page: params.page,
+        pageSize: params.pageSize,
+      })}`,
+      {},
+      token
+    ),
+
+  getAdminEventsSummary: (token: string) =>
+    request<AdminEventsSummary>("/admin/events/summary", {}, token),
 };

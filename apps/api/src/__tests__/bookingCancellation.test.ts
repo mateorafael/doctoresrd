@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { resetEventsForTests } from "../observability/events";
 import { describe, it, beforeEach, afterEach } from "node:test";
 import type { Server } from "node:http";
 import express from "express";
@@ -280,27 +281,23 @@ describe("doctor cancels a booking", () => {
   it("missing email config: cancellation still works, emailSent=false (not_configured)", async () => {
     const calls = mockResend();
     const b = makeBooking();
-    const warnings: string[] = [];
-    const origWarn = console.warn;
-    console.warn = (...args: unknown[]) => {
-      warnings.push(args.map(String).join(" "));
-    };
-    try {
-      await withApp(async (base) => {
-        const { status, json } = await cancel(base, b.id, tokenFor("doc-1"));
-        assert.equal(status, 200);
-        assert.equal(json.booking.status, "cancelled");
-        assert.equal(json.emailSent, false);
-        assert.equal(json.emailError, "not_configured");
-      });
-    } finally {
-      console.warn = origWarn;
-    }
+    const events = resetEventsForTests();
+    await withApp(async (base) => {
+      const { status, json } = await cancel(base, b.id, tokenFor("doc-1"));
+      assert.equal(status, 200);
+      assert.equal(json.booking.status, "cancelled");
+      assert.equal(json.emailSent, false);
+      assert.equal(json.emailError, "not_configured");
+    });
     assert.equal(calls.length, 0, "no HTTP call when not configured");
     assert.equal(fakeBookingStore.findSlot(b.slotId)?.status, "open");
-    const log = warnings.join("\n");
+    // Step 14: the skip is recorded in the Registro (and the structured log), without the patient email.
+    const skipped = events.all().find((e) => e.type === "mail.skipped_unconfigured");
+    assert.ok(skipped, "mail.skipped_unconfigured recorded");
+    const log = JSON.stringify(events.all());
     assert.match(log, /RESEND_API_KEY/);
-    assert.ok(!log.includes("pedro.paciente@example.com"), "no patient email in logs");
+    assert.ok(!log.includes("pedro.paciente@example.com"), "no patient email in the Registro");
+    assert.ok(events.all().some((e) => e.type === "booking.cancelled" && e.doctorId === "doc-1"));
   });
 
   it("provider error: emailSent=false (send_failed), cancellation still succeeds", async () => {

@@ -12,6 +12,19 @@ import {
 } from "../data/reportStore";
 import { requireAdminAuth } from "../middleware/auth";
 import { adminResolveVerification, getAdminPlanInfo } from "../services/billing";
+import {
+  addDaysToDateKey,
+  dateKeyFromInput,
+  drDayStart,
+  isEventLevel,
+  type EventLevel,
+} from "@doctoresrd/shared";
+import { getEventsSummary, queryEvents, recordEvent, type EventQuery } from "../observability/events";
+import { maskEmail } from "../observability/redact";
+
+function adminAction(summary: string, doctorId: string | null, details: Record<string, unknown>): void {
+  recordEvent({ type: "admin.action", summary, doctorId, details });
+}
 
 export const adminRouter = Router();
 
@@ -58,9 +71,18 @@ adminRouter.patch("/doctors/:id", (req, res) => {
   try {
     if (typeof req.body?.active === "boolean") {
       doc.active = req.body.active;
+      adminAction(
+        `Admin ${req.body.active ? "activó" : "desactivó"} a ${doc.name}`,
+        doc.id,
+        { action: "set_active", active: req.body.active }
+      );
     }
     if (typeof req.body?.email === "string") {
       updateDoctorEmail(req.params.id, req.body.email);
+      adminAction(`Admin cambió el correo de ${doc.name}`, doc.id, {
+        action: "change_email",
+        email: maskEmail(req.body.email),
+      });
     }
     res.json(adminDoctorRow(getDoctor(req.params.id)!));
   } catch (err) {
@@ -82,7 +104,9 @@ adminRouter.patch("/doctors/:id", (req, res) => {
  */
 adminRouter.delete("/doctors/:id", (req, res) => {
   try {
+    const name = getDoctor(req.params.id)?.name ?? req.params.id;
     deleteDoctorAccount(req.params.id);
+    adminAction(`Admin borró la cuenta de ${name}`, req.params.id, { action: "delete_doctor" });
     res.json({ ok: true, deleted: req.params.id });
   } catch (err) {
     const code = (err as { code?: string }).code;
@@ -97,6 +121,11 @@ adminRouter.delete("/doctors/:id", (req, res) => {
 adminRouter.post("/doctors/:id/password-reset", (req, res) => {
   try {
     const result = createPasswordReset(req.params.id);
+    adminAction(
+      `Admin generó un enlace para restablecer la contraseña de ${getDoctor(req.params.id)?.name ?? req.params.id}`,
+      req.params.id,
+      { action: "password_reset" }
+    );
     res.json({
       ok: true,
       mode: "fake",
@@ -137,6 +166,11 @@ adminRouter.patch("/verifications/:doctorId", (req, res) => {
   }
   try {
     const doc = adminResolveVerification(req.params.doctorId, action);
+    adminAction(
+      `Admin ${action === "approve" ? "aprobó" : "rechazó"} el exequátur de ${doc.name}`,
+      doc.id,
+      { action: `verification_${action}`, exequaturNumber: doc.exequaturNumber ?? null }
+    );
     res.json(adminDoctorRow(doc));
   } catch (err) {
     const code = (err as { code?: string }).code;
@@ -163,5 +197,64 @@ adminRouter.patch("/reports/:id", (req, res) => {
     res.status(404).json({ error: "Report not found", code: "REPORT_NOT_FOUND" });
     return;
   }
+  adminAction(
+    req.body.resolved ? "Admin marcó un reporte como resuelto" : "Admin reabrió un reporte",
+    null,
+    { action: req.body.resolved ? "report_resolved" : "report_reopened", reportId: report.id }
+  );
   res.json(toAdminProblemReport(report));
+});
+
+/** Parse a date filter: "YYYY-MM-DD" is a Dominican calendar day; else an ISO instant. */
+export function parseEventDate(raw: unknown, endOfDay: boolean): Date | undefined {
+  if (typeof raw !== "string" || !raw.trim()) return undefined;
+  const v = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+    const key = dateKeyFromInput(v);
+    if (!key) return undefined;
+    return drDayStart(endOfDay ? addDaysToDateKey(key, 1) : key);
+  }
+  const t = Date.parse(v);
+  return Number.isFinite(t) ? new Date(t) : undefined;
+}
+
+/** Build an EventQuery from GET /admin/events query params. */
+export function eventQueryFromParams(q: Record<string, unknown>): EventQuery {
+  const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
+  const levels = (str(q.level) ?? "")
+    .split(",")
+    .map((l) => l.trim())
+    .filter(isEventLevel) as EventLevel[];
+  return {
+    levels: levels.length ? levels : undefined,
+    type: str(q.type)?.slice(0, 60),
+    doctorId: str(q.doctorId)?.slice(0, 80),
+    requestId: str(q.requestId)?.slice(0, 100),
+    q: str(q.q)?.slice(0, 200),
+    from: parseEventDate(q.from, false),
+    to: parseEventDate(q.to, true),
+    page: Number(q.page) || 1,
+    pageSize: Number(q.pageSize) || undefined,
+  };
+}
+
+/**
+ * Registro: GET /admin/events?level=error,warn&type=payment.&doctorId=&q=&from=YYYY-MM-DD&to=YYYY-MM-DD&page=1&pageSize=50
+ * Newest first. `type` is exact or a prefix ending in ".".
+ */
+adminRouter.get("/events", async (req, res, next) => {
+  try {
+    res.json(await queryEvents(eventQueryFromParams(req.query as Record<string, unknown>)));
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** Counts for the tab badge and the "Salud del sistema" card. */
+adminRouter.get("/events/summary", async (_req, res, next) => {
+  try {
+    res.json(await getEventsSummary());
+  } catch (err) {
+    next(err);
+  }
 });

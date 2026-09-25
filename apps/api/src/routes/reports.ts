@@ -10,6 +10,9 @@ import {
   submitProblemReport,
 } from "../services/problemReports";
 import { getClientIp, hashClientIp } from "../services/reviewSecurity";
+import { moduleLogger } from "../observability/logger";
+
+const log = moduleLogger("reports");
 
 export const reportsRouter = Router();
 
@@ -41,7 +44,7 @@ reportsRouter.post("/", async (req, res) => {
   // Bots fill the hidden field: pretend success, store/email nothing.
   if (isProblemReportHoneypotHit(req.body)) {
     reportRateLimiter.record(ipHash);
-    console.warn("[reports] honeypot hit; report dropped");
+    log.warn("honeypot hit; report dropped");
     res.status(201).json({ ok: true, message: REPORT_SUCCESS_MESSAGE });
     return;
   }

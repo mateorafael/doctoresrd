@@ -21,6 +21,10 @@ import {
 import type { AuthPayload } from "../middleware/auth";
 import { escapeHtml, isValidEmail, sendMail, type MailMessage } from "./mail";
 import { SlidingWindowRateLimiter } from "./rateLimit";
+import { recordEvent } from "../observability/events";
+import { moduleLogger } from "../observability/logger";
+
+const log = moduleLogger("reports");
 
 export const DEFAULT_REPORTS_TO = "rafaelarturomateo@gmail.com";
 export const REPORTS_PER_IP_PER_HOUR = 5;
@@ -115,13 +119,17 @@ export async function submitProblemReport(
     ...(meta.auth ? { userId: meta.auth.sub, userRole: meta.auth.role } : {}),
     ...(meta.submitterIpHash ? { submitterIpHash: meta.submitterIpHash } : {}),
   });
+  recordEvent({
+    type: "report.created",
+    summary: `Nuevo reporte de problema: ${problemReportTypeLabel(report.type, "es")}`,
+    doctorId: meta.auth?.role === "doctor" ? meta.auth.sub : null,
+    details: { reportId: report.id, reportType: report.type, pageUrl: report.pageUrl ?? null },
+  });
   try {
     const result = await sendMail(buildProblemReportEmail(report));
     report.emailSent = result.sent;
   } catch (err) {
-    console.warn(
-      `[reports] email failed for ${report.id}: ${err instanceof Error ? err.name : "error"}`
-    );
+    log.warn({ reportId: report.id, errName: err instanceof Error ? err.name : "error" }, "report email failed");
     report.emailSent = false;
   }
   return report;

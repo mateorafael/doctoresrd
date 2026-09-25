@@ -3,6 +3,8 @@ import { getDoctor, isPubliclyListed } from "../data/fake";
 import { fakeBookingStore } from "../data/slotStore";
 import { createBooking } from "../services/bookingService";
 import { syncBookingToCalendar } from "../services/googleCalendar";
+import { recordEvent } from "../observability/events";
+import { formatDrDateTime } from "@doctoresrd/shared";
 
 export const bookingsRouter = Router();
 
@@ -43,6 +45,19 @@ bookingsRouter.post("/", (req, res) => {
     });
     return;
   }
+
+  const doc = getDoctor(result.booking.doctorId);
+  recordEvent({
+    type: "booking.created",
+    summary: `Nueva cita con ${doc?.name ?? result.booking.doctorId} para el ${formatDrDateTime(result.booking.start, "es")}`,
+    doctorId: result.booking.doctorId,
+    details: {
+      bookingId: result.booking.id,
+      slotId: result.booking.slotId,
+      locationId: result.booking.locationId,
+      start: result.booking.start,
+    },
+  });
 
   // Best-effort Google Calendar event; booking succeeds even if this fails.
   void syncBookingToCalendar(result.booking).catch(() => undefined);

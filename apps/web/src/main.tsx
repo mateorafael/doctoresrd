@@ -2,6 +2,10 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./index.css";
+import { installClientErrorReporter } from "./utils/clientErrors";
+
+// Browser errors → POST /client-errors → /admin → Registro (no personal data).
+installClientErrorReporter();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
