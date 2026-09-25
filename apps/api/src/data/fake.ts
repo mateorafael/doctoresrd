@@ -198,7 +198,7 @@ export const doctors: DoctorProfile[] = [
     verificationStatus: "none",
     bio: "Pediatra neonatóloga enfocada en cuidado integral infantil.",
     education: ["MD UNPHU", "Neonatology Fellowship"],
-    languages: ["es", "en"],
+    languages: ["es", "en", "pt"],
     locations: locations.filter((l) => l.doctorId === "doc-3"),
     hours: hours.filter((h) => h.locationId === "loc-4"),
   },

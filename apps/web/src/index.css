@@ -1356,3 +1356,209 @@ textarea:focus {
 .block-list-item p {
   margin: 0;
 }
+
+/* ── Language combobox / picker (full world catalog) ─────────────────── */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+  min-width: 0;
+}
+.field-hint {
+  font-weight: 400;
+}
+.lang-combo {
+  position: relative;
+  min-width: 0;
+}
+.lang-combo__input {
+  width: 100%;
+  padding-right: 2rem;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.lang-combo.is-open .lang-combo__input {
+  cursor: text;
+}
+.lang-combo.has-clear .lang-combo__input {
+  padding-right: 3.6rem;
+}
+.lang-combo__chevron {
+  position: absolute;
+  right: 0.65rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  font-size: 0.85rem;
+  pointer-events: none;
+}
+.lang-combo.is-open .lang-combo__chevron {
+  transform: translateY(-50%) rotate(180deg);
+}
+.lang-combo__clear {
+  position: absolute;
+  right: 1.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1.75rem;
+  height: 1.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.lang-combo__clear:hover,
+.lang-combo__clear:focus-visible {
+  background: var(--primary-soft);
+  color: var(--primary-hover);
+}
+.lang-combo__list {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: min(18rem, 50vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  margin: 0;
+  padding: 0.3rem 0;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow-lg);
+  font-weight: 400;
+}
+.lang-combo__group {
+  position: sticky;
+  top: -0.3rem;
+  padding: 0.45rem 0.75rem 0.25rem;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.lang-combo__option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 2.25rem;
+  padding: 0.35rem 0.75rem;
+  cursor: pointer;
+  color: var(--text);
+}
+.lang-combo__option.is-active {
+  background: var(--primary-soft);
+  color: var(--primary-hover);
+}
+.lang-combo__option.is-selected {
+  font-weight: 600;
+}
+.lang-combo__option.is-selected::after {
+  content: "✓";
+  color: var(--primary);
+}
+.lang-combo__option.is-any {
+  color: var(--muted);
+}
+.lang-combo__code {
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+}
+.lang-combo__empty {
+  padding: 0.6rem 0.75rem;
+  color: var(--muted);
+}
+
+.lang-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.lang-picker__empty {
+  margin: 0;
+  font-weight: 400;
+}
+.lang-chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.lang-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  max-width: 100%;
+  padding: 0.2rem 0.2rem 0.2rem 0.7rem;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  border: 1px solid #fed7aa;
+  color: var(--primary-hover);
+  font-weight: 600;
+  font-size: 0.88rem;
+}
+.lang-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lang-chip__remove {
+  flex-shrink: 0;
+  width: 1.6rem;
+  height: 1.6rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.lang-chip__remove:hover,
+.lang-chip__remove:focus-visible {
+  background: #fed7aa;
+}
+
+/* Public profile: language names, not codes */
+.li-chip-list--names li {
+  text-transform: none;
+}
+
+@media (pointer: coarse), (max-width: 520px) {
+  /* 16px keeps iOS Safari from zooming into the field; bigger tap targets. */
+  .lang-combo__input {
+    font-size: 16px;
+  }
+  .lang-combo__option {
+    min-height: 2.75rem;
+  }
+  .lang-chip__remove {
+    width: 2rem;
+    height: 2rem;
+  }
+  .lang-combo__clear {
+    width: 2rem;
+    height: 2rem;
+    right: 1.6rem;
+  }
+}

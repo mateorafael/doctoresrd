@@ -3,7 +3,7 @@ import {
   countReviewTags,
   featuredReviewTags,
   doctorSpeaksLanguage,
-  normalizeLanguageCode,
+  sanitizeLanguageList,
   DEFAULT_SEARCH_RADIUS_MILES,
   isUnlimitedSearchRadius,
 } from "@doctoresrd/shared";
@@ -304,15 +304,9 @@ doctorsRouter.post("/me/profile", requireDoctorAuth, (req, res) => {
       .map((x: string) => x.trim())
       .filter(Boolean);
   }
-  if (Array.isArray(updates.languages)) {
-    doc.languages = updates.languages
-      .map((x: unknown) => normalizeLanguageCode(String(x)))
-      .filter(Boolean);
-  } else if (typeof updates.languages === "string") {
-    doc.languages = updates.languages
-      .split(",")
-      .map((x: string) => normalizeLanguageCode(x))
-      .filter(Boolean);
+  if (Array.isArray(updates.languages) || typeof updates.languages === "string") {
+    // Codes from the picker (or legacy comma text): alias → code, de-duplicated.
+    doc.languages = sanitizeLanguageList(updates.languages);
   }
   if (Array.isArray(updates.locations)) {
     doc.locations = updates.locations.map((loc: Record<string, unknown>, i: number) => {

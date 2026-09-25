@@ -288,10 +288,19 @@ export type { ReviewTagId, TagCount } from "./reviewTags";
 
 export {
   LANGUAGE_CATALOG,
+  PINNED_LANGUAGE_CODES,
+  MAX_DOCTOR_LANGUAGES,
+  foldLanguageText,
   normalizeLanguageCode,
+  findLanguage,
+  isKnownLanguage,
+  languageLabel,
+  sanitizeLanguageList,
   doctorSpeaksLanguage,
+  languageOptions,
+  filterLanguageOptions,
 } from "./languagesCatalog";
-export type { SpokenLanguage } from "./languagesCatalog";
+export type { SpokenLanguage, LanguageUiLang, LanguageOption } from "./languagesCatalog";
 
 export {
   MAX_SCHEDULE_BLOCK_DAYS,
