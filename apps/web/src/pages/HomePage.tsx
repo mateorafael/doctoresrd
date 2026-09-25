@@ -137,11 +137,13 @@ export function HomePage() {
     return lang === "es" ? `${n} millas` : `${n} miles`;
   }
 
+  // Before any search the page is just the search card, centered in the hero area.
+  const idle = !hasSearched && !loading;
+
   return (
-    <div className="page">
-      <h1>{t("searchTitle")}</h1>
-      <p className="muted">{t("tagline")}</p>
-      <p className="muted small">{t("locationPromptHint")}</p>
+    <div className={`page home-page${idle ? " home-page--idle" : ""}`}>
+      {/* Item 21: the search card speaks for itself; keep a heading for screen readers / SEO. */}
+      <h1 className="visually-hidden">{t("searchTitle")}</h1>
 
       <form className="filters card" onSubmit={onSubmit}>
         <div className="filter-grid">
@@ -236,22 +238,6 @@ export function HomePage() {
           </button>
         </div>
       </form>
-
-      {!hasSearched && !loading && (
-        <section className="home-hero" aria-label={t("homeHeroTitle")}>
-          <div className="home-hero-icon" aria-hidden>
-            ✚
-          </div>
-          <h2>{t("homeHeroTitle")}</h2>
-          <p className="home-hero-lead">{t("homeHeroLead")}</p>
-          <ul className="home-hero-features">
-            <li>{t("homeHeroFeature1")}</li>
-            <li>{t("homeHeroFeature2")}</li>
-            <li>{t("homeHeroFeature3")}</li>
-          </ul>
-          <p className="home-hero-hint">{t("homeHeroHint")}</p>
-        </section>
-      )}
 
       {hasSearched && (
         <section aria-live="polite" className="search-results" ref={resultsRef}>

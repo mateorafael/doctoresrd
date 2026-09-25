@@ -40,3 +40,15 @@ export function cancelResultMessageKey(
 export function fillTemplate(template: string, values: Record<string, string>): string {
   return template.replace(/\{(\w+)\}/g, (m, k: string) => values[k] ?? m);
 }
+
+/**
+ * After a successful cancel from Mis reservas the freed slot must show as open again right away:
+ * reload the schedule blocks and bump the week grid's reloadKey so it refetches its slots.
+ */
+export function refreshAfterCancel(deps: {
+  reloadBlocks: () => void;
+  bumpGridReloadKey: () => void;
+}): void {
+  deps.reloadBlocks();
+  deps.bumpGridReloadKey();
+}
