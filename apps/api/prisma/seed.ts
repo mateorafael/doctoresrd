@@ -94,8 +94,8 @@ async function main() {
       publicationsUrl: "https://pubmed.ncbi.nlm.nih.gov/?term=Maria+Fernandez+cardiology",
       bio: "Cardióloga intervencionista con 15 años de experiencia en Santo Domingo.",
       education: [
-        "MD Universidad Autónoma de Santo Domingo",
-        "Fellowship Mount Sinai",
+        { institution: "Universidad Autónoma de Santo Domingo (UASD)", title: "Doctora en Medicina", startYear: 2000, endYear: 2006 },
+        { institution: "Hospital Mount Sinai, Nueva York", title: "Fellowship en Cardiología intervencionista", startYear: 2008, endYear: 2011 },
       ],
       specialtyId: cardiology.id,
       subspecialtyId: "sub-interventional",
@@ -166,7 +166,10 @@ async function main() {
       websiteUrl: "https://dermabeautysantiago.do",
       instagramUrl: "https://www.instagram.com/drluiscabrera",
       bio: "Especialista en dermatología clínica y cosmética.",
-      education: ["MD PUCMM", "Residency Hospital Regional"],
+      education: [
+        { institution: "Pontificia Universidad Católica Madre y Maestra (PUCMM)", title: "Doctor en Medicina" },
+        { institution: "Hospital Regional Universitario José María Cabral y Báez", title: "Residencia en Dermatología" },
+      ],
       specialtyId: dermatology.id,
       subspecialtyId: "sub-cosmetic-derm",
       languages: ["es", "ht"],

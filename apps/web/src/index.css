@@ -1736,3 +1736,139 @@ textarea:focus {
   font-weight: 600;
   color: var(--primary-hover);
 }
+
+/* ── Formación (education): public list + Doctor Area editor ─────────── */
+.li-edu-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.li-edu-institution {
+  font-weight: 700;
+}
+.li-edu-title {
+  color: var(--text);
+}
+.edu-editor {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.edu-editor legend {
+  padding: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.edu-editor-hint {
+  margin: 0;
+}
+.edu-rows {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.edu-row {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.65rem 0.75rem 0.75rem;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  min-width: 0;
+}
+.edu-row--invalid {
+  border-color: var(--danger, #dc2626);
+  box-shadow: 0 0 0 1px var(--danger, #dc2626);
+}
+.edu-row input[aria-invalid="true"] {
+  border-color: var(--danger, #dc2626);
+}
+.edu-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.edu-row-num {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.edu-row-actions {
+  display: flex;
+  gap: 0.3rem;
+}
+.edu-icon-btn {
+  width: 2rem;
+  height: 2rem;
+  display: grid;
+  place-items: center;
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  cursor: pointer;
+}
+.edu-icon-btn:hover:not(:disabled) {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.edu-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.edu-icon-btn--remove {
+  font-size: 1.25rem;
+}
+.edu-icon-btn--remove:hover:not(:disabled) {
+  border-color: var(--danger, #dc2626);
+  color: var(--danger, #dc2626);
+}
+.edu-row-years {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+  align-items: end;
+}
+.edu-row input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.edu-editor-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+.edu-add-btn span {
+  font-size: 1.15rem;
+  line-height: 1;
+}
+@media (pointer: coarse), (max-width: 520px) {
+  .edu-row input {
+    font-size: 16px;
+  }
+  .edu-icon-btn {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+  .edu-add-btn {
+    width: 100%;
+  }
+}

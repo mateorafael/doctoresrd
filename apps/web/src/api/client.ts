@@ -25,12 +25,14 @@ const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3001";
 export class ApiError extends Error {
   status: number;
   code?: string;
+  index?: number;
 
   constructor(status: number, body: ApiErrorBody) {
     super(body.error ?? `Request failed (${status})`);
     this.name = "ApiError";
     this.status = status;
     this.code = body.code;
+    this.index = typeof body.index === "number" ? body.index : undefined;
   }
 }
 

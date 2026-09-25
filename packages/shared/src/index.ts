@@ -1,5 +1,6 @@
 /** Shared types and utilities for DoctoresRD monorepo. */
 import type { Gender } from "./gender";
+import type { EducationEntry } from "./education";
 
 export const APP_NAME = "DoctoresRD" as const;
 
@@ -99,7 +100,8 @@ export const BOOST_DURATION_MS = 24 * 60 * 60 * 1000;
 
 export type DoctorProfile = DoctorSummary & {
   bio?: string;
-  education: string[];
+  /** Formación: ordered entries (institution + title + optional years). */
+  education: EducationEntry[];
   languages: string[];
   locations: PracticeLocation[];
   hours: WeeklyHours[];
@@ -326,3 +328,13 @@ export type {
 
 export { GENDERS, isGender, parseGenderInput } from "./gender";
 export type { Gender, ParseGenderResult } from "./gender";
+export {
+  EDUCATION_MAX_ENTRIES,
+  EDUCATION_INSTITUTION_MAX_LENGTH,
+  EDUCATION_TITLE_MAX_LENGTH,
+  EDUCATION_MIN_YEAR,
+  educationMaxYear,
+  parseEducationInput,
+  coerceEducation,
+} from "./education";
+export type { EducationEntry, EducationErrorCode, ParseEducationResult } from "./education";

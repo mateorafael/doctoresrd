@@ -1,4 +1,7 @@
 /** Frontend types mirroring @doctoresrd/shared API shapes. */
+import type { EducationEntry } from "./utils/education";
+
+export type { EducationEntry };
 
 /** Doctor gender: only female or male (null = not specified). */
 export type Gender = "female" | "male";
@@ -73,7 +76,8 @@ export type FeaturedTag = {
 
 export type DoctorProfile = DoctorSummary & {
   bio?: string;
-  education: string[];
+  /** Formación: ordered entries. Mirrors @doctoresrd/shared EducationEntry. */
+  education: EducationEntry[];
   languages: string[];
   locations: PracticeLocation[];
   hours: WeeklyHours[];
@@ -141,6 +145,8 @@ export type BookingErrorCode =
 export type ApiErrorBody = {
   error?: string;
   code?: BookingErrorCode | string;
+  /** Offending list index for list validation errors (e.g. education rows). */
+  index?: number;
 };
 
 export type SlotGenerateResult = {

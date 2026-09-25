@@ -74,8 +74,8 @@ model Doctor {
   publicationsUrl      String?
   instagramUrl         String?
   bio                  String?
-  /// School / education entries (e.g. MD school, fellowship)
-  education            String[]       @default([])
+  /// Formación: ordered JSON list of { institution, title?, startYear?, endYear? }
+  education            Json           @default("[]")
   specialtyId          String
   specialty            Specialty      @relation(fields: [specialtyId], references: [id])
   subspecialtyId       String?

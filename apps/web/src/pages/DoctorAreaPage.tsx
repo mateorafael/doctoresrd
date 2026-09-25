@@ -13,6 +13,15 @@ import { ScheduleWeekGrid } from "../components/ScheduleWeekGrid";
 import { ScheduleBlocksPanel } from "../components/ScheduleBlocksPanel";
 import { LocationsEditor } from "../components/LocationsEditor";
 import { LanguagePicker } from "../components/LanguageCombobox";
+import { EducationEditor } from "../components/EducationEditor";
+import {
+  draftRowsToEducation,
+  educationErrorMessage,
+  educationToDraftRows,
+  isEducationErrorCode,
+  newEducationRow,
+  type EducationDraftRow,
+} from "../utils/educationDraft";
 import { useI18n } from "../i18n/context";
 import {
   BoostPaymentNotice,
@@ -91,7 +100,8 @@ export function DoctorAreaPage() {
   const [locations, setLocations] = useState<PracticeLocation[]>([]);
   const [showGenerateAdvanced, setShowGenerateAdvanced] = useState(false);
   const [bio, setBio] = useState("");
-  const [educationText, setEducationText] = useState("");
+  const [educationRows, setEducationRows] = useState<EducationDraftRow[]>(() => [newEducationRow()]);
+  const [educationErrRow, setEducationErrRow] = useState<number | null>(null);
   const [languages, setLanguages] = useState<string[]>([]);
   const [gender, setGender] = useState<Gender | null>(doctor?.gender ?? null);
   const [specialties, setSpecialties] = useState<Specialty[]>([]);
@@ -425,7 +435,7 @@ export function DoctorAreaPage() {
       void loadCalendar(token);
       void api.getMyProfile(token).then((full) => {
         setBio(full.bio ?? "");
-        setEducationText((full.education ?? []).join("\n"));
+        setEducationRows(educationToDraftRows(full.education));
         setLanguages(sanitizeLanguageList(full.languages ?? []));
         setPhotoUrl(full.photoUrl ?? "");
         setCoverUrl(full.coverUrl ?? "");
@@ -492,15 +502,23 @@ export function DoctorAreaPage() {
   async function onSaveProfile(e: FormEvent) {
     e.preventDefault();
     if (!token) return;
-    setProfileBusy(true);
     setProfileErr(null);
     setProfileMsg(null);
+    const edu = draftRowsToEducation(educationRows);
+    if (!edu.ok) {
+      setEducationErrRow(edu.rowIndex ?? null);
+      setProfileErr(educationErrorMessage(edu.code, edu.rowIndex, t));
+      return;
+    }
+    setEducationErrRow(null);
+    setProfileBusy(true);
     try {
       const updated = await api.updateMyProfile(
-        { name, city, websiteUrl, publicationsUrl, instagramUrl, bio, gender, education: educationText, languages, specialtyId, subspecialtyId },
+        { name, city, websiteUrl, publicationsUrl, instagramUrl, bio, gender, education: edu.entries, languages, specialtyId, subspecialtyId },
         token
       );
       setDoctor(updated);
+      setEducationRows(educationToDraftRows(updated.education));
       try {
         localStorage.setItem(DOCTOR_SUMMARY_KEY, JSON.stringify(updated));
         notifyDoctorAuthChanged();
@@ -509,6 +527,11 @@ export function DoctorAreaPage() {
       }
       setProfileMsg(t("profileSaved"));
     } catch (err) {
+      if (err instanceof ApiError && isEducationErrorCode(err.code)) {
+        setEducationErrRow(err.index ?? null);
+        setProfileErr(educationErrorMessage(err.code, err.index, t));
+        return;
+      }
       setProfileErr(err instanceof ApiError ? err.message : t("errorGeneric"));
     } finally {
       setProfileBusy(false);
@@ -1138,15 +1161,14 @@ export function DoctorAreaPage() {
             {t("about")}
             <textarea rows={3} value={bio} onChange={(e) => setBio(e.target.value)} />
           </label>
-          <label>
-            {t("education")}
-            <textarea
-              rows={3}
-              placeholder={t("educationHint")}
-              value={educationText}
-              onChange={(e) => setEducationText(e.target.value)}
-            />
-          </label>
+          <EducationEditor
+            rows={educationRows}
+            onChange={(rows) => {
+              setEducationRows(rows);
+              if (educationErrRow !== null) setEducationErrRow(null);
+            }}
+            errorRow={educationErrRow}
+          />
           <div className="field">
             <label htmlFor="profile-languages">{t("languages")}</label>
             <LanguagePicker
