@@ -41,11 +41,14 @@ import {
   toPublicReview,
 } from "../services/reviewSecurity";
 import { calendarRouter } from "./calendar";
+import { bookingCancelRouter } from "./bookingCancel";
 
 export const doctorsRouter = Router();
 
 // Google Calendar connect/disconnect (Bearer doctor JWT)
 doctorsRouter.use(calendarRouter);
+// Doctor cancels a booking + patient email (Bearer doctor JWT)
+doctorsRouter.use(bookingCancelRouter);
 
 doctorsRouter.get("/", (req, res) => {
   const nameQ = (req.query.q ?? req.query.name)

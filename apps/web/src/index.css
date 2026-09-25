@@ -1204,3 +1204,58 @@ textarea:focus {
   white-space: nowrap;
   border: 0;
 }
+
+/* Doctor Area — booking cancellation */
+.badge-cancelled {
+  background: #fef3f2;
+  color: var(--danger);
+  border: 1px solid #fecdca;
+}
+.badge-booking {
+  background: #f1f5f9;
+  color: var(--text);
+  border: 1px solid var(--border);
+  text-transform: none;
+  font-size: 0.75rem;
+}
+.booking-row-cancelled td {
+  color: var(--muted);
+}
+.btn-danger {
+  background: #fff;
+  border-color: #fecdca;
+  color: var(--danger);
+}
+.btn-danger:hover:not(:disabled) {
+  background: #fef3f2;
+  text-decoration: none;
+}
+.btn-danger-solid {
+  background: var(--danger);
+  color: #fff;
+}
+.btn-danger-solid:hover:not(:disabled) {
+  background: #912018;
+  text-decoration: none;
+}
+.cancel-booking-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  border-radius: 8px;
+  padding: 0.85rem;
+}
+.cancel-booking-panel p {
+  margin: 0;
+}
+.cancel-booking-panel textarea {
+  min-height: 4.5rem;
+  resize: vertical;
+}
+.cancel-booking-actions {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}

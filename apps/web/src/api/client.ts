@@ -5,6 +5,7 @@ import type { PracticeLocation,
   BillingStatus,
   CalendarConnectResult,
   CalendarStatus,
+  CancelBookingResult,
   Booking,
   DoctorProfile,
   DoctorSearchParams,
@@ -189,6 +190,13 @@ export const api = {
 
   getMyBookings: (token: string) =>
     request<Booking[]>("/doctors/me/bookings", {}, token),
+
+  cancelMyBooking: (bookingId: string, reason: string, token: string) =>
+    request<CancelBookingResult>(
+      `/doctors/me/bookings/${encodeURIComponent(bookingId)}/cancel`,
+      { method: "POST", body: JSON.stringify({ reason }) },
+      token
+    ),
 
   getPendingReviews: (token: string) =>
     request<Review[]>("/doctors/me/reviews/pending", {}, token),

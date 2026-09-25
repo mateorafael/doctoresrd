@@ -21,6 +21,7 @@ import {
   getMissingGoogleEnv,
 } from "./services/googleCalendar";
 import { ensureAuthSeeded } from "./data/authStore";
+import { getMailMode, getMissingMailEnv } from "./services/mail";
 
 ensureAuthSeeded();
 
@@ -61,6 +62,8 @@ app.get("/health", (_req, res) => {
     // Names only — never values.
     googleCalendar: getGoogleCalendarMode(),
     googleCalendarMissingEnv: getMissingGoogleEnv(),
+    mail: getMailMode(),
+    mailMissingEnv: getMissingMailEnv(),
   });
 });
 
@@ -84,5 +87,10 @@ app.listen(PORT, () => {
   console.log(
     `GOOGLE_CALENDAR=${gcal}` +
       (gcal === "configured" ? "" : ` (missing: ${getMissingGoogleEnv().join(", ")})`)
+  );
+  const mail = getMailMode();
+  console.log(
+    `MAIL=${mail}` +
+      (mail === "configured" ? " (Resend)" : ` (missing: ${getMissingMailEnv().join(", ")}; emails are skipped)`)
   );
 });

@@ -103,8 +103,31 @@ export function consumeOAuthState(
   return { doctorId: payload.sub };
 }
 
+/** bookingId → Google Calendar event id (so a cancellation can delete it). */
+const bookingEventIds = new Map<string, { doctorId: string; eventId: string; fake?: boolean }>();
+
+export function setBookingEventId(
+  bookingId: string,
+  doctorId: string,
+  eventId: string,
+  fake?: boolean
+): void {
+  bookingEventIds.set(bookingId, { doctorId, eventId, fake });
+}
+
+export function getBookingEventId(
+  bookingId: string
+): { doctorId: string; eventId: string; fake?: boolean } | undefined {
+  return bookingEventIds.get(bookingId);
+}
+
+export function clearBookingEventId(bookingId: string): void {
+  bookingEventIds.delete(bookingId);
+}
+
 /** Test helper — wipe all connections/states. */
 export function resetCalendarStoreForTests(): void {
   connections.clear();
   usedStateNonces.clear();
+  bookingEventIds.clear();
 }
