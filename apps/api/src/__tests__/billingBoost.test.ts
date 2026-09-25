@@ -14,8 +14,8 @@ import {
 import { isBoostActive } from "../services/boostFairness";
 
 describe("fakeBoost pricing and expiry", () => {
-  it("sets boostExpiresAt to now+24h and charges RD$100", () => {
-    const doc = getDoctor("doc-4");
+  it("sets boostExpiresAt to now+72h and charges RD$500", () => {
+    const doc = getDoctor("doc-3");
     assert.ok(doc);
     // reset
     doc.isBoosted = false;
@@ -23,7 +23,7 @@ describe("fakeBoost pricing and expiry", () => {
 
     // Relative to the real clock: getDoctorBillingStatus checks expiry against Date.now().
     const now = new Date(Math.floor(Date.now() / 1000) * 1000);
-    const status = fakeBoost("doc-4", now);
+    const status = fakeBoost("doc-3", now);
     const expectedExpiry = computeBoostExpiry(now).toISOString();
 
     assert.equal(status.isBoosted, true);
@@ -39,7 +39,19 @@ describe("fakeBoost pricing and expiry", () => {
     assert.ok(ev);
     const payload = ev!.payload as { amount?: number; currency?: string };
     assert.equal(payload.amount, BOOST_AMOUNT_DOP);
+    assert.equal(payload.amount, 500);
     assert.equal(payload.currency, "DOP");
+    assert.equal(BOOST_DURATION_MS, 72 * 60 * 60 * 1000, "3 days");
+    doc.isBoosted = false;
+    doc.boostExpiresAt = null;
+  });
+
+  it("is refused without an active plan (PLAN_REQUIRED)", () => {
+    const doc = getDoctor("doc-5");
+    assert.ok(doc);
+    assert.notEqual(doc.subscriptionStatus, "active");
+    assert.throws(() => fakeBoost("doc-5"), (err: { code?: string }) => err.code === "PLAN_REQUIRED");
+    assert.equal(doc.isBoosted, false);
   });
 
   it("billing status reports inactive after expiry", () => {

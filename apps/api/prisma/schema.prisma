@@ -93,8 +93,16 @@ model Doctor {
   /// none | pending | verified | rejected
   verificationStatus   String         @default("none")
   licenseVerifiedUntil DateTime?
-  /// none | active | past_due | canceled
+  /// none | active | past_due | canceled (item 20: public only with an active plan)
   subscriptionStatus   String         @default("none")
+  /// DoctoresRD plan interval: monthly (RD$500) | yearly (RD$5,400); null = no plan
+  planInterval         String?
+  /// End of the current paid period (next renewal, or end date while cancel-pending)
+  subscriptionRenewsAt DateTime?
+  /// Doctor canceled: no more charges, stays public until subscriptionRenewsAt
+  subscriptionCancelAtPeriodEnd Boolean @default(false)
+  /// Renewal payment failed: public until this date, then inactive
+  paymentGraceUntil    DateTime?
   /// Google Calendar OAuth refresh token (server-only; never expose to clients)
   googleCalendarRefreshToken String?
   googleCalendarEmail        String?

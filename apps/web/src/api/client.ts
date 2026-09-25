@@ -1,4 +1,6 @@
 import type { PracticeLocation,
+  AdminDoctorRow,
+  PlanInterval,
   ApiErrorBody,
   AuthTokenResponse,
   BillingCheckoutResult,
@@ -119,7 +121,12 @@ export const api = {
       })}`
     ),
 
-  getDoctor: (id: string) => request<DoctorProfile>(`/doctors/${id}`),
+  /**
+   * Public profile. Pass the doctor's own token (or an admin token) to still see an
+   * inactive profile (no active plan): the API then returns it with `inactive: true`.
+   */
+  getDoctor: (id: string, token?: string | null) =>
+    request<DoctorProfile>(`/doctors/${id}`, {}, token),
 
   getSlots: (
     doctorId: string,
@@ -133,8 +140,8 @@ export const api = {
       })}`
     ),
 
-  getReviews: (doctorId: string) =>
-    request<Review[]>(`/doctors/${doctorId}/reviews`),
+  getReviews: (doctorId: string, token?: string | null) =>
+    request<Review[]>(`/doctors/${doctorId}/reviews`, {}, token),
 
   createBooking: (body: {
     doctorId: string;
@@ -177,10 +184,18 @@ export const api = {
   getBillingStatus: (token: string) =>
     request<BillingStatus>("/billing/status", {}, token),
 
-  subscribe: (token: string) =>
+  /**
+   * Buy the DoctoresRD plan (item 20): monthly RD$500 or yearly RD$5,400. Includes the
+   * exequátur verification, so the exequátur number goes along (required unless the
+   * verification is already pending/verified).
+   */
+  subscribe: (
+    token: string,
+    body: { plan: PlanInterval; exequaturNumber?: string; specialtyId?: string }
+  ) =>
     request<BillingCheckoutResult>(
       "/billing/subscribe",
-      { method: "POST", body: JSON.stringify({}) },
+      { method: "POST", body: JSON.stringify(body) },
       token
     ),
 
@@ -300,20 +315,18 @@ export const api = {
       token
     ),
 
-  verifyExequatur: (
+  /** (Re)send the exequátur for review — free, included in the active plan. */
+  resubmitVerification: (
     token: string,
     body: { exequaturNumber: string; specialtyId: string }
   ) =>
     request<{
-      mode: string;
-      amount: number;
-      currency: string;
       verificationStatus: string;
-      exequaturNumber: string;
-      exequaturSpecialtyId: string;
+      exequaturNumber: string | null;
+      exequaturSpecialtyId: string | null;
       message: string;
     }>(
-      "/billing/verify-exequatur",
+      "/billing/verification",
       { method: "POST", body: JSON.stringify(body) },
       token
     ),
@@ -325,10 +338,10 @@ export const api = {
     }),
 
   listAdminDoctors: (token: string) =>
-    request<DoctorSummary[]>("/admin/doctors", {}, token),
+    request<AdminDoctorRow[]>("/admin/doctors", {}, token),
 
   getAdminDoctor: (token: string, doctorId: string) =>
-    request<DoctorSummary>(`/admin/doctors/${doctorId}`, {}, token),
+    request<AdminDoctorRow>(`/admin/doctors/${doctorId}`, {}, token),
 
   adminUpdateDoctor: (
     token: string,

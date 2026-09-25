@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import { ScheduleWeekGrid } from "../components/ScheduleWeekGrid";
 import { StatusMessage } from "../components/StatusMessage";
+import { ProfileUnavailable, isProfileUnavailableCode } from "../components/ProfileUnavailable";
 import { useI18n } from "../i18n/context";
 import type { DictKey } from "../i18n/dict";
 import type { Booking, DoctorProfile, Slot, Specialty } from "../types";
@@ -29,6 +30,7 @@ export function BookingPage() {
   const [slots, setSlots] = useState<Slot[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
 
   const [selectedSlotId, setSelectedSlotId] = useState(preSlot);
   const [activeLocId, setActiveLocId] = useState("");
@@ -67,7 +69,11 @@ export function BookingPage() {
       setSlots(slotList);
       setActiveLocId((prev) => prev || doc.locations[0]?.id || "");
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t("errorGeneric"));
+      if (e instanceof ApiError && e.status === 404 && isProfileUnavailableCode(e.code)) {
+        setUnavailable(true);
+      } else {
+        setError(e instanceof ApiError ? e.message : t("errorGeneric"));
+      }
     } finally {
       setLoading(false);
     }
@@ -126,6 +132,10 @@ export function BookingPage() {
         <StatusMessage kind="loading">{t("loading")}</StatusMessage>
       </div>
     );
+  }
+
+  if (unavailable) {
+    return <ProfileUnavailable t={t} />;
   }
 
   if (error || !doctor) {

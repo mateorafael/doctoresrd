@@ -156,7 +156,10 @@ describe("cancel at period end (fake mode)", () => {
   it("fake subscribe → cancel keeps the subscribe date's renewal as the end", async () => {
     const d = getDoctor("doc-4")!;
     d.subscriptionStatus = "past_due";
-    const sub = await call("POST", "/billing/subscribe", tokenFor("doc-4"));
+    const sub = await call("POST", "/billing/subscribe", tokenFor("doc-4"), {
+      plan: "monthly",
+      exequaturNumber: "4444",
+    });
     assert.equal(sub.status, 200);
     const renewsAt = sub.json.status.subscriptionRenewsAt;
     const res = await cancel("doc-4");

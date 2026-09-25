@@ -3,8 +3,9 @@
  *
  * A doctor who cancels keeps an *active* subscription until the end of the period
  * already paid (SubscriptionRecord.renewsAt, flagged cancelAtPeriodEnd). Once that
- * date passes the subscription lapses to "canceled", which hides the profile through
- * the existing gating (isPubliclyListed requires subscriptionStatus === "active").
+ * date passes the subscription lapses to "canceled", which makes the profile inactive
+ * through the existing gating (isPubliclyListed requires an active plan; past_due only
+ * during the payment grace period, see planGrace.ts).
  *
  * Lapse is applied lazily (before every API request, see subscriptionLapseMiddleware)
  * and by a periodic sweep, so it holds in fake mode and when a Stripe
@@ -12,7 +13,9 @@
  * below keep the record in sync with the Stripe subscription.
  */
 import type { NextFunction, Request, Response } from "express";
+import { PLAN_PAYMENT_GRACE_DAYS, type PlanInterval } from "@doctoresrd/shared";
 import { getDoctor } from "../data/fake";
+import { getPaymentGraceUntil, setPaymentGraceUntil } from "../data/planGrace";
 import {
   findDoctorIdByStripeSubscription,
   getSubscriptionRecord,
@@ -53,6 +56,7 @@ function endSubscription(
   if (!doc) return;
   const rec = getSubscriptionRecord(doctorId);
   doc.subscriptionStatus = "canceled";
+  setPaymentGraceUntil(doctorId, null);
   setSubscriptionRecord(doctorId, {
     cancelAtPeriodEnd: false,
     renewsAt: null,
@@ -116,9 +120,23 @@ export type StripeSubscriptionLike = {
   cancel_at_period_end?: boolean | null;
   cancel_at?: number | null;
   current_period_end?: number | null;
-  items?: { data?: Array<{ current_period_end?: number | null }> } | null;
+  items?: {
+    data?: Array<{
+      current_period_end?: number | null;
+      price?: { recurring?: { interval?: string | null } | null } | null;
+    }>;
+  } | null;
   metadata?: Record<string, string> | null;
 };
+
+/** Plan interval from the subscription's price (year → yearly), else its metadata. */
+export function planFromStripeSubscription(sub: StripeSubscriptionLike): PlanInterval | null {
+  const interval = sub.items?.data?.[0]?.price?.recurring?.interval;
+  if (interval === "year") return "yearly";
+  if (interval === "month") return "monthly";
+  const meta = sub.metadata?.plan;
+  return meta === "yearly" || meta === "monthly" ? meta : null;
+}
 
 /** Stripe subscription status → DoctoresRD subscriptionStatus (null = leave as is). */
 export function mapStripeSubscriptionStatus(
@@ -220,8 +238,22 @@ export function applyStripeSubscriptionUpdated(
   const renewsAt = (cancelPending ? cancelAt : null) ?? periodEnd ?? existing.renewsAt ?? null;
 
   if (mapped) doc.subscriptionStatus = mapped;
-  if (mapped === "active") doc.active = true;
+  if (mapped === "active") {
+    doc.active = true;
+    setPaymentGraceUntil(doctorId, null);
+  } else if (mapped === "past_due" && sub.status === "unpaid") {
+    // Stripe gave up retrying: no more grace, the profile is inactive now.
+    setPaymentGraceUntil(doctorId, new Date().toISOString());
+  } else if (mapped === "past_due" && !getPaymentGraceUntil(doctorId)) {
+    // Renewal payment failing: public for the grace period, then inactive.
+    setPaymentGraceUntil(
+      doctorId,
+      new Date(Date.now() + PLAN_PAYMENT_GRACE_DAYS * 24 * 60 * 60 * 1000).toISOString()
+    );
+  }
+  const plan = planFromStripeSubscription(sub);
   setSubscriptionRecord(doctorId, {
+    ...(plan ? { plan } : {}),
     cancelAtPeriodEnd: cancelPending,
     renewsAt,
     cancelRequestedAt: cancelPending ? existing.cancelRequestedAt ?? new Date().toISOString() : null,

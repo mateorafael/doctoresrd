@@ -90,23 +90,57 @@ export type DoctorSummary = {
   licenseVerifiedUntil?: string | null;
 };
 
-/** Fee (Dominican pesos) for exequátur verification. */
-export const EXEQUATUR_VERIFY_AMOUNT_DOP = 500;
+/**
+ * DoctoresRD plan (item 20): ONE recurring plan that makes the profile public and
+ * includes the exequátur verification (the verified seal still needs admin approval).
+ * Replaces the old RD$200/month subscription + separate RD$500 verification fee.
+ */
+export type PlanInterval = "monthly" | "yearly";
 
-/** Monthly doctor subscription fee (Dominican pesos). */
-export const MONTHLY_SUBSCRIPTION_AMOUNT_DOP = 200;
+export const PLAN_INTERVALS: readonly PlanInterval[] = ["monthly", "yearly"] as const;
 
-/** Listing boost fee (Dominican pesos) per day — RD$100.00 DOP. */
-export const BOOST_AMOUNT_DOP = 100;
+/** Monthly plan (Dominican pesos), charged every month until canceled. */
+export const PLAN_MONTHLY_AMOUNT_DOP = 500;
+
+/** Yearly plan discount vs. 12 monthly payments. */
+export const PLAN_YEARLY_DISCOUNT_PERCENT = 10;
+
+/** Yearly plan: 12 × RD$500 = RD$6,000 minus 10% = RD$5,400, charged every year. */
+export const PLAN_YEARLY_AMOUNT_DOP =
+  (PLAN_MONTHLY_AMOUNT_DOP * 12 * (100 - PLAN_YEARLY_DISCOUNT_PERCENT)) / 100;
+
+export const PLAN_AMOUNT_DOP: Record<PlanInterval, number> = {
+  monthly: PLAN_MONTHLY_AMOUNT_DOP,
+  yearly: PLAN_YEARLY_AMOUNT_DOP,
+};
+
+/** Stripe Price lookup_keys (created on first use when missing; see README). */
+export const PLAN_STRIPE_LOOKUP_KEYS: Record<PlanInterval, string> = {
+  monthly: "plan_monthly_dop_500",
+  yearly: "plan_yearly_dop_5400",
+};
+
+export function isPlanInterval(v: unknown): v is PlanInterval {
+  return v === "monthly" || v === "yearly";
+}
 
 /**
- * Stripe minor units for RD$100.00 DOP (centavos).
- * Configure STRIPE_PRICE_BOOST as a one-time DOP price of 100.00 (unit_amount 10000).
+ * Days a plan whose renewal payment failed stays public (Stripe keeps retrying).
+ * After that the profile goes inactive until the payment succeeds.
  */
-export const BOOST_AMOUNT_STRIPE_CENTAVOS = 10000;
+export const PLAN_PAYMENT_GRACE_DAYS = 7;
 
-/** Boost duration from purchase/activation (24 hours). */
-export const BOOST_DURATION_MS = 24 * 60 * 60 * 1000;
+/** Listing boost ("impulso"): RD$500, one-time payment, lasts 3 days. */
+export const BOOST_AMOUNT_DOP = 500;
+
+/** Stripe minor units for RD$500.00 DOP (centavos). */
+export const BOOST_AMOUNT_STRIPE_CENTAVOS = BOOST_AMOUNT_DOP * 100;
+
+/** Boost duration from purchase/activation: 3 days (72 hours). */
+export const BOOST_DURATION_HOURS = 72;
+export const BOOST_DURATION_MS = BOOST_DURATION_HOURS * 60 * 60 * 1000;
+
+export const BOOST_STRIPE_LOOKUP_KEY = "boost_3d_dop_500";
 
 export type DoctorProfile = DoctorSummary & {
   bio?: string;

@@ -1,12 +1,19 @@
 import { Router, type Request, type Response } from "express";
 import { requireDoctorAuth } from "../middleware/auth";
 import {
+  PLAN_AMOUNT_DOP,
+  PLAN_MONTHLY_AMOUNT_DOP,
+  PLAN_YEARLY_DISCOUNT_PERCENT,
+  BOOST_AMOUNT_DOP,
+  BOOST_DURATION_HOURS,
+} from "@doctoresrd/shared";
+import {
   cancelSubscription,
-  fakeVerifyExequatur,
   getBillingMode,
   getDoctorBillingStatus,
   handleStripeWebhook,
   reactivateSubscription,
+  resubmitVerification,
   startBoostCheckout,
   startSubscribeCheckout,
 } from "../services/billing";
@@ -65,11 +72,38 @@ billingRouter.post("/subscribe", requireDoctorAuth, async (req, res) => {
     `${getPrimaryFrontendUrl()}/doctor?billing=cancel`;
 
   try {
-    const result = await startSubscribeCheckout(doctorId, successUrl, cancelUrl);
+    const result = await startSubscribeCheckout(doctorId, successUrl, cancelUrl, {
+      plan: req.body?.plan,
+      exequaturNumber: req.body?.exequaturNumber,
+      specialtyId: req.body?.specialtyId,
+    });
     res.json(result);
   } catch (err) {
-    sendBillingError(res, err, { message: "Subscribe failed", code: "BILLING_ERROR" });
+    sendBillingError(
+      res,
+      err,
+      { message: "Subscribe failed", code: "BILLING_ERROR" },
+      ["INVALID_PLAN", "MISSING_FIELDS", "INVALID_SPECIALTY"]
+    );
   }
+});
+
+/** Public price list (item 20) so clients never hard-code a stale price. */
+billingRouter.get("/plans", (_req, res) => {
+  res.json({
+    currency: "DOP",
+    plans: {
+      monthly: { amount: PLAN_AMOUNT_DOP.monthly, interval: "month" },
+      yearly: {
+        amount: PLAN_AMOUNT_DOP.yearly,
+        interval: "year",
+        fullPrice: PLAN_MONTHLY_AMOUNT_DOP * 12,
+        discountPercent: PLAN_YEARLY_DISCOUNT_PERCENT,
+      },
+    },
+    includesVerification: true,
+    boost: { amount: BOOST_AMOUNT_DOP, durationHours: BOOST_DURATION_HOURS, oneTime: true },
+  });
 });
 
 billingRouter.post("/boost", requireDoctorAuth, async (req, res) => {
@@ -136,19 +170,19 @@ billingRouter.post("/subscription/reactivate", requireDoctorAuth, async (req, re
 });
 
 /**
- * POST /billing/verify-exequatur
- * Doctor auth. Body: { exequaturNumber, specialtyId }.
- * Fake mode: charge RD$500, set verificationStatus pending.
- * 409 when verification is already pending (paid, in review) or verified.
+ * POST /billing/verification
+ * Doctor auth. Body: { exequaturNumber, specialtyId }. Free (item 20): the exequátur
+ * verification is included in the plan. Needs an active plan (409 PLAN_REQUIRED);
+ * 409 VERIFICATION_ALREADY_PENDING / ALREADY_VERIFIED.
  */
-billingRouter.post("/verify-exequatur", requireDoctorAuth, (req, res) => {
-  const doctorId = req.auth!.sub;
+billingRouter.post("/verification", requireDoctorAuth, (req, res) => {
   try {
-    const result = fakeVerifyExequatur(doctorId, {
-      exequaturNumber: req.body?.exequaturNumber,
-      specialtyId: req.body?.specialtyId,
-    });
-    res.json(result);
+    res.json(
+      resubmitVerification(req.auth!.sub, {
+        exequaturNumber: req.body?.exequaturNumber,
+        specialtyId: req.body?.specialtyId,
+      })
+    );
   } catch (err) {
     sendBillingError(
       res,
@@ -157,6 +191,18 @@ billingRouter.post("/verify-exequatur", requireDoctorAuth, (req, res) => {
       ["MISSING_FIELDS", "INVALID_SPECIALTY"]
     );
   }
+});
+
+/**
+ * POST /billing/verify-exequatur — removed in item 20: the separate RD$500
+ * verification payment no longer exists (verification is included in the plan).
+ */
+billingRouter.post("/verify-exequatur", requireDoctorAuth, (_req, res) => {
+  res.status(410).json({
+    error:
+      "La verificación del exequátur ahora está incluida en el plan. / Exequátur verification is now included in the plan.",
+    code: "VERIFICATION_INCLUDED_IN_PLAN",
+  });
 });
 
 /**

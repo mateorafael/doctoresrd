@@ -11,10 +11,18 @@ bookingsRouter.post("/", (req, res) => {
 
   if (doctorId) {
     const doc = getDoctor(String(doctorId));
-    if (!doc || !isPubliclyListed(doc)) {
+    if (!doc) {
       res.status(404).json({
         error: "Doctor not found",
         code: "DOCTOR_NOT_FOUND",
+      });
+      return;
+    }
+    // Item 20: doctors without an active plan are inactive and can't be booked.
+    if (!isPubliclyListed(doc)) {
+      res.status(404).json({
+        error: "Perfil no disponible: este médico no acepta citas en este momento. / Profile not available: this doctor isn't taking bookings right now.",
+        code: "PROFILE_INACTIVE",
       });
       return;
     }

@@ -6,7 +6,9 @@
  * here rather than on the DoctorProfile object, because public doctor endpoints
  * serialize the whole profile.
  */
-import { nextId } from "./fake";
+import type { PlanInterval } from "@doctoresrd/shared";
+import { doctors, nextId } from "./fake";
+import { resetPaymentGraceForTests } from "./planGrace";
 
 export type PaymentEventRecord = {
   id: string;
@@ -56,6 +58,10 @@ export type SubscriptionRecord = {
   endedStripeSubscriptionId?: string | null;
   /** `created` (unix seconds) of the last customer.subscription.* event applied. */
   lastSubscriptionEventAt?: number | null;
+  /** DoctoresRD plan billing interval (item 20): RD$500/month or RD$5,400/year. */
+  plan?: PlanInterval | null;
+  /** ISO timestamp of the last failed renewal payment (Stripe invoice.payment_failed). */
+  paymentFailedAt?: string | null;
 };
 
 const subscriptionRecords = new Map<string, SubscriptionRecord>();
@@ -71,6 +77,10 @@ export function setSubscriptionRecord(
   const next = { ...getSubscriptionRecord(doctorId), ...patch };
   subscriptionRecords.set(doctorId, next);
   return next;
+}
+
+export function deleteSubscriptionRecord(doctorId: string): void {
+  subscriptionRecords.delete(doctorId);
 }
 
 export function listSubscriptionRecords(): Array<[string, SubscriptionRecord]> {
@@ -107,4 +117,23 @@ export function markStripeKeyProcessed(key: string): void {
 export function resetBillingStoreForTests(): void {
   subscriptionRecords.clear();
   processedStripeKeys.clear();
+  resetPaymentGraceForTests();
 }
+
+/**
+ * Fake data (item 20): demo doctors with an active plan get a plan record so the
+ * Doctor Area and admin show the plan and renewal date. Dra. María Fernández (the
+ * demo login) is on the yearly plan; the other active doctors are monthly.
+ */
+export function seedFakePlanRecords(now: Date = new Date()): void {
+  for (const d of doctors) {
+    if (d.subscriptionStatus !== "active" || subscriptionRecords.has(d.id)) continue;
+    const plan: PlanInterval = d.id === "doc-1" ? "yearly" : "monthly";
+    const renews = new Date(now.getTime());
+    if (plan === "yearly") renews.setUTCFullYear(renews.getUTCFullYear() + 1);
+    else renews.setUTCMonth(renews.getUTCMonth() + 1);
+    subscriptionRecords.set(d.id, { plan, renewsAt: renews.toISOString() });
+  }
+}
+
+seedFakePlanRecords();

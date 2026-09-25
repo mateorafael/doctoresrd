@@ -2,14 +2,15 @@
  * Doctor Area billing UI state (item 5: no paying twice).
  *
  * Mirrors the API guards in apps/api/src/services/billingGuards.ts:
- * - Subscription: can pay unless subscriptionStatus === "active". A canceled
+ * - Plan (subscription): can pay unless subscriptionStatus === "active". A canceled
  *   subscription (item 6) stays active until the end of the paid period ("canceling"),
  *   so the subscribe button stays hidden until it lapses.
- * - Boost: can pay unless a boost is active (not expired).
- * - Exequátur verification: only "none" / "rejected" can pay. "pending" was paid and
- *   is under review; "verified" is done unless licenseVerifiedUntil has passed.
+ * - Boost: needs an active plan; can pay unless a boost is active (not expired).
+ * - Exequátur verification (included in the plan): only "none" / "rejected" / lapsed
+ *   can be (re)submitted. "pending" is under review; "verified" is done.
  */
 import type { DictKey, Lang } from "../i18n/dict";
+import type { PlanInterval } from "./planPricing";
 import { DR_TIME_ZONE, formatDrDate, formatDrDateTime } from "./drTime";
 
 /** República Dominicana: UTC-4 all year (no DST). */
@@ -151,6 +152,8 @@ export function billingConflictKey(code: string | null | undefined): DictKey | n
       return "errSUBSCRIPTION_NOT_CANCELED";
     case "NO_STRIPE_SUBSCRIPTION":
       return "errNO_STRIPE_SUBSCRIPTION";
+    case "PLAN_REQUIRED":
+      return "errPLAN_REQUIRED";
     default:
       return null;
   }
@@ -170,19 +173,23 @@ export function formatRdDateTime(iso: string, lang: Lang): string {
 }
 
 /**
- * Item 7: tell the doctor how each payment renews, next to what they pay for.
- * - Subscription: recurring every month until canceled. Full notice beside the
- *   subscribe button (before paying), a short reminder under the active status.
+ * Item 7 (updated for the item 20 plan): tell the doctor how each payment renews,
+ * next to what they pay for.
+ * - Plan: recurring every month or every year (by plan) until canceled. Full notice
+ *   beside the pay button (before paying), a short reminder under the active status.
  *   Nothing while canceling: that state already says no more charges.
- * - Boost: one-time payment for 24 hours, never renews (shown by the buy button).
- * - Exequátur verification: one-time RD$500 payment; approval sets
- *   licenseVerifiedUntil one year out and nothing charges again, so it must be
- *   renewed by paying again once it expires.
+ * - Boost: one-time payment for 3 days, never renews (shown by the buy button).
+ * - Exequátur verification: included in the plan (no separate payment); a lapsed or
+ *   rejected verification is resubmitted at no cost.
  */
-export function subscriptionRenewalNoticeKey(state: SubscriptionUiState): DictKey | null {
-  if (state.kind === "active") return "subscriptionAutoRenewNoticeShort";
-  if (state.kind === "canceling") return null;
-  return "subscriptionAutoRenewNotice";
+export function subscriptionRenewalNoticeKeys(
+  state: SubscriptionUiState,
+  plan: PlanInterval | null | undefined = "monthly"
+): DictKey[] {
+  if (state.kind === "canceling") return [];
+  const renew: DictKey = plan === "yearly" ? "planAutoRenewYearly" : "planAutoRenewMonthly";
+  if (state.kind === "active") return [renew];
+  return [renew, "planCancelAnytime"];
 }
 
 export function boostPaymentNoticeKey(state: BoostUiState): DictKey | null {

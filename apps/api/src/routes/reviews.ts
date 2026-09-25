@@ -55,7 +55,10 @@ reviewsRouter.post("/", (req, res) => {
 
   const doc = getDoctor(String(doctorId));
   if (!doc || !isPubliclyListed(doc)) {
-    res.status(404).json({ error: "Médico no encontrado", code: "DOCTOR_NOT_FOUND" });
+    res.status(404).json({
+      error: doc ? "Perfil no disponible" : "Médico no encontrado",
+      code: doc ? "PROFILE_INACTIVE" : "DOCTOR_NOT_FOUND",
+    });
     return;
   }
 

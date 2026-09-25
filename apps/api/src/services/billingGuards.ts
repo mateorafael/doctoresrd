@@ -1,11 +1,13 @@
 /**
- * "Don't let a doctor pay twice" guards (item 5).
+ * "Don't let a doctor pay twice" guards (item 5, updated for the item 20 plan).
  *
- * - Subscription: no new checkout while subscriptionStatus === "active".
- * - Boost: no new purchase while the current boost has not expired.
- * - Exequátur verification: only "none" or "rejected" may pay. "pending" was already
- *   paid and awaits admin review; "verified" is done (unless the verification has
- *   lapsed, i.e. licenseVerifiedUntil is in the past, which allows a renewal).
+ * - Plan (subscription): no new checkout while subscriptionStatus === "active"
+ *   (includes cancel-pending, which is still active until the period ends).
+ * - Boost: only with an active plan (PLAN_REQUIRED), and no new purchase while the
+ *   current boost has not expired.
+ * - Exequátur verification is included in the plan (no separate payment). A doctor
+ *   with an active plan may (re)submit the exequátur for review only when it is
+ *   "none" / "rejected" / lapsed; "pending" is in review and "verified" is done.
  *
  * Cancel / reactivate (item 6):
  * - Cancel only while active and not already cancel-pending.
@@ -25,7 +27,8 @@ export type BillingConflictCode =
   | "SUBSCRIPTION_NOT_ACTIVE"
   | "SUBSCRIPTION_ALREADY_CANCELED"
   | "SUBSCRIPTION_NOT_CANCELED"
-  | "NO_STRIPE_SUBSCRIPTION";
+  | "NO_STRIPE_SUBSCRIPTION"
+  | "PLAN_REQUIRED";
 
 export type BillingConflict = {
   code: BillingConflictCode;
@@ -58,7 +61,7 @@ export function subscriptionConflict(
   if (doc.subscriptionStatus !== "active") return null;
   return {
     code: "SUBSCRIPTION_ALREADY_ACTIVE",
-    message: "Ya tienes una suscripción activa. / You already have an active subscription.",
+    message: "Ya tienes un plan activo. / You already have an active plan.",
     details: { subscriptionStatus: "active", subscriptionRenewsAt: renewsAt },
   };
 }
@@ -72,6 +75,17 @@ export function boostConflict(
     code: "BOOST_ALREADY_ACTIVE",
     message: "Ya tienes un boost activo. / You already have an active boost.",
     details: { boostExpiresAt: doc.boostExpiresAt ?? null },
+  };
+}
+
+/** Boost (and exequátur resubmission) need an active DoctoresRD plan. */
+export function planRequiredConflict(doc: { subscriptionStatus: string }): BillingConflict | null {
+  if (doc.subscriptionStatus === "active") return null;
+  return {
+    code: "PLAN_REQUIRED",
+    message:
+      "Necesitas un plan activo para esto. Activa tu plan primero. / You need an active plan for this. Activate your plan first.",
+    details: { subscriptionStatus: doc.subscriptionStatus },
   };
 }
 

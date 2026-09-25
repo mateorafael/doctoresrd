@@ -4,7 +4,9 @@
  */
 import { randomBytes } from "crypto";
 import bcrypt from "bcryptjs";
-import { doctors, nextId } from "./fake";
+import { bookings, doctors, nextId, reviews } from "./fake";
+import { deleteSubscriptionRecord } from "./billingStore";
+import { setPaymentGraceUntil } from "./planGrace";
 import type { DoctorProfile } from "@doctoresrd/shared";
 
 const BCRYPT_ROUNDS = 10;
@@ -220,4 +222,40 @@ export function createPasswordReset(
     token,
     expiresAt: new Date(expiresAt).toISOString(),
   };
+}
+
+/** Seeded demo doctors (fake data) can't be deleted; restart restores them anyway. */
+const SEED_DOCTOR_IDS = new Set(["doc-1", "doc-2", "doc-3", "doc-4", "doc-5", "doc-6", "doc-7"]);
+
+/**
+ * Admin: delete a doctor account (item 20 — clean up test sign-ups on the in-memory
+ * production store). Refused for seeded demo doctors and for doctors with bookings.
+ */
+export function deleteDoctorAccount(doctorId: string): void {
+  const idx = doctors.findIndex((d) => d.id === doctorId);
+  if (idx < 0) {
+    throw Object.assign(new Error("Doctor not found"), { code: "DOCTOR_NOT_FOUND" });
+  }
+  if (SEED_DOCTOR_IDS.has(doctorId)) {
+    throw Object.assign(new Error("Seeded demo doctors can't be deleted"), {
+      code: "SEED_DOCTOR",
+    });
+  }
+  if (bookings.some((b) => b.doctorId === doctorId)) {
+    throw Object.assign(new Error("Doctor has bookings; deactivate instead"), {
+      code: "HAS_BOOKINGS",
+    });
+  }
+  doctors.splice(idx, 1);
+  for (let i = doctorCredentials.length - 1; i >= 0; i--) {
+    if (doctorCredentials[i].doctorId === doctorId) doctorCredentials.splice(i, 1);
+  }
+  for (let i = passwordResetTokens.length - 1; i >= 0; i--) {
+    if (passwordResetTokens[i].doctorId === doctorId) passwordResetTokens.splice(i, 1);
+  }
+  for (let i = reviews.length - 1; i >= 0; i--) {
+    if (reviews[i].doctorId === doctorId) reviews.splice(i, 1);
+  }
+  deleteSubscriptionRecord(doctorId);
+  setPaymentGraceUntil(doctorId, null);
 }

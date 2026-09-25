@@ -1771,6 +1771,108 @@ textarea:focus {
   color: var(--primary-hover);
 }
 
+/* Item 20: one plan (mensual/anual) + inactive profile */
+.plan-inactive-banner {
+  border: 1px solid var(--primary);
+  border-left-width: 6px;
+  background: var(--primary-soft);
+  border-radius: var(--radius);
+  padding: 0.85rem 1rem;
+  margin: 0 0 1rem;
+}
+.plan-inactive-banner p {
+  margin: 0.25rem 0 0.5rem;
+}
+.plan-inactive-title {
+  color: var(--primary-hover);
+  font-size: 1.05rem;
+}
+.billing-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.billing-head h2 {
+  margin: 0;
+}
+.btn-small {
+  padding: 0.35rem 0.75rem;
+  font-size: 0.875rem;
+}
+.plan-options {
+  border: 0;
+  padding: 0;
+  margin: 0.25rem 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 0.6rem;
+  min-width: 0;
+}
+.plan-options legend {
+  font-weight: 600;
+  margin-bottom: 0.4rem;
+  padding: 0;
+}
+.plan-option {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.7rem 0.8rem;
+  cursor: pointer;
+  background: var(--surface);
+  min-width: 0;
+}
+.plan-option.is-selected {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.plan-option input {
+  margin-top: 0.2rem;
+  accent-color: var(--primary);
+  width: auto;
+}
+.plan-option-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+.plan-option-name {
+  font-weight: 700;
+}
+.plan-option-price {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--primary-hover);
+}
+.plan-option-badge {
+  align-self: flex-start;
+  background: var(--primary);
+  color: #fff;
+  border-radius: 999px;
+  padding: 0.1rem 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.plan-includes {
+  margin: 0.25rem 0;
+  color: var(--success);
+  font-weight: 600;
+}
+.badge-inactive {
+  background: #f5f5f4;
+  color: var(--muted);
+}
+.profile-unavailable {
+  max-width: 34rem;
+  margin: 2rem auto;
+  text-align: center;
+}
+
 /* ── Formación (education): public list + Doctor Area editor ─────────── */
 .li-edu-text {
   display: flex;

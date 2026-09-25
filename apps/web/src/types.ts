@@ -85,6 +85,8 @@ export type DoctorProfile = DoctorSummary & {
   hours: WeeklyHours[];
   tagCounts?: FeaturedTag[];
   featuredTags?: FeaturedTag[];
+  /** Only when the owner (or admin) views a profile without an active plan (item 20). */
+  inactive?: boolean;
 };
 
 export type Slot = {
@@ -179,10 +181,20 @@ export type DoctorSearchParams = {
   radiusMiles?: number;
 };
 
+export type PlanInterval = "monthly" | "yearly";
+
 export type BillingStatus = {
   mode: "fake" | "stripe";
   doctorId: string;
   subscriptionStatus: string;
+  /** DoctoresRD plan on file (item 20); null without a plan. */
+  plan?: PlanInterval | null;
+  /** 500 (monthly) / 5400 (yearly); null without a plan. */
+  planAmountDop?: number | null;
+  /** Renewal payment failed: profile public until this date, then inactive. */
+  paymentGraceUntil?: string | null;
+  /** Whether the public can see the profile right now. */
+  publiclyVisible?: boolean;
   /** Next renewal date when known (only while active and not canceling). */
   subscriptionRenewsAt?: string | null;
   /** Doctor canceled: still active (and public) until subscriptionEndsAt, no more charges. */
@@ -274,4 +286,15 @@ export type CreateScheduleBlockResult = {
   >;
   kept: Booking[];
   cancelFailed: Array<{ bookingId: string; code: string; error: string }>;
+};
+
+/** Admin doctor row: summary + plan info (item 20). */
+export type AdminDoctorRow = DoctorSummary & {
+  plan?: PlanInterval | null;
+  planAmountDop?: number | null;
+  subscriptionRenewsAt?: string | null;
+  subscriptionCancelAtPeriodEnd?: boolean;
+  subscriptionEndsAt?: string | null;
+  paymentGraceUntil?: string | null;
+  publiclyVisible?: boolean;
 };
