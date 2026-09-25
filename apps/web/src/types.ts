@@ -25,7 +25,8 @@ export type PracticeLocation = {
   doctorId: string;
   name: string;
   address: string;
-  city: string;
+  /** Optional city/sector part of the consultorio address. */
+  city?: string;
   lat?: number;
   lng?: number;
   phone?: string;
@@ -50,7 +51,8 @@ export type DoctorSummary = {
   subspecialtyId?: string;
   subspecialtyName?: string;
   subspecialtyNameEs?: string;
-  city: string;
+  /** Place label from the doctor's consultorio(s); absent without consultorio. */
+  locationLabel?: string;
   photoUrl?: string;
   coverUrl?: string;
   websiteUrl?: string;
@@ -163,7 +165,6 @@ export type SlotGenerateResult = {
 export type DoctorSearchParams = {
   q?: string;
   name?: string;
-  city?: string;
   specialty?: string;
   subspecialty?: string;
   /** Only female/male; omit for any. */

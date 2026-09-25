@@ -101,7 +101,6 @@ export const api = {
     request<DoctorSummary[]>(
       `/doctors${qs({
         q: params.q ?? params.name,
-        city: params.city,
         specialty: params.specialty,
         subspecialty: params.subspecialty,
         gender: params.gender,
@@ -431,7 +430,7 @@ export const api = {
     body: {
       name: string;
       address: string;
-      city: string;
+      city?: string;
       phone?: string;
       lat?: number;
       lng?: number;
@@ -449,7 +448,7 @@ export const api = {
     body: Partial<{
       name: string;
       address: string;
-      city: string;
+      city?: string;
       phone?: string;
       lat?: number;
       lng?: number;

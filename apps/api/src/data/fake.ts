@@ -7,7 +7,7 @@ import type {
   Slot,
   WeeklyHours,
 } from "@doctoresrd/shared";
-import { SPECIALTY_CATALOG } from "@doctoresrd/shared";
+import { SPECIALTY_CATALOG, doctorLocationLabel } from "@doctoresrd/shared";
 import { isBoostActive } from "../services/boostFairness";
 
 export const specialties = SPECIALTY_CATALOG;
@@ -126,7 +126,6 @@ export const doctors: DoctorProfile[] = [
     subspecialtyId: "sub-interventional",
     subspecialtyName: "Interventional Cardiology",
     subspecialtyNameEs: "Cardiología intervencionista",
-    city: "Santo Domingo",
     photoUrl: "https://i.pravatar.cc/300?u=doctoresrd-doc-1",
     websiteUrl: "https://www.clinicaldelcorazon.do",
     publicationsUrl: "https://pubmed.ncbi.nlm.nih.gov/?term=Maria+Fernandez+cardiology",
@@ -160,7 +159,6 @@ export const doctors: DoctorProfile[] = [
     subspecialtyId: "sub-cosmetic-derm",
     subspecialtyName: "Cosmetic Dermatology",
     subspecialtyNameEs: "Dermatología cosmética",
-    city: "Santiago",
     photoUrl: "https://i.pravatar.cc/300?u=doctoresrd-doc-2",
     websiteUrl: "https://dermabeautysantiago.do",
     instagramUrl: "https://www.instagram.com/drluiscabrera",
@@ -193,7 +191,6 @@ export const doctors: DoctorProfile[] = [
     subspecialtyId: "sub-neonatology",
     subspecialtyName: "Neonatology",
     subspecialtyNameEs: "Neonatología",
-    city: "Santo Domingo Este",
     photoUrl: "https://i.pravatar.cc/300?u=doctoresrd-doc-3",
     ratingsAvg: 4.9,
     ratingsCount: 210,
@@ -219,7 +216,6 @@ export const doctors: DoctorProfile[] = [
     specialtyId: "spec-general",
     specialtyName: "General Practice",
     specialtyNameEs: "Medicina general",
-    city: "La Romana",
     photoUrl: "https://i.pravatar.cc/300?u=doctoresrd-doc-4",
     ratingsAvg: 4.2,
     ratingsCount: 56,
@@ -245,7 +241,6 @@ export const doctors: DoctorProfile[] = [
     subspecialtyId: "sub-maternal-fetal",
     subspecialtyName: "Maternal-Fetal Medicine",
     subspecialtyNameEs: "Medicina materno-fetal",
-    city: "Santo Domingo",
     photoUrl: "https://i.pravatar.cc/300?u=doctoresrd-doc-5",
     ratingsAvg: 4.7,
     ratingsCount: 167,
@@ -274,7 +269,6 @@ export const doctors: DoctorProfile[] = [
     subspecialtyId: "sub-orthodontics",
     subspecialtyName: "Orthodontics",
     subspecialtyNameEs: "Ortodoncia",
-    city: "Santo Domingo",
     photoUrl: "https://i.pravatar.cc/300?u=doctoresrd-doc-6",
     instagramUrl: "https://www.instagram.com/draelenavargas",
     ratingsAvg: 4.85,
@@ -459,7 +453,11 @@ export function recountApprovedRatings(doctorId: string): number {
   return count;
 }
 
-export function toSummary(d: DoctorProfile): DoctorSummary {
+/**
+ * Public summary. `preferredLocationId` (e.g. nearest consultorio to the
+ * patient) picks which consultorio labels the card; defaults to the primary.
+ */
+export function toSummary(d: DoctorProfile, preferredLocationId?: string): DoctorSummary {
   const now = new Date();
   const {
     id,
@@ -472,7 +470,6 @@ export function toSummary(d: DoctorProfile): DoctorSummary {
     subspecialtyId,
     subspecialtyName,
     subspecialtyNameEs,
-    city,
     photoUrl,
     coverUrl,
     websiteUrl,
@@ -489,6 +486,7 @@ export function toSummary(d: DoctorProfile): DoctorSummary {
     exequaturSpecialtyId,
     verificationStatus,
     licenseVerifiedUntil,
+    locations,
   } = d;
   return {
     id,
@@ -501,7 +499,8 @@ export function toSummary(d: DoctorProfile): DoctorSummary {
     subspecialtyId,
     subspecialtyName,
     subspecialtyNameEs,
-    city,
+    // Place comes from the consultorio(s); no doctor-level city.
+    locationLabel: doctorLocationLabel(locations, preferredLocationId),
     photoUrl,
     coverUrl,
     websiteUrl,

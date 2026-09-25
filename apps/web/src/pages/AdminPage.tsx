@@ -216,7 +216,7 @@ export function AdminPage() {
             </button>
             <h1 style={{ marginTop: "0.75rem" }}>{selected.name}</h1>
             <p className="muted small">
-              {selected.email ?? "—"} · {selected.city}
+              {[selected.email ?? "—", selected.locationLabel].filter(Boolean).join(" · ")}
             </p>
           </div>
           <button type="button" className="btn btn-secondary" onClick={logout}>
@@ -403,7 +403,7 @@ export function AdminPage() {
               <th>{t("fullName")}</th>
               <th>{t("email")}</th>
               <th>{t("specialty")}</th>
-              <th>{t("city")}</th>
+              <th>{t("location")}</th>
               <th>{t("status")}</th>
               <th />
             </tr>
@@ -421,7 +421,7 @@ export function AdminPage() {
                 <td>{d.name}</td>
                 <td>{d.email ?? "—"}</td>
                 <td>{specialtyLabel(d)}</td>
-                <td>{d.city}</td>
+                <td>{d.locationLabel ?? "—"}</td>
                 <td>
                   {d.verificationStatus === "pending" ? (
                     <span className="badge badge-urgent">{t("adminUrgent")}</span>

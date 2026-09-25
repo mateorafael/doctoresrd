@@ -28,8 +28,9 @@ export type PracticeLocation = {
   doctorId: string;
   name: string;
   address: string;
-  city: string;
-  /** Optional map coordinates */
+  /** Optional city/sector part of the consultorio address (display only). */
+  city?: string;
+  /** Optional map coordinates — used for distance/radius search. */
   lat?: number;
   lng?: number;
   phone?: string;
@@ -57,7 +58,12 @@ export type DoctorSummary = {
   subspecialtyId?: string;
   subspecialtyName?: string;
   subspecialtyNameEs?: string;
-  city: string;
+  /**
+   * Place label derived from the doctor's consultorio(s) (primary, or nearest
+   * when searching by location). Absent when the doctor has no consultorio.
+   * There is no doctor-level city: what matters is where the consultorio is.
+   */
+  locationLabel?: string;
   photoUrl?: string;
   /** LinkedIn-style profile banner; falls back to brand gradient when absent. */
   coverUrl?: string;
@@ -336,3 +342,10 @@ export type {
   ProfileUrlErrorCode,
   NormalizeProfileUrlResult,
 } from "./profileUrls";
+
+export {
+  locationAddressLine,
+  locationOptionLabel,
+  consultorioPlaceLabel,
+  doctorLocationLabel,
+} from "./locationLabels";

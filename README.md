@@ -60,7 +60,7 @@ All responses are **fake/in-memory JSON** matching the data model while `USE_FAK
 | POST | `/auth/doctor/register` | `{ email, password, name }` → bcrypt hash + JWT |
 | POST | `/auth/doctor/login` | `{ email, password }` → JWT (demo: `maria.fernandez@example.com` / `password123`) |
 | POST | `/auth/admin/login` | `{ username, password }` → admin JWT (env `ADMIN_USERNAME` / `ADMIN_PASSWORD`) |
-| GET | `/doctors` | query: `city`, `specialty`, `subspecialty`, `gender` (`female` or `male`; anything else → 400), `minRating`, `lat`, `lng`, `radiusMiles` — boost fairness sort |
+| GET | `/doctors` | query: `q`, `specialty`, `subspecialty`, `gender` (`female` or `male`; anything else → 400), `minRating`, `language`, `lat`, `lng`, `radiusMiles` (distance to the doctor's consultorios; no `lat`/`lng` → nationwide). No city filter (a legacy `city` param is ignored). Cards carry `locationLabel` from the nearest/primary consultorio — boost fairness sort |
 | GET | `/doctors/:id` | full fake profile |
 | POST | `/doctors/me/profile` | **Bearer JWT** — updates own profile (`gender`: `female`, `male` or `null`; anything else → 400) |
 | POST | `/doctors/me/photo` | **Bearer JWT** — `{ photoUrl }` |
@@ -193,7 +193,7 @@ React + Vite + TypeScript app in `apps/web` with **react-router** and a simple E
 
 | Route | Screen |
 |-------|--------|
-| `/` | Search (city, specialty/subspecialty, gender, min rating) + results with boosted badge |
+| `/` | Search (name, specialty/subspecialty, gender, language, radius from your location to consultorios) + results with boosted badge |
 | `/doctors/:id` | Doctor profile (photo, education, locations, Maps embed/link, hours, reviews + review form) |
 | `/doctors/:id/book` | Guest booking: pick slot → name/phone/email → success or clear API error codes |
 | `/doctor` | Doctor area: register/login (JWT), billing (subscribe/boost), Google Calendar connect, profile, bookings, generate slots |

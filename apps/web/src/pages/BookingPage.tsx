@@ -8,6 +8,7 @@ import type { DictKey } from "../i18n/dict";
 import type { Booking, DoctorProfile, Slot, Specialty } from "../types";
 import { formatDateTime, formatTime } from "../utils/formatTime";
 import { doctorSpecialtyLabel } from "../utils/specialtyLabels";
+import { locationOptionLabel } from "../utils/locationLabels";
 
 
 function bookingErrorKey(code?: string): DictKey | null {
@@ -198,7 +199,7 @@ export function BookingPage() {
             >
               {doctor.locations.map((loc) => (
                 <option key={loc.id} value={loc.id}>
-                  {loc.name} — {loc.city}
+                  {locationOptionLabel(loc)}
                 </option>
               ))}
             </select>

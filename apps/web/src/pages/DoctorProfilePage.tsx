@@ -11,6 +11,7 @@ import type { DoctorProfile, FeaturedTag, PracticeLocation, Review, Specialty } 
 import { REVIEW_TAG_OPTIONS, tagLabelKey } from "../utils/reviewTags";
 import { formatTime } from "../utils/formatTime";
 import { mapsEmbedUrl, mapsSearchUrl } from "../utils/maps";
+import { locationAddressLine, locationOptionLabel } from "../utils/locationLabels";
 import { languageLabel, sanitizeLanguageList } from "../utils/languagesCatalog";
 import { doctorSpecialtyLine } from "../utils/specialtyLabels";
 import { ProfileLinks } from "../components/ProfileLinks";
@@ -277,13 +278,10 @@ export function DoctorProfilePage() {
                   ) : null}
                 </h1>
                 <p className="li-headline">{doctorSpecialtyLine(doctor, lang, specialties)}</p>
-                {activeLoc ? (
-                  <p className="li-location muted">
-                    {activeLoc.address}, {activeLoc.city}
-                  </p>
-                ) : (
-                  <p className="li-location muted">{doctor.city}</p>
-                )}
+                {/* Place = the selected/primary consultorio; nothing without one. */}
+                {activeLoc && locationAddressLine(activeLoc) ? (
+                  <p className="li-location muted">{locationAddressLine(activeLoc)}</p>
+                ) : null}
                 <div className="li-rating-row">
                   <button
                     type="button"
@@ -380,7 +378,7 @@ export function DoctorProfilePage() {
                 >
                   {doctor.locations.map((loc) => (
                     <option key={loc.id} value={loc.id}>
-                      {loc.name} — {loc.city}
+                      {locationOptionLabel(loc)}
                     </option>
                   ))}
                 </select>
@@ -389,9 +387,7 @@ export function DoctorProfilePage() {
             {activeLoc ? (
               <>
                 <h3 className="li-subhead">{activeLoc.name}</h3>
-                <p>
-                  {activeLoc.address}, {activeLoc.city}
-                </p>
+                <p>{locationAddressLine(activeLoc)}</p>
                 {activeLoc.phone ? <p className="muted">{activeLoc.phone}</p> : null}
                 <a
                   className="maps-link"

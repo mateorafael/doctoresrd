@@ -41,20 +41,13 @@ describe("searchOriginFromGeo", () => {
 });
 
 describe("shouldBlockSearchForMissingGeo", () => {
-  it("never blocks when geo is missing and city is empty", () => {
-    assert.equal(
-      shouldBlockSearchForMissingGeo({ city: "", geoOk: false }),
-      false
-    );
-    assert.equal(
-      shouldBlockSearchForMissingGeo({ city: "   ", geoOk: false }),
-      false
-    );
+  it("never blocks when geo is missing (nationwide, no city needed)", () => {
+    assert.equal(shouldBlockSearchForMissingGeo({ geoOk: false }), false);
   });
 
   it("never blocks when geo is ok", () => {
     assert.equal(
-      shouldBlockSearchForMissingGeo({ city: "", geoOk: true }),
+      shouldBlockSearchForMissingGeo({ geoOk: true }),
       false
     );
   });
