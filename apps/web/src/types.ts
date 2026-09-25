@@ -183,6 +183,10 @@ export type CalendarStatus = {
   connected: boolean;
   email?: string;
   connectedAt?: string;
+  /** Server has Google OAuth credentials (or demo mode). Missing on old APIs. */
+  configured?: boolean;
+  /** Demo mode — no real Google events are created. */
+  fake?: boolean;
 };
 
 export type CalendarConnectResult = {

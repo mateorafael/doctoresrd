@@ -14,6 +14,9 @@ import {
   createdEventLog,
   disconnectCalendar,
   getDoctorCalendarStatus,
+  getGoogleCalendarMode,
+  hasCalendarScope,
+  isCalendarFakeMode,
   resetGoogleHttpClient,
   setGoogleHttpClient,
   syncBookingToCalendar,
@@ -21,6 +24,7 @@ import {
 import { createBooking, type BookingStore } from "../services/bookingService";
 import { requireDoctorAuth, signToken } from "../middleware/auth";
 import type { Request, Response, NextFunction } from "express";
+import { googleCalendarCallbackHandler } from "../routes/calendar";
 
 function memoryStore(initial: SlotRecord[]): BookingStore & {
   slots: Map<string, SlotRecord>;
@@ -70,6 +74,9 @@ describe("Google Calendar connect / disconnect status", () => {
     GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
     GOOGLE_CALENDAR_REDIRECT_URI: process.env.GOOGLE_CALENDAR_REDIRECT_URI,
     FRONTEND_URL: process.env.FRONTEND_URL,
+    GOOGLE_CALENDAR_FAKE: process.env.GOOGLE_CALENDAR_FAKE,
+    RAILWAY_ENVIRONMENT: process.env.RAILWAY_ENVIRONMENT,
+    NODE_ENV: process.env.NODE_ENV,
   };
 
   beforeEach(() => {
@@ -81,6 +88,9 @@ describe("Google Calendar connect / disconnect status", () => {
     delete process.env.GOOGLE_CLIENT_SECRET;
     delete process.env.GOOGLE_CALENDAR_REDIRECT_URI;
     process.env.FRONTEND_URL = "http://localhost:5173";
+    delete process.env.GOOGLE_CALENDAR_FAKE;
+    delete process.env.RAILWAY_ENVIRONMENT;
+    delete process.env.NODE_ENV;
   });
 
   afterEach(() => {
@@ -144,6 +154,86 @@ describe("Google Calendar connect / disconnect status", () => {
     const after = await disconnectCalendar("doc-1");
     assert.equal(after.connected, false);
     assert.equal(getCalendarStatus("doc-1").connected, false);
+  });
+
+  it("does NOT fake-connect on Railway even with USE_FAKE_DATA=true (prod bug)", () => {
+    process.env.RAILWAY_ENVIRONMENT = "production";
+    const result = buildConnectUrl("doc-1");
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      assert.equal(result.code, "GOOGLE_NOT_CONFIGURED");
+      assert.equal(result.status, 503);
+      assert.match(result.error, /Google Calendar/);
+    }
+    assert.equal(getDoctorCalendarStatus("doc-1").connected, false);
+    assert.equal(getDoctorCalendarStatus("doc-1").configured, false);
+    assert.equal(getGoogleCalendarMode(), "not_configured");
+  });
+
+  it("does NOT fake-connect when NODE_ENV=production", () => {
+    process.env.NODE_ENV = "production";
+    assert.equal(isCalendarFakeMode(), false);
+    assert.equal(buildConnectUrl("doc-1").ok, false);
+  });
+
+  it("GOOGLE_CALENDAR_FAKE=true forces demo mode even when deployed", () => {
+    process.env.RAILWAY_ENVIRONMENT = "production";
+    process.env.GOOGLE_CALENDAR_FAKE = "true";
+    const result = buildConnectUrl("doc-1");
+    assert.equal(result.ok, true);
+    const status = getDoctorCalendarStatus("doc-1");
+    assert.equal(status.connected, true);
+    assert.equal(status.fake, true);
+  });
+
+  it("stale demo connection is cleared once demo mode is off", () => {
+    buildConnectUrl("doc-1");
+    assert.equal(getDoctorCalendarStatus("doc-1").connected, true);
+    process.env.RAILWAY_ENVIRONMENT = "production";
+    assert.equal(getDoctorCalendarStatus("doc-1").connected, false);
+  });
+
+  it("real credentials win over fake mode; status reports configured", () => {
+    process.env.GOOGLE_CLIENT_ID = "cid";
+    process.env.GOOGLE_CLIENT_SECRET = "csecret";
+    process.env.GOOGLE_CALENDAR_REDIRECT_URI =
+      "https://api.doctoresrd.com/auth/google/callback";
+    const status = getDoctorCalendarStatus("doc-1");
+    assert.equal(status.configured, true);
+    assert.equal(status.fake, false);
+    const result = buildConnectUrl("doc-1");
+    assert.equal(result.ok, true);
+    if (result.ok) {
+      const u = new URL(result.url);
+      assert.equal(u.searchParams.get("redirect_uri"), "https://api.doctoresrd.com/auth/google/callback");
+      assert.equal(u.searchParams.get("access_type"), "offline");
+      assert.equal(u.searchParams.get("prompt"), "consent");
+      const state = u.searchParams.get("state")!;
+      assert.equal(consumeOAuthState(state)?.doctorId, "doc-1");
+    }
+  });
+
+  it("OAuth state survives an API restart (signed, not in-memory)", () => {
+    const state = createOAuthState("doc-7");
+    resetCalendarStoreForTests(); // simulates redeploy wiping memory
+    assert.equal(consumeOAuthState(state)?.doctorId, "doc-7");
+  });
+
+  it("OAuth state rejects tampered / foreign tokens", () => {
+    const state = createOAuthState("doc-1");
+    assert.equal(consumeOAuthState(state.slice(0, -2) + "xx"), null);
+    assert.equal(consumeOAuthState("not-a-jwt"), null);
+    const doctorJwt = signToken({ sub: "doc-1", role: "doctor", email: "x@y.z" });
+    assert.equal(consumeOAuthState(doctorJwt), null);
+  });
+
+  it("hasCalendarScope detects unticked calendar permission", () => {
+    assert.equal(hasCalendarScope("openid https://www.googleapis.com/auth/userinfo.email"), false);
+    assert.equal(
+      hasCalendarScope("https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/userinfo.email"),
+      true
+    );
+    assert.equal(hasCalendarScope(undefined), true);
   });
 
   it("OAuth state is single-use CSRF protection", () => {
@@ -353,5 +443,136 @@ describe("calendar routes require doctor auth", () => {
     }) as NextFunction);
     assert.equal(nextCalled, false);
     assert.equal(statusCode, 403);
+  });
+});
+
+describe("OAuth callback + token lifecycle", () => {
+  const envKeys = [
+    "GOOGLE_CLIENT_ID",
+    "GOOGLE_CLIENT_SECRET",
+    "GOOGLE_CALENDAR_REDIRECT_URI",
+    "FRONTEND_URL",
+  ] as const;
+  const prev: Record<string, string | undefined> = {};
+
+  beforeEach(() => {
+    for (const k of envKeys) prev[k] = process.env[k];
+    resetCalendarStoreForTests();
+    resetGoogleHttpClient();
+    process.env.GOOGLE_CLIENT_ID = "cid";
+    process.env.GOOGLE_CLIENT_SECRET = "csecret";
+    process.env.GOOGLE_CALENDAR_REDIRECT_URI =
+      "https://api.doctoresrd.com/auth/google/callback";
+    process.env.FRONTEND_URL = "https://www.doctoresrd.com";
+  });
+
+  afterEach(() => {
+    for (const k of envKeys) {
+      if (prev[k] === undefined) delete process.env[k];
+      else process.env[k] = prev[k];
+    }
+    resetCalendarStoreForTests();
+    resetGoogleHttpClient();
+  });
+
+  async function runCallback(query: Record<string, string>): Promise<string> {
+    let location = "";
+    const req = { query } as unknown as Request;
+    const res = {
+      redirect(url: string) {
+        location = url;
+      },
+    } as unknown as Response;
+    await googleCalendarCallbackHandler(req, res);
+    return location;
+  }
+
+  function mockGoogle(tokenBody: Record<string, unknown>): void {
+    setGoogleHttpClient({
+      fetch: async (input) => {
+        const url = String(input);
+        if (url.includes("/token")) {
+          return new Response(JSON.stringify(tokenBody), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (url.includes("userinfo")) {
+          return new Response(JSON.stringify({ email: "dra@gmail.com" }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response("nf", { status: 404 });
+      },
+    });
+  }
+
+  it("success stores connection and redirects to www /doctor", async () => {
+    mockGoogle({
+      access_token: "a",
+      refresh_token: "r",
+      scope: "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/userinfo.email",
+    });
+    const loc = await runCallback({ code: "c", state: createOAuthState("doc-1") });
+    assert.equal(loc, "https://www.doctoresrd.com/doctor?calendar=connected");
+    const status = getDoctorCalendarStatus("doc-1");
+    assert.equal(status.connected, true);
+    assert.equal(status.email, "dra@gmail.com");
+    assert.equal((status as Record<string, unknown>).refreshToken, undefined);
+  });
+
+  it("scope_denied when user unticks Calendar permission", async () => {
+    mockGoogle({
+      access_token: "a",
+      refresh_token: "r",
+      scope: "https://www.googleapis.com/auth/userinfo.email",
+    });
+    const loc = await runCallback({ code: "c", state: createOAuthState("doc-1") });
+    assert.match(loc, /calendar=error&reason=scope_denied$/);
+    assert.equal(getDoctorCalendarStatus("doc-1").connected, false);
+  });
+
+  it("access_denied from Google is forwarded", async () => {
+    const loc = await runCallback({ error: "access_denied" });
+    assert.match(loc, /reason=access_denied$/);
+  });
+
+  it("not_configured when credentials missing", async () => {
+    delete process.env.GOOGLE_CLIENT_SECRET;
+    const loc = await runCallback({ code: "c", state: createOAuthState("doc-1") });
+    assert.match(loc, /reason=not_configured$/);
+  });
+
+  it("revoked refresh token (invalid_grant) disconnects doctor", async () => {
+    setCalendarConnection({
+      doctorId: "doc-1",
+      refreshToken: "revoked",
+      email: "dra@gmail.com",
+      connectedAt: new Date().toISOString(),
+      fake: false,
+    });
+    setGoogleHttpClient({
+      fetch: async () =>
+        new Response(JSON.stringify({ error: "invalid_grant" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        }),
+    });
+    const ev = await syncBookingToCalendar({
+      id: "b1",
+      doctorId: "doc-1",
+      locationId: "loc-1",
+      slotId: "s",
+      patientName: "Ana",
+      phone: "1",
+      email: "a@b.c",
+      status: "confirmed",
+      start: "2026-09-22T15:00:00.000Z",
+      end: "2026-09-22T15:30:00.000Z",
+      createdAt: new Date().toISOString(),
+    });
+    assert.equal(ev, null);
+    assert.equal(getDoctorCalendarStatus("doc-1").connected, false);
   });
 });

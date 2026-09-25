@@ -16,6 +16,10 @@ import { doctorsRouter } from "./routes/doctors";
 import { reviewsRouter } from "./routes/reviews";
 import { specialtiesRouter } from "./routes/specialties";
 import { getBillingMode } from "./services/billing";
+import {
+  getGoogleCalendarMode,
+  getMissingGoogleEnv,
+} from "./services/googleCalendar";
 import { ensureAuthSeeded } from "./data/authStore";
 
 ensureAuthSeeded();
@@ -54,6 +58,9 @@ app.get("/health", (_req, res) => {
   res.json({
     ok: true,
     billingMode: getBillingMode(),
+    // Names only — never values.
+    googleCalendar: getGoogleCalendarMode(),
+    googleCalendarMissingEnv: getMissingGoogleEnv(),
   });
 });
 
@@ -73,4 +80,9 @@ app.listen(PORT, () => {
   console.log(`USE_FAKE_DATA=${useFakeData} (set false to use Postgres in later steps)`);
   console.log(`BILLING_MODE=${getBillingMode()} (fake when STRIPE_SECRET_KEY empty)`);
   console.log(`CORS allowed origins: ${allowedOrigins.join(", ")}`);
+  const gcal = getGoogleCalendarMode();
+  console.log(
+    `GOOGLE_CALENDAR=${gcal}` +
+      (gcal === "configured" ? "" : ` (missing: ${getMissingGoogleEnv().join(", ")})`)
+  );
 });
