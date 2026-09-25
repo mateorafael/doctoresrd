@@ -2165,3 +2165,655 @@ textarea:focus {
   width: 1.15rem;
   height: 1.15rem;
 }
+
+/* =====================================================================
+   Item 16: mobile pass. Phone breakpoint = 640px (PHONE_QUERY in utils/useMediaQuery.ts).
+   Rule of thumb: nothing may be wider than the screen; wide things (tables, the desktop
+   week grid, tab rows) scroll inside their own box or reflow into cards.
+   ===================================================================== */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body {
+  overflow-wrap: break-word;
+}
+video,
+iframe,
+select {
+  max-width: 100%;
+}
+label,
+.field {
+  min-width: 0;
+}
+
+/* Header: nav + language + (phones) menu button */
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.nav-toggle {
+  display: none;
+}
+
+/* Absolutely-positioned screen-reader labels inside the grid cells must stay inside the
+   grid's scroll box (they were widening the whole page by ~100px, even on desktop). */
+.schedule-grid-wrap,
+.table-wrap,
+.admin-table-wrap {
+  position: relative;
+}
+.schedule-cell {
+  position: relative;
+}
+/* When the week grid scrolls inside its box: keep the hour column and day header visible. */
+.schedule-grid .schedule-time-col {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+.schedule-grid thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.schedule-grid thead th.schedule-time-col {
+  z-index: 3;
+}
+
+/* Grid children may shrink below their content (long selects, the week grid). */
+.profile-layout > * {
+  min-width: 0;
+}
+.location-coords-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.location-coords-row input,
+.block-form-grid input,
+.block-form-grid select {
+  width: 100%;
+  min-width: 0;
+}
+.billing-states {
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+}
+.doctor-card-text {
+  min-width: 0;
+}
+.success-card code {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+/* Public profile: "Reservar cita" bar pinned to the bottom on phones/tablets. */
+.profile-mobile-cta {
+  display: none;
+}
+.logo-mark {
+  flex-shrink: 0;
+}
+.card-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+/* Phone week grid: 3-day view with a day strip */
+.schedule-day-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.schedule-day-pill {
+  min-height: 54px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 4px 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  min-width: 0;
+}
+.schedule-day-pill__dow {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.schedule-day-pill__date {
+  font-weight: 700;
+  font-size: 1rem;
+  line-height: 1.1;
+}
+.schedule-day-pill__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: transparent;
+}
+.schedule-day-pill.has-slots .schedule-day-pill__dot {
+  background: var(--primary);
+}
+.schedule-day-pill.is-shown {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
+.schedule-day-pill.is-shown .schedule-day-pill__dow {
+  color: var(--primary-hover);
+}
+.schedule-day-pill:focus-visible {
+  outline: 2px solid #fdba74;
+  outline-offset: 1px;
+}
+
+@media (max-width: 860px) {
+  .profile-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .profile-page {
+    padding-bottom: 4.5rem;
+  }
+  .profile-mobile-cta {
+    display: block;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    padding: 0.6rem 1rem calc(0.6rem + env(safe-area-inset-bottom, 0px));
+    background: rgba(255, 255, 255, 0.97);
+    border-top: 1px solid var(--border);
+    box-shadow: 0 -6px 18px rgba(28, 25, 23, 0.08);
+  }
+  .profile-mobile-cta {
+    transition: transform 0.2s ease, opacity 0.2s ease;
+  }
+  .profile-mobile-cta.is-hidden {
+    transform: translateY(110%);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .profile-mobile-cta .btn {
+    width: 100%;
+    min-height: 48px;
+    font-size: 1.05rem;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Layout + type */
+  .site-main {
+    padding: 1rem 0.75rem 2rem;
+  }
+  .card {
+    padding: 0.9rem 0.9rem;
+  }
+  .page h1 {
+    font-size: 1.35rem;
+    line-height: 1.25;
+  }
+  .page-head {
+    gap: 0.5rem 0.75rem;
+  }
+
+  /* 16px form fields (no iOS zoom) and 44px tap targets */
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+  select {
+    min-height: 44px;
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  .btn {
+    min-height: 44px;
+  }
+  .link-button,
+  .linkish {
+    min-height: 44px;
+  }
+  .lang-toggle {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .stack-form > button[type="submit"],
+  .booking-form .btn,
+  .filter-actions .btn {
+    flex: 1 1 auto;
+  }
+  .stack-form > button[type="submit"] {
+    width: 100%;
+  }
+
+  /* Header: logo · EN · menu button; nav drops down under the bar */
+  .header-inner {
+    flex-wrap: nowrap;
+    padding: 0.5rem 0.75rem;
+    position: relative;
+    gap: 0.5rem;
+  }
+  .logo {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* Admin: "DoctoresRD · Administración de médicos" wraps instead of being cut off. */
+  .admin-header .logo {
+    white-space: normal;
+    font-size: 1rem;
+    line-height: 1.2;
+  }
+  .lang-chip__remove {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+  .exequatur-seal::after {
+    /* bigger touch area without changing the seal's look */
+    content: "";
+    position: absolute;
+    inset: -6px;
+    border-radius: 50%;
+  }
+  .header-actions {
+    gap: 0.5rem;
+    flex-shrink: 0;
+  }
+  .nav-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+    cursor: pointer;
+  }
+  .nav-toggle__bars,
+  .nav-toggle__bars::before,
+  .nav-toggle__bars::after {
+    display: block;
+    width: 20px;
+    height: 2px;
+    border-radius: 2px;
+    background: currentColor;
+    transition: transform 0.15s ease, background 0.15s ease;
+  }
+  .nav-toggle__bars {
+    position: relative;
+  }
+  .nav-toggle__bars::before,
+  .nav-toggle__bars::after {
+    content: "";
+    position: absolute;
+    left: 0;
+  }
+  .nav-toggle__bars::before {
+    top: -6px;
+  }
+  .nav-toggle__bars::after {
+    top: 6px;
+  }
+  .nav-toggle.is-open .nav-toggle__bars {
+    background: transparent;
+  }
+  .nav-toggle.is-open .nav-toggle__bars::before {
+    top: 0;
+    transform: rotate(45deg);
+  }
+  .nav-toggle.is-open .nav-toggle__bars::after {
+    top: 0;
+    transform: rotate(-45deg);
+  }
+  .site-nav {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.25rem;
+    padding: 0.5rem 0.75rem 0.75rem;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    box-shadow: 0 10px 20px rgba(28, 25, 23, 0.08);
+  }
+  .site-nav.is-open {
+    display: flex;
+  }
+  .site-nav a {
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    padding: 0.5rem 0.75rem;
+    font-size: 1.05rem;
+  }
+
+  /* Footer */
+  .site-footer p {
+    margin: 0.5rem 0;
+  }
+  .site-footer__links {
+    margin: 0;
+  }
+
+  /* Home / search results */
+  .filters .filter-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .search-results {
+    scroll-margin-top: 4.5rem;
+  }
+  .avatar {
+    width: 4rem;
+    height: 4rem;
+  }
+
+  /* Public profile */
+  .li-profile-body {
+    padding: 0 0.9rem 1rem;
+  }
+  .li-section-card {
+    padding: 0.9rem 0.9rem;
+  }
+  .li-section-nav {
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+  }
+  .li-section-nav::-webkit-scrollbar {
+    display: none;
+  }
+  .li-section-nav .tab {
+    min-height: 44px;
+    padding: 0.6rem 0.8rem;
+    scroll-snap-align: start;
+    font: inherit;
+    font-weight: 600;
+  }
+  .tag-fieldset {
+    gap: 0.25rem 0.75rem;
+  }
+  .tag-chip {
+    flex-direction: row;
+    min-height: 44px;
+  }
+  .map-embed {
+    aspect-ratio: 4 / 3;
+  }
+
+  /* Week grid (doctor schedule + patient booking) */
+  .schedule-toolbar {
+    flex-direction: column;
+    flex-wrap: nowrap; /* a wrapping column sizes its line to the widest child */
+    align-items: stretch;
+    gap: 0.6rem;
+  }
+  .schedule-loc {
+    min-width: 0;
+  }
+  .schedule-week-nav {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) 48px;
+    grid-template-areas:
+      "label label label"
+      "prev this next";
+    gap: 0.5rem;
+  }
+  .schedule-week-label {
+    grid-area: label;
+    text-align: center;
+  }
+  .schedule-prev-week {
+    grid-area: prev;
+    padding: 0;
+  }
+  .schedule-next-week {
+    grid-area: next;
+    padding: 0;
+  }
+  .schedule-this-week {
+    grid-area: this;
+  }
+  .schedule-week--compact .schedule-week-nav .btn {
+    font-size: 0.9rem;
+  }
+  .schedule-nav-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+  .schedule-grid-wrap--days {
+    overflow: visible;
+  }
+  .schedule-week--phone .schedule-grid,
+  .schedule-week--compact.schedule-week--phone .schedule-grid {
+    min-width: 0;
+    table-layout: fixed;
+  }
+  .schedule-week--phone .schedule-time-col {
+    width: 4.6rem;
+    white-space: normal;
+    line-height: 1.15;
+  }
+  .schedule-week--phone .schedule-grid td {
+    padding: 2px;
+  }
+  .schedule-week--phone .schedule-cell,
+  .schedule-week--compact.schedule-week--phone .schedule-cell {
+    min-height: 44px;
+    border-radius: 6px;
+  }
+  /* Day header sticks under the site header while scrolling the page. */
+  .schedule-grid-wrap--days thead th {
+    top: 60px;
+  }
+  /* In the profile booking card the grid keeps its own scroll box. */
+  .profile-booking .schedule-grid-wrap--days {
+    max-height: 26rem;
+    overflow: auto;
+  }
+  .profile-booking .schedule-grid-wrap--days thead th {
+    top: 0;
+  }
+  .schedule-legend {
+    gap: 0.35rem 1rem;
+  }
+  /* Unsaved availability: keep Save / Discard reachable at the bottom of the screen. */
+  .schedule-actions.is-dirty {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    margin: 0 -0.9rem;
+    padding: 0.6rem 0.9rem calc(0.6rem + env(safe-area-inset-bottom, 0px));
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    box-shadow: 0 -6px 18px rgba(28, 25, 23, 0.08);
+  }
+  .schedule-actions .btn {
+    flex: 1 1 auto;
+  }
+  .schedule-advanced-body {
+    align-items: stretch;
+  }
+
+  /* Doctor area */
+  .page-head-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .location-edit-item {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .location-edit-actions {
+    width: 100%;
+  }
+  .location-edit-actions .btn {
+    flex: 1;
+  }
+  .location-form {
+    max-width: none;
+  }
+  .block-form-actions .btn,
+  .cancel-booking-actions .btn {
+    flex: 1 1 auto;
+  }
+  .block-list-item .btn {
+    width: 100%;
+  }
+  .photo-upload .file-btn,
+  .cover-upload .file-btn {
+    min-height: 44px;
+  }
+  .cover-upload {
+    align-items: stretch;
+  }
+
+  /* Tables → cards (doctor "Mis reservas", admin doctors) */
+  .data-table--cards,
+  .data-table--cards tbody,
+  .data-table--cards tr,
+  .data-table--cards td,
+  .admin-table--cards,
+  .admin-table--cards tbody,
+  .admin-table--cards tr,
+  .admin-table--cards td {
+    display: block;
+    width: 100%;
+  }
+  .data-table--cards thead,
+  .admin-table--cards thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+  .data-table--cards tr,
+  .admin-table--cards tr {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.5rem 0.75rem;
+    margin-bottom: 0.6rem;
+    background: #fff;
+  }
+  .admin-table--cards {
+    background: transparent;
+    overflow: visible;
+  }
+  .admin-table--cards tr.admin-row-pending {
+    background: #fff8f7;
+  }
+  .data-table--cards td,
+  .admin-table--cards td {
+    border: 0;
+    padding: 0.35rem 0;
+    overflow-wrap: anywhere;
+  }
+  .data-table--cards td[data-label],
+  .admin-table--cards td[data-label] {
+    display: grid;
+    grid-template-columns: 5.75rem minmax(0, 1fr);
+    column-gap: 0.6rem;
+    align-items: baseline;
+    justify-items: start;
+  }
+  .data-table--cards td[data-label]::before,
+  .admin-table--cards td[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.25;
+    overflow-wrap: normal;
+  }
+  .data-table--cards td.td-empty {
+    display: none;
+  }
+  .data-table--cards td.td-actions .btn,
+  .admin-table--cards td.td-actions .btn {
+    width: 100%;
+    margin-top: 0.25rem;
+  }
+  .data-table--cards .booking-cancel-row {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    margin-top: -0.35rem;
+  }
+  .admin-table--cards td.admin-td-name {
+    font-weight: 700;
+  }
+  .table-wrap,
+  .admin-table-wrap {
+    overflow-x: visible;
+  }
+
+  /* Admin */
+  .admin-tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .admin-tab {
+    min-height: 44px;
+    white-space: nowrap;
+  }
+  .admin-row-btn {
+    min-height: 44px;
+    flex-wrap: wrap;
+  }
+  .admin-urgent .row-actions .btn {
+    flex: 1 1 auto;
+  }
+  .admin-report__date {
+    margin-left: 0;
+    width: 100%;
+  }
+  .admin-report__meta > div {
+    flex-direction: column;
+    gap: 0;
+  }
+  .admin-report__toggle {
+    min-height: 44px;
+  }
+
+  /* Booking confirmation */
+  .success-card {
+    max-width: none;
+  }
+  .success-actions .btn {
+    flex: 1 1 100%;
+  }
+}
+
+/* Touch screens: no sticky hover colour on grid cells after a tap. */
+@media (hover: none) {
+  .schedule-cell--off:hover:not(:disabled) {
+    background: #f3f4f6;
+  }
+  .schedule-cell--open:hover:not(:disabled) {
+    background: #fdba74;
+  }
+}

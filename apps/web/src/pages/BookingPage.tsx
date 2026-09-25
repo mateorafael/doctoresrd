@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import { ScheduleWeekGrid } from "../components/ScheduleWeekGrid";
@@ -9,6 +9,7 @@ import type { Booking, DoctorProfile, Slot, Specialty } from "../types";
 import { formatDateTime, formatTime } from "../utils/formatTime";
 import { doctorSpecialtyLabel } from "../utils/specialtyLabels";
 import { locationOptionLabel } from "../utils/locationLabels";
+import { PHONE_QUERY } from "../utils/useMediaQuery";
 
 
 function bookingErrorKey(code?: string): DictKey | null {
@@ -81,6 +82,14 @@ export function BookingPage() {
     [slots, selectedSlotId]
   );
 
+  // Phones: the patient form renders below a tall day grid, so jump to it once a slot is picked.
+  const formRef = useRef<HTMLFormElement | null>(null);
+  useEffect(() => {
+    if (!selected || typeof window === "undefined") return;
+    if (!window.matchMedia?.(PHONE_QUERY).matches) return;
+    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [selected]);
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (!id || !selectedSlotId) return;
@@ -148,7 +157,7 @@ export function BookingPage() {
           <p>
             {t("patient")}: {booking.patientName}
           </p>
-          <div className="filter-actions">
+          <div className="filter-actions success-actions">
             <Link to={`/doctors/${doctor.id}`} className="btn btn-secondary">
               {t("profile")}
             </Link>
@@ -226,7 +235,7 @@ export function BookingPage() {
       </section>
 
       {selected && (
-        <form className="card stack-form" onSubmit={onSubmit}>
+        <form className="card stack-form booking-form" onSubmit={onSubmit} ref={formRef}>
           <p className="muted">
             {t("when")}: {formatDateTime(selected.start, lang)}
           </p>

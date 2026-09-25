@@ -430,7 +430,7 @@ export function AdminPage() {
         <p className="muted">{t("adminNoDoctors")}</p>
       )}
       <div className="admin-table-wrap">
-        <table className="admin-table">
+        <table className="admin-table admin-table--cards">
           <thead>
             <tr>
               <th>{t("fullName")}</th>
@@ -451,11 +451,11 @@ export function AdminPage() {
                     : undefined
                 }
               >
-                <td>{d.name}</td>
-                <td>{d.email ?? "—"}</td>
-                <td>{specialtyLabel(d)}</td>
-                <td>{d.locationLabel ?? "—"}</td>
-                <td>
+                <td data-label={t("fullName")} className="admin-td-name">{d.name}</td>
+                <td data-label={t("email")}>{d.email ?? "—"}</td>
+                <td data-label={t("specialty")}>{specialtyLabel(d)}</td>
+                <td data-label={t("location")}>{d.locationLabel ?? "—"}</td>
+                <td data-label={t("status")}>
                   {d.verificationStatus === "pending" ? (
                     <span className="badge badge-urgent">{t("adminUrgent")}</span>
                   ) : (
@@ -464,7 +464,7 @@ export function AdminPage() {
                     </span>
                   )}
                 </td>
-                <td>
+                <td className="td-actions">
                   <button
                     type="button"
                     className="btn btn-secondary"

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
   DEFAULT_SEARCH_RADIUS_MILES,
@@ -16,6 +16,7 @@ import {
   searchOriginFromGeo,
 } from "../utils/searchPolicy";
 import { doctorSpecialtyLine } from "../utils/specialtyLabels";
+import { PHONE_QUERY } from "../utils/useMediaQuery";
 
 export function HomePage() {
   const { t, lang } = useI18n();
@@ -36,6 +37,19 @@ export function HomePage() {
   const [radiusMiles, setRadiusMiles] = useState(DEFAULT_SEARCH_RADIUS_MILES);
 
   const selectedSpec = specialties.find((s) => s.id === specialty);
+  const resultsRef = useRef<HTMLElement | null>(null);
+  const wasLoading = useRef(false);
+
+  // Phones: the filter form fills the first screen, so bring the results into view once a
+  // search finishes (desktop shows them next to the form already).
+  useEffect(() => {
+    if (wasLoading.current && !loading && hasSearched) {
+      if (typeof window !== "undefined" && window.matchMedia?.(PHONE_QUERY).matches) {
+        resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+    wasLoading.current = loading;
+  }, [loading, hasSearched]);
 
   const runSearch = useCallback(async () => {
     setHasSearched(true);
@@ -240,7 +254,7 @@ export function HomePage() {
       )}
 
       {hasSearched && (
-        <section aria-live="polite">
+        <section aria-live="polite" className="search-results" ref={resultsRef}>
           <h2 className="section-title">{t("results")}</h2>
           {locationNote && !error && (
             <p className="muted small" role="status">
@@ -272,7 +286,7 @@ export function HomePage() {
                           d.name.charAt(0)
                         )}
                       </div>
-                      <div>
+                      <div className="doctor-card-text">
                         <h3>
                           {d.name}
                           {d.isBoosted && (

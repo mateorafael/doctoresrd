@@ -98,6 +98,8 @@ export function DoctorProfilePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeLocId, setActiveLocId] = useState("");
+  // Hide the phone "Reservar cita" bar while the booking card itself is on screen.
+  const [bookingCardVisible, setBookingCardVisible] = useState(false);
 
   const [reviewName, setReviewName] = useState("");
   const [reviewComment, setReviewComment] = useState("");
@@ -142,6 +144,19 @@ export function DoctorProfilePage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const hasDoctor = Boolean(doctor);
+  useEffect(() => {
+    if (!hasDoctor || typeof IntersectionObserver === "undefined") return;
+    const el = document.getElementById("profile-booking");
+    if (!el) return;
+    const io = new IntersectionObserver(
+      (entries) => setBookingCardVisible(entries.some((e) => e.isIntersecting)),
+      { threshold: 0.15 }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasDoctor]);
 
   const activeLoc: PracticeLocation | undefined = useMemo(() => {
     if (!doctor) return undefined;
@@ -506,7 +521,7 @@ export function DoctorProfilePage() {
           </section>
         </div>
 
-        <aside className="profile-booking card">
+        <aside className="profile-booking card" id="profile-booking">
           <h2>{t("bookCardTitle")}</h2>
           <p className="muted small">{t("bookCardSub")}</p>
 
@@ -546,6 +561,17 @@ export function DoctorProfilePage() {
             {t("bookCta")}
           </Link>
         </aside>
+      </div>
+
+      {/* Phones/tablets: the booking card sits below the whole profile, so keep a
+          "Reservar cita" bar pinned to the bottom of the screen. */}
+      <div
+        className={`profile-mobile-cta${bookingCardVisible ? " is-hidden" : ""}`}
+        aria-hidden={bookingCardVisible || undefined}
+      >
+        <Link to={`/doctors/${doctor.id}/book`} className="btn btn-primary">
+          {t("bookCta")}
+        </Link>
       </div>
     </div>
   );

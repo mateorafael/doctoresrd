@@ -1487,7 +1487,7 @@ export function DoctorAreaPage() {
         )}
         {!bookingsLoading && bookings && bookings.length > 0 && (
           <div className="table-wrap">
-            <table className="data-table">
+            <table className="data-table data-table--cards">
               <thead>
                 <tr>
                   <th>{t("when")}</th>
@@ -1505,25 +1505,29 @@ export function DoctorAreaPage() {
                   return (
                     <Fragment key={b.id}>
                       <tr className={isCancelled ? "booking-row-cancelled" : undefined}>
-                        <td>{formatDateTime(b.start, lang)}</td>
-                        <td>
-                          {b.patientName}
-                          <br />
-                          <span className="muted small">{b.phone}</span>
-                          <br />
-                          <span className="muted small">{b.email}</span>
+                        <td data-label={t("when")}>{formatDateTime(b.start, lang)}</td>
+                        <td data-label={t("patient")}>
+                          <div>
+                            {b.patientName}
+                            <br />
+                            <span className="muted small">{b.phone}</span>
+                            <br />
+                            <span className="muted small">{b.email}</span>
+                          </div>
                         </td>
-                        <td>
-                          <span className={`badge ${isCancelled ? "badge-cancelled" : "badge-booking"}`}>
-                            {statusKey ? t(statusKey) : b.status}
-                          </span>
-                          {isCancelled && b.cancellationReason ? (
-                            <div className="muted small">
-                              {t("cancellationReasonPrefix")} {b.cancellationReason}
-                            </div>
-                          ) : null}
+                        <td data-label={t("status")}>
+                          <div>
+                            <span className={`badge ${isCancelled ? "badge-cancelled" : "badge-booking"}`}>
+                              {statusKey ? t(statusKey) : b.status}
+                            </span>
+                            {isCancelled && b.cancellationReason ? (
+                              <div className="muted small">
+                                {t("cancellationReasonPrefix")} {b.cancellationReason}
+                              </div>
+                            ) : null}
+                          </div>
                         </td>
-                        <td>
+                        <td className={cancellable && !confirming ? "td-actions" : "td-actions td-empty"}>
                           {cancellable && !confirming ? (
                             <button
                               type="button"
@@ -1537,7 +1541,7 @@ export function DoctorAreaPage() {
                         </td>
                       </tr>
                       {confirming && (
-                        <tr>
+                        <tr className="booking-cancel-row">
                           <td colSpan={4}>
                             <div className="cancel-booking-panel" role="group" aria-label={t("cancelBooking")}>
                               <p>

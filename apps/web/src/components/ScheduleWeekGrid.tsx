@@ -6,6 +6,13 @@ import { formatTime } from "../utils/formatTime";
 import { findBlockForCell } from "../utils/scheduleBlocks";
 import { locationOptionLabel } from "../utils/locationLabels";
 import { StatusMessage } from "./StatusMessage";
+import { PHONE_QUERY, useMediaQuery } from "../utils/useMediaQuery";
+import {
+  PHONE_VISIBLE_DAYS,
+  dayWindowIndices,
+  dayWindowStartFor,
+  initialDayWindowStart,
+} from "../utils/dayWindow";
 
 const SLOT_MINUTES = 30;
 const HOUR_START = 7; // 7:00
@@ -91,6 +98,14 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
   const locationId = controlledLoc || internalLocId;
 
   const [weekStart, setWeekStart] = useState(() => startOfWeekMondayUTC(new Date()));
+  /** Phones show a few days at a time (day strip switches); desktop shows the whole week. */
+  const isPhone = useMediaQuery(PHONE_QUERY);
+  const [dayStart, setDayStart] = useState(() =>
+    initialDayWindowStart(startOfWeekMondayUTC(new Date()).getTime(), Date.now())
+  );
+  useEffect(() => {
+    setDayStart(initialDayWindowStart(weekStart.getTime(), Date.now()));
+  }, [weekStart]);
   const [enabled, setEnabled] = useState<Set<string>>(() => new Set());
   const [booked, setBooked] = useState<Set<string>>(() => new Set());
   /** Map slot-start ISO → Slot (book mode). */
@@ -294,10 +309,22 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
     mode === "book" ? (props as BookProps).selectedSlotId : undefined;
 
   const openCount = enabled.size;
+  const visibleIdx = isPhone
+    ? dayWindowIndices(dayStart, PHONE_VISIBLE_DAYS)
+    : days.map((_, i) => i);
+  const visibleDays = visibleIdx.map((i) => ({ d: days[i]!, i }));
+  // Open (book) / enabled (edit) slots per weekday, for the phone day strip.
+  const openCountByDay = days.map((d) => {
+    const key = dateKeyUTC(d);
+    let n = 0;
+    for (const k of enabled) if (k.startsWith(key) && !booked.has(k)) n++;
+    return n;
+  });
   const wrapClass = [
     "schedule-week",
     mode === "book" ? "schedule-week--book" : "schedule-week--edit",
     compact ? "schedule-week--compact" : "",
+    isPhone ? "schedule-week--phone" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -327,22 +354,26 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
         <div className="schedule-week-nav">
           <button
             type="button"
-            className="btn btn-secondary"
+            className="btn btn-secondary schedule-prev-week"
+            aria-label={t("prevWeek")}
             onClick={() => setWeekStart((w) => addDaysUTC(w, -7))}
           >
-            ← {t("prevWeek")}
+            <span aria-hidden>←</span>
+            <span className="schedule-nav-text">{t("prevWeek")}</span>
           </button>
           <span className="schedule-week-label">{weekLabel}</span>
           <button
             type="button"
-            className="btn btn-secondary"
+            className="btn btn-secondary schedule-next-week"
+            aria-label={t("nextWeek")}
             onClick={() => setWeekStart((w) => addDaysUTC(w, 7))}
           >
-            {t("nextWeek")} →
+            <span className="schedule-nav-text">{t("nextWeek")}</span>
+            <span aria-hidden>→</span>
           </button>
           <button
             type="button"
-            className="btn btn-secondary"
+            className="btn btn-secondary schedule-this-week"
             onClick={() => setWeekStart(startOfWeekMondayUTC(new Date()))}
           >
             {t("thisWeek")}
@@ -362,7 +393,34 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
         <StatusMessage kind="empty">{t("noSlotsHere")}</StatusMessage>
       ) : null}
 
-      <div className="schedule-grid-wrap">
+      {isPhone ? (
+        <div className="schedule-day-strip" role="group" aria-label={t("pickDay")}>
+          {days.map((d, i) => {
+            const shown = visibleIdx.includes(i);
+            const count = openCountByDay[i] ?? 0;
+            return (
+              <button
+                key={dateKeyUTC(d)}
+                type="button"
+                className={`schedule-day-pill${shown ? " is-shown" : ""}${
+                  count > 0 ? " has-slots" : ""
+                }`}
+                aria-pressed={shown}
+                aria-label={`${t(dayKeys[i]!)} ${dateKeyUTC(d)}${
+                  count > 0 ? ` · ${count}` : ""
+                }`}
+                onClick={() => setDayStart(dayWindowStartFor(i, PHONE_VISIBLE_DAYS))}
+              >
+                <span className="schedule-day-pill__dow">{t(dayKeys[i]!)}</span>
+                <span className="schedule-day-pill__date">{d.getUTCDate()}</span>
+                <span className="schedule-day-pill__dot" aria-hidden />
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+
+      <div className={`schedule-grid-wrap${isPhone ? " schedule-grid-wrap--days" : ""}`}>
         <table
           className="schedule-grid"
           aria-label={mode === "book" ? t("pickSlot") : t("scheduleTitle")}
@@ -370,7 +428,7 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
           <thead>
             <tr>
               <th className="schedule-time-col">{t("hour")}</th>
-              {days.map((d, i) => (
+              {visibleDays.map(({ d, i }) => (
                 <th key={dateKeyUTC(d)}>
                   <div>{t(dayKeys[i]!)}</div>
                   <div className="muted small">{dateKeyUTC(d).slice(5)}</div>
@@ -382,7 +440,7 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
             {hourRows.map((row) => (
               <tr key={`${row.hour}-${row.minute}`}>
                 <th className="schedule-time-col">{row.label}</th>
-                {days.map((d) => {
+                {visibleDays.map(({ d }) => {
                   const state = cellState(d, row.hour, row.minute);
                   const key = slotStartISO(d, row.hour, row.minute);
                   const slot = openByStart.get(key);
@@ -485,7 +543,7 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
 
       {mode === "edit" ? (
         <div
-          className="row-actions"
+          className={`row-actions schedule-actions${dirty ? " is-dirty" : ""}`}
           style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}
         >
           <button
