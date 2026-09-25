@@ -100,7 +100,6 @@ export function DoctorAreaPage() {
   const [loginError, setLoginError] = useState<string | null>(null);
 
   const [name, setName] = useState(doctor?.name ?? "");
-  const [city, setCity] = useState(doctor?.city ?? "");
   // Link inputs hold what the doctor types ("miclinica.com", "@usuario"); saved as full URLs.
   const [websiteUrl, setWebsiteUrl] = useState(() => profileUrlDraftsFrom(doctor).websiteUrl);
   const [publicationsUrl, setPublicationsUrl] = useState(() => profileUrlDraftsFrom(doctor).publicationsUrl);
@@ -177,7 +176,6 @@ export function DoctorAreaPage() {
     setToken(tok);
     setDoctor(doc);
     setName(doc.name);
-    setCity(doc.city);
     setUrlDrafts(profileUrlDraftsFrom(doc));
     setPhotoUrl(doc.photoUrl ?? "");
     setCoverUrl(doc.coverUrl ?? "");
@@ -457,7 +455,6 @@ export function DoctorAreaPage() {
         setUrlDrafts(profileUrlDraftsFrom(full));
         setGender(full.gender ?? null);
         setName(full.name);
-        setCity(full.city);
         setSpecialtyId(full.specialtyId ?? "");
         setSubspecialtyId(full.subspecialtyId ?? "");
         setLocations(full.locations ?? []);
@@ -535,7 +532,7 @@ export function DoctorAreaPage() {
     setProfileBusy(true);
     try {
       const updated = await api.updateMyProfile(
-        { name, city, ...links.values, bio, gender, education: edu.entries, languages, specialtyId, subspecialtyId },
+        { name, ...links.values, bio, gender, education: edu.entries, languages, specialtyId, subspecialtyId },
         token
       );
       setDoctor(updated);
@@ -1019,10 +1016,6 @@ export function DoctorAreaPage() {
             {t("patientName")}
             <input value={name} onChange={(e) => setName(e.target.value)} />
           </label>
-          <label>
-            {t("city")}
-            <input value={city} onChange={(e) => setCity(e.target.value)} />
-          </label>
           <ProfileUrlInput
             field="websiteUrl"
             label={t("labelWebsite")}
@@ -1213,7 +1206,6 @@ export function DoctorAreaPage() {
             onChange={(locs) => {
               if (locs.length < locations.length) void loadBlocks(token);
               setLocations(locs);
-              if (locs[0]?.city) setCity(locs[0].city);
             }}
           />
           <button

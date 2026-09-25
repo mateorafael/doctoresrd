@@ -29,7 +29,6 @@ export function HomePage() {
   const [userLng, setUserLng] = useState<number | null>(null);
 
   const [nameQ, setNameQ] = useState("");
-  const [city, setCity] = useState("");
   const [specialty, setSpecialty] = useState("");
   const [subspecialty, setSubspecialty] = useState("");
   const [gender, setGender] = useState<"" | Gender>("");
@@ -47,7 +46,8 @@ export function HomePage() {
     try {
       const geo = await resolveUserLocation();
       const origin = searchOriginFromGeo(geo);
-      // Missing/denied geo: soft nationwide note only — never require city or block.
+      // Missing/denied geo: soft nationwide note only — never block. No city filter:
+      // distance to the doctors' consultorios is what narrows results.
 
       if (origin.applyRadius && origin.lat != null && origin.lng != null) {
         setUserLat(origin.lat);
@@ -60,7 +60,6 @@ export function HomePage() {
 
       const list = await api.searchDoctors({
         q: nameQ.trim() || undefined,
-        city: city.trim() || undefined,
         specialty: specialty || undefined,
         subspecialty: subspecialty || undefined,
         gender: gender || undefined,
@@ -77,7 +76,7 @@ export function HomePage() {
     } finally {
       setLoading(false);
     }
-  }, [nameQ, city, specialty, subspecialty, gender, language, radiusMiles, t]);
+  }, [nameQ, specialty, subspecialty, gender, language, radiusMiles, t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -101,7 +100,6 @@ export function HomePage() {
 
   function onClear() {
     setNameQ("");
-    setCity("");
     setSpecialty("");
     setSubspecialty("");
     setGender("");
@@ -141,16 +139,6 @@ export function HomePage() {
               onChange={(e) => setNameQ(e.target.value)}
               placeholder={t("doctorNamePlaceholder")}
               autoComplete="name"
-            />
-          </label>
-          <label>
-            {t("city")}
-            <input
-              type="text"
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-              placeholder={t("cityPlaceholder")}
-              autoComplete="address-level2"
             />
           </label>
           <label>
@@ -294,7 +282,9 @@ export function HomePage() {
                         <p className="muted">
                           {doctorSpecialtyLine(d, lang, specialties)}
                         </p>
-                        <p className="muted">{d.city}</p>
+                        {d.locationLabel ? (
+                          <p className="muted">{d.locationLabel}</p>
+                        ) : null}
                         {d.ratingsCount > 0 ? (
                           <p className="muted small">
                             {d.ratingsCount} {t("reviews")}

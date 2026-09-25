@@ -4,6 +4,7 @@ import { useI18n } from "../i18n/context";
 import type { PracticeLocation, ScheduleBlock, Slot } from "../types";
 import { formatTime } from "../utils/formatTime";
 import { findBlockForCell } from "../utils/scheduleBlocks";
+import { locationOptionLabel } from "../utils/locationLabels";
 import { StatusMessage } from "./StatusMessage";
 
 const SLOT_MINUTES = 30;
@@ -313,7 +314,7 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
             >
               {locations.map((l) => (
                 <option key={l.id} value={l.id}>
-                  {l.name} — {l.city}
+                  {locationOptionLabel(l)}
                 </option>
               ))}
             </select>

@@ -3,6 +3,7 @@ import { api, ApiError } from "../api/client";
 import { useI18n } from "../i18n/context";
 import type { PracticeLocation } from "../types";
 import { StatusMessage } from "./StatusMessage";
+import { locationAddressLine } from "../utils/locationLabels";
 
 type Props = {
   token: string;
@@ -41,7 +42,7 @@ export function LocationsEditor({ token, locations, onChange }: Props) {
     setDraft({
       name: loc.name,
       address: loc.address,
-      city: loc.city,
+      city: loc.city ?? "",
       phone: loc.phone ?? "",
       lat: loc.lat != null ? String(loc.lat) : "",
       lng: loc.lng != null ? String(loc.lng) : "",
@@ -64,6 +65,7 @@ export function LocationsEditor({ token, locations, onChange }: Props) {
     const payload = {
       name: draft.name.trim(),
       address: draft.address.trim(),
+      // Optional: the address + map pin locate the consultorio ("" clears it).
       city: draft.city.trim(),
       phone: draft.phone.trim() || undefined,
       lat: draft.lat.trim() === "" ? undefined : Number(draft.lat),
@@ -119,7 +121,7 @@ export function LocationsEditor({ token, locations, onChange }: Props) {
               <div>
                 <strong>{loc.name}</strong>
                 <div className="muted small">
-                  {loc.address}, {loc.city}
+                  {locationAddressLine(loc)}
                   {loc.phone ? ` · ${loc.phone}` : ""}
                 </div>
               </div>
@@ -165,10 +167,10 @@ export function LocationsEditor({ token, locations, onChange }: Props) {
           />
         </label>
         <label>
-          {t("city")}
+          {t("locationCity")}
           <input
-            required
             value={draft.city}
+            autoComplete="address-level2"
             onChange={(e) => setDraft((d) => ({ ...d, city: e.target.value }))}
           />
         </label>

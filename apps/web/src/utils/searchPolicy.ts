@@ -45,10 +45,9 @@ export function searchOriginFromGeo(geo: GeoResult): SearchOrigin {
 
 /**
  * Hard-block gate used by HomePage before calling the API.
- * Always allows search — city is optional; no-geo is nationwide.
+ * Always allows search — there is no city field; no-geo is nationwide.
  */
 export function shouldBlockSearchForMissingGeo(_args: {
-  city: string;
   geoOk: boolean;
 }): boolean {
   return false;

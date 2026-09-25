@@ -25,7 +25,7 @@ function sortDoctorsForAdmin<T extends { verificationStatus: string; name: strin
 
 /** List ALL doctor users (pending verification first). */
 adminRouter.get("/doctors", (_req, res) => {
-  res.json(sortDoctorsForAdmin(doctors.map(toSummary)));
+  res.json(sortDoctorsForAdmin(doctors.map((d) => toSummary(d))));
 });
 
 adminRouter.get("/doctors/:id", (req, res) => {
@@ -89,7 +89,7 @@ adminRouter.post("/doctors/:id/password-reset", (req, res) => {
 /** List verification requests (pending first; ?status=pending|all). */
 adminRouter.get("/verifications", (req, res) => {
   const statusFilter = String(req.query.status ?? "pending").toLowerCase();
-  let list = doctors.map(toSummary);
+  let list = doctors.map((d) => toSummary(d));
   if (statusFilter !== "all") {
     list = list.filter((d) => d.verificationStatus === "pending");
   } else {

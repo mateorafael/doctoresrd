@@ -7,6 +7,7 @@ import {
   doctorSpeaksLanguage,
   sanitizeLanguageList,
   DEFAULT_SEARCH_RADIUS_MILES,
+  doctorLocationLabel,
   isUnlimitedSearchRadius,
   isGender,
   parseGenderInput,
@@ -57,6 +58,20 @@ import { deleteBlocksForLocation } from "../data/blockStore";
 
 export const doctorsRouter = Router();
 
+/** Profile + place label derived from its consultorios (no doctor-level city). */
+function withLocationLabel<T extends { locations: Parameters<typeof doctorLocationLabel>[0] }>(
+  doc: T
+): T & { locationLabel?: string } {
+  return { ...doc, locationLabel: doctorLocationLabel(doc.locations) };
+}
+
+/** Optional city part of a consultorio address; blank → undefined. */
+function optionalLocationCity(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const v = raw.trim();
+  return v || undefined;
+}
+
 function educationErrorMessage(code: EducationErrorCode, index?: number): string {
   const row = index !== undefined ? ` (fila ${index + 1})` : "";
   switch (code) {
@@ -97,7 +112,8 @@ doctorsRouter.get("/", (req, res) => {
   const nameQ = (req.query.q ?? req.query.name)
     ? String(req.query.q ?? req.query.name).toLowerCase().trim()
     : undefined;
-  const city = req.query.city ? String(req.query.city).toLowerCase() : undefined;
+  // There is no city filter: legacy `?city=` is ignored. Where a doctor practices
+  // is expressed by consultorio coordinates (lat/lng + radiusMiles below).
   const specialty = req.query.specialty
     ? String(req.query.specialty).toLowerCase()
     : undefined;
@@ -140,9 +156,6 @@ doctorsRouter.get("/", (req, res) => {
 
   if (nameQ) {
     list = list.filter((d) => d.name.toLowerCase().includes(nameQ));
-  }
-  if (city) {
-    list = list.filter((d) => d.city.toLowerCase().includes(city));
   }
   if (specialty) {
     list = list.filter(
@@ -189,17 +202,24 @@ doctorsRouter.get("/", (req, res) => {
 
   const now = new Date();
   const rankable = list.map((d) => {
+    // Distance = nearest consultorio with coordinates (never a doctor-level city).
     let dist: number | undefined;
+    let nearestLocationId: string | undefined;
     if (hasOrigin) {
-      const dists = d.locations
-        .filter((loc) => loc.lat != null && loc.lng != null)
-        .map((loc) => distanceMiles(lat!, lng!, loc.lat!, loc.lng!));
-      dist = dists.length ? Math.min(...dists) : undefined;
+      for (const loc of d.locations) {
+        if (loc.lat == null || loc.lng == null) continue;
+        const m = distanceMiles(lat!, lng!, loc.lat, loc.lng);
+        if (dist === undefined || m < dist) {
+          dist = m;
+          nearestLocationId = loc.id;
+        }
+      }
     }
     return {
       ...d,
       isBoosted: isBoostActive(d.isBoosted, d.boostExpiresAt, now),
       distanceMiles: dist,
+      nearestLocationId,
       exequaturVerified: d.verificationStatus === "verified",
     };
   });
@@ -208,7 +228,8 @@ doctorsRouter.get("/", (req, res) => {
     useDistance: hasOrigin,
   });
 
-  res.json(sorted.map(toSummary));
+  // Card place label: nearest consultorio when searching by location, else primary.
+  res.json(sorted.map((d) => toSummary(d, d.nearestLocationId)));
 });
 
 // Protected /me/* routes (Bearer JWT required)
@@ -298,7 +319,7 @@ doctorsRouter.get("/me", requireDoctorAuth, (req, res) => {
     res.status(404).json({ error: "Doctor not found", code: "DOCTOR_NOT_FOUND" });
     return;
   }
-  res.json(doc);
+  res.json(withLocationLabel(doc));
 });
 
 doctorsRouter.post("/me/profile", requireDoctorAuth, (req, res) => {
@@ -351,7 +372,7 @@ doctorsRouter.post("/me/profile", requireDoctorAuth, (req, res) => {
     nextUrls[key] = parsedUrl.value;
   }
   if (typeof updates.name === "string") doc.name = updates.name.trim();
-  if (typeof updates.city === "string") doc.city = updates.city.trim();
+  // `city` is no longer a doctor field: ignored if an old client still sends it.
   if (typeof updates.bio === "string") doc.bio = updates.bio;
   if (typeof updates.photoUrl === "string") {
     doc.photoUrl = updates.photoUrl.trim() || undefined;
@@ -402,13 +423,12 @@ doctorsRouter.post("/me/profile", requireDoctorAuth, (req, res) => {
         doctorId,
         name: String(loc.name ?? "").trim() || "Consultorio",
         address: String(loc.address ?? "").trim(),
-        city: String(loc.city ?? doc.city).trim(),
+        city: optionalLocationCity(loc.city),
         lat: lat !== undefined && Number.isFinite(lat) ? lat : undefined,
         lng: lng !== undefined && Number.isFinite(lng) ? lng : undefined,
         phone: loc.phone ? String(loc.phone).trim() : undefined,
       };
     });
-    if (doc.locations[0]?.city) doc.city = doc.locations[0].city;
   }
   if (Array.isArray(updates.hours)) {
     doc.hours = updates.hours.map((h: Record<string, unknown>) => ({
@@ -421,7 +441,7 @@ doctorsRouter.post("/me/profile", requireDoctorAuth, (req, res) => {
   for (const [key, value] of Object.entries(nextUrls) as [ProfileUrlField, string | undefined][]) {
     doc[key] = value;
   }
-  res.json(doc);
+  res.json(withLocationLabel(doc));
 });
 
 doctorsRouter.post("/me/photo", requireDoctorAuth, (req, res) => {
@@ -525,10 +545,11 @@ doctorsRouter.post("/me/locations", requireDoctorAuth, (req, res) => {
   const body = req.body ?? {};
   const name = String(body.name ?? "").trim();
   const address = String(body.address ?? "").trim();
-  const city = String(body.city ?? doc.city ?? "").trim();
-  if (!name || !address || !city) {
+  // City is optional: the consultorio is located by its address and map pin.
+  const city = optionalLocationCity(body.city);
+  if (!name || !address) {
     res.status(400).json({
-      error: "name, address y city son requeridos",
+      error: "name y address son requeridos",
       code: "LOCATION_FIELDS_REQUIRED",
     });
     return;
@@ -552,7 +573,6 @@ doctorsRouter.post("/me/locations", requireDoctorAuth, (req, res) => {
     phone: body.phone ? String(body.phone).trim() : undefined,
   };
   doc.locations = [...doc.locations, loc];
-  if (!doc.city && city) doc.city = city;
   res.status(201).json(loc);
 });
 
@@ -573,7 +593,7 @@ doctorsRouter.put("/me/locations/:id", requireDoctorAuth, (req, res) => {
   const next = { ...cur };
   if (typeof body.name === "string") next.name = body.name.trim() || cur.name;
   if (typeof body.address === "string") next.address = body.address.trim();
-  if (typeof body.city === "string") next.city = body.city.trim();
+  if ("city" in body) next.city = optionalLocationCity(body.city);
   if ("phone" in body) {
     next.phone = body.phone ? String(body.phone).trim() : undefined;
   }
@@ -766,7 +786,7 @@ doctorsRouter.get("/:id", (req, res) => {
   const doctorReviews = approvedReviews(doc.id);
   const tagCounts = countReviewTags(doctorReviews);
   const featuredTags = featuredReviewTags(doctorReviews);
-  res.json({ ...doc, tagCounts, featuredTags });
+  res.json({ ...withLocationLabel(doc), tagCounts, featuredTags });
 });
 
 doctorsRouter.get("/:id/locations", (req, res) => {
