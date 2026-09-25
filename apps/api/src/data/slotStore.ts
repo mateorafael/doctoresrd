@@ -19,6 +19,7 @@ import {
   getDoctor,
   nextId,
 } from "./fake";
+import { blockCoveringSlot } from "./blockStore";
 
 /** In-memory availability exceptions for the fake layer. */
 export const availabilityExceptions: AvailabilityException[] = [
@@ -118,6 +119,9 @@ export const fakeBookingStore: BookingStore = {
     const updated: SlotRecord = { ...s, status: "booked" };
     slotsById.set(slotId, updated);
     return updated;
+  },
+  isSlotBlocked(slot: SlotRecord) {
+    return Boolean(blockCoveringSlot(slot));
   },
   createBooking(booking: Booking) {
     bookings.push(booking);
@@ -244,7 +248,8 @@ export async function ensureSlotsForQuery(
     status: "open",
   });
 
-  return open.map(toPublicSlot);
+  // Blocked time (vacation, conference, …) is never offered to patients.
+  return open.filter((s) => !blockCoveringSlot(s)).map(toPublicSlot);
 }
 
 /** Delete an open slot by id (no-op for booked/blocked). */
@@ -270,7 +275,13 @@ export type WeekAvailabilityInput = {
  */
 export function setWeekAvailability(
   input: WeekAvailabilityInput
-): { created: number; deleted: number; keptBooked: number; slots: SlotRecord[] } {
+): {
+  created: number;
+  deleted: number;
+  keptBooked: number;
+  skippedBlocked: number;
+  slots: SlotRecord[];
+} {
   const { doctorId, locationId, weekStart, weekEnd } = input;
   const enabled = new Set(
     input.enabledStarts.map((s) => new Date(s).toISOString())
@@ -295,6 +306,7 @@ export function setWeekAvailability(
   }
 
   let created = 0;
+  let skippedBlocked = 0;
   const lengthMs = SLOT_LENGTH_MINUTES * 60 * 1000;
   for (const startIso of [...enabled]) {
     const start = new Date(startIso);
@@ -313,6 +325,19 @@ export function setWeekAvailability(
     );
     if (overlap) continue;
 
+    // Cannot open new time while the doctor has it blocked.
+    if (
+      blockCoveringSlot({
+        doctorId,
+        locationId,
+        start: start.toISOString(),
+        end: end.toISOString(),
+      })
+    ) {
+      skippedBlocked += 1;
+      continue;
+    }
+
     slotsById.set(id, {
       id,
       doctorId,
@@ -329,7 +354,7 @@ export function setWeekAvailability(
     from: weekStart,
     to: weekEnd,
   });
-  return { created, deleted, keptBooked, slots };
+  return { created, deleted, keptBooked, skippedBlocked, slots };
 }
 
 

@@ -10,6 +10,7 @@ import {
 } from "../auth/doctorSession";
 import { StatusMessage } from "../components/StatusMessage";
 import { ScheduleWeekGrid } from "../components/ScheduleWeekGrid";
+import { ScheduleBlocksPanel } from "../components/ScheduleBlocksPanel";
 import { LocationsEditor } from "../components/LocationsEditor";
 import { useI18n } from "../i18n/context";
 import { formatDateTime } from "../utils/formatTime";
@@ -21,6 +22,7 @@ import type {
   DoctorSummary,
   PracticeLocation,
   Review,
+  ScheduleBlock,
   SlotGenerateResult,
   Specialty,
 } from "../types";
@@ -90,6 +92,12 @@ export function DoctorAreaPage() {
   const [cancelBusy, setCancelBusy] = useState(false);
   const [cancelMsg, setCancelMsg] = useState<{ kind: "success" | "error"; text: string } | null>(null);
 
+  const [blocks, setBlocks] = useState<ScheduleBlock[] | null>(null);
+  const [blocksLoading, setBlocksLoading] = useState(false);
+  const [blocksError, setBlocksError] = useState<string | null>(null);
+  /** Bumped to make the week grid reload (e.g. bookings cancelled from a block). */
+  const [gridReloadKey, setGridReloadKey] = useState(0);
+
   const [pendingReviews, setPendingReviews] = useState<Review[] | null>(null);
   const [pendingLoading, setPendingLoading] = useState(false);
   const [pendingError, setPendingError] = useState<string | null>(null);
@@ -135,6 +143,8 @@ export function DoctorAreaPage() {
     setToken(null);
     setDoctor(null);
     setBookings(null);
+    setBlocks(null);
+    setBlocksError(null);
     setCancelTargetId(null);
     setCancelMsg(null);
     setPendingReviews(null);
@@ -166,6 +176,21 @@ export function DoctorAreaPage() {
     [t]
   );
 
+  const loadBlocks = useCallback(
+    async (tok: string) => {
+      setBlocksLoading(true);
+      setBlocksError(null);
+      try {
+        setBlocks(await api.getMyBlocks(tok));
+      } catch (e) {
+        setBlocksError(e instanceof ApiError ? e.message : t("errorGeneric"));
+      } finally {
+        setBlocksLoading(false);
+      }
+    },
+    [t]
+  );
+
   function openCancel(bookingId: string) {
     setCancelTargetId(bookingId);
     setCancelReason("");
@@ -192,6 +217,7 @@ export function DoctorAreaPage() {
       });
       setCancelMsg({ kind: res.emailSent ? "success" : "error", text });
       closeCancel();
+      void loadBlocks(token);
     } catch (e) {
       setCancelMsg({
         kind: "error",
@@ -294,6 +320,7 @@ export function DoctorAreaPage() {
   useEffect(() => {
     if (token) {
       void loadBookings(token);
+      void loadBlocks(token);
       void loadPendingReviews(token);
       void loadBilling(token);
       void loadCalendar(token);
@@ -314,7 +341,7 @@ export function DoctorAreaPage() {
         setLocations(full.locations ?? []);
       }).catch(() => undefined);
     }
-  }, [token, loadBookings, loadPendingReviews, loadBilling, loadCalendar]);
+  }, [token, loadBookings, loadBlocks, loadPendingReviews, loadBilling, loadCalendar]);
 
   async function onLogin(e: FormEvent) {
     e.preventDefault();
@@ -859,6 +886,7 @@ export function DoctorAreaPage() {
             token={token}
             locations={locations}
             onChange={(locs) => {
+              if (locs.length < locations.length) void loadBlocks(token);
               setLocations(locs);
               if (locs[0]?.city) setCity(locs[0].city);
             }}
@@ -965,7 +993,30 @@ export function DoctorAreaPage() {
 
 <section className="card" id="doctor-schedule">
         <h2>{t("scheduleTitle")}</h2>
-        <ScheduleWeekGrid mode="edit" token={token} locations={locations} />
+        <ScheduleWeekGrid
+          mode="edit"
+          token={token}
+          locations={locations}
+          blocks={blocks ?? []}
+          reloadKey={gridReloadKey}
+        />
+        {locations.length > 0 && (
+          <ScheduleBlocksPanel
+            token={token}
+            locations={locations}
+            blocks={blocks}
+            loading={blocksLoading}
+            error={blocksError}
+            onReload={() => void loadBlocks(token)}
+            onChanged={({ bookingsChanged }) => {
+              void loadBlocks(token);
+              if (bookingsChanged) {
+                void loadBookings(token);
+                setGridReloadKey((k) => k + 1);
+              }
+            }}
+          />
+        )}
         <div className="schedule-advanced">
           <button
             type="button"

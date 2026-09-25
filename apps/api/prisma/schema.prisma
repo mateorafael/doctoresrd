@@ -104,6 +104,7 @@ model Doctor {
 
   locations              PracticeLocation[]
   availabilityExceptions AvailabilityException[]
+  scheduleBlocks         ScheduleBlock[]
   reviews                Review[]
   paymentEvents          PaymentEvent[]
 
@@ -129,6 +130,7 @@ model PracticeLocation {
 
   weeklyHours            WeeklyHours[]
   availabilityExceptions AvailabilityException[]
+  scheduleBlocks         ScheduleBlock[]
   slots                  Slot[]
 
   @@index([doctorId])
@@ -168,6 +170,31 @@ model AvailabilityException {
   @@index([doctorId, date])
   @@index([locationId, date])
   @@map("availability_exceptions")
+}
+
+/// Doctor-blocked time ("Bloquear horario"): whole days or a range of hours
+/// repeated on each day from startDate to endDate. Patients cannot book it.
+model ScheduleBlock {
+  id         String            @id @default(cuid())
+  doctorId   String
+  doctor     Doctor            @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  /// Null = all of the doctor's practice locations
+  locationId String?
+  location   PracticeLocation? @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  /// First / last blocked calendar day (inclusive)
+  startDate  DateTime          @db.Date
+  endDate    DateTime          @db.Date
+  allDay     Boolean           @default(true)
+  /// HH:mm, when allDay = false
+  startTime  String?
+  endTime    String?
+  /// Private note for the doctor (e.g. "Vacaciones")
+  note       String?
+  createdAt  DateTime          @default(now())
+
+  @@index([doctorId, endDate])
+  @@index([locationId])
+  @@map("schedule_blocks")
 }
 
 model Slot {

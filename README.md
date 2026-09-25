@@ -254,6 +254,17 @@ In the doctor portal (**Mis reservas**), each upcoming booking has **Cancelar ci
 
 Without these vars nothing crashes: the API logs `[mail] not configured …` (no recipient/body in logs) and returns `emailSent:false`.
 
+## Doctor blocks time ("Bloquear horario")
+
+Doctor Area → *Horario de disponibilidad* → **Bloquear horario**: whole days (vacation, conference) or a range of hours, repeated on every day of a date range, for all consultorios or one, with an optional private note.
+
+- `GET /doctors/me/blocks` — upcoming blocks, each with `bookingsInside` (bookings the doctor kept).
+- `POST /doctors/me/blocks/preview` — validates and returns `conflicts` (upcoming confirmed bookings inside the block); saves nothing.
+- `POST /doctors/me/blocks` `{ startDate, endDate, allDay, startTime?, endTime?, locationId?, note?, acknowledgeConflicts?, cancelBookingIds?, cancellationReason? }` — if bookings fall inside and `acknowledgeConflicts` is not `true`, responds `409 BLOCK_HAS_CONFLICTS` with the list. Bookings in `cancelBookingIds` go through the same cancel path as "Cancelar cita" (patient email when Resend is configured); the rest are kept.
+- `DELETE /doctors/me/blocks/:id` — unblock; open slots in that time become bookable again.
+
+Blocked time is hidden from `GET /doctors/:id/slots`, `POST /bookings` rejects it (`409 SLOT_BLOCKED`), and the week grid shows it striped and won't open cells inside it. Blocks use the same wall-clock hours as the week grid. Prisma model `ScheduleBlock` (migration `20260925100000_schedule_blocks`).
+
 ## Auth & billing (Step 12)
 
 Doctors authenticate with **email + password**. Passwords are hashed with **bcrypt**; API issues a signed **JWT** (`Authorization: Bearer <token>`). All `/doctors/me/*` and `/billing/*` (except webhook) routes require a doctor token. Admin routes require an admin token.

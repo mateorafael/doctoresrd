@@ -130,6 +130,7 @@ export type BookingErrorCode =
   | "SLOT_NOT_FOUND"
   | "SLOT_NOT_OPEN"
   | "SLOT_ALREADY_BOOKED"
+  | "SLOT_BLOCKED"
   | "MISSING_PATIENT_FIELDS"
   | "DOCTOR_NOT_FOUND";
 
@@ -205,4 +206,44 @@ export type CancelBookingResult = {
 export type CalendarConnectResult = {
   url: string;
   fake?: boolean;
+};
+
+/** Doctor-blocked time ("Bloquear horario"). Mirrors @doctoresrd/shared ScheduleBlock. */
+export type ScheduleBlock = {
+  id: string;
+  doctorId: string;
+  /** null / undefined = all practice locations */
+  locationId?: string | null;
+  /** YYYY-MM-DD, inclusive */
+  startDate: string;
+  /** YYYY-MM-DD, inclusive */
+  endDate: string;
+  allDay: boolean;
+  startTime?: string | null;
+  endTime?: string | null;
+  note?: string | null;
+  createdAt: string;
+  /** Upcoming bookings the doctor kept inside the block. */
+  bookingsInside?: Booking[];
+};
+
+export type ScheduleBlockRequest = {
+  startDate: string;
+  endDate: string;
+  allDay: boolean;
+  startTime?: string;
+  endTime?: string;
+  /** "" / undefined = all locations */
+  locationId?: string;
+  note?: string;
+};
+
+/** POST /doctors/me/blocks */
+export type CreateScheduleBlockResult = {
+  block: ScheduleBlock;
+  cancelled: Array<
+    { booking: Booking } & Pick<CancelBookingResult, "emailSent" | "emailError">
+  >;
+  kept: Booking[];
+  cancelFailed: Array<{ bookingId: string; code: string; error: string }>;
 };

@@ -1259,3 +1259,100 @@ textarea:focus {
   gap: 0.6rem;
   flex-wrap: wrap;
 }
+
+/* Doctor-blocked time ("Bloquear horario") */
+.schedule-cell--blocked,
+.schedule-swatch.schedule-cell--blocked {
+  background: repeating-linear-gradient(
+    135deg,
+    #e5e7eb 0,
+    #e5e7eb 4px,
+    #cbd5e1 4px,
+    #cbd5e1 8px
+  );
+}
+.schedule-cell--booked-in-block {
+  background: repeating-linear-gradient(
+    135deg,
+    #94a3b8 0,
+    #94a3b8 4px,
+    #64748b 4px,
+    #64748b 8px
+  );
+}
+.block-panel {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid #fed7aa;
+}
+.block-panel h3 {
+  margin: 0 0 0.35rem;
+}
+.block-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.6rem 0.9rem;
+  align-items: end;
+}
+.block-form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.block-form-grid .block-allday {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.45rem;
+}
+.block-form-actions {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  margin-top: 0.75rem;
+}
+.block-conflicts {
+  margin-top: 0.9rem;
+}
+.block-conflict-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.25rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.block-conflict-list label {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-weight: normal;
+}
+.block-conflict-list input[type="checkbox"],
+.block-form-grid .block-allday input[type="checkbox"] {
+  width: auto;
+  margin-top: 0.2rem;
+}
+.block-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.block-list-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #e5e7eb;
+  border-left: 4px solid #94a3b8;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+.block-list-item p {
+  margin: 0;
+}
