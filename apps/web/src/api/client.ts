@@ -471,6 +471,14 @@ export const api = {
       token
     ),
 
+  /** Address → up to 5 map matches (doctors only; OpenStreetMap by default). */
+  geocode: (q: string, token: string) =>
+    request<{ results: { label: string; lat: number; lng: number }[]; cached: boolean; provider: string }>(
+      `/geocode${qs({ q })}`,
+      {},
+      token
+    ),
+
   deleteMyLocation: (id: string, token: string) =>
     request<{ ok: boolean; id: string }>(
       `/doctors/me/locations/${id}`,

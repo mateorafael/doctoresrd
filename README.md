@@ -262,6 +262,13 @@ A **⚑ Reportar problema** link sits in the site footer (every public page) and
 - Every report is stored (in-memory now; Prisma `ProblemReport` / `problem_reports` table for later), then emailed to `REPORTS_TO` (default `rafaelarturomateo@gmail.com`) via `services/mail.ts`, subject `[DoctoresRD] Reporte: <tipo>`, Reply-To = the reporter's email when given. Email failure never fails the submission.
 - Admin → **Reportes** tab (`/admin?tab=reportes`): newest first, with a *Resuelto* toggle (`GET /admin/reports`, `PATCH /admin/reports/:id { resolved }`, admin token required). This is the fallback while email isn't configured.
 
+## Consultorio location on a map (item 19)
+
+Doctor Area → *Consultorios*: typing the address (+ optional *Ciudad o sector*) geocodes it ~800 ms after the doctor stops typing (or on blur). One place → the orange pin drops there; clearly different places → up to 5 matches to pick from; nothing found / lookup failed → a Spanish message asks to place the pin by hand. The Leaflet map (OpenStreetMap tiles) is lazy-loaded only in the doctor area: tap/click moves the pin, the pin is draggable, *Usar mi ubicación actual* moves it too, and a pin the doctor placed by hand is never moved automatically (new lookups only suggest). Lat/lng boxes live under *Ajustar coordenadas manualmente*. Saving without a pin still works (not in distance searches).
+
+- `GET /geocode?q=<address>` — doctor token required. Up to 5 `{ label, lat, lng }` in the Dominican Republic (`countrycodes=do`, `accept-language=es`). In-memory cache (7 days; empty answers 1 hour), **global throttle of 1 upstream request/second** (Nominatim policy; queue > 8 s → 503 `GEOCODE_BUSY`), **20 requests/minute per doctor** (429 `GEOCODE_RATE_LIMITED`), provider failure → 502 `GEOCODE_UNAVAILABLE`. The browser never calls the provider directly.
+- Provider is swappable in `apps/api/src/services/geocoding/providers.ts` (`GEOCODER=nominatim|google`). `/health` reports the active `geocoder`.
+
 ## Doctor blocks time ("Bloquear horario")
 
 Doctor Area → *Horario de disponibilidad* → **Bloquear horario**: whole days (vacation, conference) or a range of hours, repeated on every day of a date range, for all consultorios or one, with an optional private note.
@@ -495,6 +502,9 @@ After DNS propagates, set API `FRONTEND_URL` to the canonical SPA origin (e.g. `
 | `MAIL_FROM` | Email | Sender on a Resend-verified domain, e.g. `DoctoresRD <citas@doctoresrd.com>` |
 | `MAIL_REPLY_TO` | Optional | Default Reply-To address |
 | `REPORTS_TO` | Optional | Recipient for "Reportar problema" emails (default `rafaelarturomateo@gmail.com`) |
+| `GEOCODER` | Optional | Consultorio address → map pin provider: `nominatim` (default, OpenStreetMap, no key) or `google` |
+| `GOOGLE_MAPS_API_KEY` | Optional | Only for `GEOCODER=google` (Geocoding API); without it the API falls back to Nominatim |
+| `GEOCODER_CONTACT_EMAIL` | Optional | Contact sent to Nominatim in the User-Agent/`email` param (default `REPORTS_TO` or `rafaelarturomateo@gmail.com`) |
 
 #### Web (Vercel)
 
