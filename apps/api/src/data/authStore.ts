@@ -140,7 +140,7 @@ export async function registerDoctorUser(input: {
     id,
     name: input.name.trim(),
     email,
-    gender: "other",
+    gender: null,
     specialtyId: "spec-general",
     specialtyName: "General Practice",
     specialtyNameEs: "Medicina general",

@@ -6,6 +6,9 @@ import {
   sanitizeLanguageList,
   DEFAULT_SEARCH_RADIUS_MILES,
   isUnlimitedSearchRadius,
+  isGender,
+  parseGenderInput,
+  type Gender,
 } from "@doctoresrd/shared";
 import { Router } from "express";
 import {
@@ -65,9 +68,17 @@ doctorsRouter.get("/", (req, res) => {
   const subspecialty = req.query.subspecialty
     ? String(req.query.subspecialty).toLowerCase()
     : undefined;
-  const gender = req.query.gender
-    ? String(req.query.gender).toLowerCase()
+  const genderRaw = req.query.gender
+    ? String(req.query.gender).toLowerCase().trim()
     : undefined;
+  if (genderRaw && !isGender(genderRaw)) {
+    res.status(400).json({
+      error: "Género inválido: usa female o male",
+      code: "INVALID_GENDER",
+    });
+    return;
+  }
+  const gender = genderRaw;
   const languageRaw = req.query.language ?? req.query.languages;
   const language = languageRaw
     ? String(Array.isArray(languageRaw) ? languageRaw[0] : languageRaw).trim()
@@ -262,6 +273,19 @@ doctorsRouter.post("/me/profile", requireDoctorAuth, (req, res) => {
     return;
   }
   const updates = req.body ?? {};
+  // Validate before mutating anything so a bad gender leaves the profile untouched.
+  let nextGender: Gender | null | undefined;
+  if ("gender" in updates && updates.gender !== undefined) {
+    const parsed = parseGenderInput(updates.gender);
+    if (!parsed.ok) {
+      res.status(400).json({
+        error: "Género inválido: usa female, male o null",
+        code: parsed.code,
+      });
+      return;
+    }
+    nextGender = parsed.value;
+  }
   if (typeof updates.name === "string") doc.name = updates.name.trim();
   if (typeof updates.city === "string") doc.city = updates.city.trim();
   if (typeof updates.bio === "string") doc.bio = updates.bio;
@@ -271,11 +295,7 @@ doctorsRouter.post("/me/profile", requireDoctorAuth, (req, res) => {
   if (typeof updates.coverUrl === "string") {
     doc.coverUrl = updates.coverUrl.trim() || undefined;
   }
-  if (typeof updates.gender === "string") {
-    if (updates.gender === "female" || updates.gender === "male" || updates.gender === "other") {
-      doc.gender = updates.gender;
-    }
-  }
+  if (nextGender !== undefined) doc.gender = nextGender;
   if (typeof updates.specialtyId === "string") {
     const spec = specialties.find((s) => s.id === updates.specialtyId);
     if (spec) {

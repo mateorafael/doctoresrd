@@ -26,6 +26,7 @@ import type {
   CalendarStatus,
   Booking,
   DoctorSummary,
+  Gender,
   PracticeLocation,
   Review,
   ScheduleBlock,
@@ -92,7 +93,7 @@ export function DoctorAreaPage() {
   const [bio, setBio] = useState("");
   const [educationText, setEducationText] = useState("");
   const [languages, setLanguages] = useState<string[]>([]);
-  const [gender, setGender] = useState<"female"|"male"|"other">(doctor?.gender ?? "other");
+  const [gender, setGender] = useState<Gender | null>(doctor?.gender ?? null);
   const [specialties, setSpecialties] = useState<Specialty[]>([]);
   const [specialtyId, setSpecialtyId] = useState(doctor?.specialtyId ?? "");
   const [subspecialtyId, setSubspecialtyId] = useState(doctor?.subspecialtyId ?? "");
@@ -155,7 +156,7 @@ export function DoctorAreaPage() {
     setInstagramUrl(doc.instagramUrl ?? "");
     setPhotoUrl(doc.photoUrl ?? "");
     setCoverUrl(doc.coverUrl ?? "");
-    setGender(doc.gender);
+    setGender(doc.gender ?? null);
     try {
       localStorage.setItem(DOCTOR_TOKEN_KEY, tok);
       localStorage.setItem(DOCTOR_SUMMARY_KEY, JSON.stringify(doc));
@@ -431,7 +432,7 @@ export function DoctorAreaPage() {
         setWebsiteUrl(full.websiteUrl ?? "");
         setPublicationsUrl(full.publicationsUrl ?? "");
         setInstagramUrl(full.instagramUrl ?? "");
-        setGender(full.gender);
+        setGender(full.gender ?? null);
         setName(full.name);
         setCity(full.city);
         setSpecialtyId(full.specialtyId ?? "");
@@ -1120,10 +1121,17 @@ export function DoctorAreaPage() {
           </div>
           <label>
             {t("gender")}
-            <select value={gender} onChange={(e) => setGender(e.target.value as "female"|"male"|"other")}>
+            <select
+              value={gender ?? ""}
+              onChange={(e) => setGender(e.target.value === "male" ? "male" : e.target.value === "female" ? "female" : null)}
+            >
+              {gender === null && (
+                <option value="" disabled>
+                  {t("genderSelect")}
+                </option>
+              )}
               <option value="female">{t("genderFemale")}</option>
               <option value="male">{t("genderMale")}</option>
-              <option value="other">{t("genderOther")}</option>
             </select>
           </label>
           <label>

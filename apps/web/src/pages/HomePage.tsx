@@ -9,7 +9,7 @@ import { api, ApiError } from "../api/client";
 import { LanguageCombobox } from "../components/LanguageCombobox";
 import { StatusMessage } from "../components/StatusMessage";
 import { useI18n } from "../i18n/context";
-import type { DoctorSummary, Specialty } from "../types";
+import type { DoctorSummary, Gender, Specialty } from "../types";
 import { resolveUserLocation } from "../utils/geolocation";
 import {
   radiusMilesForApi,
@@ -32,7 +32,7 @@ export function HomePage() {
   const [city, setCity] = useState("");
   const [specialty, setSpecialty] = useState("");
   const [subspecialty, setSubspecialty] = useState("");
-  const [gender, setGender] = useState("");
+  const [gender, setGender] = useState<"" | Gender>("");
   const [language, setLanguage] = useState("");
   const [radiusMiles, setRadiusMiles] = useState(DEFAULT_SEARCH_RADIUS_MILES);
 
@@ -204,11 +204,13 @@ export function HomePage() {
           </label>
           <label>
             {t("gender")}
-            <select value={gender} onChange={(e) => setGender(e.target.value)}>
+            <select
+              value={gender}
+              onChange={(e) => setGender(e.target.value === "female" || e.target.value === "male" ? e.target.value : "")}
+            >
               <option value="">{t("genderAny")}</option>
               <option value="female">{t("genderFemale")}</option>
               <option value="male">{t("genderMale")}</option>
-              <option value="other">{t("genderOther")}</option>
             </select>
           </label>
           <div className="field">

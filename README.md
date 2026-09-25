@@ -60,9 +60,9 @@ All responses are **fake/in-memory JSON** matching the data model while `USE_FAK
 | POST | `/auth/doctor/register` | `{ email, password, name }` → bcrypt hash + JWT |
 | POST | `/auth/doctor/login` | `{ email, password }` → JWT (demo: `maria.fernandez@example.com` / `password123`) |
 | POST | `/auth/admin/login` | `{ username, password }` → admin JWT (env `ADMIN_USERNAME` / `ADMIN_PASSWORD`) |
-| GET | `/doctors` | query: `city`, `specialty`, `subspecialty`, `gender`, `minRating`, `lat`, `lng`, `radiusMiles` — boost fairness sort |
+| GET | `/doctors` | query: `city`, `specialty`, `subspecialty`, `gender` (`female` or `male`; anything else → 400), `minRating`, `lat`, `lng`, `radiusMiles` — boost fairness sort |
 | GET | `/doctors/:id` | full fake profile |
-| POST | `/doctors/me/profile` | **Bearer JWT** — updates own profile |
+| POST | `/doctors/me/profile` | **Bearer JWT** — updates own profile (`gender`: `female`, `male` or `null`; anything else → 400) |
 | POST | `/doctors/me/photo` | **Bearer JWT** — `{ photoUrl }` |
 | GET | `/doctors/:id/locations` | practice locations |
 | GET | `/doctors/:id/slots` | query: `locationId`, `from`, `to` — regenerates when empty |

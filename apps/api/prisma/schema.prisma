@@ -11,7 +11,6 @@ datasource db {
 enum Gender {
   female
   male
-  other
 }
 
 enum SlotStatus {
@@ -67,7 +66,8 @@ model Doctor {
   email                String         @unique
   passwordHash         String
   name                 String
-  gender               Gender
+  /// Only female/male; null = not specified.
+  gender               Gender?
   photoUrl             String?
   coverUrl             String?
   websiteUrl           String?
