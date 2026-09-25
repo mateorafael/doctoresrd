@@ -1609,3 +1609,20 @@ textarea:focus {
   margin: 0.25rem 0;
   color: var(--primary-hover);
 }
+
+/* How each payment renews (item 7) */
+.billing-renew-notice {
+  border-left: 4px solid var(--primary);
+  background: var(--primary-soft);
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem;
+  margin: 0.5rem 0;
+  font-size: 0.9rem;
+}
+.billing-notice-small {
+  margin: 0.25rem 0 0.4rem;
+}
+.billing-one-time {
+  font-weight: 600;
+  color: var(--primary-hover);
+}
