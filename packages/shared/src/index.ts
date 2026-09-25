@@ -1,4 +1,6 @@
 /** Shared types and utilities for DoctoresRD monorepo. */
+import type { Gender } from "./gender";
+
 export const APP_NAME = "DoctoresRD" as const;
 
 export type HealthResponse = {
@@ -45,7 +47,8 @@ export type DoctorSummary = {
   id: string;
   name: string;
   email?: string;
-  gender: "female" | "male" | "other";
+  /** null = not specified (legacy "other" values were migrated to null). */
+  gender: Gender | null;
   specialtyId: string;
   specialtyName: string;
   specialtyNameEs?: string;
@@ -320,3 +323,6 @@ export type {
   ScheduleBlockErrorCode,
   ValidateScheduleBlockResult,
 } from "./scheduleBlocks";
+
+export { GENDERS, isGender, parseGenderInput } from "./gender";
+export type { Gender, ParseGenderResult } from "./gender";

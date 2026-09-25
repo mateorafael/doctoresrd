@@ -1,5 +1,8 @@
 /** Frontend types mirroring @doctoresrd/shared API shapes. */
 
+/** Doctor gender: only female or male (null = not specified). */
+export type Gender = "female" | "male";
+
 export type Specialty = {
   id: string;
   name: string;
@@ -36,7 +39,8 @@ export type DoctorSummary = {
   id: string;
   name: string;
   email?: string;
-  gender: "female" | "male" | "other";
+  /** Only female/male; null = not specified. */
+  gender: Gender | null;
   specialtyId: string;
   specialtyName: string;
   specialtyNameEs?: string;
@@ -154,7 +158,8 @@ export type DoctorSearchParams = {
   city?: string;
   specialty?: string;
   subspecialty?: string;
-  gender?: string;
+  /** Only female/male; omit for any. */
+  gender?: Gender;
   /** Spoken language code (e.g. es, en, fr, ht). */
   language?: string;
   /** User search origin latitude. */
