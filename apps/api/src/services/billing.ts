@@ -183,6 +183,62 @@ export function fakeBoost(doctorId: string, now: Date = new Date()) {
   return getDoctorBillingStatus(doctorId)!;
 }
 
+/**
+ * Shown above the Stripe Checkout pay button (item 7): the subscription renews by
+ * itself every month until the doctor cancels it. Checkout's locale is picked by
+ * Stripe, so the message is bilingual (Spanish first).
+ */
+export const SUBSCRIBE_CHECKOUT_SUBMIT_MESSAGE =
+  `La suscripción de RD$${MONTHLY_SUBSCRIPTION_AMOUNT_DOP} se cobra automáticamente cada mes hasta que la canceles. ` +
+  `Puedes cancelarla cuando quieras desde tu Área de médico en DoctoresRD. / ` +
+  `The RD$${MONTHLY_SUBSCRIPTION_AMOUNT_DOP} subscription is charged automatically every month until you cancel it. ` +
+  `You can cancel anytime from your Doctor Area on DoctoresRD.`;
+
+/** Boost is a one-time payment for 24 hours; it never renews. */
+export const BOOST_CHECKOUT_SUBMIT_MESSAGE =
+  `Pago único de RD$${BOOST_AMOUNT_DOP}, no se renueva: tu perfil queda destacado por 24 horas. / ` +
+  `One-time payment of RD$${BOOST_AMOUNT_DOP}, does not renew: your profile is boosted for 24 hours.`;
+
+type CheckoutParamsInput = {
+  priceId: string;
+  successUrl: string;
+  cancelUrl: string;
+  doctorId: string;
+  email?: string | null;
+};
+
+export function buildSubscribeCheckoutParams(
+  input: CheckoutParamsInput
+): Stripe.Checkout.SessionCreateParams {
+  return {
+    mode: "subscription",
+    line_items: [{ price: input.priceId, quantity: 1 }],
+    success_url: input.successUrl,
+    cancel_url: input.cancelUrl,
+    client_reference_id: input.doctorId,
+    customer_email: input.email ?? undefined,
+    metadata: { doctorId: input.doctorId, kind: "subscribe" },
+    // Lets invoice.paid (renewals) find the doctor via subscription metadata.
+    subscription_data: { metadata: { doctorId: input.doctorId } },
+    custom_text: { submit: { message: SUBSCRIBE_CHECKOUT_SUBMIT_MESSAGE } },
+  };
+}
+
+export function buildBoostCheckoutParams(
+  input: CheckoutParamsInput
+): Stripe.Checkout.SessionCreateParams {
+  return {
+    mode: "payment",
+    line_items: [{ price: input.priceId, quantity: 1 }],
+    success_url: input.successUrl,
+    cancel_url: input.cancelUrl,
+    client_reference_id: input.doctorId,
+    customer_email: input.email ?? undefined,
+    metadata: { doctorId: input.doctorId, kind: "boost" },
+    custom_text: { submit: { message: BOOST_CHECKOUT_SUBMIT_MESSAGE } },
+  };
+}
+
 export type CheckoutResult =
   | { mode: "fake"; status: BillingStatus; message: string }
   | { mode: "stripe"; checkoutUrl: string; sessionId: string };
@@ -212,17 +268,9 @@ export async function startSubscribeCheckout(
     );
   }
 
-  const session = await stripe.checkout.sessions.create({
-    mode: "subscription",
-    line_items: [{ price: priceId, quantity: 1 }],
-    success_url: successUrl,
-    cancel_url: cancelUrl,
-    client_reference_id: doctorId,
-    customer_email: doc.email,
-    metadata: { doctorId, kind: "subscribe" },
-    // Lets invoice.paid (renewals) find the doctor via subscription metadata.
-    subscription_data: { metadata: { doctorId } },
-  });
+  const session = await stripe.checkout.sessions.create(
+    buildSubscribeCheckoutParams({ priceId, successUrl, cancelUrl, doctorId, email: doc.email })
+  );
 
   logPaymentEvent({
     doctorId,
@@ -252,7 +300,7 @@ export async function startBoostCheckout(
     return {
       mode: "fake",
       status,
-      message: `Fake boost: RD$${BOOST_AMOUNT_DOP}/día — destacado por 24 horas (sin cargo Stripe).`,
+      message: `Fake boost: RD$${BOOST_AMOUNT_DOP} (pago único, no se renueva) — destacado por 24 horas (sin cargo Stripe).`,
     };
   }
 
@@ -265,15 +313,9 @@ export async function startBoostCheckout(
     );
   }
 
-  const session = await stripe.checkout.sessions.create({
-    mode: "payment",
-    line_items: [{ price: priceId, quantity: 1 }],
-    success_url: successUrl,
-    cancel_url: cancelUrl,
-    client_reference_id: doctorId,
-    customer_email: doc.email,
-    metadata: { doctorId, kind: "boost" },
-  });
+  const session = await stripe.checkout.sessions.create(
+    buildBoostCheckoutParams({ priceId, successUrl, cancelUrl, doctorId, email: doc.email })
+  );
 
   logPaymentEvent({
     doctorId,

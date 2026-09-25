@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --import tsx --test src/utils/searchPolicy.test.ts src/utils/queryString.test.ts src/utils/calendarReason.test.ts src/utils/bookingCancel.test.ts src/utils/scheduleBlocks.test.ts src/utils/languagesCatalog.test.ts src/utils/billingState.test.ts"
+    "test": "node --import tsx --test src/utils/searchPolicy.test.ts src/utils/queryString.test.ts src/utils/calendarReason.test.ts src/utils/bookingCancel.test.ts src/utils/scheduleBlocks.test.ts src/utils/languagesCatalog.test.ts src/utils/billingState.test.ts src/components/BillingNotices.test.tsx"
   },
   "dependencies": {
     "react": "^18.3.1",

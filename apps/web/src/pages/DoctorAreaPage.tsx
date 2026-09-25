@@ -14,6 +14,11 @@ import { ScheduleBlocksPanel } from "../components/ScheduleBlocksPanel";
 import { LocationsEditor } from "../components/LocationsEditor";
 import { LanguagePicker } from "../components/LanguageCombobox";
 import { useI18n } from "../i18n/context";
+import {
+  BoostPaymentNotice,
+  SubscriptionRenewalNotice,
+  VerificationPaymentNotice,
+} from "../components/BillingNotices";
 import { formatDateTime } from "../utils/formatTime";
 import { tagLabelKey } from "../utils/reviewTags";
 import type {
@@ -772,6 +777,7 @@ export function DoctorAreaPage() {
                     </span>
                   ) : null}
                 </p>
+                <SubscriptionRenewalNotice state={subState} t={t} />
                 {!subCancelOpen ? (
                   <button
                     type="button"
@@ -855,6 +861,7 @@ export function DoctorAreaPage() {
                 </p>
                 <StatusMessage kind="error">{t("profileNotPublic")}</StatusMessage>
                 <p className="muted small">{t("subscribeHint")}</p>
+                <SubscriptionRenewalNotice state={subState} t={t} />
                 <button
                   type="button"
                   className="btn btn-primary"
@@ -888,6 +895,7 @@ export function DoctorAreaPage() {
                   <strong>{t("boostInactive")}</strong>
                 </p>
                 <p className="muted small">{t("boostHint")}</p>
+                <BoostPaymentNotice state={boostState} t={t} />
                 <button
                   type="button"
                   className="btn btn-secondary"
@@ -1170,14 +1178,17 @@ export function DoctorAreaPage() {
         <h2>{t("verifyLicense")}</h2>
         {verifyState.canPay && <p className="muted small">{t("exequaturFee")}</p>}
         {verifyState.kind === "verified" ? (
-          <p className="billing-state-on">
-            <strong>✓ {t("verificationVerified")}</strong>
-            {verifyState.verifiedUntil ? (
-              <span className="muted small">
-                {` · ${t("verifiedUntil")}: ${formatRdDate(verifyState.verifiedUntil, lang)}`}
-              </span>
-            ) : null}
-          </p>
+          <>
+            <p className="billing-state-on">
+              <strong>✓ {t("verificationVerified")}</strong>
+              {verifyState.verifiedUntil ? (
+                <span className="muted small">
+                  {` · ${t("verifiedUntil")}: ${formatRdDate(verifyState.verifiedUntil, lang)}`}
+                </span>
+              ) : null}
+            </p>
+            <VerificationPaymentNotice state={verifyState} t={t} />
+          </>
         ) : verifyState.kind === "pending" ? (
           <div className="billing-state-review">
             <p>
@@ -1249,6 +1260,7 @@ export function DoctorAreaPage() {
                 </select>
               </label>
               <p className="muted small exequatur-disclaimer">{t("exequaturDisclaimer")}</p>
+              <VerificationPaymentNotice state={verifyState} t={t} />
               <button type="submit" className="btn btn-primary" disabled={verifyBusy}>
                 {verifyBusy ? t("loading") : t("submitVerification")}
               </button>

@@ -199,3 +199,29 @@ export function formatRdDateTime(iso: string, lang: Lang): string {
   const suffix = lang === "es" ? (pm ? "p. m." : "a. m.") : pm ? "PM" : "AM";
   return `${formatRdDate(iso, lang)}, ${h12}:${p.minute} ${suffix}`;
 }
+
+/**
+ * Item 7: tell the doctor how each payment renews, next to what they pay for.
+ * - Subscription: recurring every month until canceled. Full notice beside the
+ *   subscribe button (before paying), a short reminder under the active status.
+ *   Nothing while canceling: that state already says no more charges.
+ * - Boost: one-time payment for 24 hours, never renews (shown by the buy button).
+ * - Exequátur verification: one-time RD$500 payment; approval sets
+ *   licenseVerifiedUntil one year out and nothing charges again, so it must be
+ *   renewed by paying again once it expires.
+ */
+export function subscriptionRenewalNoticeKey(state: SubscriptionUiState): DictKey | null {
+  if (state.kind === "active") return "subscriptionAutoRenewNoticeShort";
+  if (state.kind === "canceling") return null;
+  return "subscriptionAutoRenewNotice";
+}
+
+export function boostPaymentNoticeKey(state: BoostUiState): DictKey | null {
+  return state.canPay ? "boostOneTimeNotice" : null;
+}
+
+export function verificationPaymentNoticeKey(state: VerificationUiState): DictKey | null {
+  if (state.canPay) return "verificationOneTimeNotice";
+  if (state.kind === "verified") return "verificationNoAutoRenewNotice";
+  return null;
+}
