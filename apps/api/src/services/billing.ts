@@ -13,8 +13,21 @@ import {
   MONTHLY_SUBSCRIPTION_AMOUNT_DOP,
 } from "@doctoresrd/shared";
 import { getDoctor, specialties } from "../data/fake";
-import { logPaymentEvent } from "../data/billingStore";
+import {
+  findDoctorIdByStripeSubscription,
+  getSubscriptionRecord,
+  hasProcessedStripeKey,
+  logPaymentEvent,
+  markStripeKeyProcessed,
+  setSubscriptionRecord,
+} from "../data/billingStore";
 import { isBoostActive } from "./boostFairness";
+import {
+  assertNoConflict,
+  boostConflict,
+  subscriptionConflict,
+  verificationConflict,
+} from "./billingGuards";
 
 export type BillingMode = "fake" | "stripe";
 
@@ -37,8 +50,12 @@ export type BillingStatus = {
   mode: BillingMode;
   doctorId: string;
   subscriptionStatus: string;
+  /** Next renewal (end of current period) when known; null otherwise. */
+  subscriptionRenewsAt: string | null;
   isBoosted: boolean;
   boostExpiresAt: string | null;
+  verificationStatus: string;
+  licenseVerifiedUntil: string | null;
 };
 
 export function computeBoostExpiry(from: Date = new Date()): Date {
@@ -53,22 +70,72 @@ export function getDoctorBillingStatus(doctorId: string): BillingStatus | null {
     mode: getBillingMode(),
     doctorId,
     subscriptionStatus: doc.subscriptionStatus,
+    subscriptionRenewsAt:
+      doc.subscriptionStatus === "active"
+        ? getSubscriptionRecord(doctorId).renewsAt ?? null
+        : null,
     isBoosted: isBoostActive(doc.isBoosted, boostExpiresAt),
     boostExpiresAt,
+    verificationStatus: doc.verificationStatus ?? "none",
+    licenseVerifiedUntil: doc.licenseVerifiedUntil ?? null,
   };
 }
 
-/** Fake: immediately mark subscription active. */
-export function fakeSubscribe(doctorId: string) {
+/** Same day next month (clamped to the month's last day), for fake renewals. */
+export function addOneMonth(from: Date): Date {
+  const d = new Date(from.getTime());
+  const day = d.getUTCDate();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + 1);
+  const lastDay = new Date(
+    Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)
+  ).getUTCDate();
+  d.setUTCDate(Math.min(day, lastDay));
+  return d;
+}
+
+function requireDoctor(doctorId: string) {
   const doc = getDoctor(doctorId);
   if (!doc) throw Object.assign(new Error("Doctor not found"), { code: "DOCTOR_NOT_FOUND" });
+  return doc;
+}
+
+/** Throws BillingConflictError (409) while the subscription is active. */
+export function assertCanSubscribe(doctorId: string) {
+  const doc = requireDoctor(doctorId);
+  assertNoConflict(
+    subscriptionConflict(doc, getSubscriptionRecord(doctorId).renewsAt ?? null)
+  );
+  return doc;
+}
+
+/** Throws BillingConflictError (409) while a boost is active. */
+export function assertCanBoost(doctorId: string, now: Date = new Date()) {
+  const doc = requireDoctor(doctorId);
+  assertNoConflict(boostConflict(doc, now));
+  return doc;
+}
+
+/** Throws BillingConflictError (409) when verification is pending or verified. */
+export function assertCanVerify(doctorId: string, now: Date = new Date()) {
+  const doc = requireDoctor(doctorId);
+  assertNoConflict(verificationConflict(doc, now));
+  return doc;
+}
+
+/** Fake: immediately mark subscription active (renews in one month). */
+export function fakeSubscribe(doctorId: string, now: Date = new Date()) {
+  const doc = assertCanSubscribe(doctorId);
+  const renewsAt = addOneMonth(now).toISOString();
   doc.subscriptionStatus = "active";
   doc.active = true;
+  setSubscriptionRecord(doctorId, { renewsAt });
   logPaymentEvent({
     doctorId,
     type: "fake.subscribe",
     payload: {
       subscriptionStatus: "active",
+      renewsAt,
       amount: MONTHLY_SUBSCRIPTION_AMOUNT_DOP,
       currency: "DOP",
     },
@@ -78,8 +145,7 @@ export function fakeSubscribe(doctorId: string) {
 
 /** Fake: charge RD$100 and enable boost for 24 hours. */
 export function fakeBoost(doctorId: string, now: Date = new Date()) {
-  const doc = getDoctor(doctorId);
-  if (!doc) throw Object.assign(new Error("Doctor not found"), { code: "DOCTOR_NOT_FOUND" });
+  const doc = assertCanBoost(doctorId, now);
   const expires = computeBoostExpiry(now);
   doc.isBoosted = true;
   doc.boostExpiresAt = expires.toISOString();
@@ -106,6 +172,7 @@ export async function startSubscribeCheckout(
   successUrl: string,
   cancelUrl: string
 ): Promise<CheckoutResult> {
+  const doc = assertCanSubscribe(doctorId);
   const mode = getBillingMode();
   if (mode === "fake") {
     const status = fakeSubscribe(doctorId);
@@ -125,9 +192,6 @@ export async function startSubscribeCheckout(
     );
   }
 
-  const doc = getDoctor(doctorId);
-  if (!doc) throw Object.assign(new Error("Doctor not found"), { code: "DOCTOR_NOT_FOUND" });
-
   const session = await stripe.checkout.sessions.create({
     mode: "subscription",
     line_items: [{ price: priceId, quantity: 1 }],
@@ -136,6 +200,8 @@ export async function startSubscribeCheckout(
     client_reference_id: doctorId,
     customer_email: doc.email,
     metadata: { doctorId, kind: "subscribe" },
+    // Lets invoice.paid (renewals) find the doctor via subscription metadata.
+    subscription_data: { metadata: { doctorId } },
   });
 
   logPaymentEvent({
@@ -159,6 +225,7 @@ export async function startBoostCheckout(
   successUrl: string,
   cancelUrl: string
 ): Promise<CheckoutResult> {
+  const doc = assertCanBoost(doctorId);
   const mode = getBillingMode();
   if (mode === "fake") {
     const status = fakeBoost(doctorId);
@@ -177,9 +244,6 @@ export async function startBoostCheckout(
       { code: "STRIPE_NOT_CONFIGURED" }
     );
   }
-
-  const doc = getDoctor(doctorId);
-  if (!doc) throw Object.assign(new Error("Doctor not found"), { code: "DOCTOR_NOT_FOUND" });
 
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
@@ -207,11 +271,60 @@ export async function startBoostCheckout(
   return { mode: "stripe", checkoutUrl: session.url, sessionId: session.id };
 }
 
-function applyCheckoutCompleted(session: {
+type CheckoutSessionLike = {
   id?: string;
   client_reference_id?: string | null;
   metadata?: Record<string, string> | null;
-}): void {
+  payment_status?: string | null;
+  subscription?: string | { id?: string } | null;
+};
+
+type InvoiceLike = {
+  id?: string;
+  subscription?: string | { id?: string } | null;
+  parent?: {
+    subscription_details?: {
+      subscription?: string | { id?: string } | null;
+      metadata?: Record<string, string> | null;
+    } | null;
+  } | null;
+  lines?: { data?: Array<{ period?: { end?: number | null } | null }> } | null;
+};
+
+function refId(v: string | { id?: string } | null | undefined): string | null {
+  if (!v) return null;
+  if (typeof v === "string") return v;
+  return v.id ?? null;
+}
+
+function unixToIso(sec: number | null | undefined): string | null {
+  if (typeof sec !== "number" || !Number.isFinite(sec) || sec <= 0) return null;
+  return new Date(sec * 1000).toISOString();
+}
+
+/** Best-effort: read the current period end of a Stripe subscription. */
+async function fetchSubscriptionRenewsAt(subscriptionId: string): Promise<string | null> {
+  const stripe = getStripe();
+  if (!stripe) return null;
+  try {
+    const sub = (await stripe.subscriptions.retrieve(subscriptionId)) as unknown as {
+      current_period_end?: number;
+      items?: { data?: Array<{ current_period_end?: number }> };
+    };
+    return unixToIso(sub.items?.data?.[0]?.current_period_end ?? sub.current_period_end);
+  } catch (err) {
+    console.warn(
+      "[billing] could not read subscription period:",
+      err instanceof Error ? err.message : String(err)
+    );
+    return null;
+  }
+}
+
+async function applyCheckoutCompleted(
+  session: CheckoutSessionLike,
+  now: Date = new Date()
+): Promise<void> {
   const doctorId =
     session.metadata?.doctorId ||
     session.client_reference_id ||
@@ -222,6 +335,29 @@ function applyCheckoutCompleted(session: {
       type: "checkout.session.completed.missing_doctor",
       stripeEventId: session.id ?? null,
       payload: session,
+    });
+    return;
+  }
+
+  // Idempotency: a checkout session is applied at most once, even when Stripe
+  // delivers checkout.session.completed again under a different event id.
+  const sessionKey = session.id ? `cs:${session.id}` : null;
+  if (sessionKey && hasProcessedStripeKey(sessionKey)) {
+    logPaymentEvent({
+      doctorId,
+      type: "checkout.session.completed.duplicate_ignored",
+      stripeEventId: session.id ?? null,
+      payload: { kind },
+    });
+    return;
+  }
+
+  if (session.payment_status === "unpaid") {
+    logPaymentEvent({
+      doctorId,
+      type: "checkout.session.completed.unpaid",
+      stripeEventId: session.id ?? null,
+      payload: { kind },
     });
     return;
   }
@@ -237,13 +373,51 @@ function applyCheckoutCompleted(session: {
     return;
   }
 
+  if (sessionKey) markStripeKeyProcessed(sessionKey);
+
+  let note: string | undefined;
   if (kind === "boost") {
-    const expires = computeBoostExpiry();
+    // Checkout is refused while a boost is active, so this only happens when two
+    // sessions were opened before either was paid. The doctor paid twice, so the
+    // second payment adds 24h after the current expiry instead of being lost.
+    const active = isBoostActive(doc.isBoosted, doc.boostExpiresAt ?? null, now);
+    const base =
+      active && doc.boostExpiresAt ? new Date(doc.boostExpiresAt) : now;
+    if (active) note = "boost_extended_from_current_expiry";
     doc.isBoosted = true;
-    doc.boostExpiresAt = expires.toISOString();
+    doc.boostExpiresAt = computeBoostExpiry(base).toISOString();
   } else {
-    doc.subscriptionStatus = "active";
-    doc.active = true;
+    const subscriptionId = refId(session.subscription);
+    const existing = getSubscriptionRecord(doctorId);
+    if (
+      doc.subscriptionStatus === "active" &&
+      existing.stripeSubscriptionId &&
+      subscriptionId &&
+      existing.stripeSubscriptionId !== subscriptionId
+    ) {
+      // Two subscription checkouts were completed. Keep the original and flag the
+      // extra one for manual cancel/refund instead of silently replacing it.
+      note = "duplicate_subscription_needs_refund";
+      logPaymentEvent({
+        doctorId,
+        type: "checkout.session.completed.duplicate_subscription",
+        stripeEventId: session.id ?? null,
+        payload: {
+          keptSubscriptionId: existing.stripeSubscriptionId,
+          extraSubscriptionId: subscriptionId,
+        },
+      });
+    } else {
+      doc.subscriptionStatus = "active";
+      doc.active = true;
+      const renewsAt = subscriptionId
+        ? await fetchSubscriptionRenewsAt(subscriptionId)
+        : null;
+      setSubscriptionRecord(doctorId, {
+        stripeSubscriptionId: subscriptionId ?? existing.stripeSubscriptionId ?? null,
+        renewsAt: renewsAt ?? existing.renewsAt ?? null,
+      });
+    }
   }
 
   logPaymentEvent({
@@ -252,7 +426,9 @@ function applyCheckoutCompleted(session: {
     stripeEventId: session.id ?? null,
     payload: {
       kind,
+      note,
       subscriptionStatus: doc.subscriptionStatus,
+      subscriptionRenewsAt: getSubscriptionRecord(doctorId).renewsAt ?? null,
       isBoosted: doc.isBoosted,
       boostExpiresAt: doc.boostExpiresAt ?? null,
       amount: kind === "boost" ? BOOST_AMOUNT_DOP : undefined,
@@ -261,14 +437,60 @@ function applyCheckoutCompleted(session: {
   });
 }
 
+/** Subscription renewal paid: keep it active and move the renewal date forward. */
+function applyInvoicePaid(invoice: InvoiceLike): void {
+  const details = invoice.parent?.subscription_details ?? null;
+  const subscriptionId = refId(invoice.subscription) ?? refId(details?.subscription);
+  if (!subscriptionId) return; // one-time payment (boost), nothing to do
+  const doctorId =
+    findDoctorIdByStripeSubscription(subscriptionId) ?? details?.metadata?.doctorId ?? null;
+  const doc = doctorId ? getDoctor(doctorId) : undefined;
+  if (!doctorId || !doc) {
+    logPaymentEvent({
+      doctorId,
+      type: "invoice.paid.doctor_not_found",
+      stripeEventId: invoice.id ?? null,
+      payload: { subscriptionId },
+    });
+    return;
+  }
+  const existing = getSubscriptionRecord(doctorId);
+  if (existing.stripeSubscriptionId && existing.stripeSubscriptionId !== subscriptionId) {
+    // Invoice for an extra (duplicate) subscription; don't let it overwrite the kept one.
+    logPaymentEvent({
+      doctorId,
+      type: "invoice.paid.other_subscription",
+      stripeEventId: invoice.id ?? null,
+      payload: { subscriptionId, keptSubscriptionId: existing.stripeSubscriptionId },
+    });
+    return;
+  }
+  const periodEnd = unixToIso(invoice.lines?.data?.[0]?.period?.end ?? null);
+  doc.subscriptionStatus = "active";
+  doc.active = true;
+  setSubscriptionRecord(doctorId, {
+    stripeSubscriptionId: subscriptionId,
+    renewsAt: periodEnd ?? existing.renewsAt ?? null,
+  });
+  logPaymentEvent({
+    doctorId,
+    type: "invoice.paid",
+    stripeEventId: invoice.id ?? null,
+    payload: { subscriptionId, renewsAt: periodEnd },
+  });
+}
+
 /**
  * Verify Stripe signature when STRIPE_WEBHOOK_SECRET is set;
  * otherwise loose-parse JSON (fake / local testing).
+ *
+ * Idempotent: an event id is applied at most once (Stripe retries deliveries), and a
+ * checkout session is applied at most once (see applyCheckoutCompleted).
  */
 export async function handleStripeWebhook(
   rawBody: Buffer | string,
   signature: string | undefined
-): Promise<{ received: boolean; mode: BillingMode }> {
+): Promise<{ received: boolean; mode: BillingMode; duplicate?: boolean }> {
   const mode = getBillingMode();
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
   const stripe = getStripe();
@@ -298,6 +520,16 @@ export async function handleStripeWebhook(
     event = JSON.parse(text);
   }
 
+  const eventKey = event.id ? `evt:${event.id}` : null;
+  if (eventKey && hasProcessedStripeKey(eventKey)) {
+    logPaymentEvent({
+      type: "webhook.duplicate_ignored",
+      stripeEventId: event.id ?? null,
+      payload: { type: event.type },
+    });
+    return { received: true, mode, duplicate: true };
+  }
+
   logPaymentEvent({
     type: `webhook.${event.type}`,
     stripeEventId: event.id ?? null,
@@ -305,26 +537,24 @@ export async function handleStripeWebhook(
   });
 
   if (event.type === "checkout.session.completed") {
-    applyCheckoutCompleted(
-      event.data.object as {
-        id?: string;
-        client_reference_id?: string | null;
-        metadata?: Record<string, string> | null;
-      }
-    );
+    await applyCheckoutCompleted(event.data.object as CheckoutSessionLike);
+  } else if (event.type === "invoice.paid") {
+    applyInvoicePaid(event.data.object as InvoiceLike);
   }
+
+  // Mark only after a successful apply so a failed attempt can be retried by Stripe.
+  if (eventKey) markStripeKeyProcessed(eventKey);
 
   return { received: true, mode };
 }
-
 
 /** Fake: charge RD$500 and set verificationStatus pending (admin must approve). */
 export function fakeVerifyExequatur(
   doctorId: string,
   input: { exequaturNumber: string; specialtyId: string }
 ) {
-  const doc = getDoctor(doctorId);
-  if (!doc) throw Object.assign(new Error("Doctor not found"), { code: "DOCTOR_NOT_FOUND" });
+  // Refuse before validating fields: a pending/verified doctor can't pay again at all.
+  const doc = assertCanVerify(doctorId);
 
   const exequaturNumber = String(input.exequaturNumber ?? "").trim();
   const specialtyId = String(input.specialtyId ?? "").trim();
@@ -336,18 +566,6 @@ export function fakeVerifyExequatur(
   const spec = specialties.find((s) => s.id === specialtyId);
   if (!spec) {
     throw Object.assign(new Error("Invalid specialtyId"), { code: "INVALID_SPECIALTY" });
-  }
-  if (doc.verificationStatus === "pending") {
-    throw Object.assign(new Error("Verification already pending"), {
-      code: "ALREADY_PENDING",
-    });
-  }
-  if (
-    doc.verificationStatus === "verified" &&
-    doc.licenseVerifiedUntil &&
-    new Date(doc.licenseVerifiedUntil) > new Date()
-  ) {
-    throw Object.assign(new Error("Already verified"), { code: "ALREADY_VERIFIED" });
   }
 
   doc.exequaturNumber = exequaturNumber;

@@ -286,9 +286,20 @@ New doctors can `POST /auth/doctor/register` — they are added to the in-memory
 
 When `STRIPE_SECRET_KEY` is empty (or `BILLING_MODE=fake`):
 
-- `POST /billing/subscribe` → sets `subscriptionStatus: "active"` immediately
+- `POST /billing/subscribe` → sets `subscriptionStatus: "active"` immediately (renewal date = same day next month)
 - `POST /billing/boost` → RD$100 / day; sets `isBoosted: true` and `boostExpiresAt` to now+24h
 - Each action appends an in-memory **PaymentEvent** (shape documented for Prisma `PaymentEvent`)
+
+**No paying twice** (fake and Stripe). These return `409` before any charge or Checkout session:
+
+| Code | When |
+|------|------|
+| `SUBSCRIPTION_ALREADY_ACTIVE` | `POST /billing/subscribe` while `subscriptionStatus === "active"` (body includes `subscriptionRenewsAt`) |
+| `BOOST_ALREADY_ACTIVE` | `POST /billing/boost` while the boost hasn't expired (body includes `boostExpiresAt`) |
+| `VERIFICATION_ALREADY_PENDING` | `POST /billing/verify-exequatur` while the paid request is in review |
+| `ALREADY_VERIFIED` | `POST /billing/verify-exequatur` while verified (a lapsed `licenseVerifiedUntil` may renew) |
+
+Only `none` / `rejected` verification can pay. `GET /billing/status` also returns `subscriptionRenewsAt`, `verificationStatus` and `licenseVerifiedUntil` so the Doctor Area can hide the pay buttons.
 
 No real charges. Safe to merge and demo offline.
 
@@ -306,7 +317,9 @@ JWT_SECRET=some-long-random-string
 ```
 
 Then subscribe/boost return `{ mode: "stripe", checkoutUrl }` — the SPA redirects to Checkout.  
-`POST /billing/webhook` on `checkout.session.completed` updates subscription/boost flags. If `STRIPE_WEBHOOK_SECRET` is unset, the webhook **loose-parses** JSON (local testing only).
+`POST /billing/webhook` on `checkout.session.completed` updates subscription/boost flags, and `invoice.paid` moves the subscription renewal date forward. If `STRIPE_WEBHOOK_SECRET` is unset, the webhook **loose-parses** JSON (local testing only).
+
+The webhook is idempotent: a redelivered event id, or the same checkout session under a new event id, is ignored (`webhook.duplicate_ignored` / `checkout.session.completed.duplicate_ignored`). Unpaid sessions are ignored. If two Checkout sessions were opened before either was paid and both complete, a second boost adds 24h after the current expiry, and a second subscription is logged as `checkout.session.completed.duplicate_subscription` for a manual refund (the original is kept).
 
 ### Verify auth + fake billing
 

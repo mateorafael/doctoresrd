@@ -9,9 +9,34 @@ import {
   startSubscribeCheckout,
 } from "../services/billing";
 import { paymentEvents } from "../data/billingStore";
+import { isBillingConflictError } from "../services/billingGuards";
 import { getPrimaryFrontendUrl } from "../config/origins";
 
 export const billingRouter = Router();
+
+/** Map billing errors to HTTP. Already-paid conflicts are 409 with the current state. */
+function sendBillingError(
+  res: Response,
+  err: unknown,
+  fallback: { message: string; code: string },
+  badRequestCodes: string[] = []
+): void {
+  if (isBillingConflictError(err)) {
+    res.status(409).json({ error: err.message, code: err.code, ...err.details });
+    return;
+  }
+  const code = (err as { code?: string }).code;
+  const message = err instanceof Error ? err.message : fallback.message;
+  const status =
+    code === "DOCTOR_NOT_FOUND"
+      ? 404
+      : code === "STRIPE_NOT_CONFIGURED"
+        ? 503
+        : code && badRequestCodes.includes(code)
+          ? 400
+          : 500;
+  res.status(status).json({ error: message, code: code ?? fallback.code });
+}
 
 billingRouter.get("/status", requireDoctorAuth, (req, res) => {
   const doctorId = req.auth!.sub;
@@ -41,15 +66,7 @@ billingRouter.post("/subscribe", requireDoctorAuth, async (req, res) => {
     const result = await startSubscribeCheckout(doctorId, successUrl, cancelUrl);
     res.json(result);
   } catch (err) {
-    const code = (err as { code?: string }).code;
-    const message = err instanceof Error ? err.message : "Subscribe failed";
-    const status =
-      code === "DOCTOR_NOT_FOUND"
-        ? 404
-        : code === "STRIPE_NOT_CONFIGURED"
-          ? 503
-          : 500;
-    res.status(status).json({ error: message, code: code ?? "BILLING_ERROR" });
+    sendBillingError(res, err, { message: "Subscribe failed", code: "BILLING_ERROR" });
   }
 });
 
@@ -66,15 +83,7 @@ billingRouter.post("/boost", requireDoctorAuth, async (req, res) => {
     const result = await startBoostCheckout(doctorId, successUrl, cancelUrl);
     res.json(result);
   } catch (err) {
-    const code = (err as { code?: string }).code;
-    const message = err instanceof Error ? err.message : "Boost failed";
-    const status =
-      code === "DOCTOR_NOT_FOUND"
-        ? 404
-        : code === "STRIPE_NOT_CONFIGURED"
-          ? 503
-          : 500;
-    res.status(status).json({ error: message, code: code ?? "BILLING_ERROR" });
+    sendBillingError(res, err, { message: "Boost failed", code: "BILLING_ERROR" });
   }
 });
 
@@ -82,6 +91,7 @@ billingRouter.post("/boost", requireDoctorAuth, async (req, res) => {
  * POST /billing/verify-exequatur
  * Doctor auth. Body: { exequaturNumber, specialtyId }.
  * Fake mode: charge RD$500, set verificationStatus pending.
+ * 409 when verification is already pending (paid, in review) or verified.
  */
 billingRouter.post("/verify-exequatur", requireDoctorAuth, (req, res) => {
   const doctorId = req.auth!.sub;
@@ -92,18 +102,12 @@ billingRouter.post("/verify-exequatur", requireDoctorAuth, (req, res) => {
     });
     res.json(result);
   } catch (err) {
-    const code = (err as { code?: string }).code;
-    const message = err instanceof Error ? err.message : "Verification failed";
-    const status =
-      code === "DOCTOR_NOT_FOUND"
-        ? 404
-        : code === "MISSING_FIELDS" ||
-            code === "INVALID_SPECIALTY" ||
-            code === "ALREADY_PENDING" ||
-            code === "ALREADY_VERIFIED"
-          ? 400
-          : 500;
-    res.status(status).json({ error: message, code: code ?? "VERIFY_ERROR" });
+    sendBillingError(
+      res,
+      err,
+      { message: "Verification failed", code: "VERIFY_ERROR" },
+      ["MISSING_FIELDS", "INVALID_SPECIALTY"]
+    );
   }
 });
 
