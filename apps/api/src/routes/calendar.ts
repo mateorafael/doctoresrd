@@ -8,6 +8,8 @@ import {
   exchangeCodeForTokens,
   fetchGoogleEmail,
   getDoctorCalendarStatus,
+  hasCalendarScope,
+  isGoogleConfigured,
   saveConnectionFromOAuth,
 } from "../services/googleCalendar";
 
@@ -75,6 +77,11 @@ export async function googleCalendarCallbackHandler(
     return;
   }
 
+  if (!isGoogleConfigured()) {
+    res.redirect(`${failRedirect}&reason=not_configured`);
+    return;
+  }
+
   const consumed = consumeOAuthState(state);
   if (!consumed) {
     res.redirect(`${failRedirect}&reason=invalid_state`);
@@ -83,6 +90,11 @@ export async function googleCalendarCallbackHandler(
 
   try {
     const tokens = await exchangeCodeForTokens(code);
+    if (!hasCalendarScope(tokens.scope)) {
+      // User unticked "See, edit… events" on Google's granular consent screen.
+      res.redirect(`${failRedirect}&reason=scope_denied`);
+      return;
+    }
     if (!tokens.refreshToken) {
       // Google may omit refresh_token on re-consent; still require one for v1.
       res.redirect(`${failRedirect}&reason=no_refresh_token`);
@@ -91,7 +103,11 @@ export async function googleCalendarCallbackHandler(
     const email = await fetchGoogleEmail(tokens.accessToken);
     saveConnectionFromOAuth(consumed.doctorId, tokens.refreshToken, email);
     res.redirect(`${frontend}/doctor?calendar=connected`);
-  } catch {
+  } catch (err) {
+    const e = err as { code?: string; status?: number };
+    console.warn(
+      `[googleCalendar] OAuth callback failed: ${e.code ?? "error"} ${e.status ?? ""}`.trim()
+    );
     res.redirect(`${failRedirect}&reason=exchange_failed`);
   }
 }

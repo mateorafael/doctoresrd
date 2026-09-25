@@ -24,6 +24,7 @@ import type {
   SlotGenerateResult,
   Specialty,
 } from "../types";
+import { calendarErrorKey } from "../utils/calendarReason";
 
 
 function loadStored(): { token: string; doctor: DoctorSummary } | null {
@@ -233,7 +234,7 @@ export function DoctorAreaPage() {
       setCalendarMsg(t("calendarConnectOk"));
       if (token) void loadCalendar(token);
     } else if (cal === "error") {
-      setCalendarErr(t("errorGeneric"));
+      setCalendarErr(t(calendarErrorKey(params.get("reason"))));
     }
     params.delete("calendar");
     params.delete("reason");
@@ -400,14 +401,15 @@ export function DoctorAreaPage() {
     try {
       const result = await api.connectCalendar(token);
       if (result.fake) {
+        // Demo mode: server already stored a simulated connection.
         setCalendarMsg(t("calendarConnectOk"));
         await loadCalendar(token);
-        if (result.url && result.url.includes("calendar=connected")) {
-          /* already applied in fake mode */
-        }
       } else if (result.url) {
-        window.location.href = result.url;
+        // Real OAuth: go to Google; callback returns to /doctor?calendar=…
+        window.location.assign(result.url);
         return;
+      } else {
+        setCalendarErr(t("calendarErrGeneric"));
       }
     } catch (err) {
       const msg =
@@ -415,8 +417,11 @@ export function DoctorAreaPage() {
           ? t("calendarNotConfigured")
           : err instanceof ApiError
             ? err.message
-            : t("errorGeneric");
+            : t("calendarErrGeneric");
       setCalendarErr(msg);
+      if (err instanceof ApiError && err.code === "GOOGLE_NOT_CONFIGURED") {
+        setCalendarStatus((prev) => ({ ...(prev ?? { connected: false }), configured: false }));
+      }
     } finally {
       setCalendarBusy(false);
     }
@@ -576,12 +581,18 @@ export function DoctorAreaPage() {
             t("calendarNotConnected")
           )}
         </p>
+        {calendarStatus?.configured === false && !calendarStatus.connected && (
+          <StatusMessage kind="error">{t("calendarNotConfigured")}</StatusMessage>
+        )}
+        {calendarStatus?.fake && (
+          <p className="muted small">{t("calendarFakeNote")}</p>
+        )}
         <div className="row-actions" style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
           {!calendarStatus?.connected ? (
             <button
               type="button"
               className="btn btn-primary"
-              disabled={calendarBusy}
+              disabled={calendarBusy || calendarStatus?.configured === false}
               onClick={() => void onConnectCalendar()}
             >
               {calendarBusy ? t("calendarBusy") : t("calendarConnect")}

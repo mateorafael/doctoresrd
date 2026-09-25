@@ -20,6 +20,55 @@ function isFakeDataEnabled(): boolean {
   return (process.env.USE_FAKE_DATA ?? "true").toLowerCase() !== "false";
 }
 
+/** True on Railway / production builds (never simulate Google there by default). */
+function isDeployedEnvironment(): boolean {
+  return (
+    process.env.NODE_ENV === "production" ||
+    Boolean(
+      process.env.RAILWAY_ENVIRONMENT ||
+        process.env.RAILWAY_ENVIRONMENT_NAME ||
+        process.env.RAILWAY_PROJECT_ID ||
+        process.env.RAILWAY_SERVICE_ID
+    )
+  );
+}
+
+/**
+ * Simulated ("demo") Google Calendar when OAuth credentials are missing.
+ *
+ * Previously this was on whenever USE_FAKE_DATA=true — including production
+ * on Railway — so doctors clicked "Conectar Google Calendar", saw
+ * "conectado", and no event ever reached Google. Now:
+ *   GOOGLE_CALENDAR_FAKE=true|false → explicit override
+ *   otherwise → only local/dev (USE_FAKE_DATA and not deployed).
+ */
+export function isCalendarFakeMode(): boolean {
+  if (isGoogleConfigured()) return false;
+  const override = process.env.GOOGLE_CALENDAR_FAKE?.trim().toLowerCase();
+  if (override === "true" || override === "1") return true;
+  if (override === "false" || override === "0") return false;
+  return isFakeDataEnabled() && !isDeployedEnvironment();
+}
+
+export type GoogleCalendarMode = "configured" | "fake" | "not_configured";
+
+export function getGoogleCalendarMode(): GoogleCalendarMode {
+  if (isGoogleConfigured()) return "configured";
+  return isCalendarFakeMode() ? "fake" : "not_configured";
+}
+
+/** Names of missing env vars (never values). */
+export function getMissingGoogleEnv(): string[] {
+  return [
+    "GOOGLE_CLIENT_ID",
+    "GOOGLE_CLIENT_SECRET",
+    "GOOGLE_CALENDAR_REDIRECT_URI",
+  ].filter((k) => !process.env[k]?.trim());
+}
+
+export const GOOGLE_NOT_CONFIGURED_MESSAGE =
+  "Google Calendar todavía no está disponible: el servidor no tiene configuradas las credenciales de Google. Contacta al administrador de DoctoresRD.";
+
 const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 const GOOGLE_REVOKE_URL = "https://oauth2.googleapis.com/revoke";
@@ -36,6 +85,10 @@ export type CalendarStatus = {
   connected: boolean;
   email?: string;
   connectedAt?: string;
+  /** Server has Google OAuth credentials (or demo mode is on). */
+  configured?: boolean;
+  /** Demo mode: no real Google events are created. */
+  fake?: boolean;
 };
 
 export type GoogleHttpClient = {
@@ -74,7 +127,17 @@ export function getGoogleConfig(): {
 }
 
 export function getDoctorCalendarStatus(doctorId: string): CalendarStatus {
-  return getCalendarStatus(doctorId);
+  const mode = getGoogleCalendarMode();
+  const conn = getCalendarConnection(doctorId);
+  // A demo connection must not look "connected" once demo mode is off.
+  if (conn?.fake && mode !== "fake") {
+    clearCalendarConnection(doctorId);
+  }
+  return {
+    ...getCalendarStatus(doctorId),
+    configured: mode !== "not_configured",
+    fake: mode === "fake",
+  };
 }
 
 /**
@@ -102,7 +165,7 @@ export function buildConnectUrl(doctorId: string): {
 
   const cfg = getGoogleConfig();
   if (!cfg) {
-    if (isFakeDataEnabled()) {
+    if (isCalendarFakeMode()) {
       // Demo mode: simulate connected calendar without Google Cloud credentials.
       setCalendarConnection({
         doctorId,
@@ -121,8 +184,7 @@ export function buildConnectUrl(doctorId: string): {
     return {
       ok: false,
       code: "GOOGLE_NOT_CONFIGURED",
-      error:
-        "Google Calendar no está configurado. Define GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET y GOOGLE_CALENDAR_REDIRECT_URI.",
+      error: GOOGLE_NOT_CONFIGURED_MESSAGE,
       status: 503,
     };
   }
@@ -134,6 +196,7 @@ export function buildConnectUrl(doctorId: string): {
     response_type: "code",
     scope: SCOPES,
     access_type: "offline",
+    include_granted_scopes: "true",
     prompt: "consent",
     state,
   });
@@ -144,7 +207,24 @@ export type TokenExchangeResult = {
   accessToken: string;
   refreshToken: string;
   expiresIn?: number;
+  /** Space-separated scopes actually granted (Google granular consent). */
+  scope?: string;
 };
+
+export const CALENDAR_EVENTS_SCOPE =
+  "https://www.googleapis.com/auth/calendar.events";
+
+/** Google lets users untick the Calendar checkbox on the consent screen. */
+export function hasCalendarScope(scope: string | undefined): boolean {
+  if (scope === undefined) return true; // older responses omit scope
+  return scope
+    .split(/\s+/)
+    .some(
+      (s) =>
+        s === CALENDAR_EVENTS_SCOPE ||
+        s === "https://www.googleapis.com/auth/calendar"
+    );
+}
 
 /**
  * Exchange authorization code for tokens. Never logs token values.
@@ -184,6 +264,7 @@ export async function exchangeCodeForTokens(
     access_token?: string;
     refresh_token?: string;
     expires_in?: number;
+    scope?: string;
   };
 
   if (!data.access_token) {
@@ -196,6 +277,7 @@ export async function exchangeCodeForTokens(
     accessToken: data.access_token,
     refreshToken: data.refresh_token ?? "",
     expiresIn: data.expires_in,
+    scope: data.scope,
   };
 }
 
@@ -234,9 +316,16 @@ export async function refreshAccessToken(
   });
 
   if (!res.ok) {
+    let googleError = "";
+    try {
+      googleError = ((await res.json()) as { error?: string }).error ?? "";
+    } catch {
+      /* ignore */
+    }
     throw Object.assign(new Error("Refresh token failed"), {
       code: "TOKEN_REFRESH_FAILED",
       status: res.status,
+      googleError,
     });
   }
 
@@ -252,9 +341,13 @@ export async function refreshAccessToken(
 export type CreateEventInput = {
   summary: string;
   description?: string;
+  location?: string;
   startIso: string;
   endIso: string;
 };
+
+/** Doctors are in the Dominican Republic (UTC-4, no DST). */
+export const CALENDAR_TIME_ZONE = "America/Santo_Domingo";
 
 export type CreateEventResult = {
   id: string;
@@ -279,8 +372,9 @@ export async function createCalendarEvent(
     body: JSON.stringify({
       summary: input.summary,
       description: input.description ?? "",
-      start: { dateTime: input.startIso },
-      end: { dateTime: input.endIso },
+      ...(input.location ? { location: input.location } : {}),
+      start: { dateTime: input.startIso, timeZone: CALENDAR_TIME_ZONE },
+      end: { dateTime: input.endIso, timeZone: CALENDAR_TIME_ZONE },
     }),
   });
 
@@ -346,7 +440,13 @@ export async function maybeCreateEventForBooking(
   if (!conn) return null;
 
   const doc = getDoctor(booking.doctorId);
-  const summary = `Cita: ${booking.patientName}`;
+  const loc = (
+    doc as { locations?: Array<{ id: string; name?: string; address?: string; city?: string }> } | undefined
+  )?.locations?.find((l) => l.id === booking.locationId);
+  const location = loc
+    ? [loc.name, loc.address, loc.city].filter(Boolean).join(", ")
+    : undefined;
+  const summary = `Cita DoctoresRD: ${booking.patientName}`;
   const descriptionParts = [
     `Paciente: ${booking.patientName}`,
     booking.phone ? `Teléfono: ${booking.phone}` : null,
@@ -356,22 +456,47 @@ export async function maybeCreateEventForBooking(
   ].filter(Boolean);
 
   if (conn.fake || conn.refreshToken.startsWith("fake-")) {
+    if (!isCalendarFakeMode()) {
+      // Stale demo connection (demo mode turned off): drop it.
+      clearCalendarConnection(booking.doctorId);
+      return null;
+    }
     return {
       id: `fake-event-${booking.id}`,
       fake: true,
     };
   }
 
+  let accessToken: string;
   try {
-    const accessToken = await refreshAccessToken(conn.refreshToken);
+    accessToken = await refreshAccessToken(conn.refreshToken);
+  } catch (err) {
+    const e = err as { status?: number; googleError?: string; code?: string };
+    console.warn(
+      `[googleCalendar] token refresh failed for doctor ${booking.doctorId}: ${e.code ?? "error"} ${e.status ?? ""} ${e.googleError ?? ""}`.trim()
+    );
+    if (e.googleError === "invalid_grant") {
+      // Doctor revoked access in Google (or token expired in Testing mode):
+      // show "No conectado" so they can reconnect instead of failing silently.
+      clearCalendarConnection(booking.doctorId);
+    }
+    return null;
+  }
+
+  try {
     return await createCalendarEvent(accessToken, {
       summary,
       description: descriptionParts.join("\n"),
+      location,
       startIso: booking.start,
       endIso: booking.end,
     });
-  } catch {
-    // Do not fail the booking if Google is down or token revoked.
+  } catch (err) {
+    // Do not fail the booking if Google is down.
+    const e = err as { status?: number; code?: string };
+    console.warn(
+      `[googleCalendar] create event failed for booking ${booking.id}: ${e.code ?? "error"} ${e.status ?? ""}`.trim()
+    );
     return null;
   }
 }

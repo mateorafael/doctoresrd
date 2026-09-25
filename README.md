@@ -74,7 +74,7 @@ All responses are **fake/in-memory JSON** matching the data model while `USE_FAK
 | PUT | `/doctors/me/hours` | **Bearer JWT** |
 | GET | `/doctors/me/bookings` | **Bearer JWT** — bookings for logged-in doctor |
 | GET | `/doctors/me/calendar` | **Bearer JWT** — `{ connected, email? }` (no tokens) |
-| GET | `/doctors/me/calendar/connect` | **Bearer JWT** — `{ url }` Google OAuth (or fake connect when `USE_FAKE_DATA`) |
+| GET | `/doctors/me/calendar/connect` | **Bearer JWT** — `{ url }` Google OAuth (fake connect only in local demo mode; `503 GOOGLE_NOT_CONFIGURED` in prod without creds) |
 | DELETE | `/doctors/me/calendar` | **Bearer JWT** — disconnect / revoke |
 | GET | `/auth/google/callback` | OAuth redirect — exchanges code, saves refresh token server-side, redirects to `/doctor` |
 | POST | `/billing/subscribe` | **Bearer JWT** — fake credit or Stripe Checkout |
@@ -215,15 +215,22 @@ Doctors can **Conectar Google Calendar** from the doctor portal. On successful p
 
 1. Create a project (or use an existing one) in [Google Cloud Console](https://console.cloud.google.com/).
 2. Enable **Google Calendar API**.
-3. Configure the **OAuth consent screen** (External or Internal).
+3. Configure the **OAuth consent screen** (Google Auth Platform → Branding / Audience / Data access): User type **External**, app name, support email, authorized domain `doctoresrd.com`; add scopes `.../auth/calendar.events` and `.../auth/userinfo.email`.
+   - While the app is in **Testing**, add every doctor's Gmail under **Test users** (others get `access_denied`), and Google expires refresh tokens after 7 days — **Publish app** (and complete Google verification for the sensitive `calendar.events` scope) for real use.
 4. Create **OAuth client ID** → Application type **Web application**.
+   - Authorized JavaScript origin: `https://www.doctoresrd.com`
 5. Add **Authorized redirect URI** (must match env exactly):
    - Production: `https://api.doctoresrd.com/auth/google/callback`
    - Local: `http://localhost:3001/auth/google/callback`
-6. Set on Railway (API): `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALENDAR_REDIRECT_URI`.
-7. Scopes requested: `https://www.googleapis.com/auth/calendar.events` and `userinfo.email`.
+6. Set on Railway (API): `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALENDAR_REDIRECT_URI`, then redeploy.
+7. Verify: `curl https://api.doctoresrd.com/health` → `"googleCalendar":"configured"` (it lists missing var **names** otherwise).
+8. Scopes requested: `https://www.googleapis.com/auth/calendar.events` and `userinfo.email`.
 
-Refresh tokens are stored **server-only** (never returned to the SPA). With `USE_FAKE_DATA=true` and missing Google credentials, Connect simulates a connection for demos.
+Refresh tokens are stored **server-only** (never returned to the SPA); they live in the in-memory store like the rest of `USE_FAKE_DATA` data, so doctors must reconnect after an API redeploy/restart. The OAuth `state` is a signed, single-use, 10-minute JWT (survives restarts).
+
+**Demo mode:** when Google credentials are missing, Connect simulates a connection only locally (`USE_FAKE_DATA=true` and not on Railway / `NODE_ENV=production`). On Railway it returns `503 GOOGLE_NOT_CONFIGURED` and the doctor portal shows a clear Spanish message. Override with `GOOGLE_CALENDAR_FAKE=true|false`.
+
+Callback failures redirect to `/doctor?calendar=error&reason=…` (`access_denied`, `invalid_state`, `scope_denied`, `no_refresh_token`, `exchange_failed`, `not_configured`), each shown as a specific message.
 
 ## Auth & billing (Step 12)
 
@@ -392,6 +399,7 @@ After DNS propagates, set API `FRONTEND_URL` to the canonical SPA origin (e.g. `
 | `GOOGLE_CLIENT_ID` | Calendar | OAuth 2.0 client ID (Google Cloud Console) |
 | `GOOGLE_CLIENT_SECRET` | Calendar | OAuth 2.0 client secret |
 | `GOOGLE_CALENDAR_REDIRECT_URI` | Calendar | Exact callback URL, e.g. `https://api.doctoresrd.com/auth/google/callback` |
+| `GOOGLE_CALENDAR_FAKE` | Optional | `true` forces simulated calendar connect (demos) when Google creds are missing; default only locally |
 
 #### Web (Vercel)
 

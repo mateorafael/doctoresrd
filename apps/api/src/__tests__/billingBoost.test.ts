@@ -21,7 +21,8 @@ describe("fakeBoost pricing and expiry", () => {
     doc.isBoosted = false;
     doc.boostExpiresAt = null;
 
-    const now = new Date("2026-09-21T15:00:00.000Z");
+    // Relative to the real clock: getDoctorBillingStatus checks expiry against Date.now().
+    const now = new Date(Math.floor(Date.now() / 1000) * 1000);
     const status = fakeBoost("doc-4", now);
     const expectedExpiry = computeBoostExpiry(now).toISOString();
 

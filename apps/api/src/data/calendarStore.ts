@@ -4,6 +4,8 @@
  */
 
 import { randomBytes } from "crypto";
+import jwt from "jsonwebtoken";
+import { getJwtSecret } from "../middleware/auth";
 
 export type CalendarConnection = {
   doctorId: string;
@@ -17,9 +19,14 @@ export type CalendarConnection = {
 /** doctorId → connection */
 const connections = new Map<string, CalendarConnection>();
 
-/** OAuth CSRF state → { doctorId, expiresAt } */
-const oauthStates = new Map<string, { doctorId: string; expiresAt: number }>();
+/**
+ * OAuth CSRF state nonces already consumed (single-use). The state itself is a
+ * signed, short-lived JWT so the callback still works if the API restarted
+ * (Railway redeploy) or another replica handles it between connect → callback.
+ */
+const usedStateNonces = new Map<string, number>();
 
+const STATE_PURPOSE = "gcal_oauth";
 const STATE_TTL_MS = 10 * 60 * 1000;
 
 export function getCalendarConnection(
@@ -51,26 +58,53 @@ export function getCalendarStatus(doctorId: string): {
 }
 
 export function createOAuthState(doctorId: string): string {
-  const state = randomBytes(24).toString("hex");
-  oauthStates.set(state, {
-    doctorId,
-    expiresAt: Date.now() + STATE_TTL_MS,
-  });
-  return state;
+  const nonce = randomBytes(16).toString("hex");
+  return jwt.sign(
+    { sub: doctorId, purpose: STATE_PURPOSE, nonce },
+    getJwtSecret(),
+    { expiresIn: Math.floor(STATE_TTL_MS / 1000) }
+  );
 }
 
+function pruneUsedNonces(now: number): void {
+  for (const [nonce, exp] of usedStateNonces) {
+    if (exp <= now) usedStateNonces.delete(nonce);
+  }
+}
+
+/**
+ * Verify signature + expiry + purpose and burn the nonce (single use).
+ * Returns null for tampered, expired, reused, or foreign tokens.
+ */
 export function consumeOAuthState(
   state: string
 ): { doctorId: string } | null {
-  const entry = oauthStates.get(state);
-  oauthStates.delete(state);
-  if (!entry) return null;
-  if (Date.now() > entry.expiresAt) return null;
-  return { doctorId: entry.doctorId };
+  if (!state) return null;
+  let payload: { sub?: unknown; purpose?: unknown; nonce?: unknown; exp?: number };
+  try {
+    payload = jwt.verify(state, getJwtSecret()) as typeof payload;
+  } catch {
+    return null;
+  }
+  if (
+    payload.purpose !== STATE_PURPOSE ||
+    typeof payload.sub !== "string" ||
+    typeof payload.nonce !== "string"
+  ) {
+    return null;
+  }
+  const now = Date.now();
+  pruneUsedNonces(now);
+  if (usedStateNonces.has(payload.nonce)) return null;
+  usedStateNonces.set(
+    payload.nonce,
+    payload.exp ? payload.exp * 1000 : now + STATE_TTL_MS
+  );
+  return { doctorId: payload.sub };
 }
 
 /** Test helper — wipe all connections/states. */
 export function resetCalendarStoreForTests(): void {
   connections.clear();
-  oauthStates.clear();
+  usedStateNonces.clear();
 }
