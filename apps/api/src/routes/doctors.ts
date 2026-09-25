@@ -8,6 +8,11 @@ import {
   isUnlimitedSearchRadius,
   isGender,
   parseGenderInput,
+  parseEducationInput,
+  EDUCATION_MAX_ENTRIES,
+  EDUCATION_INSTITUTION_MAX_LENGTH,
+  type EducationEntry,
+  type EducationErrorCode,
   type Gender,
 } from "@doctoresrd/shared";
 import { Router } from "express";
@@ -49,6 +54,24 @@ import { scheduleBlocksRouter } from "./scheduleBlocks";
 import { deleteBlocksForLocation } from "../data/blockStore";
 
 export const doctorsRouter = Router();
+
+function educationErrorMessage(code: EducationErrorCode, index?: number): string {
+  const row = index !== undefined ? ` (fila ${index + 1})` : "";
+  switch (code) {
+    case "EDUCATION_TOO_MANY":
+      return `Formación: máximo ${EDUCATION_MAX_ENTRIES} instituciones`;
+    case "EDUCATION_INSTITUTION_REQUIRED":
+      return `Formación: escribe el nombre de la universidad u hospital${row}`;
+    case "EDUCATION_TOO_LONG":
+      return `Formación: máximo ${EDUCATION_INSTITUTION_MAX_LENGTH} caracteres por campo${row}`;
+    case "EDUCATION_INVALID_YEAR":
+      return `Formación: año inválido${row}`;
+    case "EDUCATION_YEAR_ORDER":
+      return `Formación: el año de inicio no puede ser posterior al año de fin${row}`;
+    default:
+      return "Formación inválida";
+  }
+}
 
 // Google Calendar connect/disconnect (Bearer doctor JWT)
 doctorsRouter.use(calendarRouter);
@@ -286,6 +309,19 @@ doctorsRouter.post("/me/profile", requireDoctorAuth, (req, res) => {
     }
     nextGender = parsed.value;
   }
+  let nextEducation: EducationEntry[] | undefined;
+  if ("education" in updates && updates.education !== undefined) {
+    const parsedEdu = parseEducationInput(updates.education);
+    if (!parsedEdu.ok) {
+      res.status(400).json({
+        error: educationErrorMessage(parsedEdu.code, parsedEdu.index),
+        code: parsedEdu.code,
+        index: parsedEdu.index,
+      });
+      return;
+    }
+    nextEducation = parsedEdu.value;
+  }
   if (typeof updates.name === "string") doc.name = updates.name.trim();
   if (typeof updates.city === "string") doc.city = updates.city.trim();
   if (typeof updates.bio === "string") doc.bio = updates.bio;
@@ -316,14 +352,7 @@ doctorsRouter.post("/me/profile", requireDoctorAuth, (req, res) => {
       }
     }
   }
-  if (Array.isArray(updates.education)) {
-    doc.education = updates.education.map((x: unknown) => String(x).trim()).filter(Boolean);
-  } else if (typeof updates.education === "string") {
-    doc.education = updates.education
-      .split(/\n/)
-      .map((x: string) => x.trim())
-      .filter(Boolean);
-  }
+  if (nextEducation !== undefined) doc.education = nextEducation;
   if (Array.isArray(updates.languages) || typeof updates.languages === "string") {
     // Codes from the picker (or legacy comma text): alias → code, de-duplicated.
     doc.languages = sanitizeLanguageList(updates.languages);

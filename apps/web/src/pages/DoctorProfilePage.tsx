@@ -4,6 +4,7 @@ import { api, ApiError } from "../api/client";
 import { ScheduleWeekGrid } from "../components/ScheduleWeekGrid";
 import { StatusMessage } from "../components/StatusMessage";
 import { VerifiedSeal } from "../components/VerifiedSeal";
+import { EducationList } from "../components/EducationList";
 import { useI18n } from "../i18n/context";
 import type { DictKey } from "../i18n/dict";
 import type { DoctorProfile, FeaturedTag, PracticeLocation, Review, Specialty } from "../types";
@@ -13,6 +14,7 @@ import { mapsEmbedUrl, mapsSearchUrl } from "../utils/maps";
 import { languageLabel, sanitizeLanguageList } from "../utils/languagesCatalog";
 import { doctorSpecialtyLine } from "../utils/specialtyLabels";
 import { hrefForUrl } from "../utils/urls";
+import { coerceEducation } from "../utils/education";
 
 const DAY_KEYS: DictKey[] = [
   "daySun",
@@ -238,9 +240,10 @@ export function DoctorProfilePage() {
     activeLoc ? h.locationId === activeLoc.id : true
   );
 
+  const hasEducation = coerceEducation(doctor.education).length > 0;
   const navItems: { id: SectionId; label: string }[] = [
     { id: "about", label: t("about") },
-    { id: "education", label: t("formation") },
+    ...(hasEducation ? [{ id: "education" as const, label: t("formation") }] : []),
     { id: "languages", label: t("languages") },
     { id: "location", label: t("locationsAndMap") },
     { id: "hours", label: t("hours") },
@@ -369,23 +372,12 @@ export function DoctorProfilePage() {
             <p className="li-section-body">{doctor.bio || "—"}</p>
           </section>
 
-          <section id="profile-section-education" className="card li-section-card">
-            <h2>{t("formation")}</h2>
-            {doctor.education?.length ? (
-              <ul className="li-edu-list">
-                {doctor.education.map((ed) => (
-                  <li key={ed}>
-                    <span className="li-edu-icon" aria-hidden>
-                      🎓
-                    </span>
-                    <span>{ed}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="muted">—</p>
-            )}
-          </section>
+          {hasEducation ? (
+            <section id="profile-section-education" className="card li-section-card">
+              <h2>{t("formation")}</h2>
+              <EducationList education={doctor.education} lang={lang} />
+            </section>
+          ) : null}
 
           <section id="profile-section-languages" className="card li-section-card">
             <h2>{t("languages")}</h2>
