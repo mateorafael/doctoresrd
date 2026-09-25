@@ -357,6 +357,23 @@ curl -s -X POST http://localhost:3001/billing/boost -H "Authorization: Bearer $T
 ```
 
 
+## Mobile layout check
+
+Phones (≤640px) get a menu button in the header, a 3-day view with a day strip in both week grids,
+tables as cards, 16px inputs and ≥44px tap targets. To make sure no page scrolls sideways, run the
+headless-Chrome check (uses `playwright-core` + a local Chrome/Chromium; set `CHROME_PATH` if needed):
+
+```bash
+BASE_URL=http://localhost:5173 API_URL=http://localhost:3001 npm run check:mobile -w @doctoresrd/web
+# production (read-only; add BOOK=1 only locally, it creates a booking)
+BASE_URL=https://www.doctoresrd.com API_URL=https://api.doctoresrd.com npm run check:mobile -w @doctoresrd/web
+```
+
+It loads every page (home, results, profile, booking, doctor login/signup, doctor area, report dialog,
+admin tabs) at 360/375/390/414/768/1280px, logged in where needed, and fails when
+`document.scrollWidth` exceeds the viewport. `AUDIT=1` also lists small tap targets, `SCREENSHOTS=dir`
+saves a PNG per route and width, `UI_LANG=en` runs it in English.
+
 ## Build
 
 ```bash

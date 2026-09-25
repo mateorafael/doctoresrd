@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, NavLink, Outlet } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useI18n } from "../i18n/context";
 import { ReportProblemButton } from "./ReportProblem";
 import {
@@ -10,6 +10,30 @@ import {
 export function Layout() {
   const { t, toggleLang, lang } = useI18n();
   const [loggedIn, setLoggedIn] = useState(() => isDoctorLoggedIn());
+  // Phones: the nav collapses behind a menu button (see .nav-toggle in index.css).
+  const [menuOpen, setMenuOpen] = useState(false);
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    const onPointer = (e: PointerEvent) => {
+      const target = e.target as Element | null;
+      if (target && !target.closest(".site-header")) setMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onPointer);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onPointer);
+    };
+  }, [menuOpen]);
 
   useEffect(() => {
     const sync = () => setLoggedIn(isDoctorLoggedIn());
@@ -42,16 +66,22 @@ export function Layout() {
             </span>
             {t("appName")}
           </Link>
-          <nav className="nav" aria-label="Main">
-            <NavLink to="/" end className={({ isActive }) => (isActive ? "active" : "")}>
-              {t("navSearch")}
-            </NavLink>
-            <NavLink
-              to="/doctor"
-              className={({ isActive }) => (isActive ? "active" : "")}
+          <div className="header-actions">
+            <nav
+              id="site-nav"
+              className={`nav site-nav${menuOpen ? " is-open" : ""}`}
+              aria-label="Main"
             >
-              {loggedIn ? t("navProfile") : t("navDoctor")}
-            </NavLink>
+              <NavLink to="/" end className={({ isActive }) => (isActive ? "active" : "")}>
+                {t("navSearch")}
+              </NavLink>
+              <NavLink
+                to="/doctor"
+                className={({ isActive }) => (isActive ? "active" : "")}
+              >
+                {loggedIn ? t("navProfile") : t("navDoctor")}
+              </NavLink>
+            </nav>
             <button
               type="button"
               className="lang-toggle"
@@ -60,7 +90,17 @@ export function Layout() {
             >
               {t("langToggle")}
             </button>
-          </nav>
+            <button
+              type="button"
+              className={`nav-toggle${menuOpen ? " is-open" : ""}`}
+              aria-expanded={menuOpen}
+              aria-controls="site-nav"
+              aria-label={menuOpen ? t("menuClose") : t("menuOpen")}
+              onClick={() => setMenuOpen((v) => !v)}
+            >
+              <span className="nav-toggle__bars" aria-hidden />
+            </button>
+          </div>
         </div>
       </header>
       <main className="site-main">
