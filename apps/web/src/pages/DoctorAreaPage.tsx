@@ -28,6 +28,16 @@ import type {
   Specialty,
 } from "../types";
 import { calendarErrorKey } from "../utils/calendarReason";
+import {
+  billingConflictKey,
+  boostUiState,
+  formatRdDate,
+  formatRdDateTime,
+  msUntilBoostExpires,
+  subscriptionStatusKey,
+  subscriptionUiState,
+  verificationUiState,
+} from "../utils/billingState";
 import { sanitizeLanguageList } from "../utils/languagesCatalog";
 import {
   bookingStatusKey,
@@ -114,6 +124,11 @@ export function DoctorAreaPage() {
   const [billingBusy, setBillingBusy] = useState(false);
   const [billingMsg, setBillingMsg] = useState<string | null>(null);
   const [billingErr, setBillingErr] = useState<string | null>(null);
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [verifyMsg, setVerifyMsg] = useState<string | null>(null);
+  const [verifyErr, setVerifyErr] = useState<string | null>(null);
+  /** Re-render clock so the boost button comes back when the boost expires. */
+  const [nowTick, setNowTick] = useState(() => Date.now());
   const [calendarStatus, setCalendarStatus] = useState<CalendarStatus | null>(null);
   const [calendarBusy, setCalendarBusy] = useState(false);
   const [calendarMsg, setCalendarMsg] = useState<string | null>(null);
@@ -155,6 +170,9 @@ export function DoctorAreaPage() {
     setGenResult(null);
     setBilling(null);
     setBillingMsg(null);
+    setBillingErr(null);
+    setVerifyMsg(null);
+    setVerifyErr(null);
     setCalendarStatus(null);
     setCalendarMsg(null);
     setCalendarErr(null);
@@ -279,15 +297,58 @@ export function DoctorAreaPage() {
                 subscriptionStatus:
                   status.subscriptionStatus as DoctorSummary["subscriptionStatus"],
                 isBoosted: status.isBoosted,
+                boostExpiresAt: status.boostExpiresAt,
+                ...(status.verificationStatus
+                  ? {
+                      verificationStatus: status.verificationStatus,
+                      licenseVerifiedUntil: status.licenseVerifiedUntil ?? null,
+                    }
+                  : {}),
               }
             : prev
         );
+        setNowTick(Date.now());
       } catch {
         /* optional */
       }
     },
     []
   );
+
+  // When the boost ends, bring the "buy boost" button back (and refresh from the API).
+  const boostExpiryMs = msUntilBoostExpires(
+    boostUiState(
+      billing?.isBoosted ?? doctor?.isBoosted,
+      billing ? billing.boostExpiresAt : doctor?.boostExpiresAt ?? null,
+      new Date(nowTick)
+    ),
+    new Date(nowTick)
+  );
+  const boostExpiryAt =
+    boostExpiryMs === null ? null : billing?.boostExpiresAt ?? doctor?.boostExpiresAt ?? null;
+  useEffect(() => {
+    if (!boostExpiryAt) return;
+    const wait = Math.max(0, new Date(boostExpiryAt).getTime() - Date.now()) + 500;
+    const id = window.setTimeout(() => {
+      setNowTick(Date.now());
+      if (token) void loadBilling(token);
+    }, Math.min(wait, 2_147_483_647));
+    return () => window.clearTimeout(id);
+  }, [boostExpiryAt, token, loadBilling]);
+
+  /** Show a friendly message for 409 "already paid" errors and resync state. */
+  function handleBillingError(
+    err: unknown,
+    setErr: (msg: string) => void = setBillingErr
+  ) {
+    if (err instanceof ApiError && err.status === 409) {
+      const key = billingConflictKey(err.code);
+      setErr(key ? t(key) : err.message);
+      if (token) void loadBilling(token);
+      return;
+    }
+    setErr(err instanceof ApiError ? err.message : t("errorGeneric"));
+  }
 
   const loadCalendar = useCallback(async (tok: string) => {
     try {
@@ -458,12 +519,14 @@ export function DoctorAreaPage() {
               subscriptionStatus: result.status
                 .subscriptionStatus as DoctorSummary["subscriptionStatus"],
               isBoosted: result.status.isBoosted,
+              boostExpiresAt: result.status.boostExpiresAt,
             }
           : prev
       );
+      setNowTick(Date.now());
       setBillingMsg(result.message || t("billingFakeOk"));
     } catch (err) {
-      setBillingErr(err instanceof ApiError ? err.message : t("errorGeneric"));
+      handleBillingError(err);
     } finally {
       setBillingBusy(false);
     }
@@ -588,6 +651,23 @@ export function DoctorAreaPage() {
     );
   }
 
+  const billingNow = new Date(nowTick);
+  const subState = subscriptionUiState(
+    billing?.subscriptionStatus ?? doctor.subscriptionStatus,
+    billing?.subscriptionRenewsAt ?? null,
+    billingNow
+  );
+  const boostState = boostUiState(
+    billing?.isBoosted ?? doctor.isBoosted,
+    billing ? billing.boostExpiresAt : doctor.boostExpiresAt ?? null,
+    billingNow
+  );
+  const verifyState = verificationUiState(
+    doctor.verificationStatus ?? "none",
+    doctor.licenseVerifiedUntil ?? null,
+    billingNow
+  );
+
   return (
     <div className="page">
       <div className="page-head">
@@ -602,44 +682,74 @@ export function DoctorAreaPage() {
 
       <section className="card">
         <h2>{t("billing")}</h2>
-        <p className="muted small">
-          {t("subscription")}:{" "}
-          <strong>
-            {billing?.subscriptionStatus ?? doctor.subscriptionStatus}
-          </strong>
-          {" · "}
-          {t("boostStatus")}:{" "}
-          <strong>
-            {(billing?.isBoosted ?? doctor.isBoosted) ? t("yes") : t("no")}
-          </strong>
-          {billing?.boostExpiresAt && (billing?.isBoosted ?? doctor.isBoosted)
-            ? ` · ${t("boostExpires")}: ${new Date(billing.boostExpiresAt).toLocaleString()}`
-            : ""}
-          {billing?.mode ? ` · mode=${billing.mode}` : ""}
-        </p>
-        <p className="muted small">{t("subscribeHint")}</p>
-        <p className="muted small">{t("boostHint")}</p>
-        {(billing?.subscriptionStatus ?? doctor.subscriptionStatus) !== "active" && (
-          <StatusMessage kind="error">{t("profileNotPublic")}</StatusMessage>
-        )}
-        <div className="row-actions" style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={billingBusy}
-            onClick={() => void runBilling("subscribe")}
-          >
-            {billingBusy ? t("loading") : t("subscribe")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            disabled={billingBusy}
-            onClick={() => void runBilling("boost")}
-          >
-            {billingBusy ? t("loading") : t("buyBoost")}
-          </button>
+        <div className="billing-states">
+          <div className="billing-state">
+            <h3>{t("subscription")}</h3>
+            {subState.kind === "active" ? (
+              <p className="billing-state-on">
+                <strong>✓ {t("subscriptionActive")}</strong>
+                {subState.renewsAt ? (
+                  <span className="muted small">
+                    {" · "}
+                    {fillTemplate(t("subscriptionRenewsOn"), {
+                      date: formatRdDate(subState.renewsAt, lang),
+                    })}
+                  </span>
+                ) : null}
+              </p>
+            ) : (
+              <>
+                <p className="muted small">
+                  <strong>{t(subscriptionStatusKey(subState))}</strong>
+                </p>
+                <StatusMessage kind="error">{t("profileNotPublic")}</StatusMessage>
+                <p className="muted small">{t("subscribeHint")}</p>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={billingBusy}
+                  onClick={() => void runBilling("subscribe")}
+                >
+                  {billingBusy ? t("loading") : t("subscribe")}
+                </button>
+              </>
+            )}
+          </div>
+          <div className="billing-state">
+            <h3>{t("boostStatus")}</h3>
+            {boostState.kind === "active" ? (
+              <>
+                <p className="billing-state-on">
+                  <strong>
+                    ✓{" "}
+                    {boostState.expiresAt
+                      ? fillTemplate(t("boostActiveUntil"), {
+                          date: formatRdDateTime(boostState.expiresAt, lang),
+                        })
+                      : t("boostActive")}
+                  </strong>
+                </p>
+                <p className="muted small">{t("boostActiveHint")}</p>
+              </>
+            ) : (
+              <>
+                <p className="muted small">
+                  <strong>{t("boostInactive")}</strong>
+                </p>
+                <p className="muted small">{t("boostHint")}</p>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={billingBusy}
+                  onClick={() => void runBilling("boost")}
+                >
+                  {billingBusy ? t("loading") : t("buyBoost")}
+                </button>
+              </>
+            )}
+          </div>
         </div>
+        {billing?.mode ? <p className="muted small">mode={billing.mode}</p> : null}
         {billingErr && <StatusMessage kind="error">{billingErr}</StatusMessage>}
         {billingMsg && (
           <StatusMessage kind="success">{billingMsg}</StatusMessage>
@@ -907,31 +1017,39 @@ export function DoctorAreaPage() {
       
       <section className="card">
         <h2>{t("verifyLicense")}</h2>
-        <p className="muted small">{t("exequaturFee")}</p>
-        {(doctor.verificationStatus ?? "none") === "verified" ? (
-          <p className="muted">
-            {t("verificationVerified")}
-            {doctor.licenseVerifiedUntil
-              ? ` · ${t("verifiedUntil")}: ${new Date(
-                  doctor.licenseVerifiedUntil
-                ).toLocaleDateString(lang === "es" ? "es-DO" : "en-US")}`
-              : ""}
+        {verifyState.canPay && <p className="muted small">{t("exequaturFee")}</p>}
+        {verifyState.kind === "verified" ? (
+          <p className="billing-state-on">
+            <strong>✓ {t("verificationVerified")}</strong>
+            {verifyState.verifiedUntil ? (
+              <span className="muted small">
+                {` · ${t("verifiedUntil")}: ${formatRdDate(verifyState.verifiedUntil, lang)}`}
+              </span>
+            ) : null}
           </p>
-        ) : (doctor.verificationStatus ?? "none") === "pending" ? (
-          <StatusMessage kind="loading">{t("verificationPending")}</StatusMessage>
+        ) : verifyState.kind === "pending" ? (
+          <div className="billing-state-review">
+            <p>
+              <strong>⏳ {t("verificationInReview")}</strong>
+            </p>
+            <p className="muted small">{t("verificationInReviewHint")}</p>
+          </div>
         ) : (
           <>
-            {(doctor.verificationStatus ?? "none") === "rejected" && (
+            {verifyState.kind === "rejected" && (
               <StatusMessage kind="error">{t("verificationRejected")}</StatusMessage>
+            )}
+            {verifyState.kind === "expired" && (
+              <StatusMessage kind="error">{t("verificationExpired")}</StatusMessage>
             )}
             <form
               className="stack-form"
               onSubmit={async (e) => {
                 e.preventDefault();
                 if (!token) return;
-                setBillingBusy(true);
-                setBillingErr(null);
-                setBillingMsg(null);
+                setVerifyBusy(true);
+                setVerifyErr(null);
+                setVerifyMsg(null);
                 try {
                   const res = await api.verifyExequatur(token, {
                     exequaturNumber: exequaturNumber.trim(),
@@ -947,13 +1065,11 @@ export function DoctorAreaPage() {
                         }
                       : prev
                   );
-                  setBillingMsg(res.message || t("verifyLicenseOk"));
+                  setVerifyMsg(res.message || t("verifyLicenseOk"));
                 } catch (err) {
-                  setBillingErr(
-                    err instanceof ApiError ? err.message : t("errorGeneric")
-                  );
+                  handleBillingError(err, setVerifyErr);
                 } finally {
-                  setBillingBusy(false);
+                  setVerifyBusy(false);
                 }
               }}
             >
@@ -982,16 +1098,16 @@ export function DoctorAreaPage() {
                 </select>
               </label>
               <p className="muted small exequatur-disclaimer">{t("exequaturDisclaimer")}</p>
-              <button type="submit" className="btn btn-primary" disabled={billingBusy}>
-                {billingBusy ? t("loading") : t("submitVerification")}
+              <button type="submit" className="btn btn-primary" disabled={verifyBusy}>
+                {verifyBusy ? t("loading") : t("submitVerification")}
               </button>
             </form>
           </>
         )}
-        {billingMsg && (doctor.verificationStatus ?? "none") === "pending" && (
-          <StatusMessage kind="success">{billingMsg}</StatusMessage>
+        {verifyMsg && verifyState.kind === "pending" && (
+          <StatusMessage kind="success">{verifyMsg}</StatusMessage>
         )}
-        {billingErr && <StatusMessage kind="error">{billingErr}</StatusMessage>}
+        {verifyErr && <StatusMessage kind="error">{verifyErr}</StatusMessage>}
       </section>
 
 <section className="card" id="doctor-schedule">

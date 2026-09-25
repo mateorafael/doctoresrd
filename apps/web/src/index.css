@@ -1562,3 +1562,41 @@ textarea:focus {
     right: 1.6rem;
   }
 }
+
+/* Billing states (item 5: no paying twice) */
+.billing-states {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+.billing-state {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.85rem 1rem;
+  background: var(--surface);
+}
+.billing-state h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+.billing-state .btn {
+  margin-top: 0.25rem;
+}
+.billing-state-on {
+  margin: 0.25rem 0;
+  color: var(--success);
+}
+.billing-state-on .muted {
+  color: var(--muted);
+}
+.billing-state-review {
+  border-left: 4px solid var(--accent);
+  background: var(--primary-soft);
+  border-radius: 8px;
+  padding: 0.6rem 0.85rem;
+  margin: 0.5rem 0;
+}
+.billing-state-review p {
+  margin: 0.2rem 0;
+}
