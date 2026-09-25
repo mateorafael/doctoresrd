@@ -369,19 +369,37 @@ export const dict = {
     locationRemoved: "Consultorio eliminado.",
     confirmRemoveLocation: "¿Eliminar este consultorio y sus horarios asociados?",
     locationAddedNoCoords:
-      "Consultorio agregado. Aún no tiene ubicación en el mapa: no aparecerá en búsquedas por distancia hasta que le agregues latitud y longitud (botón Editar).",
+      "Consultorio agregado. Aún no tiene ubicación en el mapa: no aparecerá en búsquedas por distancia hasta que coloques el pin en el mapa (botón Editar).",
     locationUpdatedNoCoords:
-      "Consultorio actualizado. Aún no tiene ubicación en el mapa: no aparecerá en búsquedas por distancia hasta que le agregues latitud y longitud.",
+      "Consultorio actualizado. Aún no tiene ubicación en el mapa: no aparecerá en búsquedas por distancia hasta que coloques el pin en el mapa.",
     locationNoCoordsBadge: "Sin ubicación en el mapa: no aparece en búsquedas por distancia",
     locationCoordsHint:
       "Opcional. Sin latitud y longitud el consultorio se guarda igual, pero no aparecerá en búsquedas por distancia. Puedes pegar “18.4725, -69.9392” copiado de Google Maps (clic derecho sobre el lugar).",
     useMyLocation: "Usar mi ubicación actual",
     findOnGoogleMaps: "Buscar la dirección en Google Maps",
     locationGeoDenied:
-      "No pudimos obtener tu ubicación (permiso denegado). Escribe las coordenadas o guarda el consultorio sin ellas.",
+      "No pudimos obtener tu ubicación (permiso denegado). Coloca el pin en el mapa o guarda el consultorio sin ubicación.",
     locationGeoUnavailable:
-      "No pudimos obtener tu ubicación. Escribe las coordenadas o guarda el consultorio sin ellas.",
-    locationGeoFilled: "Coordenadas completadas con tu ubicación actual. Revísalas antes de guardar.",
+      "No pudimos obtener tu ubicación. Coloca el pin en el mapa o guarda el consultorio sin ubicación.",
+    locationGeoFilled: "Pin movido a tu ubicación actual. Revísalo antes de guardar.",
+    locationMapTitle: "Ubicación en el mapa",
+    locationMapAria: "Mapa del consultorio: toca para colocar el pin",
+    locationMapLoading: "Cargando mapa…",
+    locationMapHint: "Toca el mapa o arrastra el pin para marcar la ubicación exacta del consultorio.",
+    locationNoPinHint:
+      "Sin pin en el mapa el consultorio se guarda igual, pero no aparecerá en búsquedas por distancia.",
+    pinDragTitle: "Arrastra el pin para ajustar la ubicación",
+    removePin: "Quitar pin",
+    manualCoordsToggle: "Ajustar coordenadas manualmente",
+    geocodeSearching: "Buscando la dirección en el mapa…",
+    geocodePlaced: "Ubicamos la dirección en el mapa. Arrastra el pin si hace falta ajustarlo.",
+    geocodeChoose: "Encontramos varias coincidencias. Elige la correcta:",
+    geocodeChooseLocked: "¿Mover el pin a esta dirección?",
+    geocodeNone:
+      "No encontramos esa dirección en el mapa. Coloca el pin manualmente: toca el mapa o arrastra el pin.",
+    geocodeErrUnavailable: "No pudimos buscar la dirección ahora. Coloca el pin manualmente en el mapa.",
+    geocodeErrBusy: "Demasiadas búsquedas seguidas. Espera un momento o coloca el pin manualmente en el mapa.",
+    geocodeRetry: "Buscar de nuevo",
     locationErrRequired: "Escribe el nombre y la dirección del consultorio.",
     locationErrCoordsIncomplete:
       "Escribe la latitud y la longitud juntas, o deja ambas vacías para guardar sin ubicación en el mapa.",
@@ -839,19 +857,36 @@ export const dict = {
     locationRemoved: "Location removed.",
     confirmRemoveLocation: "Remove this location and its associated slots?",
     locationAddedNoCoords:
-      "Location added. It has no map location yet: it won't appear in distance searches until you add its latitude and longitude (Edit button).",
+      "Location added. It has no map location yet: it won't appear in distance searches until you place its pin on the map (Edit button).",
     locationUpdatedNoCoords:
-      "Location updated. It has no map location yet: it won't appear in distance searches until you add its latitude and longitude.",
+      "Location updated. It has no map location yet: it won't appear in distance searches until you place its pin on the map.",
     locationNoCoordsBadge: "No map location: not shown in distance searches",
     locationCoordsHint:
       "Optional. Without latitude and longitude the location is still saved, but it won't appear in distance searches. You can paste “18.4725, -69.9392” copied from Google Maps (right-click the place).",
     useMyLocation: "Use my current location",
     findOnGoogleMaps: "Find the address on Google Maps",
     locationGeoDenied:
-      "We couldn't get your location (permission denied). Type the coordinates or save the location without them.",
+      "We couldn't get your location (permission denied). Place the pin on the map or save the location without one.",
     locationGeoUnavailable:
-      "We couldn't get your location. Type the coordinates or save the location without them.",
-    locationGeoFilled: "Coordinates filled with your current location. Check them before saving.",
+      "We couldn't get your location. Place the pin on the map or save the location without one.",
+    locationGeoFilled: "Pin moved to your current location. Check it before saving.",
+    locationMapTitle: "Location on the map",
+    locationMapAria: "Location map: tap to place the pin",
+    locationMapLoading: "Loading map…",
+    locationMapHint: "Tap the map or drag the pin to mark the exact location.",
+    locationNoPinHint:
+      "Without a pin on the map the location is still saved, but it won't appear in distance searches.",
+    pinDragTitle: "Drag the pin to adjust the location",
+    removePin: "Remove pin",
+    manualCoordsToggle: "Adjust coordinates manually",
+    geocodeSearching: "Looking up the address on the map…",
+    geocodePlaced: "We found the address on the map. Drag the pin if it needs adjusting.",
+    geocodeChoose: "We found several matches. Pick the right one:",
+    geocodeChooseLocked: "Move the pin to this address?",
+    geocodeNone: "We couldn't find that address on the map. Place the pin yourself: tap the map or drag the pin.",
+    geocodeErrUnavailable: "We couldn't look up the address right now. Place the pin on the map yourself.",
+    geocodeErrBusy: "Too many lookups in a row. Wait a moment or place the pin on the map yourself.",
+    geocodeRetry: "Try again",
     locationErrRequired: "Enter the location's name and address.",
     locationErrCoordsIncomplete:
       "Enter latitude and longitude together, or leave both empty to save without a map location.",

@@ -1,4 +1,12 @@
-import { useRef, useState, type KeyboardEvent } from "react";
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import { useI18n } from "../i18n/context";
 import type { PracticeLocation } from "../types";
 import { StatusMessage } from "./StatusMessage";
@@ -13,6 +21,29 @@ import {
   type LocationPayload,
 } from "../utils/locationDraft";
 import { mapsSearchUrl } from "../utils/maps";
+import {
+  GEOCODE_DEBOUNCE_MS,
+  applyGeocodeMatch,
+  draftPin,
+  geocodeErrorKey,
+  geocodeQuery,
+  planGeocodeOutcome,
+  withPin,
+  withoutPin,
+  type GeocodeErrorKey,
+  type GeocodeMatch,
+} from "../utils/locationPin";
+
+// Leaflet only loads when a doctor opens the consultorios editor (not in the public bundle).
+const LocationMap = lazy(() => import("./LocationMap"));
+
+type GeoState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "placed" }
+  | { status: "none" }
+  | { status: "choices"; choices: GeocodeMatch[]; locked: boolean }
+  | { status: "error"; key: GeocodeErrorKey };
 
 export type LocationService = {
   create: (payload: LocationPayload) => Promise<PracticeLocation>;
@@ -22,6 +53,8 @@ export type LocationService = {
   locate?: () => Promise<
     { status: "ok"; lat: number; lng: number } | { status: "denied" | "unavailable" | "unsupported" }
   >;
+  /** Address → map matches via our API (GET /geocode). */
+  geocode?: (query: string) => Promise<GeocodeMatch[]>;
 };
 
 type Props = {
@@ -49,6 +82,19 @@ export function LocationsEditorView({ locations, onChange, service, initialDraft
   const [errorField, setErrorField] = useState<keyof LocationDraft | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const [geo, setGeo] = useState<GeoState>({ status: "idle" });
+  /** Re-center the map on the pin when bumped. */
+  const [mapFocus, setMapFocus] = useState(0);
+  const [manualOpen, setManualOpen] = useState(false);
+  /** Render Leaflet only in the browser (never during SSR/tests). */
+  const [mounted, setMounted] = useState(false);
+  /** Last address we geocoded (or loaded), so we don't repeat the same lookup. */
+  const lastQueryRef = useRef<string | null>(initialDraft ? geocodeQuery(initialDraft) : null);
+  const geoSeqRef = useRef(0);
+  /** The doctor placed the pin by hand: new geocodes only suggest, never move it. */
+  const pinLockedRef = useRef(false);
+
+  useEffect(() => setMounted(true), []);
 
   function set<K extends keyof LocationDraft>(key: K, value: string) {
     setDraft((d) => ({ ...d, [key]: value }));
@@ -62,9 +108,20 @@ export function LocationsEditorView({ locations, onChange, service, initialDraft
     rootRef.current?.querySelector<HTMLInputElement>(`[data-field="${field}"]`)?.focus();
   }
 
+  function resetGeo(next: LocationDraft) {
+    geoSeqRef.current += 1;
+    lastQueryRef.current = geocodeQuery(next);
+    pinLockedRef.current = draftPin(next) !== null;
+    setGeo({ status: "idle" });
+    setManualOpen(false);
+    setMapFocus((k) => k + 1);
+  }
+
   function beginEdit(loc: PracticeLocation) {
+    const next = locationDraftFrom(loc);
     setEditingId(loc.id);
-    setDraft(locationDraftFrom(loc));
+    setDraft(next);
+    resetGeo(next);
     setError(null);
     setErrorField(null);
     setMsg(null);
@@ -72,9 +129,90 @@ export function LocationsEditorView({ locations, onChange, service, initialDraft
   }
 
   function cancelEdit() {
+    const next = emptyLocationDraft();
     setEditingId(null);
-    setDraft(emptyLocationDraft());
+    setDraft(next);
+    resetGeo(next);
+    lastQueryRef.current = null;
     setErrorField(null);
+  }
+
+  const serviceRef = useRef(service);
+  serviceRef.current = service;
+  const canGeocode = Boolean(service.geocode);
+
+  const runGeocode = useCallback(
+    async (query: string, force = false) => {
+      const geocode = serviceRef.current.geocode;
+      if (!geocode) return;
+      if (!force && query === lastQueryRef.current) return;
+      lastQueryRef.current = query;
+      const seq = ++geoSeqRef.current;
+      setGeo({ status: "loading" });
+      try {
+        const results = await geocode(query);
+        if (seq !== geoSeqRef.current) return; // a newer lookup (or reset) won
+        const plan = planGeocodeOutcome(results, { pinLocked: pinLockedRef.current });
+        if (plan.status === "placed") {
+          setDraft((d) => applyGeocodeMatch(d, plan.match));
+          setMapFocus((k) => k + 1);
+          setGeo({ status: "placed" });
+        } else if (plan.status === "choices") {
+          setGeo({ status: "choices", choices: plan.choices, locked: pinLockedRef.current });
+        } else {
+          setGeo({ status: "none" });
+        }
+      } catch (err) {
+        if (seq !== geoSeqRef.current) return;
+        setGeo({ status: "error", key: geocodeErrorKey(err as { status?: number; code?: string }) });
+      }
+    },
+    []
+  );
+
+  const query = geocodeQuery(draft);
+
+  // Geocode once the doctor stops typing the address / city.
+  useEffect(() => {
+    if (!canGeocode || !query || query === lastQueryRef.current) return;
+    const timer = setTimeout(() => void runGeocode(query), GEOCODE_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [query, runGeocode, canGeocode]);
+
+  function onAddressBlur() {
+    if (query && query !== lastQueryRef.current) void runGeocode(query);
+  }
+
+  function pickMatch(match: GeocodeMatch) {
+    setDraft((d) => applyGeocodeMatch(d, match));
+    pinLockedRef.current = false;
+    setMapFocus((k) => k + 1);
+    setGeo({ status: "placed" });
+    clearCoordError();
+  }
+
+  function clearCoordError() {
+    if (errorField === "lat" || errorField === "lng") {
+      setErrorField(null);
+      setError(null);
+    }
+  }
+
+  const onPinChange = useCallback(
+    (lat: number, lng: number) => {
+      pinLockedRef.current = true;
+      setDraft((d) => withPin(d, lat, lng));
+      if (errorField === "lat" || errorField === "lng") {
+        setErrorField(null);
+        setError(null);
+      }
+    },
+    [errorField]
+  );
+
+  function removePin() {
+    setDraft((d) => withoutPin(d));
+    pinLockedRef.current = false;
   }
 
   async function save() {
@@ -86,7 +224,8 @@ export function LocationsEditorView({ locations, onChange, service, initialDraft
     if (!parsed.ok) {
       setError(t(parsed.errorKey));
       setErrorField(parsed.field);
-      focusField(parsed.field);
+      if (parsed.field === "lat" || parsed.field === "lng") setManualOpen(true);
+      requestAnimationFrame(() => focusField(parsed.field));
       return;
     }
     setBusy(true);
@@ -133,7 +272,10 @@ export function LocationsEditorView({ locations, onChange, service, initialDraft
     try {
       const res = await service.locate();
       if (res.status === "ok") {
-        setDraft((d) => ({ ...d, lat: res.lat.toFixed(6), lng: res.lng.toFixed(6) }));
+        setDraft((d) => withPin(d, res.lat, res.lng));
+        pinLockedRef.current = true;
+        setMapFocus((k) => k + 1);
+        clearCoordError();
         setMsg(t("locationGeoFilled"));
       } else {
         setError(t(res.status === "denied" ? "locationGeoDenied" : "locationGeoUnavailable"));
@@ -153,7 +295,16 @@ export function LocationsEditorView({ locations, onChange, service, initialDraft
     }
   }
 
-  const field = (key: keyof LocationDraft, extra?: { required?: boolean; inputMode?: "decimal"; placeholder?: string; autoComplete?: string }) => (
+  const field = (
+    key: keyof LocationDraft,
+    extra?: {
+      required?: boolean;
+      inputMode?: "decimal";
+      placeholder?: string;
+      autoComplete?: string;
+      onBlur?: () => void;
+    }
+  ) => (
     <input
       data-field={key}
       value={draft[key]}
@@ -162,10 +313,17 @@ export function LocationsEditorView({ locations, onChange, service, initialDraft
       inputMode={extra?.inputMode}
       placeholder={extra?.placeholder}
       autoComplete={extra?.autoComplete}
-      onChange={(e) => set(key, e.target.value)}
+      onChange={(e) => {
+        set(key, e.target.value);
+        // Typed coordinates are a manual pin.
+        if (key === "lat" || key === "lng") pinLockedRef.current = true;
+      }}
+      onBlur={extra?.onBlur}
       onKeyDown={onFieldKeyDown}
     />
   );
+
+  const pin = draftPin(draft);
 
   const addressForMaps = draft.address.trim()
     ? mapsSearchUrl({
@@ -233,27 +391,35 @@ export function LocationsEditorView({ locations, onChange, service, initialDraft
         </label>
         <label>
           {t("address")}
-          {field("address", { required: true, autoComplete: "street-address" })}
+          {field("address", { required: true, autoComplete: "street-address", onBlur: onAddressBlur })}
         </label>
         <label>
           {t("locationCity")}
-          {field("city", { autoComplete: "address-level2" })}
+          {field("city", { autoComplete: "address-level2", onBlur: onAddressBlur })}
         </label>
         <label>
           {t("phone")}
           {field("phone")}
         </label>
-        <div className="location-coords-row">
-          <label>
-            {t("lat")}
-            {field("lat", { inputMode: "decimal", placeholder: t("optional") })}
-          </label>
-          <label>
-            {t("lng")}
-            {field("lng", { inputMode: "decimal", placeholder: t("optional") })}
-          </label>
+        {service.geocode && <GeocodeStatus geo={geo} onPick={pickMatch} onRetry={() => query && void runGeocode(query, true)} />}
+        <div className="location-map-block">
+          <span className="location-map-label">{t("locationMapTitle")}</span>
+          {mounted ? (
+            <Suspense fallback={<div className="location-map location-map--loading">{t("locationMapLoading")}</div>}>
+              <LocationMap
+                pin={pin}
+                focusKey={mapFocus}
+                onPinChange={onPinChange}
+                ariaLabel={t("locationMapAria")}
+                pinTitle={t("pinDragTitle")}
+              />
+            </Suspense>
+          ) : (
+            <div className="location-map location-map--loading">{t("locationMapLoading")}</div>
+          )}
+          <p className="muted small location-map-hint">{t("locationMapHint")}</p>
+          {!pin && <p className="small location-no-pin">{t("locationNoPinHint")}</p>}
         </div>
-        <p className="muted small location-coords-hint">{t("locationCoordsHint")}</p>
         <div className="location-coords-tools">
           {service.locate && (
             <button
@@ -265,12 +431,35 @@ export function LocationsEditorView({ locations, onChange, service, initialDraft
               {locating ? t("loading") : t("useMyLocation")}
             </button>
           )}
+          {pin && (
+            <button type="button" className="btn btn-secondary" disabled={busy} onClick={removePin}>
+              {t("removePin")}
+            </button>
+          )}
+        </div>
+        <details
+          className="location-manual-coords"
+          open={manualOpen}
+          onToggle={(e) => setManualOpen((e.currentTarget as HTMLDetailsElement).open)}
+        >
+          <summary className="small">{t("manualCoordsToggle")}</summary>
+          <div className="location-coords-row">
+            <label>
+              {t("lat")}
+              {field("lat", { inputMode: "decimal", placeholder: t("optional"), onBlur: () => setMapFocus((k) => k + 1) })}
+            </label>
+            <label>
+              {t("lng")}
+              {field("lng", { inputMode: "decimal", placeholder: t("optional"), onBlur: () => setMapFocus((k) => k + 1) })}
+            </label>
+          </div>
+          <p className="muted small location-coords-hint">{t("locationCoordsHint")}</p>
           {addressForMaps && (
             <a href={addressForMaps} target="_blank" rel="noreferrer" className="small">
               {t("findOnGoogleMaps")}
             </a>
           )}
-        </div>
+        </details>
         <div className="row-actions" style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
           <button
             type="button"
@@ -291,6 +480,47 @@ export function LocationsEditorView({ locations, onChange, service, initialDraft
 
       {error && <StatusMessage kind="error">{error}</StatusMessage>}
       {msg && <StatusMessage kind="success">{msg}</StatusMessage>}
+    </div>
+  );
+}
+
+function GeocodeStatus({
+  geo,
+  onPick,
+  onRetry,
+}: {
+  geo: GeoState;
+  onPick: (m: GeocodeMatch) => void;
+  onRetry: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="geocode-status small" aria-live="polite">
+      {geo.status === "loading" && <p className="muted">{t("geocodeSearching")}</p>}
+      {geo.status === "placed" && <p className="geocode-ok">{t("geocodePlaced")}</p>}
+      {geo.status === "none" && <p className="geocode-warn">{t("geocodeNone")}</p>}
+      {geo.status === "error" && (
+        <p className="geocode-warn">
+          {t(geo.key)}{" "}
+          <button type="button" className="link-button" onClick={onRetry}>
+            {t("geocodeRetry")}
+          </button>
+        </p>
+      )}
+      {geo.status === "choices" && (
+        <>
+          <p>{t(geo.locked ? "geocodeChooseLocked" : "geocodeChoose")}</p>
+          <ul className="geocode-choices">
+            {geo.choices.map((m) => (
+              <li key={`${m.lat},${m.lng},${m.label}`}>
+                <button type="button" className="geocode-choice" onClick={() => onPick(m)}>
+                  {m.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </div>
   );
 }

@@ -13,10 +13,12 @@ import {
   billingWebhookHandler,
 } from "./routes/billing";
 import { doctorsRouter } from "./routes/doctors";
+import { geocodeRouter } from "./routes/geocode";
 import { reportsRouter } from "./routes/reports";
 import { reviewsRouter } from "./routes/reviews";
 import { specialtiesRouter } from "./routes/specialties";
 import { getBillingMode } from "./services/billing";
+import { getGeocodeService } from "./services/geocoding/service";
 import {
   lapseEndedSubscriptions,
   subscriptionLapseMiddleware,
@@ -73,6 +75,7 @@ app.get("/health", (_req, res) => {
     mail: getMailMode(),
     mailMissingEnv: getMissingMailEnv(),
     reportsToConfigured: Boolean(process.env.REPORTS_TO?.trim()),
+    geocoder: getGeocodeService().providerName,
   });
 });
 
@@ -81,6 +84,7 @@ app.get("/auth/google/callback", (req, res) => {
   void googleCalendarCallbackHandler(req, res);
 });
 app.use("/doctors", doctorsRouter);
+app.use("/geocode", geocodeRouter);
 app.use("/bookings", bookingsRouter);
 app.use("/reviews", reviewsRouter);
 app.use("/reports", reportsRouter);
@@ -103,6 +107,7 @@ app.listen(PORT, () => {
     `GOOGLE_CALENDAR=${gcal}` +
       (gcal === "configured" ? "" : ` (missing: ${getMissingGoogleEnv().join(", ")})`)
   );
+  console.log(`GEOCODER=${getGeocodeService().providerName}`);
   const mail = getMailMode();
   console.log(
     `MAIL=${mail}` +

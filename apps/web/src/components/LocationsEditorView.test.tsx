@@ -56,8 +56,35 @@ describe("LocationsEditorView", () => {
     assert.equal((html.match(/aria-required="true"/g) ?? []).length, 2);
     assert.match(html, /data-field="name"[^>]*aria-required="true"|aria-required="true"[^>]*data-field="name"/);
     assert.match(html, /Ciudad o sector \(opcional\)/);
-    assert.match(html, /Sin latitud y longitud el consultorio se guarda igual/);
+    assert.match(html, /Sin pin en el mapa el consultorio se guarda igual/);
     assert.match(html, /Usar mi ubicación actual/);
+  });
+
+  it("item 19: shows the map area and tucks lat/lng under a closed disclosure", () => {
+    assert.match(html, /class="location-map location-map--loading"/);
+    assert.match(html, /Ubicación en el mapa/);
+    const details = html.match(/<details class="location-manual-coords"([^>]*)>([\s\S]*?)<\/details>/);
+    assert.ok(details, "manual coordinates disclosure rendered");
+    assert.doesNotMatch(details[1]!, /open/, "closed by default");
+    assert.match(details[2]!, /Ajustar coordenadas manualmente/);
+    assert.match(details[2]!, /data-field="lat"/);
+    assert.match(details[2]!, /data-field="lng"/);
+    // Nothing coordinate-related outside the disclosure except the map.
+    const outside = html.replace(details[0], "");
+    assert.doesNotMatch(outside, /data-field="lat"|data-field="lng"/);
+  });
+
+  it("item 19: editing a consultorio with coordinates has a pin (no 'sin pin' notice, Quitar pin shown)", () => {
+    const withPin = render(
+      createElement(LocationsEditorView, {
+        locations: locs,
+        onChange: () => {},
+        service,
+        initialDraft: { name: "Clínica", address: "Av. Churchill 1099", city: "", phone: "", lat: "18.47", lng: "-69.93" },
+      })
+    );
+    assert.doesNotMatch(withPin, /Sin pin en el mapa/);
+    assert.match(withPin, /Quitar pin/);
   });
 
   it("flags consultorios without a map location", () => {
