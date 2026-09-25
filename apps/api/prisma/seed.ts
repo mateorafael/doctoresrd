@@ -82,6 +82,9 @@ async function main() {
       publicationsUrl: "https://pubmed.ncbi.nlm.nih.gov/?term=Maria+Fernandez+cardiology",
       boostEnabled: true,
       active: true,
+      // Item 20: demo doctors have an active plan so the public site shows them.
+      subscriptionStatus: "active",
+      planInterval: "yearly",
     },
     create: {
       id: "seed-doc-1",
@@ -101,6 +104,9 @@ async function main() {
       subspecialtyId: "sub-interventional",
       languages: ["es", "en"],
       active: true,
+      // Item 20: demo doctors have an active plan so the public site shows them.
+      subscriptionStatus: "active",
+      planInterval: "yearly",
       boostEnabled: true,
       boostExpiresAt: new Date("2026-12-31T23:59:59.000Z"),
       locations: {
@@ -155,6 +161,9 @@ async function main() {
       languages: ["es", "ht"],
       boostEnabled: true,
       active: true,
+      // Item 20: demo doctors have an active plan so the public site shows them.
+      subscriptionStatus: "active",
+      planInterval: "monthly",
     },
     create: {
       id: "seed-doc-2",
@@ -174,6 +183,9 @@ async function main() {
       subspecialtyId: "sub-cosmetic-derm",
       languages: ["es", "ht"],
       active: true,
+      // Item 20: demo doctors have an active plan so the public site shows them.
+      subscriptionStatus: "active",
+      planInterval: "monthly",
       boostEnabled: true,
       boostExpiresAt: new Date("2026-11-30T23:59:59.000Z"),
       locations: {

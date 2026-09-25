@@ -9,6 +9,7 @@ import type {
 } from "@doctoresrd/shared";
 import { SPECIALTY_CATALOG, doctorLocationLabel } from "@doctoresrd/shared";
 import { isBoostActive } from "../services/boostFairness";
+import { isInPaymentGrace } from "./planGrace";
 
 export const specialties = SPECIALTY_CATALOG;
 
@@ -287,6 +288,32 @@ export const doctors: DoctorProfile[] = [
     locations: locations.filter((l) => l.doctorId === "doc-6"),
     hours: hours.filter((h) => h.locationId === "loc-7"),
   },
+  {
+    // Item 20 demo: signed up but never paid the plan → inactive (hidden from
+    // search, "Perfil no disponible" on the public URL, not bookable).
+    id: "doc-7",
+    name: "Dr. Andrés Batista",
+    email: "andres.batista@example.com",
+    gender: "male",
+    specialtyId: "spec-general",
+    specialtyName: "General Practice",
+    specialtyNameEs: "Medicina general",
+    photoUrl: "https://i.pravatar.cc/300?u=doctoresrd-doc-7",
+    ratingsAvg: 0,
+    ratingsCount: 0,
+    isBoosted: false,
+    scheduleFullness: 0,
+    active: true,
+    subscriptionStatus: "none",
+    exequaturNumber: "24680",
+    exequaturSpecialtyId: "spec-general",
+    verificationStatus: "none",
+    bio: "Médico general. Perfil inactivo de demostración: todavía no ha activado su plan.",
+    education: [{ institution: "Universidad Autónoma de Santo Domingo (UASD)", title: "Doctor en Medicina" }],
+    languages: ["es"],
+    locations: [],
+    hours: [],
+  },
 ];
 
 export const reviews: Review[] = [
@@ -520,9 +547,28 @@ export function toSummary(d: DoctorProfile, preferredLocationId?: string): Docto
   };
 }
 
-/** Public profiles require an active monthly subscription. */
-export function isPubliclyListed(d: { subscriptionStatus: string; active?: boolean }): boolean {
-  return d.subscriptionStatus === "active";
+/**
+ * Public profiles (search, profile page, booking) require an active DoctoresRD plan
+ * (item 20). A plan whose renewal payment failed stays public during the payment
+ * grace period (see planGrace.ts); after that, or once canceled/lapsed, or before
+ * the first payment ("none"), the profile is inactive.
+ */
+export function isPubliclyListed(d: {
+  id?: string;
+  subscriptionStatus: string;
+  active?: boolean;
+}): boolean {
+  return isPubliclyListedAt(d, new Date());
+}
+
+/** isPubliclyListed at a given instant (single-arg version above is safe for .filter). */
+export function isPubliclyListedAt(
+  d: { id?: string; subscriptionStatus: string; active?: boolean },
+  now: Date
+): boolean {
+  if (d.subscriptionStatus === "active") return true;
+  if (d.subscriptionStatus === "past_due" && d.id) return isInPaymentGrace(d.id, now);
+  return false;
 }
 
 export function getDoctor(id: string): DoctorProfile | undefined {

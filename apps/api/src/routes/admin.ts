@@ -2,6 +2,7 @@ import { Router } from "express";
 import { doctors, getDoctor, toSummary } from "../data/fake";
 import {
   createPasswordReset,
+  deleteDoctorAccount,
   updateDoctorEmail,
 } from "../data/authStore";
 import {
@@ -10,7 +11,7 @@ import {
   toAdminProblemReport,
 } from "../data/reportStore";
 import { requireAdminAuth } from "../middleware/auth";
-import { adminResolveVerification } from "../services/billing";
+import { adminResolveVerification, getAdminPlanInfo } from "../services/billing";
 
 export const adminRouter = Router();
 
@@ -28,9 +29,14 @@ function sortDoctorsForAdmin<T extends { verificationStatus: string; name: strin
   });
 }
 
+/** Doctor summary + plan info (plan, status, renewal date) for admin views (item 20). */
+function adminDoctorRow(d: Parameters<typeof toSummary>[0]) {
+  return { ...toSummary(d), ...getAdminPlanInfo(d.id) };
+}
+
 /** List ALL doctor users (pending verification first). */
 adminRouter.get("/doctors", (_req, res) => {
-  res.json(sortDoctorsForAdmin(doctors.map((d) => toSummary(d))));
+  res.json(sortDoctorsForAdmin(doctors.map((d) => adminDoctorRow(d))));
 });
 
 adminRouter.get("/doctors/:id", (req, res) => {
@@ -39,7 +45,7 @@ adminRouter.get("/doctors/:id", (req, res) => {
     res.status(404).json({ error: "Doctor not found", code: "DOCTOR_NOT_FOUND" });
     return;
   }
-  res.json(toSummary(doc));
+  res.json(adminDoctorRow(doc));
 });
 
 adminRouter.patch("/doctors/:id", (req, res) => {
@@ -56,7 +62,7 @@ adminRouter.patch("/doctors/:id", (req, res) => {
     if (typeof req.body?.email === "string") {
       updateDoctorEmail(req.params.id, req.body.email);
     }
-    res.json(toSummary(getDoctor(req.params.id)!));
+    res.json(adminDoctorRow(getDoctor(req.params.id)!));
   } catch (err) {
     const code = (err as { code?: string }).code;
     const message = err instanceof Error ? err.message : "Update failed";
@@ -67,6 +73,23 @@ adminRouter.patch("/doctors/:id", (req, res) => {
           ? 409
           : 400;
     res.status(status).json({ error: message, code: code ?? "UPDATE_ERROR" });
+  }
+});
+
+/**
+ * Delete a doctor account (clean up test sign-ups). 409 for seeded demo doctors
+ * (SEED_DOCTOR) or doctors with bookings (HAS_BOOKINGS).
+ */
+adminRouter.delete("/doctors/:id", (req, res) => {
+  try {
+    deleteDoctorAccount(req.params.id);
+    res.json({ ok: true, deleted: req.params.id });
+  } catch (err) {
+    const code = (err as { code?: string }).code;
+    const message = err instanceof Error ? err.message : "Delete failed";
+    res
+      .status(code === "DOCTOR_NOT_FOUND" ? 404 : code ? 409 : 500)
+      .json({ error: message, code: code ?? "DELETE_ERROR" });
   }
 });
 
@@ -94,7 +117,7 @@ adminRouter.post("/doctors/:id/password-reset", (req, res) => {
 /** List verification requests (pending first; ?status=pending|all). */
 adminRouter.get("/verifications", (req, res) => {
   const statusFilter = String(req.query.status ?? "pending").toLowerCase();
-  let list = doctors.map((d) => toSummary(d));
+  let list = doctors.map((d) => adminDoctorRow(d));
   if (statusFilter !== "all") {
     list = list.filter((d) => d.verificationStatus === "pending");
   } else {
@@ -114,7 +137,7 @@ adminRouter.patch("/verifications/:doctorId", (req, res) => {
   }
   try {
     const doc = adminResolveVerification(req.params.doctorId, action);
-    res.json(toSummary(doc));
+    res.json(adminDoctorRow(doc));
   } catch (err) {
     const code = (err as { code?: string }).code;
     const message = err instanceof Error ? err.message : "Update failed";

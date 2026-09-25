@@ -101,13 +101,14 @@ describe("POST /billing/subscribe refuses while active", () => {
     const d = doc("doc-4");
     d.subscriptionStatus = "past_due";
 
-    const first = await post("/subscribe", "doc-4");
+    const ex = { plan: "monthly", exequaturNumber: "4444", specialtyId: "spec-general" };
+    const first = await post("/subscribe", "doc-4", ex);
     assert.equal(first.status, 200);
     assert.equal(first.json.status.subscriptionStatus, "active");
     assert.ok(first.json.status.subscriptionRenewsAt, "fake subscribe sets a renewal date");
 
     const before = paymentEvents.filter((e) => e.type === "fake.subscribe").length;
-    const second = await post("/subscribe", "doc-4");
+    const second = await post("/subscribe", "doc-4", { ...ex, plan: "yearly" });
     assert.equal(second.status, 409);
     assert.equal(second.json.code, "SUBSCRIPTION_ALREADY_ACTIVE");
     assert.equal(second.json.subscriptionRenewsAt, first.json.status.subscriptionRenewsAt);
@@ -117,6 +118,7 @@ describe("POST /billing/subscribe refuses while active", () => {
       "no second charge logged"
     );
     d.subscriptionStatus = "past_due";
+    d.verificationStatus = "none";
   });
 
   it("is 409 before Stripe is even contacted (stripe mode)", async () => {
@@ -125,7 +127,11 @@ describe("POST /billing/subscribe refuses while active", () => {
     assert.equal(active.status, 409);
     assert.equal(active.json.code, "SUBSCRIPTION_ALREADY_ACTIVE");
 
-    const inactive = await post("/subscribe", "doc-5");
+    const inactive = await post("/subscribe", "doc-5", {
+      plan: "yearly",
+      exequaturNumber: "5555",
+      specialtyId: "spec-obgyn",
+    });
     assert.equal(inactive.status, 503, "inactive doctor gets through to Stripe config");
   });
 });
@@ -168,13 +174,21 @@ describe("POST /billing/boost refuses while active", () => {
   });
 });
 
-describe("POST /billing/verify-exequatur only for none / rejected", () => {
+describe("exequátur verification is included in the plan (item 20)", () => {
   const body = { exequaturNumber: "55555", specialtyId: "spec-pediatrics" };
 
-  it("409 when pending (already paid)", async () => {
+  it("the old paid endpoint is gone (410), nothing is charged", async () => {
+    const before = paymentEvents.length;
+    const res = await post("/verify-exequatur", "doc-3", body);
+    assert.equal(res.status, 410);
+    assert.equal(res.json.code, "VERIFICATION_INCLUDED_IN_PLAN");
+    assert.equal(paymentEvents.length, before);
+  });
+
+  it("409 when pending (in review)", async () => {
     const d = doc("doc-2");
     d.verificationStatus = "pending";
-    const res = await post("/verify-exequatur", "doc-2", {
+    const res = await post("/verification", "doc-2", {
       exequaturNumber: "1",
       specialtyId: "spec-dermatology",
     });
@@ -186,28 +200,34 @@ describe("POST /billing/verify-exequatur only for none / rejected", () => {
     const d = doc("doc-1");
     d.verificationStatus = "verified";
     d.licenseVerifiedUntil = new Date(Date.now() + 100 * 24 * HOUR).toISOString();
-    const res = await post("/verify-exequatur", "doc-1", {});
+    const res = await post("/verification", "doc-1", {});
     assert.equal(res.status, 409);
     assert.equal(res.json.code, "ALREADY_VERIFIED");
     assert.equal(res.json.licenseVerifiedUntil, d.licenseVerifiedUntil);
   });
 
-  it("none can pay once, then 409", async () => {
+  it("active plan + none: free submission once, then 409", async () => {
     const d = doc("doc-3");
     d.verificationStatus = "none";
-    const first = await post("/verify-exequatur", "doc-3", body);
+    const before = paymentEvents.filter((e) => /subscribe|boost|verify_exequatur/.test(e.type)).length;
+    const first = await post("/verification", "doc-3", body);
     assert.equal(first.status, 200);
     assert.equal(first.json.verificationStatus, "pending");
-    const second = await post("/verify-exequatur", "doc-3", body);
+    assert.equal(
+      paymentEvents.filter((e) => /subscribe|boost|verify_exequatur/.test(e.type)).length,
+      before,
+      "no payment for the verification"
+    );
+    const second = await post("/verification", "doc-3", body);
     assert.equal(second.status, 409);
     assert.equal(second.json.code, "VERIFICATION_ALREADY_PENDING");
     d.verificationStatus = "none";
   });
 
-  it("rejected can pay again", async () => {
-    const d = doc("doc-5");
+  it("rejected can resubmit (free) while the plan is active", async () => {
+    const d = doc("doc-6");
     d.verificationStatus = "rejected";
-    const res = await post("/verify-exequatur", "doc-5", {
+    const res = await post("/verification", "doc-6", {
       exequaturNumber: "777",
       specialtyId: d.specialtyId,
     });
@@ -216,11 +236,24 @@ describe("POST /billing/verify-exequatur only for none / rejected", () => {
     d.verificationStatus = "none";
   });
 
-  it("missing fields is still a 400 for doctors who may pay", async () => {
-    doc("doc-4").verificationStatus = "none";
-    const res = await post("/verify-exequatur", "doc-4", {});
+  it("without an active plan: 409 PLAN_REQUIRED", async () => {
+    const d = doc("doc-5");
+    d.verificationStatus = "none";
+    const res = await post("/verification", "doc-5", body);
+    assert.equal(res.status, 409);
+    assert.equal(res.json.code, "PLAN_REQUIRED");
+    assert.equal(d.verificationStatus, "none");
+  });
+
+  it("missing fields is a 400", async () => {
+    const d = doc("doc-3");
+    d.verificationStatus = "none";
+    const saved = d.exequaturNumber;
+    d.exequaturNumber = undefined;
+    const res = await post("/verification", "doc-3", {});
     assert.equal(res.status, 400);
     assert.equal(res.json.code, "MISSING_FIELDS");
+    d.exequaturNumber = saved;
   });
 });
 

@@ -1,18 +1,32 @@
 /**
- * Billing: fake credits (default) or Stripe Checkout test mode.
+ * Billing (item 20): ONE DoctoresRD plan + boost, fake credits (default) or Stripe.
  *
- * BILLING_MODE=fake when STRIPE_SECRET_KEY is empty (default).
- * When Stripe keys are present, creates Checkout Sessions and processes webhooks.
- * Doctor.subscriptionStatus / isBoosted / boostExpiresAt (24h from purchase).
+ * - Plan: RD$500/month or RD$5,400/year (10% off), recurring until canceled. It makes
+ *   the profile public and includes the exequátur verification (paying submits the
+ *   exequátur for review; the verified seal still needs admin approval).
+ * - Boost: RD$500 one-time payment, 3 days (72h), only with an active plan.
+ *
+ * BILLING_MODE=fake when STRIPE_SECRET_KEY is empty (default): payments apply
+ * immediately with no charge, so the whole flow can be exercised in production.
+ * With Stripe keys: Checkout Sessions (subscription mode for the plan, payment mode for
+ * the boost) and webhooks (checkout.session.completed, invoice.paid,
+ * invoice.payment_failed, customer.subscription.updated/deleted).
  */
 import Stripe from "stripe";
 import {
   BOOST_AMOUNT_DOP,
+  BOOST_DURATION_HOURS,
   BOOST_DURATION_MS,
-  EXEQUATUR_VERIFY_AMOUNT_DOP,
-  MONTHLY_SUBSCRIPTION_AMOUNT_DOP,
+  BOOST_STRIPE_LOOKUP_KEY,
+  PLAN_AMOUNT_DOP,
+  PLAN_PAYMENT_GRACE_DAYS,
+  PLAN_STRIPE_LOOKUP_KEYS,
+  PLAN_YEARLY_DISCOUNT_PERCENT,
+  isPlanInterval,
+  type PlanInterval,
 } from "@doctoresrd/shared";
-import { getDoctor, specialties } from "../data/fake";
+import { getDoctor, isPubliclyListedAt, specialties } from "../data/fake";
+import type { DoctorProfile } from "@doctoresrd/shared";
 import {
   findDoctorIdByStripeSubscription,
   getSubscriptionRecord,
@@ -21,12 +35,15 @@ import {
   markStripeKeyProcessed,
   setSubscriptionRecord,
 } from "../data/billingStore";
+import { getPaymentGraceUntil, setPaymentGraceUntil } from "../data/planGrace";
 import { isBoostActive } from "./boostFairness";
 import {
   assertNoConflict,
   boostConflict,
   BillingConflictError,
   cancelSubscriptionConflict,
+  isVerificationCurrent,
+  planRequiredConflict,
   reactivateSubscriptionConflict,
   subscriptionConflict,
   verificationConflict,
@@ -55,17 +72,26 @@ function getStripe(): Stripe | null {
   return new Stripe(key, { apiVersion: "2026-08-26.dahlia" });
 }
 
+export const PLAN_LABEL_ES: Record<PlanInterval, string> = { monthly: "mensual", yearly: "anual" };
 
 export type BillingStatus = {
   mode: BillingMode;
   doctorId: string;
   subscriptionStatus: string;
+  /** Plan interval (monthly/yearly) while a plan is on file; null without a plan. */
+  plan: PlanInterval | null;
+  /** Price of the plan on file, in DOP (500 monthly / 5400 yearly); null without a plan. */
+  planAmountDop: number | null;
   /** Next renewal (end of current period) when known; null otherwise (and while canceling). */
   subscriptionRenewsAt: string | null;
   /** Doctor canceled: stays active (and public) until subscriptionEndsAt, no more charges. */
   subscriptionCancelAtPeriodEnd: boolean;
   /** End of the period already paid, only while cancel-pending; null otherwise. */
   subscriptionEndsAt: string | null;
+  /** Renewal payment failed: profile stays public until this date (then inactive). */
+  paymentGraceUntil: string | null;
+  /** Whether the public can see the profile right now (search, profile URL, booking). */
+  publiclyVisible: boolean;
   isBoosted: boolean;
   boostExpiresAt: string | null;
   verificationStatus: string;
@@ -74,6 +100,17 @@ export type BillingStatus = {
 
 export function computeBoostExpiry(from: Date = new Date()): Date {
   return new Date(from.getTime() + BOOST_DURATION_MS);
+}
+
+/** Plan on file for a doctor. Active doctors without a recorded plan count as monthly. */
+export function getDoctorPlan(doctorId: string): PlanInterval | null {
+  const doc = getDoctor(doctorId);
+  if (!doc) return null;
+  const rec = getSubscriptionRecord(doctorId);
+  if (rec.plan) return rec.plan;
+  return doc.subscriptionStatus === "active" || doc.subscriptionStatus === "past_due"
+    ? "monthly"
+    : null;
 }
 
 export function getDoctorBillingStatus(
@@ -87,17 +124,47 @@ export function getDoctorBillingStatus(
   const active = doc.subscriptionStatus === "active";
   const canceling = active && isCancelPending(doctorId, now);
   const boostExpiresAt = doc.boostExpiresAt ?? null;
+  const plan = getDoctorPlan(doctorId);
   return {
     mode: getBillingMode(),
     doctorId,
     subscriptionStatus: doc.subscriptionStatus,
+    plan,
+    planAmountDop: plan ? PLAN_AMOUNT_DOP[plan] : null,
     subscriptionRenewsAt: active && !canceling ? record.renewsAt ?? null : null,
     subscriptionCancelAtPeriodEnd: canceling,
     subscriptionEndsAt: canceling ? record.renewsAt ?? null : null,
-    isBoosted: isBoostActive(doc.isBoosted, boostExpiresAt),
+    paymentGraceUntil:
+      doc.subscriptionStatus === "past_due" ? getPaymentGraceUntil(doctorId) : null,
+    publiclyVisible: isPubliclyListedAt(doc, now),
+    isBoosted: isBoostActive(doc.isBoosted, boostExpiresAt, now),
     boostExpiresAt,
     verificationStatus: doc.verificationStatus ?? "none",
     licenseVerifiedUntil: doc.licenseVerifiedUntil ?? null,
+  };
+}
+
+/** Admin view of a doctor's plan (item 20): plan, status, renewal date, verification. */
+export type AdminPlanInfo = {
+  plan: PlanInterval | null;
+  planAmountDop: number | null;
+  subscriptionRenewsAt: string | null;
+  subscriptionCancelAtPeriodEnd: boolean;
+  subscriptionEndsAt: string | null;
+  paymentGraceUntil: string | null;
+  publiclyVisible: boolean;
+};
+
+export function getAdminPlanInfo(doctorId: string, now: Date = new Date()): AdminPlanInfo {
+  const st = getDoctorBillingStatus(doctorId, now);
+  return {
+    plan: st?.plan ?? null,
+    planAmountDop: st?.planAmountDop ?? null,
+    subscriptionRenewsAt: st?.subscriptionRenewsAt ?? null,
+    subscriptionCancelAtPeriodEnd: st?.subscriptionCancelAtPeriodEnd ?? false,
+    subscriptionEndsAt: st?.subscriptionEndsAt ?? null,
+    paymentGraceUntil: st?.paymentGraceUntil ?? null,
+    publiclyVisible: st?.publiclyVisible ?? false,
   };
 }
 
@@ -114,13 +181,37 @@ export function addOneMonth(from: Date): Date {
   return d;
 }
 
+/** Same day next year (Feb 29 → Feb 28), for fake yearly renewals. */
+export function addOneYear(from: Date): Date {
+  const d = new Date(from.getTime());
+  const day = d.getUTCDate();
+  const month = d.getUTCMonth();
+  d.setUTCDate(1);
+  d.setUTCFullYear(d.getUTCFullYear() + 1);
+  const lastDay = new Date(Date.UTC(d.getUTCFullYear(), month + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(day, lastDay));
+  return d;
+}
+
+export function addPlanPeriod(from: Date, plan: PlanInterval): Date {
+  return plan === "yearly" ? addOneYear(from) : addOneMonth(from);
+}
+
 function requireDoctor(doctorId: string) {
   const doc = getDoctor(doctorId);
   if (!doc) throw Object.assign(new Error("Doctor not found"), { code: "DOCTOR_NOT_FOUND" });
   return doc;
 }
 
-/** Throws BillingConflictError (409) while the subscription is active. */
+/** Parse the plan interval from a request. Missing → monthly (older clients). */
+export function parsePlan(raw: unknown): PlanInterval {
+  if (raw === undefined || raw === null || raw === "") return "monthly";
+  const v = String(raw).trim().toLowerCase();
+  if (isPlanInterval(v)) return v;
+  throw Object.assign(new Error('plan must be "monthly" or "yearly"'), { code: "INVALID_PLAN" });
+}
+
+/** Throws BillingConflictError (409) while the plan is active. */
 export function assertCanSubscribe(doctorId: string) {
   const doc = requireDoctor(doctorId);
   assertNoConflict(
@@ -129,41 +220,134 @@ export function assertCanSubscribe(doctorId: string) {
   return doc;
 }
 
-/** Throws BillingConflictError (409) while a boost is active. */
+/** Throws BillingConflictError (409) without an active plan or while a boost is active. */
 export function assertCanBoost(doctorId: string, now: Date = new Date()) {
   const doc = requireDoctor(doctorId);
+  assertNoConflict(planRequiredConflict(doc));
   assertNoConflict(boostConflict(doc, now));
   return doc;
 }
 
-/** Throws BillingConflictError (409) when verification is pending or verified. */
-export function assertCanVerify(doctorId: string, now: Date = new Date()) {
-  const doc = requireDoctor(doctorId);
-  assertNoConflict(verificationConflict(doc, now));
-  return doc;
+export type ExequaturInput = { exequaturNumber?: unknown; specialtyId?: unknown };
+
+/** True when paying the plan (or resubmitting) should send the exequátur for review. */
+export function verificationNeedsSubmission(
+  doc: Pick<DoctorProfile, "verificationStatus" | "licenseVerifiedUntil">,
+  now: Date = new Date()
+): boolean {
+  if (doc.verificationStatus === "pending") return false;
+  return !isVerificationCurrent(doc, now);
 }
 
-/** Fake: immediately mark subscription active (renews in one month). */
-export function fakeSubscribe(doctorId: string, now: Date = new Date()) {
-  const doc = assertCanSubscribe(doctorId);
-  const renewsAt = addOneMonth(now).toISOString();
+/**
+ * The exequátur to send with the plan. Required (from the body or already on the
+ * profile) unless the verification is already pending or current.
+ * Returns null when nothing needs submitting.
+ */
+export function resolvePlanExequatur(
+  doc: DoctorProfile,
+  input: ExequaturInput = {},
+  now: Date = new Date()
+): { exequaturNumber: string; specialtyId: string } | null {
+  if (!verificationNeedsSubmission(doc, now)) return null;
+  const exequaturNumber = String(input.exequaturNumber ?? doc.exequaturNumber ?? "").trim();
+  const specialtyId = String(
+    input.specialtyId || doc.exequaturSpecialtyId || doc.specialtyId || ""
+  ).trim();
+  if (!exequaturNumber || !specialtyId) {
+    throw Object.assign(
+      new Error(
+        "Escribe tu número de exequátur: el plan incluye su verificación. / Enter your exequátur number: the plan includes its verification."
+      ),
+      { code: "MISSING_FIELDS" }
+    );
+  }
+  if (exequaturNumber.length > 40) {
+    throw Object.assign(new Error("exequaturNumber is too long"), { code: "MISSING_FIELDS" });
+  }
+  if (!specialties.some((s) => s.id === specialtyId)) {
+    throw Object.assign(new Error("Invalid specialtyId"), { code: "INVALID_SPECIALTY" });
+  }
+  return { exequaturNumber, specialtyId };
+}
+
+/** Put the exequátur in the admin review queue (pending) — included in the plan. */
+function submitVerification(
+  doc: DoctorProfile,
+  exequatur: { exequaturNumber: string; specialtyId: string },
+  source: string
+): void {
+  doc.exequaturNumber = exequatur.exequaturNumber;
+  doc.exequaturSpecialtyId = exequatur.specialtyId;
+  doc.verificationStatus = "pending";
+  logPaymentEvent({
+    doctorId: doc.id,
+    type: "verification.submitted",
+    payload: {
+      source,
+      includedInPlan: true,
+      exequaturNumber: exequatur.exequaturNumber,
+      specialtyId: exequatur.specialtyId,
+      verificationStatus: "pending",
+    },
+  });
+}
+
+/** Plan paid (fake or Stripe): active, public, plan recorded, grace cleared. */
+function activatePlan(
+  doc: DoctorProfile,
+  plan: PlanInterval,
+  record: { renewsAt: string | null; stripeSubscriptionId?: string | null },
+  exequatur: { exequaturNumber: string; specialtyId: string } | null,
+  source: string
+): void {
   doc.subscriptionStatus = "active";
   doc.active = true;
-  setSubscriptionRecord(doctorId, { renewsAt, cancelAtPeriodEnd: false, cancelRequestedAt: null });
+  setPaymentGraceUntil(doc.id, null);
+  const existing = getSubscriptionRecord(doc.id);
+  setSubscriptionRecord(doc.id, {
+    plan,
+    renewsAt: record.renewsAt ?? existing.renewsAt ?? null,
+    stripeSubscriptionId:
+      record.stripeSubscriptionId === undefined
+        ? existing.stripeSubscriptionId ?? null
+        : record.stripeSubscriptionId,
+    cancelAtPeriodEnd: false,
+    cancelRequestedAt: null,
+    paymentFailedAt: null,
+  });
+  // Re-check at activation time: the verification may have changed since checkout.
+  if (exequatur && verificationNeedsSubmission(doc)) submitVerification(doc, exequatur, source);
+}
+
+/** Fake: immediately activate the plan (renews in one month / one year). */
+export function fakeSubscribe(
+  doctorId: string,
+  planInput: PlanInterval | unknown = "monthly",
+  exequaturInput: ExequaturInput = {},
+  now: Date = new Date()
+) {
+  const plan = parsePlan(planInput);
+  const doc = assertCanSubscribe(doctorId);
+  const exequatur = resolvePlanExequatur(doc, exequaturInput, now);
+  const renewsAt = addPlanPeriod(now, plan).toISOString();
+  activatePlan(doc, plan, { renewsAt }, exequatur, "fake.subscribe");
   logPaymentEvent({
     doctorId,
     type: "fake.subscribe",
     payload: {
       subscriptionStatus: "active",
+      plan,
       renewsAt,
-      amount: MONTHLY_SUBSCRIPTION_AMOUNT_DOP,
+      amount: PLAN_AMOUNT_DOP[plan],
       currency: "DOP",
+      includesVerification: true,
     },
   });
-  return getDoctorBillingStatus(doctorId)!;
+  return getDoctorBillingStatus(doctorId, now)!;
 }
 
-/** Fake: charge RD$100 and enable boost for 24 hours. */
+/** Fake: charge RD$500 and enable boost for 3 days (72h). */
 export function fakeBoost(doctorId: string, now: Date = new Date()) {
   const doc = assertCanBoost(doctorId, now);
   const expires = computeBoostExpiry(now);
@@ -180,24 +364,37 @@ export function fakeBoost(doctorId: string, now: Date = new Date()) {
       durationMs: BOOST_DURATION_MS,
     },
   });
-  return getDoctorBillingStatus(doctorId)!;
+  return getDoctorBillingStatus(doctorId, now)!;
+}
+
+function fmtDop(n: number): string {
+  return n.toLocaleString("en-US");
 }
 
 /**
- * Shown above the Stripe Checkout pay button (item 7): the subscription renews by
- * itself every month until the doctor cancels it. Checkout's locale is picked by
- * Stripe, so the message is bilingual (Spanish first).
+ * Shown above the Stripe Checkout pay button: the plan renews by itself every
+ * month/year until the doctor cancels it, and includes the exequátur verification.
+ * Checkout's locale is picked by Stripe, so the message is bilingual (Spanish first).
  */
-export const SUBSCRIBE_CHECKOUT_SUBMIT_MESSAGE =
-  `La suscripción de RD$${MONTHLY_SUBSCRIPTION_AMOUNT_DOP} se cobra automáticamente cada mes hasta que la canceles. ` +
-  `Puedes cancelarla cuando quieras desde tu Área de médico en DoctoresRD. / ` +
-  `The RD$${MONTHLY_SUBSCRIPTION_AMOUNT_DOP} subscription is charged automatically every month until you cancel it. ` +
-  `You can cancel anytime from your Doctor Area on DoctoresRD.`;
+export function planCheckoutSubmitMessage(plan: PlanInterval): string {
+  const amount = fmtDop(PLAN_AMOUNT_DOP[plan]);
+  const es = plan === "yearly" ? "cada año" : "cada mes";
+  const en = plan === "yearly" ? "every year" : "every month";
+  return (
+    `Plan ${PLAN_LABEL_ES[plan]} de RD$${amount}: se renueva automáticamente ${es} hasta que lo canceles. ` +
+    `Incluye la verificación de tu exequátur. Puedes cancelarlo cuando quieras desde tu Área de médico en DoctoresRD. / ` +
+    `RD$${amount} ${plan === "yearly" ? "yearly" : "monthly"} plan: renews automatically ${en} until you cancel it. ` +
+    `Includes your exequátur verification. You can cancel anytime from your Doctor Area on DoctoresRD.`
+  );
+}
 
-/** Boost is a one-time payment for 24 hours; it never renews. */
+/** Monthly-plan message (kept as a constant for older callers/tests). */
+export const SUBSCRIBE_CHECKOUT_SUBMIT_MESSAGE = planCheckoutSubmitMessage("monthly");
+
+/** Boost is a one-time payment for 3 days; it never renews. */
 export const BOOST_CHECKOUT_SUBMIT_MESSAGE =
-  `Pago único de RD$${BOOST_AMOUNT_DOP}, no se renueva: tu perfil queda destacado por 24 horas. / ` +
-  `One-time payment of RD$${BOOST_AMOUNT_DOP}, does not renew: your profile is boosted for 24 hours.`;
+  `Pago único de RD$${fmtDop(BOOST_AMOUNT_DOP)}, no se renueva: tu perfil queda destacado por 3 días (${BOOST_DURATION_HOURS} horas). / ` +
+  `One-time payment of RD$${fmtDop(BOOST_AMOUNT_DOP)}, does not renew: your profile is boosted for 3 days (${BOOST_DURATION_HOURS} hours).`;
 
 type CheckoutParamsInput = {
   priceId: string;
@@ -208,8 +405,17 @@ type CheckoutParamsInput = {
 };
 
 export function buildSubscribeCheckoutParams(
-  input: CheckoutParamsInput
+  input: CheckoutParamsInput & {
+    plan?: PlanInterval;
+    exequatur?: { exequaturNumber: string; specialtyId: string } | null;
+  }
 ): Stripe.Checkout.SessionCreateParams {
+  const plan = input.plan ?? "monthly";
+  const metadata: Record<string, string> = { doctorId: input.doctorId, kind: "subscribe", plan };
+  if (input.exequatur) {
+    metadata.exequaturNumber = input.exequatur.exequaturNumber;
+    metadata.exequaturSpecialtyId = input.exequatur.specialtyId;
+  }
   return {
     mode: "subscription",
     line_items: [{ price: input.priceId, quantity: 1 }],
@@ -217,10 +423,10 @@ export function buildSubscribeCheckoutParams(
     cancel_url: input.cancelUrl,
     client_reference_id: input.doctorId,
     customer_email: input.email ?? undefined,
-    metadata: { doctorId: input.doctorId, kind: "subscribe" },
-    // Lets invoice.paid (renewals) find the doctor via subscription metadata.
-    subscription_data: { metadata: { doctorId: input.doctorId } },
-    custom_text: { submit: { message: SUBSCRIBE_CHECKOUT_SUBMIT_MESSAGE } },
+    metadata,
+    // Lets invoice.* / customer.subscription.* events find the doctor and the plan.
+    subscription_data: { metadata: { doctorId: input.doctorId, plan } },
+    custom_text: { submit: { message: planCheckoutSubmitMessage(plan) } },
   };
 }
 
@@ -239,44 +445,159 @@ export function buildBoostCheckoutParams(
   };
 }
 
+/** What each Stripe Price must be (see README "Stripe live mode"). */
+export type PriceKind = PlanInterval | "boost";
+
+export const STRIPE_PRICE_SPECS: Record<
+  PriceKind,
+  {
+    envVar: string;
+    lookupKey: string;
+    unitAmountCentavos: number;
+    interval: "month" | "year" | null;
+    productName: string;
+  }
+> = {
+  monthly: {
+    envVar: "STRIPE_PRICE_PLAN_MONTHLY",
+    lookupKey: PLAN_STRIPE_LOOKUP_KEYS.monthly,
+    unitAmountCentavos: PLAN_AMOUNT_DOP.monthly * 100,
+    interval: "month",
+    productName: "Plan DoctoresRD (mensual) — incluye verificación de exequátur",
+  },
+  yearly: {
+    envVar: "STRIPE_PRICE_PLAN_YEARLY",
+    lookupKey: PLAN_STRIPE_LOOKUP_KEYS.yearly,
+    unitAmountCentavos: PLAN_AMOUNT_DOP.yearly * 100,
+    interval: "year",
+    productName: `Plan DoctoresRD (anual, ${PLAN_YEARLY_DISCOUNT_PERCENT}% de descuento) — incluye verificación de exequátur`,
+  },
+  boost: {
+    envVar: "STRIPE_PRICE_BOOST_3D",
+    lookupKey: BOOST_STRIPE_LOOKUP_KEY,
+    unitAmountCentavos: BOOST_AMOUNT_DOP * 100,
+    interval: null,
+    productName: "Impulso DoctoresRD — 3 días (pago único)",
+  },
+};
+
+const priceIdCache = new Map<PriceKind, string>();
+
+/** Test helper. */
+export function resetPriceCacheForTests(): void {
+  priceIdCache.clear();
+}
+
+type StripePricesApi = Pick<Stripe["prices"], "list" | "create">;
+
+/**
+ * Stripe Price id for the plan/boost: the env var when set, else the active Price with
+ * the lookup_key, else (unless STRIPE_AUTO_CREATE_PRICES=false) create it in DOP.
+ */
+export async function resolveStripePriceId(
+  prices: StripePricesApi,
+  kind: PriceKind
+): Promise<string> {
+  const spec = STRIPE_PRICE_SPECS[kind];
+  const fromEnv = process.env[spec.envVar]?.trim();
+  if (fromEnv) return fromEnv;
+  const cached = priceIdCache.get(kind);
+  if (cached) return cached;
+
+  const found = await prices.list({ lookup_keys: [spec.lookupKey], active: true, limit: 1 });
+  let id = found.data[0]?.id;
+  if (!id) {
+    if (process.env.STRIPE_AUTO_CREATE_PRICES?.trim().toLowerCase() === "false") {
+      throw Object.assign(
+        new Error(
+          `Stripe price not configured: set ${spec.envVar} or create a Price with lookup_key ${spec.lookupKey}`
+        ),
+        { code: "STRIPE_NOT_CONFIGURED" }
+      );
+    }
+    const created = await prices.create({
+      currency: "dop",
+      unit_amount: spec.unitAmountCentavos,
+      lookup_key: spec.lookupKey,
+      product_data: { name: spec.productName },
+      ...(spec.interval ? { recurring: { interval: spec.interval } } : {}),
+    });
+    id = created.id;
+  }
+  priceIdCache.set(kind, id);
+  return id;
+}
+
 export type CheckoutResult =
   | { mode: "fake"; status: BillingStatus; message: string }
   | { mode: "stripe"; checkoutUrl: string; sessionId: string };
 
+function requireStripe(): Stripe {
+  const stripe = getStripe();
+  if (!stripe) {
+    throw Object.assign(new Error("Stripe not configured: set STRIPE_SECRET_KEY"), {
+      code: "STRIPE_NOT_CONFIGURED",
+    });
+  }
+  return stripe;
+}
+
+async function priceIdOrThrow(stripe: Stripe, kind: PriceKind): Promise<string> {
+  try {
+    return await resolveStripePriceId(stripe.prices, kind);
+  } catch (err) {
+    if ((err as { code?: string }).code === "STRIPE_NOT_CONFIGURED") throw err;
+    throw stripeError(err);
+  }
+}
+
 export async function startSubscribeCheckout(
   doctorId: string,
   successUrl: string,
-  cancelUrl: string
+  cancelUrl: string,
+  input: { plan?: unknown } & ExequaturInput = {}
 ): Promise<CheckoutResult> {
+  const plan = parsePlan(input.plan);
   const doc = assertCanSubscribe(doctorId);
+  const exequatur = resolvePlanExequatur(doc, input);
   const mode = getBillingMode();
   if (mode === "fake") {
-    const status = fakeSubscribe(doctorId);
+    const status = fakeSubscribe(doctorId, plan, input);
     return {
       mode: "fake",
       status,
-      message: `Fake subscribe: RD$${MONTHLY_SUBSCRIPTION_AMOUNT_DOP}/mes — suscripción activa (sin cargo Stripe).`,
+      message:
+        `Modo de prueba: plan ${PLAN_LABEL_ES[plan]} de RD$${fmtDop(PLAN_AMOUNT_DOP[plan])} activado sin cobro real. ` +
+        (status.verificationStatus === "pending"
+          ? "Tu exequátur quedó en revisión."
+          : ""),
     };
   }
 
-  const stripe = getStripe();
-  const priceId = process.env.STRIPE_PRICE_MONTHLY?.trim();
-  if (!stripe || !priceId) {
-    throw Object.assign(
-      new Error("Stripe not configured: set STRIPE_SECRET_KEY and STRIPE_PRICE_MONTHLY"),
-      { code: "STRIPE_NOT_CONFIGURED" }
+  const stripe = requireStripe();
+  const priceId = await priceIdOrThrow(stripe, plan);
+  let session: Awaited<ReturnType<Stripe["checkout"]["sessions"]["create"]>>;
+  try {
+    session = await stripe.checkout.sessions.create(
+      buildSubscribeCheckoutParams({
+        priceId,
+        successUrl,
+        cancelUrl,
+        doctorId,
+        email: doc.email,
+        plan,
+        exequatur,
+      })
     );
+  } catch (err) {
+    throw stripeError(err);
   }
-
-  const session = await stripe.checkout.sessions.create(
-    buildSubscribeCheckoutParams({ priceId, successUrl, cancelUrl, doctorId, email: doc.email })
-  );
 
   logPaymentEvent({
     doctorId,
     type: "checkout.session.created",
     stripeEventId: session.id,
-    payload: { kind: "subscribe", url: session.url },
+    payload: { kind: "subscribe", plan, url: session.url },
   });
 
   if (!session.url) {
@@ -300,22 +621,20 @@ export async function startBoostCheckout(
     return {
       mode: "fake",
       status,
-      message: `Fake boost: RD$${BOOST_AMOUNT_DOP} (pago único, no se renueva) — destacado por 24 horas (sin cargo Stripe).`,
+      message: `Modo de prueba: impulso de RD$${fmtDop(BOOST_AMOUNT_DOP)} (pago único, no se renueva) activado por 3 días sin cobro real.`,
     };
   }
 
-  const stripe = getStripe();
-  const priceId = process.env.STRIPE_PRICE_BOOST?.trim();
-  if (!stripe || !priceId) {
-    throw Object.assign(
-      new Error("Stripe not configured: set STRIPE_SECRET_KEY and STRIPE_PRICE_BOOST"),
-      { code: "STRIPE_NOT_CONFIGURED" }
+  const stripe = requireStripe();
+  const priceId = await priceIdOrThrow(stripe, "boost");
+  let session: Awaited<ReturnType<Stripe["checkout"]["sessions"]["create"]>>;
+  try {
+    session = await stripe.checkout.sessions.create(
+      buildBoostCheckoutParams({ priceId, successUrl, cancelUrl, doctorId, email: doc.email })
     );
+  } catch (err) {
+    throw stripeError(err);
   }
-
-  const session = await stripe.checkout.sessions.create(
-    buildBoostCheckoutParams({ priceId, successUrl, cancelUrl, doctorId, email: doc.email })
-  );
 
   logPaymentEvent({
     doctorId,
@@ -441,7 +760,7 @@ async function applyCheckoutCompleted(
   if (kind === "boost") {
     // Checkout is refused while a boost is active, so this only happens when two
     // sessions were opened before either was paid. The doctor paid twice, so the
-    // second payment adds 24h after the current expiry instead of being lost.
+    // second payment adds 72h after the current expiry instead of being lost.
     const active = isBoostActive(doc.isBoosted, doc.boostExpiresAt ?? null, now);
     const base =
       active && doc.boostExpiresAt ? new Date(doc.boostExpiresAt) : now;
@@ -470,17 +789,33 @@ async function applyCheckoutCompleted(
         },
       });
     } else {
-      doc.subscriptionStatus = "active";
-      doc.active = true;
+      const plan: PlanInterval = isPlanInterval(session.metadata?.plan)
+        ? session.metadata!.plan as PlanInterval
+        : "monthly";
       const renewsAt = subscriptionId
         ? await fetchSubscriptionRenewsAt(subscriptionId)
         : null;
-      setSubscriptionRecord(doctorId, {
-        stripeSubscriptionId: subscriptionId ?? existing.stripeSubscriptionId ?? null,
-        renewsAt: renewsAt ?? existing.renewsAt ?? null,
-        cancelAtPeriodEnd: false,
-        cancelRequestedAt: null,
-      });
+      const exNumber = session.metadata?.exequaturNumber?.trim();
+      const exSpecialty =
+        session.metadata?.exequaturSpecialtyId?.trim() ||
+        doc.exequaturSpecialtyId ||
+        doc.specialtyId;
+      const exequatur =
+        exNumber && exSpecialty
+          ? { exequaturNumber: exNumber, specialtyId: exSpecialty }
+          : doc.exequaturNumber && exSpecialty
+            ? { exequaturNumber: doc.exequaturNumber, specialtyId: exSpecialty }
+            : null;
+      activatePlan(
+        doc,
+        plan,
+        {
+          renewsAt: renewsAt ?? existing.renewsAt ?? null,
+          stripeSubscriptionId: subscriptionId ?? existing.stripeSubscriptionId ?? null,
+        },
+        exequatur,
+        "checkout.session.completed"
+      );
     }
   }
 
@@ -491,12 +826,17 @@ async function applyCheckoutCompleted(
     payload: {
       kind,
       note,
+      plan: kind === "boost" ? undefined : getSubscriptionRecord(doctorId).plan ?? null,
       subscriptionStatus: doc.subscriptionStatus,
       subscriptionRenewsAt: getSubscriptionRecord(doctorId).renewsAt ?? null,
       isBoosted: doc.isBoosted,
       boostExpiresAt: doc.boostExpiresAt ?? null,
-      amount: kind === "boost" ? BOOST_AMOUNT_DOP : undefined,
-      currency: kind === "boost" ? "DOP" : undefined,
+      amount:
+        kind === "boost"
+          ? BOOST_AMOUNT_DOP
+          : PLAN_AMOUNT_DOP[getSubscriptionRecord(doctorId).plan ?? "monthly"],
+      currency: "DOP",
+      verificationStatus: doc.verificationStatus ?? "none",
     },
   });
 }
@@ -542,9 +882,11 @@ function applyInvoicePaid(invoice: InvoiceLike): void {
   const periodEnd = unixToIso(invoice.lines?.data?.[0]?.period?.end ?? null);
   doc.subscriptionStatus = "active";
   doc.active = true;
+  setPaymentGraceUntil(doctorId, null);
   setSubscriptionRecord(doctorId, {
     stripeSubscriptionId: subscriptionId,
     renewsAt: periodEnd ?? existing.renewsAt ?? null,
+    paymentFailedAt: null,
   });
   logPaymentEvent({
     doctorId,
@@ -552,6 +894,72 @@ function applyInvoicePaid(invoice: InvoiceLike): void {
     stripeEventId: invoice.id ?? null,
     payload: { subscriptionId, renewsAt: periodEnd },
   });
+}
+
+/**
+ * Renewal payment failed (invoice.payment_failed): the plan becomes past_due. The
+ * profile stays public for PLAN_PAYMENT_GRACE_DAYS from the first failure while Stripe
+ * retries; after that it is inactive until a payment succeeds (invoice.paid) or the
+ * subscription ends (customer.subscription.deleted).
+ */
+export function applyInvoicePaymentFailed(invoice: InvoiceLike, now: Date = new Date()): void {
+  const details = invoice.parent?.subscription_details ?? null;
+  const subscriptionId = refId(invoice.subscription) ?? refId(details?.subscription);
+  if (!subscriptionId) return; // one-time payment (boost): nothing to change
+  const doctorId =
+    findDoctorIdByStripeSubscription(subscriptionId) ?? details?.metadata?.doctorId ?? null;
+  const doc = doctorId ? getDoctor(doctorId) : undefined;
+  if (!doctorId || !doc) {
+    logPaymentEvent({
+      doctorId,
+      type: "invoice.payment_failed.doctor_not_found",
+      stripeEventId: invoice.id ?? null,
+      payload: { subscriptionId },
+    });
+    return;
+  }
+  const existing = getSubscriptionRecord(doctorId);
+  if (
+    existing.endedStripeSubscriptionId === subscriptionId ||
+    (existing.stripeSubscriptionId && existing.stripeSubscriptionId !== subscriptionId) ||
+    doc.subscriptionStatus === "canceled" ||
+    doc.subscriptionStatus === "none"
+  ) {
+    logPaymentEvent({
+      doctorId,
+      type: "invoice.payment_failed.ignored",
+      stripeEventId: invoice.id ?? null,
+      payload: { subscriptionId, subscriptionStatus: doc.subscriptionStatus },
+    });
+    return;
+  }
+  startPaymentGrace(doctorId, now);
+  logPaymentEvent({
+    doctorId,
+    type: "invoice.payment_failed",
+    stripeEventId: invoice.id ?? null,
+    payload: {
+      subscriptionId,
+      subscriptionStatus: doc.subscriptionStatus,
+      paymentGraceUntil: getPaymentGraceUntil(doctorId),
+    },
+  });
+}
+
+/** Mark past_due and start the grace window (kept if one is already running). */
+export function startPaymentGrace(doctorId: string, now: Date = new Date()): void {
+  const doc = getDoctor(doctorId);
+  if (!doc) return;
+  doc.subscriptionStatus = "past_due";
+  if (!getPaymentGraceUntil(doctorId)) {
+    setPaymentGraceUntil(
+      doctorId,
+      new Date(now.getTime() + PLAN_PAYMENT_GRACE_DAYS * 24 * 60 * 60 * 1000).toISOString()
+    );
+  }
+  if (!getSubscriptionRecord(doctorId).paymentFailedAt) {
+    setSubscriptionRecord(doctorId, { paymentFailedAt: now.toISOString() });
+  }
 }
 
 /**
@@ -575,6 +983,13 @@ export async function handleStripeWebhook(
     created?: number;
     data: { object: Record<string, unknown> };
   };
+
+  if (webhookSecret && !signature) {
+    // With a secret configured every event must be signed: never loose-parse.
+    throw Object.assign(new Error("Missing Stripe-Signature header"), {
+      code: "WEBHOOK_SIGNATURE_INVALID",
+    });
+  }
 
   if (stripe && webhookSecret && signature) {
     try {
@@ -619,6 +1034,8 @@ export async function handleStripeWebhook(
     await applyCheckoutCompleted(event.data.object as CheckoutSessionLike);
   } else if (event.type === "invoice.paid") {
     applyInvoicePaid(event.data.object as InvoiceLike);
+  } else if (event.type === "invoice.payment_failed") {
+    applyInvoicePaymentFailed(event.data.object as InvoiceLike);
   } else if (event.type === "customer.subscription.updated") {
     applyStripeSubscriptionUpdated(event.data.object as StripeSubscriptionLike, {
       eventId: event.id ?? null,
@@ -804,50 +1221,27 @@ export async function reactivateSubscription(
   };
 }
 
-/** Fake: charge RD$500 and set verificationStatus pending (admin must approve). */
-export function fakeVerifyExequatur(
+/**
+ * (Re)submit the exequátur for admin review (item 20). Free: verification is included
+ * in the plan, so this needs an active plan and is only allowed when the verification
+ * is none / rejected / lapsed. Pending (in review) or verified → 409.
+ */
+export function resubmitVerification(
   doctorId: string,
-  input: { exequaturNumber: string; specialtyId: string }
+  input: ExequaturInput,
+  now: Date = new Date()
 ) {
-  // Refuse before validating fields: a pending/verified doctor can't pay again at all.
-  const doc = assertCanVerify(doctorId);
-
-  const exequaturNumber = String(input.exequaturNumber ?? "").trim();
-  const specialtyId = String(input.specialtyId ?? "").trim();
-  if (!exequaturNumber || !specialtyId) {
-    throw Object.assign(new Error("exequaturNumber and specialtyId are required"), {
-      code: "MISSING_FIELDS",
-    });
-  }
-  const spec = specialties.find((s) => s.id === specialtyId);
-  if (!spec) {
-    throw Object.assign(new Error("Invalid specialtyId"), { code: "INVALID_SPECIALTY" });
-  }
-
-  doc.exequaturNumber = exequaturNumber;
-  doc.exequaturSpecialtyId = specialtyId;
-  doc.verificationStatus = "pending";
-
-  logPaymentEvent({
-    doctorId,
-    type: "verify_exequatur",
-    payload: {
-      amount: EXEQUATUR_VERIFY_AMOUNT_DOP,
-      currency: "DOP",
-      exequaturNumber,
-      specialtyId,
-      verificationStatus: "pending",
-    },
-  });
-
+  const doc = requireDoctor(doctorId);
+  assertNoConflict(planRequiredConflict(doc));
+  assertNoConflict(verificationConflict(doc, now));
+  const exequatur = resolvePlanExequatur(doc, input, now);
+  if (exequatur) submitVerification(doc, exequatur, "resubmit");
   return {
-    mode: "fake" as const,
-    amount: EXEQUATUR_VERIFY_AMOUNT_DOP,
-    currency: "DOP" as const,
     verificationStatus: doc.verificationStatus,
-    exequaturNumber: doc.exequaturNumber,
-    exequaturSpecialtyId: doc.exequaturSpecialtyId,
-    message: `Pago de RD$${EXEQUATUR_VERIFY_AMOUNT_DOP} registrado. Verificación pendiente de aprobación.`,
+    exequaturNumber: doc.exequaturNumber ?? null,
+    exequaturSpecialtyId: doc.exequaturSpecialtyId ?? null,
+    message:
+      "Exequátur enviado. Verificación pendiente de aprobación (incluida en tu plan). / Exequátur submitted. Verification pending approval (included in your plan).",
   };
 }
 

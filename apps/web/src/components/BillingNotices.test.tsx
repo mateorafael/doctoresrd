@@ -27,14 +27,29 @@ function text(el: ReturnType<typeof createElement>): string {
 }
 
 const SUB_ES =
-  "La suscripción de RD$200 se cobra automáticamente cada mes hasta que la canceles. Puedes cancelarla cuando quieras desde esta página.";
+  "Se renueva automáticamente cada mes hasta que lo canceles. Puedes cancelarlo cuando quieras desde esta página.";
 const SUB_EN =
-  "The RD$200 subscription is charged automatically every month until you cancel it. You can cancel anytime from this page.";
-const SUB_SHORT_ES =
-  "Se cobra automáticamente RD$200 cada mes hasta que la canceles. Puedes cancelarla cuando quieras.";
-const SUB_SHORT_EN = "RD$200 is charged automatically every month until you cancel. You can cancel anytime.";
+  "Renews automatically every month until you cancel it. You can cancel anytime from this page.";
+const SUB_SHORT_ES = "Se renueva automáticamente cada mes hasta que lo canceles.";
+const SUB_SHORT_EN = "Renews automatically every month until you cancel it.";
+const SUB_YEAR_ES =
+  "Se renueva automáticamente cada año hasta que lo canceles. Puedes cancelarlo cuando quieras desde esta página.";
+const SUB_YEAR_SHORT_EN = "Renews automatically every year until you cancel it.";
 
-describe("SubscriptionRenewalNotice (item 7)", () => {
+describe("SubscriptionRenewalNotice (items 7 + 20)", () => {
+  it("yearly plan says it renews every year", () => {
+    const none = subscriptionUiState("none", null, now);
+    assert.equal(
+      text(createElement(SubscriptionRenewalNotice, { state: none, t: tFor("es"), plan: "yearly" })),
+      SUB_YEAR_ES
+    );
+    const active = subscriptionUiState("active", "2027-09-25T12:00:00.000Z", now);
+    assert.equal(
+      text(createElement(SubscriptionRenewalNotice, { state: active, t: tFor("en"), plan: "yearly" })),
+      SUB_YEAR_SHORT_EN
+    );
+  });
+
   for (const status of [null, "none", "past_due", "canceled"]) {
     it(`before paying (${status ?? "no status"}) shows the full auto-renew notice beside the subscribe button`, () => {
       const state = subscriptionUiState(status, null, now);
@@ -99,39 +114,69 @@ describe("BoostPaymentNotice (item 7)", () => {
   });
 });
 
-describe("VerificationPaymentNotice (item 7)", () => {
-  const ONE_TIME_ES =
-    "Pago único de RD$500, no se renueva automáticamente. La verificación dura un año desde que la aprobamos; cuando venza, podrás renovarla pagando de nuevo.";
-  const ONE_TIME_EN =
-    "One-time payment of RD$500, does not renew automatically. Verification lasts one year from approval; when it expires, you can renew it by paying again.";
+describe("VerificationPaymentNotice (item 20: included in the plan)", () => {
+  const INCLUDED_ES = "Sin costo adicional: la verificación del exequátur está incluida en tu plan.";
+  const INCLUDED_EN = "No extra cost: exequátur verification is included in your plan.";
 
   for (const [status, until] of [
     ["none", null],
     ["rejected", null],
     ["verified", "2026-09-01T00:00:00.000Z"], // expired
   ] as const) {
-    it(`before paying (${status}${until ? ", expired" : ""}) says it is a one-time payment that does not auto-renew`, () => {
+    it(`(re)submitting (${status}${until ? ", expired" : ""}) says it's included in the plan`, () => {
       const state = verificationUiState(status, until, now);
       assert.equal(state.canPay, true);
-      assert.equal(text(createElement(VerificationPaymentNotice, { state, t: tFor("es") })), ONE_TIME_ES);
-      assert.equal(text(createElement(VerificationPaymentNotice, { state, t: tFor("en") })), ONE_TIME_EN);
+      assert.equal(text(createElement(VerificationPaymentNotice, { state, t: tFor("es") })), INCLUDED_ES);
+      assert.equal(text(createElement(VerificationPaymentNotice, { state, t: tFor("en") })), INCLUDED_EN);
     });
   }
 
-  it("verified says it does not renew automatically", () => {
+  it("verified says it's included and can be resubmitted at no cost", () => {
     const state = verificationUiState("verified", "2027-09-25T12:00:00.000Z", now);
     assert.equal(
       text(createElement(VerificationPaymentNotice, { state, t: tFor("es") })),
-      "No se renueva automáticamente. Cuando venza, podrás renovarla pagando de nuevo."
-    );
-    assert.equal(
-      text(createElement(VerificationPaymentNotice, { state, t: tFor("en") })),
-      "Does not renew automatically. When it expires, you can renew it by paying again."
+      "Incluida en tu plan. Si vence, podrás enviarla de nuevo sin costo."
     );
   });
 
-  it("pending (already paid, in review) shows nothing extra", () => {
+  it("pending (in review) shows nothing extra", () => {
     const state = verificationUiState("pending", null, now);
     assert.equal(renderToStaticMarkup(createElement(VerificationPaymentNotice, { state, t: tFor("es") })), "");
+  });
+
+  it("no verification copy asks for a separate RD$500 payment anymore", () => {
+    for (const lang of ["es", "en"] as const) {
+      const d = dict[lang];
+      const all = [
+        d.verificationOneTimeNotice,
+        d.verificationNoAutoRenewNotice,
+        d.verificationInReviewHint,
+        d.submitVerification,
+        d.exequaturFee,
+      ].join(" ");
+      assert.doesNotMatch(all, /RD\$500|pagar RD|pay RD/i);
+    }
+  });
+});
+
+describe("item 20 prices in the copy", () => {
+  it("boost button: RD$500 por 3 días · Pago único", () => {
+    assert.equal(dict.es.buyBoost, "RD$500 por 3 días · Pago único");
+    assert.equal(dict.en.buyBoost, "RD$500 for 3 days · One-time payment");
+  });
+
+  it("plan prices: RD$500/mes and RD$5,400/año; no RD$200 anywhere", () => {
+    assert.equal(dict.es.planMonthlyPrice, "RD$500/mes");
+    assert.equal(dict.es.planYearlyPrice, "RD$5,400/año");
+    assert.equal(dict.es.planPayYearly, "Pagar RD$5,400 y activar");
+    for (const lang of ["es", "en"] as const) {
+      const all = Object.values(dict[lang]).join(" ");
+      assert.doesNotMatch(all, /RD\$200|RD\$100\b|24 horas|24 hours/);
+    }
+  });
+
+  it("inactive banner text", () => {
+    assert.equal(dict.es.inactiveBannerTitle, "Inactivo: activa tu plan");
+    assert.equal(dict.es.profileUnavailableTitle, "Perfil no disponible");
   });
 });

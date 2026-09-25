@@ -1,26 +1,35 @@
 import type { DictKey } from "../i18n/dict";
 import {
   boostPaymentNoticeKey,
-  subscriptionRenewalNoticeKey,
+  subscriptionRenewalNoticeKeys,
   verificationPaymentNoticeKey,
   type BoostUiState,
   type SubscriptionUiState,
   type VerificationUiState,
 } from "../utils/billingState";
+import type { PlanInterval } from "../utils/planPricing";
 
 type T = (key: DictKey) => string;
 
 /**
- * Item 7: "the subscription is charged automatically every month until you cancel".
- * Prominent beside the subscribe button; a small reminder under the active status.
+ * "Se renueva automáticamente cada mes/año hasta que lo canceles." (items 7 + 20).
+ * Prominent beside the pay button; a small reminder under the active status.
  */
-export function SubscriptionRenewalNotice({ state, t }: { state: SubscriptionUiState; t: T }) {
-  const key = subscriptionRenewalNoticeKey(state);
-  if (!key) return null;
+export function SubscriptionRenewalNotice({
+  state,
+  t,
+  plan = "monthly",
+}: {
+  state: SubscriptionUiState;
+  t: T;
+  plan?: PlanInterval | null;
+}) {
+  const keys = subscriptionRenewalNoticeKeys(state, plan);
+  if (keys.length === 0) return null;
   const className = state.kind === "active" ? "muted small billing-notice-small" : "billing-renew-notice";
   return (
     <p className={className} data-notice="subscription-renewal">
-      {t(key)}
+      {keys.map((k) => t(k)).join(" ")}
     </p>
   );
 }
@@ -36,7 +45,7 @@ export function BoostPaymentNotice({ state, t }: { state: BoostUiState; t: T }) 
   );
 }
 
-/** Exequátur verification: one-time payment, valid one year, renewed by paying again. */
+/** Exequátur verification: included in the plan (no separate payment). */
 export function VerificationPaymentNotice({ state, t }: { state: VerificationUiState; t: T }) {
   const key = verificationPaymentNoticeKey(state);
   if (!key) return null;

@@ -230,15 +230,15 @@ describe("isBoostActive", () => {
 });
 
 describe("boost pricing constants", () => {
-  it("exposes RD$100 per day (100 DOP; 10000 Stripe centavos)", () => {
-    assert.equal(BOOST_AMOUNT_DOP, 100);
-    assert.equal(BOOST_AMOUNT_STRIPE_CENTAVOS, 10000);
-    assert.equal(BOOST_DURATION_MS, 24 * 60 * 60 * 1000);
+  it("exposes RD$500 for 3 days (500 DOP; 50000 Stripe centavos; 72h)", () => {
+    assert.equal(BOOST_AMOUNT_DOP, 500);
+    assert.equal(BOOST_AMOUNT_STRIPE_CENTAVOS, 50000);
+    assert.equal(BOOST_DURATION_MS, 72 * 60 * 60 * 1000);
   });
 });
 
 describe("boost expiry ranking", () => {
-  it("treats boost as active within 24h of purchase", () => {
+  it("treats boost as active within 72h of purchase", () => {
     const now = new Date("2026-09-21T12:00:00.000Z");
     const expires = new Date(now.getTime() + BOOST_DURATION_MS);
     assert.equal(isBoostActive(true, expires.toISOString(), now), true);

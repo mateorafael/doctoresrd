@@ -16,6 +16,9 @@ import { languageLabel, sanitizeLanguageList } from "../utils/languagesCatalog";
 import { doctorSpecialtyLine } from "../utils/specialtyLabels";
 import { ProfileLinks } from "../components/ProfileLinks";
 import { coerceEducation } from "../utils/education";
+import { getDoctorToken } from "../auth/doctorSession";
+import { getAdminToken } from "../auth/adminSession";
+import { ProfileUnavailable, isProfileUnavailableCode } from "../components/ProfileUnavailable";
 
 const DAY_KEYS: DictKey[] = [
   "daySun",
@@ -97,6 +100,7 @@ export function DoctorProfilePage() {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
   const [activeLocId, setActiveLocId] = useState("");
   // Hide the phone "Reservar cita" bar while the booking card itself is on screen.
   const [bookingCardVisible, setBookingCardVisible] = useState(false);
@@ -125,17 +129,24 @@ export function DoctorProfilePage() {
     if (!id) return;
     setLoading(true);
     setError(null);
+    setUnavailable(false);
+    // The doctor (or an admin) can still see their own inactive profile (item 20).
+    const viewerToken = getDoctorToken() || getAdminToken();
     try {
       const [doc, revs] = await Promise.all([
-        api.getDoctor(id),
-        api.getReviews(id),
+        api.getDoctor(id, viewerToken),
+        api.getReviews(id, viewerToken).catch(() => [] as Review[]),
       ]);
       setDoctor(doc);
       setReviews(revs);
       setActiveLocId((prev) => prev || doc.locations[0]?.id || "");
     } catch (e) {
       setDoctor(null);
-      setError(e instanceof ApiError ? e.message : t("errorGeneric"));
+      if (e instanceof ApiError && e.status === 404 && isProfileUnavailableCode(e.code)) {
+        setUnavailable(true);
+      } else {
+        setError(e instanceof ApiError ? e.message : t("errorGeneric"));
+      }
     } finally {
       setLoading(false);
     }
@@ -234,6 +245,10 @@ export function DoctorProfilePage() {
     );
   }
 
+  if (unavailable) {
+    return <ProfileUnavailable t={t} />;
+  }
+
   if (error || !doctor) {
     return (
       <div className="page">
@@ -268,6 +283,18 @@ export function DoctorProfilePage() {
       <p className="back-link">
         <Link to="/">{t("back")}</Link>
       </p>
+
+      {doctor.inactive ? (
+        <div className="plan-inactive-banner" role="status" data-testid="owner-inactive-banner">
+          <p className="plan-inactive-title">
+            <strong>{t("inactiveBannerTitle")}</strong>
+          </p>
+          <p className="small">{t("ownerInactiveBody")}</p>
+          <Link to="/doctor#plan" className="btn btn-primary">
+            {t("ownerInactiveCta")}
+          </Link>
+        </div>
+      ) : null}
 
       <div className="profile-layout">
         <div className="profile-main">
@@ -519,6 +546,12 @@ export function DoctorProfilePage() {
           </section>
         </div>
 
+        {doctor.inactive ? (
+          <aside className="profile-booking card" id="profile-booking">
+            <h2>{t("bookCardTitle")}</h2>
+            <p className="muted small">{t("bookingUnavailableInactive")}</p>
+          </aside>
+        ) : (
         <aside className="profile-booking card" id="profile-booking">
           <h2>{t("bookCardTitle")}</h2>
           <p className="muted small">{t("bookCardSub")}</p>
@@ -559,10 +592,12 @@ export function DoctorProfilePage() {
             {t("bookCta")}
           </Link>
         </aside>
+        )}
       </div>
 
       {/* Phones/tablets: the booking card sits below the whole profile, so keep a
           "Reservar cita" bar pinned to the bottom of the screen. */}
+      {doctor.inactive ? null : (
       <div
         className={`profile-mobile-cta${bookingCardVisible ? " is-hidden" : ""}`}
         aria-hidden={bookingCardVisible || undefined}
@@ -571,6 +606,7 @@ export function DoctorProfilePage() {
           {t("bookCta")}
         </Link>
       </div>
+      )}
     </div>
   );
 }

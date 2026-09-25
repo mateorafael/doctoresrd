@@ -7,6 +7,7 @@ import {
   formatRdDateTime,
   msUntilBoostExpires,
   msUntilSubscriptionEnds,
+  subscriptionRenewalNoticeKeys,
   subscriptionStatusKey,
   subscriptionUiState,
   verificationUiState,
@@ -102,9 +103,20 @@ describe("409 conflict messages", () => {
       assert.ok(dict.en[key!].length > 0);
     }
     assert.equal(billingConflictKey("STRIPE_NOT_CONFIGURED"), null);
+    assert.equal(billingConflictKey("PLAN_REQUIRED"), "errPLAN_REQUIRED");
+  });
+
+  it("renewal notice follows the plan interval (item 20)", () => {
+    const none = subscriptionUiState("none", null, now);
+    assert.deepEqual(subscriptionRenewalNoticeKeys(none, "monthly"), ["planAutoRenewMonthly", "planCancelAnytime"]);
+    assert.deepEqual(subscriptionRenewalNoticeKeys(none, "yearly"), ["planAutoRenewYearly", "planCancelAnytime"]);
+    const active = subscriptionUiState("active", "2027-01-01T00:00:00.000Z", now);
+    assert.deepEqual(subscriptionRenewalNoticeKeys(active, "yearly"), ["planAutoRenewYearly"]);
+    assert.equal(dict.es.planAutoRenewMonthly, "Se renueva automáticamente cada mes hasta que lo canceles.");
+    assert.equal(dict.es.planAutoRenewYearly, "Se renueva automáticamente cada año hasta que lo canceles.");
   });
   it("has the state copy in both languages", () => {
-    assert.equal(dict.es.subscriptionActive, "Suscripción activa");
+    assert.equal(dict.es.subscriptionActive, "Plan activo");
     assert.equal(dict.es.verificationInReview, "En revisión");
     assert.match(dict.es.boostActiveUntil, /\{date\}/);
     assert.match(dict.en.boostActiveUntil, /\{date\}/);
@@ -154,10 +166,10 @@ describe("canceled subscription (item 6)", () => {
       assert.ok(dict.es[key!].length > 0);
       assert.ok(dict.en[key!].length > 0);
     }
-    assert.equal(dict.es.cancelSubscription, "Cancelar suscripción");
+    assert.equal(dict.es.cancelSubscription, "Cancelar plan");
     assert.equal(dict.es.reactivateSubscription, "Reactivar");
-    assert.equal(dict.es.subscriptionCanceledPending, "Suscripción cancelada");
-    assert.match(dict.es.subscriptionActiveUntil, /^activa hasta .*\{date\}$/);
+    assert.equal(dict.es.subscriptionCanceledPending, "Plan cancelado");
+    assert.match(dict.es.subscriptionActiveUntil, /^activo hasta .*\{date\}$/);
     assert.match(dict.es.cancelSubscriptionConfirmBody, /No se te cobrará más/);
     assert.match(dict.es.cancelSubscriptionConfirmBody, /\{date\}/);
     assert.match(dict.es.cancelSubscriptionConfirmBody, /búsquedas/);

@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api/client";
 import { setAdminToken } from "../auth/adminSession";
@@ -66,6 +66,11 @@ import {
   verificationUiState,
 } from "../utils/billingState";
 import { sanitizeLanguageList } from "../utils/languagesCatalog";
+import {
+  PLAN_AMOUNT_DOP,
+  formatDop,
+  type PlanInterval,
+} from "../utils/planPricing";
 import { cancelResultMessageKey, fillTemplate, refreshAfterCancel } from "../utils/bookingCancel";
 
 
@@ -168,6 +173,9 @@ export function DoctorAreaPage() {
   const [calendarErr, setCalendarErr] = useState<string | null>(null);
   const [exequaturNumber, setExequaturNumber] = useState("");
   const [exequaturSpecialtyId, setExequaturSpecialtyId] = useState("");
+  // Item 20: plan picked in the chooser, and "just signed up" (onboarding prompt).
+  const [planChoice, setPlanChoice] = useState<PlanInterval>("monthly");
+  const [justRegistered, setJustRegistered] = useState(false);
 
   const persist = (tok: string, doc: DoctorSummary) => {
     setToken(tok);
@@ -422,6 +430,22 @@ export function DoctorAreaPage() {
     void api.getSpecialties().then(setSpecialties).catch(() => undefined);
   }, []);
 
+  // Back from Stripe Checkout: the webhook may take a few seconds to activate the plan.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const result = params.get("billing");
+    if (!result) return;
+    params.delete("billing");
+    const next = params.toString();
+    window.history.replaceState({}, "", next ? `${window.location.pathname}?${next}` : window.location.pathname);
+    if ((result === "success" || result === "boost-success") && token) {
+      setBillingMsg(t("billingStripeReturnOk"));
+      void loadBilling(token);
+      const id = window.setTimeout(() => void loadBilling(token), 4000);
+      return () => window.clearTimeout(id);
+    }
+  }, [token, loadBilling, t]);
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const cal = params.get("calendar");
@@ -458,6 +482,8 @@ export function DoctorAreaPage() {
         setSpecialtyId(full.specialtyId ?? "");
         setSubspecialtyId(full.subspecialtyId ?? "");
         setLocations(full.locations ?? []);
+        setExequaturNumber((prev) => prev || full.exequaturNumber || "");
+        setExequaturSpecialtyId((prev) => prev || full.exequaturSpecialtyId || "");
       }).catch(() => undefined);
     }
   }, [token, loadBookings, loadBlocks, loadPendingReviews, loadBilling, loadCalendar]);
@@ -501,6 +527,7 @@ export function DoctorAreaPage() {
         setLoginError(t("errorGeneric"));
         return;
       }
+      setJustRegistered(true);
       persist(res.token, res.doctor);
     } catch (err) {
       setLoginError(err instanceof ApiError ? err.message : t("errorGeneric"));
@@ -588,7 +615,15 @@ export function DoctorAreaPage() {
     try {
       const result =
         action === "subscribe"
-          ? await api.subscribe(token)
+          ? await api.subscribe(token, {
+              plan: planChoice,
+              ...(exequaturNumber.trim()
+                ? {
+                    exequaturNumber: exequaturNumber.trim(),
+                    specialtyId: exequaturSpecialtyId || doctor?.specialtyId || undefined,
+                  }
+                : {}),
+            })
           : await api.buyBoost(token);
       if (result.mode === "stripe") {
         setBillingMsg(t("billingStripeRedirect"));
@@ -604,10 +639,17 @@ export function DoctorAreaPage() {
                 .subscriptionStatus as DoctorSummary["subscriptionStatus"],
               isBoosted: result.status.isBoosted,
               boostExpiresAt: result.status.boostExpiresAt,
+              ...(result.status.verificationStatus
+                ? {
+                    verificationStatus: result.status.verificationStatus,
+                    licenseVerifiedUntil: result.status.licenseVerifiedUntil ?? null,
+                  }
+                : {}),
             }
           : prev
       );
       setNowTick(Date.now());
+      if (action === "subscribe") setJustRegistered(false);
       setBillingMsg(result.message || t("billingFakeOk"));
     } catch (err) {
       handleBillingError(err);
@@ -795,6 +837,50 @@ export function DoctorAreaPage() {
     doctor.licenseVerifiedUntil ?? null,
     billingNow
   );
+  // Item 20: one plan (monthly/yearly). Public only while the plan is active (or in
+  // the payment grace period); the API's publiclyVisible is the source of truth.
+  const planActive = subState.kind === "active" || subState.kind === "canceling";
+  const planOnFile: PlanInterval | null =
+    billing?.plan ?? (planActive ? "monthly" : null);
+  const publiclyVisible =
+    billing?.publiclyVisible ?? (planActive || doctor.subscriptionStatus === "active");
+  const planSummary = (p: PlanInterval) =>
+    fillTemplate(t("planActiveSummary"), {
+      plan: (p === "yearly" ? t("planYearlyLabel") : t("planMonthlyLabel")).toLowerCase(),
+      price: `${formatDop(PLAN_AMOUNT_DOP[p])}/${p === "yearly" ? t("perYear") : t("perMonth")}`,
+    });
+  /** Exequátur number + specialty (sent with the plan, or resubmitted for free). */
+  const exequaturFields = (prefix: string) => (
+    <>
+      <label>
+        {t("exequaturNumber")}
+        <input
+          id={`${prefix}-exequatur-number`}
+          required
+          value={exequaturNumber}
+          onChange={(e) => setExequaturNumber(e.target.value)}
+          placeholder="12345"
+          maxLength={40}
+        />
+      </label>
+      <label>
+        {t("exequaturSpecialty")}
+        <select
+          id={`${prefix}-exequatur-specialty`}
+          required
+          value={exequaturSpecialtyId || doctor.specialtyId || ""}
+          onChange={(e) => setExequaturSpecialtyId(e.target.value)}
+        >
+          <option value="">{t("allSpecialties")}</option>
+          {specialties.map((sp) => (
+            <option key={sp.id} value={sp.id}>
+              {lang === "es" ? sp.nameEs : sp.name}
+            </option>
+          ))}
+        </select>
+      </label>
+    </>
+  );
 
   return (
     <div className="page">
@@ -811,15 +897,34 @@ export function DoctorAreaPage() {
         {doctor.name} · {doctor.email ?? email}
       </p>
 
-      <section className="card">
-        <h2>{t("billing")}</h2>
+      {!publiclyVisible && (
+        <div className="plan-inactive-banner" role="alert" data-testid="plan-inactive-banner">
+          <p className="plan-inactive-title">
+            <strong>{t("inactiveBannerTitle")}</strong>
+          </p>
+          {justRegistered ? <p>{t("onboardingWelcome")}</p> : null}
+          <p className="small">{t("inactiveBannerBody")}</p>
+          <a className="btn btn-primary" href="#plan">
+            {t("inactiveBannerCta")}
+          </a>
+        </div>
+      )}
+
+      <section className="card" id="plan">
+        <div className="billing-head">
+          <h2>{t("billing")}</h2>
+          <Link to={`/doctors/${doctor.id}`} className="btn btn-secondary btn-small">
+            {t("viewMyProfile")}
+          </Link>
+        </div>
         <div className="billing-states">
-          <div className="billing-state">
+          <div className="billing-state billing-plan">
             <h3>{t("subscription")}</h3>
             {subState.kind === "active" ? (
               <>
                 <p className="billing-state-on">
                   <strong>✓ {t("subscriptionActive")}</strong>
+                  {planOnFile ? <span className="small">{` · ${planSummary(planOnFile)}`}</span> : null}
                   {subState.renewsAt ? (
                     <span className="muted small">
                       {" · "}
@@ -829,7 +934,8 @@ export function DoctorAreaPage() {
                     </span>
                   ) : null}
                 </p>
-                <SubscriptionRenewalNotice state={subState} t={t} />
+                <p className="muted small">✓ {t("planIncludesVerification")}</p>
+                <SubscriptionRenewalNotice state={subState} t={t} plan={planOnFile} />
                 {!subCancelOpen ? (
                   <button
                     type="button"
@@ -885,6 +991,7 @@ export function DoctorAreaPage() {
               <>
                 <p className="billing-state-canceling">
                   <strong>{t("subscriptionCanceledPending")}</strong>
+                  {planOnFile ? <span className="small">{` · ${planSummary(planOnFile)}`}</span> : null}
                   {subState.endsAt ? (
                     <span className="small">
                       {" · "}
@@ -907,22 +1014,84 @@ export function DoctorAreaPage() {
                 </button>
               </>
             ) : (
-              <>
+              <form
+                className="stack-form plan-chooser"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void runBilling("subscribe");
+                }}
+              >
                 <p className="muted small">
                   <strong>{t(subscriptionStatusKey(subState))}</strong>
                 </p>
-                <StatusMessage kind="error">{t("profileNotPublic")}</StatusMessage>
+                {subState.kind === "past_due" && billing?.paymentGraceUntil && publiclyVisible ? (
+                  <StatusMessage kind="error">
+                    {fillTemplate(t("pastDueGraceNotice"), {
+                      date: formatRdDate(billing.paymentGraceUntil, lang),
+                    })}
+                  </StatusMessage>
+                ) : subState.kind === "past_due" ? (
+                  <StatusMessage kind="error">{t("pastDueInactiveNotice")}</StatusMessage>
+                ) : (
+                  <StatusMessage kind="error">{t("profileNotPublic")}</StatusMessage>
+                )}
                 <p className="muted small">{t("subscribeHint")}</p>
-                <SubscriptionRenewalNotice state={subState} t={t} />
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={billingBusy}
-                  onClick={() => void runBilling("subscribe")}
-                >
-                  {billingBusy ? t("loading") : t("subscribe")}
+                <fieldset className="plan-options">
+                  <legend>{t("planChooseTitle")}</legend>
+                  {(["monthly", "yearly"] as const).map((p) => (
+                    <label
+                      key={p}
+                      className={`plan-option${planChoice === p ? " is-selected" : ""}`}
+                    >
+                      <input
+                        type="radio"
+                        name="plan-interval"
+                        value={p}
+                        checked={planChoice === p}
+                        onChange={() => setPlanChoice(p)}
+                      />
+                      <span className="plan-option-body">
+                        <span className="plan-option-name">
+                          {p === "yearly" ? t("planYearlyLabel") : t("planMonthlyLabel")}
+                        </span>
+                        <span className="plan-option-price">
+                          {p === "yearly" ? t("planYearlyPrice") : t("planMonthlyPrice")}
+                        </span>
+                        {p === "yearly" ? (
+                          <>
+                            <span className="plan-option-badge">{t("planYearlySavings")}</span>
+                            <span className="muted small">{t("planYearlyEquivalent")}</span>
+                          </>
+                        ) : null}
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
+                <p className="plan-includes">✓ {t("planIncludesVerification")}</p>
+                {verifyState.canPay ? (
+                  <>
+                    <p className="muted small">{t("planExequaturHint")}</p>
+                    {exequaturFields("plan")}
+                  </>
+                ) : (
+                  <p className="muted small">
+                    {fillTemplate(t("planExequaturOnFile"), {
+                      status:
+                        verifyState.kind === "verified"
+                          ? t("verificationVerified")
+                          : t("verificationInReview"),
+                    })}
+                  </p>
+                )}
+                <SubscriptionRenewalNotice state={subState} t={t} plan={planChoice} />
+                <button type="submit" className="btn btn-primary" disabled={billingBusy}>
+                  {billingBusy
+                    ? t("loading")
+                    : planChoice === "yearly"
+                      ? t("planPayYearly")
+                      : t("planPayMonthly")}
                 </button>
-              </>
+              </form>
             )}
           </div>
           <div className="billing-state">
@@ -948,10 +1117,11 @@ export function DoctorAreaPage() {
                 </p>
                 <p className="muted small">{t("boostHint")}</p>
                 <BoostPaymentNotice state={boostState} t={t} />
+                {!planActive ? <p className="muted small">{t("boostNeedsPlan")}</p> : null}
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  disabled={billingBusy}
+                  disabled={billingBusy || !planActive}
                   onClick={() => void runBilling("boost")}
                 >
                   {billingBusy ? t("loading") : t("buyBoost")}
@@ -960,7 +1130,9 @@ export function DoctorAreaPage() {
             )}
           </div>
         </div>
-        {billing?.mode ? <p className="muted small">mode={billing.mode}</p> : null}
+        {billing?.mode === "fake" ? (
+          <p className="muted small">{t("billingTestModeNote")}</p>
+        ) : null}
         {billingErr && <StatusMessage kind="error">{billingErr}</StatusMessage>}
         {billingMsg && (
           <StatusMessage kind="success">{billingMsg}</StatusMessage>
@@ -1224,9 +1396,9 @@ export function DoctorAreaPage() {
       </section>
 
       
-      <section className="card">
+      <section className="card" id="verification">
         <h2>{t("verifyLicense")}</h2>
-        {verifyState.canPay && <p className="muted small">{t("exequaturFee")}</p>}
+        <p className="muted small">{t("exequaturFee")}</p>
         {verifyState.kind === "verified" ? (
           <>
             <p className="billing-state-on">
@@ -1254,67 +1426,54 @@ export function DoctorAreaPage() {
             {verifyState.kind === "expired" && (
               <StatusMessage kind="error">{t("verificationExpired")}</StatusMessage>
             )}
-            <form
-              className="stack-form"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!token) return;
-                setVerifyBusy(true);
-                setVerifyErr(null);
-                setVerifyMsg(null);
-                try {
-                  const res = await api.verifyExequatur(token, {
-                    exequaturNumber: exequaturNumber.trim(),
-                    specialtyId: exequaturSpecialtyId || doctor.specialtyId,
-                  });
-                  setDoctor((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          verificationStatus: res.verificationStatus as DoctorSummary["verificationStatus"],
-                          exequaturNumber: res.exequaturNumber,
-                          exequaturSpecialtyId: res.exequaturSpecialtyId,
-                        }
-                      : prev
-                  );
-                  setVerifyMsg(res.message || t("verifyLicenseOk"));
-                } catch (err) {
-                  handleBillingError(err, setVerifyErr);
-                } finally {
-                  setVerifyBusy(false);
-                }
-              }}
-            >
-              <label>
-                {t("exequaturNumber")}
-                <input
-                  required
-                  value={exequaturNumber}
-                  onChange={(e) => setExequaturNumber(e.target.value)}
-                  placeholder="12345"
-                />
-              </label>
-              <label>
-                {t("exequaturSpecialty")}
-                <select
-                  required
-                  value={exequaturSpecialtyId || doctor.specialtyId || ""}
-                  onChange={(e) => setExequaturSpecialtyId(e.target.value)}
-                >
-                  <option value="">{t("allSpecialties")}</option>
-                  {specialties.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {lang === "es" ? s.nameEs : s.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <p className="muted small exequatur-disclaimer">{t("exequaturDisclaimer")}</p>
-              <VerificationPaymentNotice state={verifyState} t={t} />
-              <button type="submit" className="btn btn-primary" disabled={verifyBusy}>
-                {verifyBusy ? t("loading") : t("submitVerification")}
-              </button>
-            </form>
+            {planActive ? (
+              <form
+                className="stack-form"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!token) return;
+                  setVerifyBusy(true);
+                  setVerifyErr(null);
+                  setVerifyMsg(null);
+                  try {
+                    const res = await api.resubmitVerification(token, {
+                      exequaturNumber: exequaturNumber.trim(),
+                      specialtyId: exequaturSpecialtyId || doctor.specialtyId,
+                    });
+                    setDoctor((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            verificationStatus: res.verificationStatus as DoctorSummary["verificationStatus"],
+                            exequaturNumber: res.exequaturNumber ?? undefined,
+                            exequaturSpecialtyId: res.exequaturSpecialtyId ?? undefined,
+                          }
+                        : prev
+                    );
+                    setVerifyMsg(t("verifyLicenseOk"));
+                  } catch (err) {
+                    handleBillingError(err, setVerifyErr);
+                  } finally {
+                    setVerifyBusy(false);
+                  }
+                }}
+              >
+                {exequaturFields("verify")}
+                <p className="muted small exequatur-disclaimer">{t("exequaturDisclaimer")}</p>
+                <VerificationPaymentNotice state={verifyState} t={t} />
+                <button type="submit" className="btn btn-primary" disabled={verifyBusy}>
+                  {verifyBusy ? t("loading") : t("submitVerification")}
+                </button>
+              </form>
+            ) : (
+              <>
+                <p className="muted small">{t("verificationNeedsPlan")}</p>
+                <p className="muted small exequatur-disclaimer">{t("exequaturDisclaimer")}</p>
+                <a className="btn btn-secondary" href="#plan">
+                  {t("inactiveBannerCta")}
+                </a>
+              </>
+            )}
           </>
         )}
         {verifyMsg && verifyState.kind === "pending" && (

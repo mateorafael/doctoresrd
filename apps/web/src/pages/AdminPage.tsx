@@ -10,7 +10,43 @@ import { AdminReportsPanel } from "../components/AdminReportsPanel";
 import { StatusMessage } from "../components/StatusMessage";
 import type { DictKey } from "../i18n/dict";
 import { useI18n } from "../i18n/context";
-import type { DoctorSummary } from "../types";
+import type { AdminDoctorRow, DoctorSummary } from "../types";
+import { formatRdDate } from "../utils/billingState";
+import { PLAN_AMOUNT_DOP, formatDop } from "../utils/planPricing";
+
+/** Item 20: plan (mensual/anual) label for admin views. */
+function planLabel(d: AdminDoctorRow, t: (k: DictKey) => string): string {
+  if (!d.plan) return "—";
+  const name = d.plan === "yearly" ? t("planYearlyLabel") : t("planMonthlyLabel");
+  return `${name} · ${formatDop(d.planAmountDop ?? PLAN_AMOUNT_DOP[d.plan])}`;
+}
+
+/** Plan status: active / canceled (active until …) / past due / canceled / no plan. */
+function planStatusLabel(
+  d: AdminDoctorRow,
+  t: (k: DictKey) => string,
+  lang: "es" | "en"
+): string {
+  switch (d.subscriptionStatus) {
+    case "active":
+      return d.subscriptionCancelAtPeriodEnd && d.subscriptionEndsAt
+        ? t("adminPlanCanceling").replace("{date}", formatRdDate(d.subscriptionEndsAt, lang))
+        : t("adminPlanActive");
+    case "past_due":
+      return d.paymentGraceUntil && d.publiclyVisible
+        ? t("adminPlanPastDueGrace").replace("{date}", formatRdDate(d.paymentGraceUntil, lang))
+        : t("adminPlanPastDue");
+    case "canceled":
+      return t("adminPlanCanceled");
+    default:
+      return t("adminPlanNone");
+  }
+}
+
+function renewalLabel(d: AdminDoctorRow, lang: "es" | "en"): string {
+  const iso = d.subscriptionRenewsAt ?? d.subscriptionEndsAt ?? null;
+  return iso ? formatRdDate(iso, lang) : "—";
+}
 
 function verificationLabel(
   status: DoctorSummary["verificationStatus"],
@@ -35,7 +71,7 @@ export function AdminPage() {
   const [password, setPassword] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginErr, setLoginErr] = useState<string | null>(null);
-  const [rows, setRows] = useState<DoctorSummary[] | null>(null);
+  const [rows, setRows] = useState<AdminDoctorRow[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [actionErr, setActionErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -258,6 +294,21 @@ export function AdminPage() {
               {verificationLabel(selected.verificationStatus, t)}
             </span>
           </p>
+          <p>
+            <strong>{t("adminPlan")}:</strong> {planLabel(selected, t)}
+          </p>
+          <p>
+            <strong>{t("adminPlanStatus")}:</strong> {planStatusLabel(selected, t, lang)}
+          </p>
+          <p>
+            <strong>{t("adminRenewal")}:</strong> {renewalLabel(selected, lang)}
+          </p>
+          <p>
+            <strong>{t("adminVisibility")}:</strong>{" "}
+            <span className={selected.publiclyVisible ? "badge" : "badge badge-inactive"}>
+              {selected.publiclyVisible ? t("adminPublic") : t("adminInactive")}
+            </span>
+          </p>
           <div
             className="row-actions"
             style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}
@@ -437,7 +488,10 @@ export function AdminPage() {
               <th>{t("email")}</th>
               <th>{t("specialty")}</th>
               <th>{t("location")}</th>
-              <th>{t("status")}</th>
+              <th>{t("adminPlan")}</th>
+              <th>{t("adminPlanStatus")}</th>
+              <th>{t("adminRenewal")}</th>
+              <th>{t("adminVerification")}</th>
               <th />
             </tr>
           </thead>
@@ -455,7 +509,17 @@ export function AdminPage() {
                 <td data-label={t("email")}>{d.email ?? "—"}</td>
                 <td data-label={t("specialty")}>{specialtyLabel(d)}</td>
                 <td data-label={t("location")}>{d.locationLabel ?? "—"}</td>
-                <td data-label={t("status")}>
+                <td data-label={t("adminPlan")}>{planLabel(d, t)}</td>
+                <td data-label={t("adminPlanStatus")}>
+                  <span className={d.publiclyVisible ? "badge" : "badge badge-inactive"}>
+                    {planStatusLabel(d, t, lang)}
+                  </span>
+                  {!d.publiclyVisible ? (
+                    <span className="muted small">{` · ${t("adminInactive")}`}</span>
+                  ) : null}
+                </td>
+                <td data-label={t("adminRenewal")}>{renewalLabel(d, lang)}</td>
+                <td data-label={t("adminVerification")}>
                   {d.verificationStatus === "pending" ? (
                     <span className="badge badge-urgent">{t("adminUrgent")}</span>
                   ) : (

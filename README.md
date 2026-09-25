@@ -77,16 +77,20 @@ All responses are **fake/in-memory JSON** matching the data model while `USE_FAK
 | GET | `/doctors/me/calendar/connect` | **Bearer JWT** — `{ url }` Google OAuth (fake connect only in local demo mode; `503 GOOGLE_NOT_CONFIGURED` in prod without creds) |
 | DELETE | `/doctors/me/calendar` | **Bearer JWT** — disconnect / revoke |
 | GET | `/auth/google/callback` | OAuth redirect — exchanges code, saves refresh token server-side, redirects to `/doctor` |
-| POST | `/billing/subscribe` | **Bearer JWT** — fake credit or Stripe Checkout |
-| POST | `/billing/boost` | **Bearer JWT** — fake credit or Stripe Checkout |
-| GET | `/billing/status` | **Bearer JWT** — subscription / boost flags |
+| GET | `/billing/plans` | public — plan prices (RD$500/mes, RD$5,400/año), boost price/duration |
+| POST | `/billing/subscribe` | **Bearer JWT** — `{ plan: "monthly"\|"yearly", exequaturNumber?, specialtyId? }` — fake activation or Stripe Checkout (subscription mode) |
+| POST | `/billing/boost` | **Bearer JWT** — RD$500 / 3 days; fake credit or Stripe Checkout (payment mode); needs an active plan |
+| POST | `/billing/verification` | **Bearer JWT** — resubmit exequátur verification (free, needs an active plan) |
+| POST | `/billing/verify-exequatur` | **410** `VERIFICATION_INCLUDED_IN_PLAN` (old separate RD$500 fee, removed) |
+| GET | `/billing/status` | **Bearer JWT** — plan / subscription / boost / verification flags |
 | POST | `/billing/webhook` | Stripe webhook (raw body; signature when secret set) |
 | POST | `/bookings` | guest book; clear errors (`SLOT_NOT_FOUND`, `SLOT_NOT_OPEN`, `SLOT_ALREADY_BOOKED`, `MISSING_PATIENT_FIELDS`) |
 | POST | `/reviews` | `{ doctorId, stars, comment, patientDisplayName, bookingId? }` |
 | GET | `/doctors/:id/reviews` | reviews for doctor |
 | GET | `/specialties` | specialties + nested subspecialties |
 | GET | `/admin/doctors` | **Admin JWT** — all doctors (pending verification first) |
-| GET | `/admin/doctors/:id` | **Admin JWT** — doctor detail |
+| GET | `/admin/doctors/:id` | **Admin JWT** — doctor detail (incl. plan, plan status, renewal date, verification) |
+| DELETE | `/admin/doctors/:id` | **Admin JWT** — delete a test doctor account (refuses seeded demo doctors `SEED_DOCTOR` and doctors with bookings `HAS_BOOKINGS`) |
 | PATCH | `/admin/doctors/:id` | **Admin JWT** — `{ active?: boolean, email?: string }` (email unique) |
 | POST | `/admin/doctors/:id/password-reset` | **Admin JWT** — fake mode returns `resetUrl` |
 | GET | `/admin/verifications` | **Admin JWT** — `?status=pending` or `all` |
@@ -301,18 +305,40 @@ Patients still **guest-book** (no patient accounts in v1).
 | Role | Identifier | Password |
 |------|------------|----------|
 | Doctor (seeded) | `maria.fernandez@example.com` (and other fake doctor emails) | `password123` |
+| Doctor without a plan (inactive demo) | `andres.batista@example.com` (Dr. Andrés Batista, hidden from the public) | `password123` |
 | Admin | username from `ADMIN_USERNAME` (default `admin`) | `ADMIN_PASSWORD` (default for v1/fake — see `.env.example`) |
 
 Admin credentials are **never** embedded in the frontend. The SPA posts username/password to `POST /auth/admin/login`; the API compares against env vars only.
 
 New doctors can `POST /auth/doctor/register` — they are added to the in-memory doctors list + credential store (Prisma `Doctor.passwordHash` later).
 
+### Plan DoctoresRD (item 20) — one plan, verification included
+
+One plan replaces the old RD$200/month subscription **and** the separate RD$500 exequátur fee:
+
+| | Price | Stripe |
+|---|---|---|
+| Monthly (`monthly`) | **RD$500/mes** | recurring monthly, lookup_key `plan_monthly_dop_500` (DOP `unit_amount` 50000) |
+| Yearly (`yearly`) | **RD$5,400/año** (10% off RD$6,000; = RD$450/mes) | recurring yearly, lookup_key `plan_yearly_dop_5400` (DOP `unit_amount` 540000) |
+| Boost / Impulso | **RD$500 por 3 días · Pago único** (72 hours, then it expires) | one-time, lookup_key `boost_3d_dop_500` (DOP `unit_amount` 50000) |
+
+Prices live in `packages/shared/src/index.ts` (`PLAN_AMOUNT_DOP`, `BOOST_AMOUNT_DOP`, `BOOST_DURATION_HOURS`) and are mirrored in `apps/web/src/utils/planPricing.ts`.
+
+- **Verification included.** Paying the plan submits the exequátur verification request (number + specialty from the form, or the number already on the profile). It stays `pending` until an admin approves it in `/admin`; only then the verified seal and ranking boost appear (admin flow unchanged). A rejected / lapsed verification can be resubmitted for free with `POST /billing/verification` while the plan is active. Old verification records are kept as-is.
+- **Onboarding.** After registering, the Doctor Area opens on the *Plan DoctoresRD* section with an "Inactivo: activa tu plan" banner, a monthly/yearly chooser and the exequátur fields.
+- **Inactive until paid.** A doctor is public only while `subscriptionStatus` is `active` (including canceling at period end) or `past_due` within the grace period. Otherwise: hidden from `GET /doctors`, `GET /doctors/:id` (+ locations, reviews, slots) returns `404 PROFILE_INACTIVE` to the public (the SPA shows "Perfil no disponible"), and `POST /bookings` / `POST /reviews` return `404 PROFILE_INACTIVE`. The doctor (own token) and admins can still open the profile (`inactive: true`) and edit it.
+- **Lapse.** Cancel at period end → `canceled` on the end date (60s sweep). `invoice.payment_failed` / `customer.subscription.updated` `past_due` → 7-day grace (`PLAN_PAYMENT_GRACE_DAYS`), then inactive; `unpaid` or `customer.subscription.deleted` → inactive at once; `invoice.paid` clears the grace.
+- **No repeat payments.** `409 SUBSCRIPTION_ALREADY_ACTIVE` while the plan is active, `409 BOOST_ALREADY_ACTIVE` while a boost is running, `409 PLAN_REQUIRED` when buying a boost without an active plan. Switching monthly↔yearly in the app is not offered (a plan change made in the Stripe portal syncs from the price interval).
+- **Auto-renew notice:** "Se renueva automáticamente cada mes/año hasta que lo canceles." (also on the Stripe Checkout submit button text).
+- **Admin** sees each doctor's plan (Mensual/Anual + price), plan status, renewal date, public/inactive, and verification status.
+
 ### Fake billing (default — no Stripe keys)
 
 When `STRIPE_SECRET_KEY` is empty (or `BILLING_MODE=fake`):
 
-- `POST /billing/subscribe` → sets `subscriptionStatus: "active"` immediately (renewal date = same day next month)
-- `POST /billing/boost` → RD$100 / day; sets `isBoosted: true` and `boostExpiresAt` to now+24h
+- `POST /billing/subscribe` `{ plan }` → sets `subscriptionStatus: "active"` immediately (renewal date = same day next month, or next year for `yearly`) and submits the exequátur verification (`pending`)
+- `POST /billing/boost` → RD$500 for 3 days; sets `isBoosted: true` and `boostExpiresAt` to now+72h
+- This is what production runs today (`billingMode: "fake"`), so the whole flow can be tried without real charges
 - Each action appends an in-memory **PaymentEvent** (shape documented for Prisma `PaymentEvent`)
 
 **No paying twice** (fake and Stripe). These return `409` before any charge or Checkout session:
@@ -321,10 +347,11 @@ When `STRIPE_SECRET_KEY` is empty (or `BILLING_MODE=fake`):
 |------|------|
 | `SUBSCRIPTION_ALREADY_ACTIVE` | `POST /billing/subscribe` while `subscriptionStatus === "active"` (body includes `subscriptionRenewsAt`) |
 | `BOOST_ALREADY_ACTIVE` | `POST /billing/boost` while the boost hasn't expired (body includes `boostExpiresAt`) |
-| `VERIFICATION_ALREADY_PENDING` | `POST /billing/verify-exequatur` while the paid request is in review |
-| `ALREADY_VERIFIED` | `POST /billing/verify-exequatur` while verified (a lapsed `licenseVerifiedUntil` may renew) |
+| `PLAN_REQUIRED` | `POST /billing/boost` without an active plan |
+| `VERIFICATION_ALREADY_PENDING` | `POST /billing/verification` while the request is in review |
+| `ALREADY_VERIFIED` | `POST /billing/verification` while verified (a lapsed `licenseVerifiedUntil` may resubmit) |
 
-Only `none` / `rejected` verification can pay. `GET /billing/status` also returns `subscriptionRenewsAt`, `verificationStatus` and `licenseVerifiedUntil` so the Doctor Area can hide the pay buttons.
+`400`: `INVALID_PLAN`, `MISSING_FIELDS` (no exequátur number on the form or the profile), `INVALID_SPECIALTY`. `GET /billing/status` also returns `plan`, `planAmountDop`, `subscriptionRenewsAt`, `paymentGraceUntil`, `publiclyVisible`, `verificationStatus` and `licenseVerifiedUntil` so the Doctor Area can hide the pay buttons.
 
 **Cancel subscription** (doctor auth, only your own; a `doctorId` naming another doctor is `403`):
 
@@ -344,17 +371,31 @@ Set in `apps/api/.env`:
 BILLING_MODE=stripe   # optional; auto when STRIPE_SECRET_KEY is set
 STRIPE_SECRET_KEY=sk_test_...
 STRIPE_WEBHOOK_SECRET=whsec_...   # for signature verification
-STRIPE_PRICE_MONTHLY=price_...
-STRIPE_PRICE_BOOST=price_...
+# Optional — otherwise Prices are found by lookup_key, or created on first use:
+STRIPE_PRICE_PLAN_MONTHLY=price_...   # RD$500 / month  (lookup_key plan_monthly_dop_500)
+STRIPE_PRICE_PLAN_YEARLY=price_...    # RD$5,400 / year (lookup_key plan_yearly_dop_5400)
+STRIPE_PRICE_BOOST_3D=price_...       # RD$500 one-time (lookup_key boost_3d_dop_500)
+# STRIPE_AUTO_CREATE_PRICES=false     # never create Prices; 503 STRIPE_NOT_CONFIGURED if missing
 JWT_SECRET=some-long-random-string
 ```
 
+### Stripe live mode — what to set (item 20)
+
+1. **Railway env (API):** `STRIPE_SECRET_KEY=sk_live_...`, `STRIPE_WEBHOOK_SECRET=whsec_...` (required in live mode: unsigned webhooks are rejected with 400 when it is set), `FRONTEND_URL=https://www.doctoresrd.com`. Remove `BILLING_MODE=fake` if set (or set `BILLING_MODE=stripe`).
+2. **Prices** (currency DOP), either let the API create them on first checkout by lookup_key, or create them yourself in the Dashboard and set the env ids:
+   - `STRIPE_PRICE_PLAN_MONTHLY` → RD$500.00, recurring every month, lookup_key `plan_monthly_dop_500`
+   - `STRIPE_PRICE_PLAN_YEARLY` → RD$5,400.00, recurring every year, lookup_key `plan_yearly_dop_5400`
+   - `STRIPE_PRICE_BOOST_3D` → RD$500.00, one-time, lookup_key `boost_3d_dop_500`
+   The old `STRIPE_PRICE_MONTHLY` (RD$200) and `STRIPE_PRICE_BOOST` (RD$100) are **no longer read** — delete them.
+3. **Webhook endpoint** `https://api.doctoresrd.com/billing/webhook` with events: `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`, `customer.subscription.deleted`.
+4. Optional: enable the Customer Portal / Smart Retries for failed payments (the app gives a 7-day grace after `invoice.payment_failed`).
+
 Then subscribe/boost return `{ mode: "stripe", checkoutUrl }` — the SPA redirects to Checkout.  
-`POST /billing/webhook` on `checkout.session.completed` updates subscription/boost flags, and `invoice.paid` moves the subscription renewal date forward. If `STRIPE_WEBHOOK_SECRET` is unset, the webhook **loose-parses** JSON (local testing only).
+The plan uses Checkout in **subscription** mode (metadata `doctorId`, `plan`, exequátur fields; `subscription_data.metadata` `{ doctorId, plan }`), the boost uses **payment** mode. `POST /billing/webhook` on `checkout.session.completed` activates the plan + submits the verification, or credits the 72h boost; `invoice.paid` moves the renewal date forward and clears any grace; `invoice.payment_failed` sets `past_due` with a 7-day grace. If `STRIPE_WEBHOOK_SECRET` is unset, the webhook **loose-parses** JSON (local testing only).
 
-`customer.subscription.updated` syncs status (`active`/`trialing` → active, `past_due`/`unpaid` → past_due, `canceled` → canceled), `cancel_at_period_end` / `cancel_at` and the period end, so cancels from the Stripe Dashboard or portal show up too. `customer.subscription.deleted` sets `canceled` (profile hidden). Events for a subscription that already ended, for a duplicate subscription, or older than the last applied one are ignored. Enable these two events on the webhook endpoint.
+`customer.subscription.updated` syncs status (`active`/`trialing` → active, `past_due` → past_due with grace, `unpaid` → past_due with no grace, `canceled` → canceled), the plan interval (month/year), `cancel_at_period_end` / `cancel_at` and the period end, so changes from the Stripe Dashboard or portal show up too. `customer.subscription.deleted` sets `canceled` (profile hidden). Events for a subscription that already ended, for a duplicate subscription, or older than the last applied one are ignored.
 
-The webhook is idempotent: a redelivered event id, or the same checkout session under a new event id, is ignored (`webhook.duplicate_ignored` / `checkout.session.completed.duplicate_ignored`). Unpaid sessions are ignored. If two Checkout sessions were opened before either was paid and both complete, a second boost adds 24h after the current expiry, and a second subscription is logged as `checkout.session.completed.duplicate_subscription` for a manual refund (the original is kept).
+The webhook is idempotent: a redelivered event id, or the same checkout session under a new event id, is ignored (`webhook.duplicate_ignored` / `checkout.session.completed.duplicate_ignored`). Unpaid sessions are ignored. If two Checkout sessions were opened before either was paid and both complete, a second boost adds 72h after the current expiry, and a second subscription is logged as `checkout.session.completed.duplicate_subscription` for a manual refund (the original is kept).
 
 ### Verify auth + fake billing
 
@@ -368,8 +409,8 @@ TOKEN=$(curl -s -X POST http://localhost:3001/auth/doctor/login   -H 'Content-Ty
 # Protected route
 curl -s http://localhost:3001/doctors/me/bookings -H "Authorization: Bearer $TOKEN"
 
-# Fake subscribe + boost
-curl -s -X POST http://localhost:3001/billing/subscribe -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{}'
+# Fake plan + boost (seeded demo doctors already have a plan → 409; use a newly registered doctor)
+curl -s -X POST http://localhost:3001/billing/subscribe -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"plan":"yearly","exequaturNumber":"12345","specialtyId":"spec-general"}'
 curl -s -X POST http://localhost:3001/billing/boost -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{}'
 ```
 
@@ -490,8 +531,10 @@ After DNS propagates, set API `FRONTEND_URL` to the canonical SPA origin (e.g. `
 | `BILLING_MODE` | Optional | `fake` (default if no Stripe key) or `stripe` |
 | `STRIPE_SECRET_KEY` | Stripe | Live/test secret key |
 | `STRIPE_WEBHOOK_SECRET` | Stripe | Webhook signing secret |
-| `STRIPE_PRICE_MONTHLY` | Stripe | Price id for subscription |
-| `STRIPE_PRICE_BOOST` | Stripe | Price id for boost |
+| `STRIPE_PRICE_PLAN_MONTHLY` | Stripe (optional) | Price id, RD$500/month (else lookup_key `plan_monthly_dop_500`) |
+| `STRIPE_PRICE_PLAN_YEARLY` | Stripe (optional) | Price id, RD$5,400/year (else lookup_key `plan_yearly_dop_5400`) |
+| `STRIPE_PRICE_BOOST_3D` | Stripe (optional) | Price id, RD$500 one-time (else lookup_key `boost_3d_dop_500`) |
+| `STRIPE_AUTO_CREATE_PRICES` | Stripe (optional) | `false` = never auto-create missing Prices |
 | `SLOT_LENGTH_MINUTES` | Optional | Default `30` |
 | `S3_*` | Optional | Photo storage when wired |
 | `GOOGLE_CLIENT_ID` | Calendar | OAuth 2.0 client ID (Google Cloud Console) |

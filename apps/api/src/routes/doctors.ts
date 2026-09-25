@@ -49,7 +49,7 @@ import {
 } from "../data/slotStore";
 import { DEFAULT_GENERATE_DAYS, SLOT_LENGTH_MINUTES } from "../services/constants";
 import { isBoostActive, sortDoctorsByBoostFairness } from "../services/boostFairness";
-import { requireDoctorAuth } from "../middleware/auth";
+import { extractBearer, requireDoctorAuth, verifyToken } from "../middleware/auth";
 import {
   doctorHasLoginIpMatch,
   getClientIp,
@@ -760,27 +760,67 @@ doctorsRouter.post("/me/slots/generate", requireDoctorAuth, async (req, res) => 
 });
 
 
+/**
+ * Public doctor routes only serve doctors with an active plan (item 20). An existing
+ * doctor without one is "inactive": 404 PROFILE_INACTIVE (the web shows "Perfil no
+ * disponible"); a missing id stays 404 DOCTOR_NOT_FOUND.
+ */
 function requirePublicDoctor(id: string, res: import("express").Response) {
   const doc = getDoctor(id);
-  if (!doc || !isPubliclyListed(doc)) {
+  if (!doc) {
     res.status(404).json({ error: "Doctor not found", code: "DOCTOR_NOT_FOUND" });
+    return null;
+  }
+  if (!isPubliclyListed(doc)) {
+    res.status(404).json({
+      error: "Perfil no disponible. / Profile not available.",
+      code: "PROFILE_INACTIVE",
+    });
     return null;
   }
   return doc;
 }
 
+/** The doctor themselves (or an admin) may still view an inactive profile. */
+function viewerCanSeeInactive(req: import("express").Request, doctorId: string): boolean {
+  const token = extractBearer(req);
+  if (!token) return false;
+  try {
+    const payload = verifyToken(token);
+    return payload.role === "admin" || (payload.role === "doctor" && payload.sub === doctorId);
+  } catch {
+    return false;
+  }
+}
+
+/** Profile/locations/reviews: public doctors, plus the owner's own inactive profile. */
+function requireViewableDoctor(req: import("express").Request, res: import("express").Response) {
+  const doc = getDoctor(req.params.id);
+  if (doc && !isPubliclyListed(doc) && viewerCanSeeInactive(req, doc.id)) {
+    return { doc, inactive: true };
+  }
+  const pub = requirePublicDoctor(req.params.id, res);
+  return pub ? { doc: pub, inactive: false } : null;
+}
+
 doctorsRouter.get("/:id", (req, res) => {
-  const doc = requirePublicDoctor(req.params.id, res);
-  if (!doc) return;
+  const found = requireViewableDoctor(req, res);
+  if (!found) return;
+  const { doc, inactive } = found;
   const doctorReviews = approvedReviews(doc.id);
   const tagCounts = countReviewTags(doctorReviews);
   const featuredTags = featuredReviewTags(doctorReviews);
-  res.json({ ...withLocationLabel(doc), tagCounts, featuredTags });
+  res.json({
+    ...withLocationLabel(doc),
+    tagCounts,
+    featuredTags,
+    ...(inactive ? { inactive: true } : {}),
+  });
 });
 
 doctorsRouter.get("/:id/locations", (req, res) => {
-  const doc = requirePublicDoctor(req.params.id, res);
-  if (!doc) return;
+  const found = requireViewableDoctor(req, res);
+  if (!found) return;
   res.json(getLocationsForDoctor(req.params.id));
 });
 
@@ -803,8 +843,8 @@ doctorsRouter.get("/:id/slots", async (req, res) => {
 });
 
 doctorsRouter.get("/:id/reviews", (req, res) => {
-  const doc = requirePublicDoctor(req.params.id, res);
-  if (!doc) return;
+  const found = requireViewableDoctor(req, res);
+  if (!found) return;
   res.json(
     approvedReviews(req.params.id).map((r) =>
       toPublicReview(r as unknown as Record<string, unknown>)
