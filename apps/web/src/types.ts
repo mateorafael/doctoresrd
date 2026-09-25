@@ -147,6 +147,8 @@ export type ApiErrorBody = {
   code?: BookingErrorCode | string;
   /** Offending list index for list validation errors (e.g. education rows). */
   index?: number;
+  /** Offending field for single-field validation errors (e.g. INVALID_URL). */
+  field?: string;
 };
 
 export type SlotGenerateResult = {

@@ -102,6 +102,9 @@ export const dict = {
     labelWebsite: "Sitio web",
     labelPublications: "Publicaciones",
     labelInstagram: "Instagram",
+    urlHint: "No hace falta escribir https:// ni www: basta con miclinica.com.",
+    urlErrWebsite: "Enlace inválido: escribe una dirección como miclinica.com, sin espacios.",
+    urlErrInstagram: "Instagram inválido: escribe tu usuario (@usuario) o el enlace instagram.com/usuario, sin espacios.",
 
     photoUrl: "Foto",
     uploadPhoto: "Subir foto",
@@ -511,6 +514,9 @@ export const dict = {
     labelWebsite: "Website",
     labelPublications: "Publications",
     labelInstagram: "Instagram",
+    urlHint: "No need to type https:// or www: just miclinica.com.",
+    urlErrWebsite: "Invalid link: enter an address like miclinica.com, without spaces.",
+    urlErrInstagram: "Invalid Instagram: enter your username (@username) or the link instagram.com/username, without spaces.",
 
     photoUrl: "Photo",
     uploadPhoto: "Upload photo",

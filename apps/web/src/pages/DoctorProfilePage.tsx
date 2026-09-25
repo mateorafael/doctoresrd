@@ -13,7 +13,7 @@ import { formatTime } from "../utils/formatTime";
 import { mapsEmbedUrl, mapsSearchUrl } from "../utils/maps";
 import { languageLabel, sanitizeLanguageList } from "../utils/languagesCatalog";
 import { doctorSpecialtyLine } from "../utils/specialtyLabels";
-import { hrefForUrl } from "../utils/urls";
+import { ProfileLinks } from "../components/ProfileLinks";
 import { coerceEducation } from "../utils/education";
 
 const DAY_KEYS: DictKey[] = [
@@ -231,9 +231,6 @@ export function DoctorProfilePage() {
     );
   }
 
-  const website = hrefForUrl(doctor.websiteUrl);
-  const publications = hrefForUrl(doctor.publicationsUrl);
-  const instagram = hrefForUrl(doctor.instagramUrl);
   const embedSrc = activeLoc ? mapsEmbedUrl(activeLoc) : "";
   const mapsHref = activeLoc ? mapsSearchUrl(activeLoc) : "";
   const locationHours = doctor.hours.filter((h) =>
@@ -306,31 +303,11 @@ export function DoctorProfilePage() {
                     ))}
                   </ul>
                 ) : null}
-                {(website || publications || instagram) && (
-                  <ul className="profile-links li-links">
-                    {website ? (
-                      <li>
-                        <a href={website} target="_blank" rel="noopener noreferrer">
-                          {t("labelWebsite")}
-                        </a>
-                      </li>
-                    ) : null}
-                    {publications ? (
-                      <li>
-                        <a href={publications} target="_blank" rel="noopener noreferrer">
-                          {t("labelPublications")}
-                        </a>
-                      </li>
-                    ) : null}
-                    {instagram ? (
-                      <li>
-                        <a href={instagram} target="_blank" rel="noopener noreferrer">
-                          {t("labelInstagram")}
-                        </a>
-                      </li>
-                    ) : null}
-                  </ul>
-                )}
+                <ProfileLinks
+                  websiteUrl={doctor.websiteUrl}
+                  publicationsUrl={doctor.publicationsUrl}
+                  instagramUrl={doctor.instagramUrl}
+                />
               </div>
             </div>
           </header>

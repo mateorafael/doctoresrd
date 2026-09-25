@@ -1,5 +1,7 @@
 import {
-  normalizeOptionalUrl,
+  PROFILE_URL_FIELDS,
+  normalizeProfileUrlField,
+  type ProfileUrlField,
   countReviewTags,
   featuredReviewTags,
   doctorSpeaksLanguage,
@@ -70,6 +72,17 @@ function educationErrorMessage(code: EducationErrorCode, index?: number): string
       return `Formación: el año de inicio no puede ser posterior al año de fin${row}`;
     default:
       return "Formación inválida";
+  }
+}
+
+function profileUrlErrorMessage(field: ProfileUrlField): string {
+  switch (field) {
+    case "instagramUrl":
+      return "Instagram inválido: escribe tu usuario (@usuario) o el enlace instagram.com/usuario, sin espacios";
+    case "publicationsUrl":
+      return "Enlace de publicaciones inválido: escribe una dirección como pubmed.ncbi.nlm.nih.gov/..., sin espacios";
+    default:
+      return "Sitio web inválido: escribe una dirección como miclinica.com, sin espacios";
   }
 }
 
@@ -322,6 +335,21 @@ doctorsRouter.post("/me/profile", requireDoctorAuth, (req, res) => {
     }
     nextEducation = parsedEdu.value;
   }
+  // Profile links: "miclinica.com" → "https://www.miclinica.com", "@usuario" → Instagram URL.
+  const nextUrls: Partial<Record<ProfileUrlField, string | undefined>> = {};
+  for (const key of PROFILE_URL_FIELDS) {
+    if (!(key in updates)) continue;
+    const parsedUrl = normalizeProfileUrlField(key, updates[key]);
+    if (!parsedUrl.ok) {
+      res.status(400).json({
+        error: profileUrlErrorMessage(key),
+        code: parsedUrl.code,
+        field: key,
+      });
+      return;
+    }
+    nextUrls[key] = parsedUrl.value;
+  }
   if (typeof updates.name === "string") doc.name = updates.name.trim();
   if (typeof updates.city === "string") doc.city = updates.city.trim();
   if (typeof updates.bio === "string") doc.bio = updates.bio;
@@ -390,17 +418,8 @@ doctorsRouter.post("/me/profile", requireDoctorAuth, (req, res) => {
       closeTime: String(h.closeTime ?? "17:00"),
     }));
   }
-  const urlFields = ["websiteUrl", "publicationsUrl", "instagramUrl"] as const;
-  try {
-    for (const key of urlFields) {
-      if (key in updates) {
-        const normalized = normalizeOptionalUrl(updates[key]);
-        doc[key] = normalized;
-      }
-    }
-  } catch {
-    res.status(400).json({ error: "Invalid URL", code: "INVALID_URL" });
-    return;
+  for (const [key, value] of Object.entries(nextUrls) as [ProfileUrlField, string | undefined][]) {
+    doc[key] = value;
   }
   res.json(doc);
 });

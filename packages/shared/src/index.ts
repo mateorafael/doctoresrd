@@ -1,6 +1,7 @@
 /** Shared types and utilities for DoctoresRD monorepo. */
 import type { Gender } from "./gender";
 import type { EducationEntry } from "./education";
+import { normalizeProfileUrl, profileLinkHref } from "./profileUrls";
 
 export const APP_NAME = "DoctoresRD" as const;
 
@@ -240,40 +241,20 @@ export type BookingErrorCode =
   | "SLOT_BLOCKED"
   | "DOCTOR_NOT_FOUND";
 
-/** Normalize optional URL: trim, prepend https:// if no scheme; empty -> undefined. Throws on invalid. */
+/**
+ * @deprecated Use normalizeProfileUrl / profileLinkHref (profileUrls.ts).
+ * Kept as a thin wrapper: returns the normalized URL; throws INVALID_URL on invalid input.
+ */
 export function normalizeOptionalUrl(raw: unknown): string | undefined {
-  if (raw === undefined || raw === null) return undefined;
-  if (typeof raw !== "string") {
-    throw new Error("INVALID_URL");
-  }
-  const trimmed = raw.trim();
-  if (!trimmed) return undefined;
-  const withScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)
-    ? trimmed
-    : `https://${trimmed}`;
-  let u: URL;
-  try {
-    u = new URL(withScheme);
-  } catch {
-    throw new Error("INVALID_URL");
-  }
-  if (u.protocol !== "http:" && u.protocol !== "https:") {
-    throw new Error("INVALID_URL");
-  }
-  return u.toString();
+  const r = normalizeProfileUrl(raw);
+  if (!r.ok) throw new Error("INVALID_URL");
+  return r.value;
 }
 
-/** Safe display href: prepend https:// if missing scheme; returns null if empty/invalid. */
+/** @deprecated Use profileLinkHref. */
 export function hrefForUrl(raw: string | undefined | null): string | null {
-  if (!raw || !String(raw).trim()) return null;
-  try {
-    return normalizeOptionalUrl(raw) ?? null;
-  } catch {
-    const t = String(raw).trim();
-    return /^https?:\/\//i.test(t) ? t : `https://${t}`;
-  }
+  return profileLinkHref(raw);
 }
-
 
 export { SPECIALTY_CATALOG, findSpecialty, findSubspecialty, countSubspecialties } from "./specialtiesCatalog";
 export {
@@ -338,3 +319,20 @@ export {
   coerceEducation,
 } from "./education";
 export type { EducationEntry, EducationErrorCode, ParseEducationResult } from "./education";
+export {
+  PROFILE_URL_FIELDS,
+  PROFILE_URL_MAX_LENGTH,
+  profileUrlKind,
+  isBareDomain,
+  normalizeProfileUrl,
+  normalizeProfileUrlField,
+  profileLinkHref,
+  profileUrlInputText,
+  hasExplicitScheme,
+} from "./profileUrls";
+export type {
+  ProfileUrlField,
+  ProfileUrlKind,
+  ProfileUrlErrorCode,
+  NormalizeProfileUrlResult,
+} from "./profileUrls";
