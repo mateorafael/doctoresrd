@@ -3,7 +3,9 @@
 # Build context: repo root.  docker build -t doctoresrd-api .
 # Migrations are NOT run at startup; run them as a separate step, e.g.
 #   npx prisma migrate deploy --schema apps/api/prisma/schema.prisma
-# and (optionally) the seed: node apps/api/dist-seed/seed.js
+# then the seed (specialties catalog only; demo doctors need SEED_DEMO=true and
+# are refused in production): node apps/api/dist/scripts/seed.js
+# Remove old demo rows: node apps/api/dist/scripts/removeDemoData.js [--apply]
 
 ARG NODE_VERSION=20
 
@@ -21,10 +23,6 @@ COPY packages/shared packages/shared
 COPY apps/api apps/api
 # shared build + prisma generate + api tsc (same as the Railway build)
 RUN npm run build:railway
-# Compile the seed script so it can run in the container without tsx:
-#   node apps/api/dist-seed/seed.js   (e.g. via `insta compute exec api -- ...`)
-RUN cd apps/api && npx tsc prisma/seed.ts --outDir dist-seed --module commonjs --target ES2020 \
-      --esModuleInterop --skipLibCheck --strict
 
 # ---- runtime: production deps only + compiled output ----
 FROM node:${NODE_VERSION}-bookworm-slim AS runtime
@@ -42,7 +40,6 @@ RUN npm ci -w @doctoresrd/shared -w @doctoresrd/api --include-workspace-root --o
   && npm cache clean --force
 COPY --from=build /app/packages/shared/dist packages/shared/dist
 COPY --from=build /app/apps/api/dist apps/api/dist
-COPY --from=build /app/apps/api/dist-seed apps/api/dist-seed
 COPY apps/api/prisma apps/api/prisma
 # Generate the Prisma client for this image's platform (prisma CLI is a prod dep).
 RUN npm run db:generate -w @doctoresrd/api \

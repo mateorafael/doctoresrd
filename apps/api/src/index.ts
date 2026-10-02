@@ -12,6 +12,7 @@ import { getGeocodeService } from "./services/geocoding/service";
 import { getGoogleCalendarMode, getMissingGoogleEnv } from "./services/googleCalendar";
 import { getMailMode, getMissingMailEnv } from "./services/mail";
 import { lapseEndedSubscriptions } from "./services/subscriptionLifecycle";
+import { getDataBackend, initDataBackend } from "./data/persistence";
 
 ensureAuthSeeded();
 
@@ -35,36 +36,50 @@ process.on("uncaughtException", (err) => {
   setTimeout(() => process.exit(1), 200).unref();
 });
 
-const app = createApp();
-
 // Sweep periodically so lapses / expired boosts are recorded even without traffic.
 setInterval(() => {
   lapseEndedSubscriptions();
   expireEndedBoosts();
+  getDataBackend().scheduleFlush(0);
 }, 60_000).unref();
 
 // Event log retention (DB mode only): prune events older than 90 days, daily.
 void pruneOldEvents();
 setInterval(() => void pruneOldEvents(), 24 * 60 * 60 * 1000).unref();
 
-app.listen(PORT, () => {
-  const gcal = getGoogleCalendarMode();
-  const mail = getMailMode();
-  const v = getVersionInfo();
-  logger.info(
-    {
-      port: PORT,
-      version: v.version,
-      dataMode: v.dataMode,
-      useFakeData,
-      billingMode: getBillingMode(),
-      corsOrigins: getAllowedCorsOrigins(),
-      googleCalendar: gcal,
-      googleCalendarMissingEnv: gcal === "configured" ? [] : getMissingGoogleEnv(),
-      geocoder: getGeocodeService().providerName,
-      mail,
-      mailMissingEnv: mail === "configured" ? [] : getMissingMailEnv(),
-    },
-    `API listening on http://localhost:${PORT} (version ${v.version}, ${v.dataMode} data)`
-  );
-});
+async function main(): Promise<void> {
+  // Database mode: load every store from Postgres before serving any request.
+  // If the database is unreachable, exit so the platform restarts us (never
+  // serve an empty site).
+  try {
+    await initDataBackend();
+  } catch (err) {
+    logger.fatal({ err: { message: (err as Error)?.message } }, "could not load data from the database; exiting");
+    setTimeout(() => process.exit(1), 200).unref();
+    return;
+  }
+  const app = createApp();
+  app.listen(PORT, () => {
+    const gcal = getGoogleCalendarMode();
+    const mail = getMailMode();
+    const v = getVersionInfo();
+    logger.info(
+      {
+        port: PORT,
+        version: v.version,
+        dataMode: v.dataMode,
+        useFakeData,
+        billingMode: getBillingMode(),
+        corsOrigins: getAllowedCorsOrigins(),
+        googleCalendar: gcal,
+        googleCalendarMissingEnv: gcal === "configured" ? [] : getMissingGoogleEnv(),
+        geocoder: getGeocodeService().providerName,
+        mail,
+        mailMissingEnv: mail === "configured" ? [] : getMissingMailEnv(),
+      },
+      `API listening on http://localhost:${PORT} (version ${v.version}, ${v.dataMode} data)`
+    );
+  });
+}
+
+void main();

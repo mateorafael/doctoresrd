@@ -2,8 +2,8 @@ import { PrismaClient } from "@prisma/client";
 
 /**
  * Shared Prisma client for the API.
- * Routes still use fake in-memory data when USE_FAKE_DATA=true (default).
- * Set USE_FAKE_DATA=false once Step 10 wires real queries.
+ * USE_FAKE_DATA=true (default): in-memory demo data, Prisma unused (except nothing).
+ * USE_FAKE_DATA=false: every store is persisted through data/persistence (Step 16).
  */
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
@@ -20,6 +20,5 @@ if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prisma;
 }
 
-/** Default true so stub routes keep working without a live DB. */
-export const useFakeData =
-  (process.env.USE_FAKE_DATA ?? "true").toLowerCase() !== "false";
+/** Default true so tests / local dev work without a live DB (see config/dataMode). */
+export { useFakeData } from "../config/dataMode";

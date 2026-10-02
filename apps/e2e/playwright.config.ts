@@ -4,7 +4,8 @@ import { API_PORT, API_URL, WEB_PORT, WEB_URL } from "./support/env";
 /**
  * DoctoresRD end-to-end test pack.
  *
- * Starts the API (in-memory fake data, fake billing, no email/Stripe/Google) and
+ * Starts the API (in-memory fake data — or Postgres when E2E_DATABASE_URL is set —
+ * fake billing, no email/Stripe/Google) and
  * a production build of the web app (vite preview) on local ports, then runs:
  *   - project "flows":  tests/*.spec.ts (core user journeys)
  *   - project "mobile": the existing check:mobile overflow script (360…1280px)
@@ -13,6 +14,12 @@ import { API_PORT, API_URL, WEB_PORT, WEB_URL } from "./support/env";
  * Chrome by default (E2E_CHROME_CHANNEL="" → Playwright's bundled Chromium).
  */
 const CI = Boolean(process.env.CI);
+/**
+ * Database mode (Step 16): E2E_DATABASE_URL = a migrated Postgres seeded with
+ * `SEED_DEMO=true node ../api/dist/scripts/seed.js`. The API then runs with
+ * USE_FAKE_DATA=false and the same demo data lives in Postgres.
+ */
+const DB_URL = process.env.E2E_DATABASE_URL?.trim() || "";
 const channel = process.env.E2E_CHROME_CHANNEL ?? "chrome";
 
 export default defineConfig({
@@ -55,7 +62,7 @@ export default defineConfig({
       env: {
         PORT: String(API_PORT),
         NODE_ENV: "test",
-        USE_FAKE_DATA: "true",
+        USE_FAKE_DATA: DB_URL ? "false" : "true",
         BILLING_MODE: "fake",
         FRONTEND_URL: WEB_URL,
         CORS_ORIGINS: `${WEB_URL},http://localhost:${WEB_PORT}`,
@@ -69,7 +76,7 @@ export default defineConfig({
         MAIL_FROM: "",
         GOOGLE_CLIENT_ID: "",
         GOOGLE_CLIENT_SECRET: "",
-        DATABASE_URL: "",
+        DATABASE_URL: DB_URL,
         GIT_COMMIT_SHA: process.env.GITHUB_SHA ?? "e2e-local",
       },
     },

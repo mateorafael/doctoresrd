@@ -125,6 +125,25 @@ export function clearBookingEventId(bookingId: string): void {
   bookingEventIds.delete(bookingId);
 }
 
+/** Persistence hooks (DB mode). */
+export function listCalendarConnections(): CalendarConnection[] {
+  return [...connections.values()];
+}
+
+export function listBookingEventIds(): Array<[string, { doctorId: string; eventId: string; fake?: boolean }]> {
+  return [...bookingEventIds.entries()];
+}
+
+export function replaceCalendarState(input: {
+  connections: CalendarConnection[];
+  bookingEvents: Array<[string, { doctorId: string; eventId: string; fake?: boolean }]>;
+}): void {
+  connections.clear();
+  for (const c of input.connections) connections.set(c.doctorId, c);
+  bookingEventIds.clear();
+  for (const [k, v] of input.bookingEvents) bookingEventIds.set(k, v);
+}
+
 /** Test helper — wipe all connections/states. */
 export function resetCalendarStoreForTests(): void {
   connections.clear();

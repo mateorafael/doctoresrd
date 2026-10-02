@@ -187,7 +187,11 @@ function rowToEvent(row: Record<string, unknown>): AppEvent {
 export class PrismaEventRepository implements EventRepository {
   readonly storage = "database" as const;
   readonly fallback = new MemoryEventRepository();
-  constructor(private readonly table: EventLogDelegate) {}
+  constructor(
+    private readonly table: EventLogDelegate,
+    /** Ids of events whose details JSON contains `q` (case-insensitive), e.g. a booking id. */
+    private readonly searchDetails?: (q: string) => Promise<string[]>
+  ) {}
 
   async insert(event: AppEvent): Promise<void> {
     this.fallback.insertSync(event);
@@ -212,7 +216,7 @@ export class PrismaEventRepository implements EventRepository {
     }
   }
 
-  private where(f: EventQuery): Record<string, unknown> {
+  private async where(f: EventQuery): Promise<Record<string, unknown>> {
     const where: Record<string, unknown> = {};
     if (f.levels?.length) where.level = { in: f.levels };
     if (f.type) where.type = f.type.endsWith(".") ? { startsWith: f.type } : f.type;
@@ -229,6 +233,10 @@ export class PrismaEventRepository implements EventRepository {
         { doctorId: { contains: f.q } },
         { actorId: { contains: f.q } },
       ];
+      if (this.searchDetails) {
+        const ids = await this.searchDetails(f.q);
+        if (ids.length) (where.OR as unknown[]).push({ id: { in: ids } });
+      }
     }
     return where;
   }
@@ -236,7 +244,7 @@ export class PrismaEventRepository implements EventRepository {
   async query(filter: EventQuery): Promise<AdminEventsPage> {
     const { page, pageSize } = normalizePaging(filter);
     try {
-      const where = this.where(filter);
+      const where = await this.where(filter);
       const [rows, total] = await Promise.all([
         this.table.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * pageSize, take: pageSize }),
         this.table.count({ where }),
@@ -280,8 +288,14 @@ function createDefaultRepository(): EventRepository {
   if (useFake) return new MemoryEventRepository();
   // Lazy: only DB mode needs the generated Prisma client.
   // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const { prisma } = require("../db/prisma") as { prisma: { eventLog: EventLogDelegate } };
-  return new PrismaEventRepository(prisma.eventLog);
+  const { prisma } = require("../db/prisma") as typeof import("../db/prisma");
+  return new PrismaEventRepository(prisma.eventLog as unknown as EventLogDelegate, async (q) => {
+    // Same as the memory search: also match inside the details JSON (booking ids…).
+    const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const rows = await prisma.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "event_logs" WHERE "details"::text ILIKE ${like} ORDER BY "createdAt" DESC LIMIT 500`;
+    return rows.map((r) => r.id);
+  });
 }
 
 export function getEventRepository(): EventRepository {
