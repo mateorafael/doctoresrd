@@ -9,6 +9,9 @@
 #   npm run db:migrate
 
 [build]
+# Keep Nixpacks. Note Railway always builds with a Dockerfile at the repo root
+# when one exists (even with this setting), so the InstaCloud Dockerfile lives in
+# deploy/instacloud/ and must NOT be moved to the root while Railway serves prod.
 builder = "NIXPACKS"
 buildCommand = "npm install && npm run build -w @doctoresrd/shared && npm run db:generate -w @doctoresrd/api && npm run build -w @doctoresrd/api"
 
