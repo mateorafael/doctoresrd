@@ -9,7 +9,7 @@ import { api, ApiError } from "../api/client";
 import { LanguageCombobox } from "../components/LanguageCombobox";
 import { StatusMessage } from "../components/StatusMessage";
 import { useI18n } from "../i18n/context";
-import type { DoctorSummary, Gender, Specialty } from "../types";
+import type { Gender, PublicDoctorSummary, Specialty } from "../types";
 import { resolveUserLocation } from "../utils/geolocation";
 import {
   radiusMilesForApi,
@@ -21,7 +21,7 @@ import { PHONE_QUERY } from "../utils/useMediaQuery";
 export function HomePage() {
   const { t, lang } = useI18n();
   const [specialties, setSpecialties] = useState<Specialty[]>([]);
-  const [doctors, setDoctors] = useState<DoctorSummary[] | null>(null);
+  const [doctors, setDoctors] = useState<PublicDoctorSummary[] | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

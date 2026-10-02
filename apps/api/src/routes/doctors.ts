@@ -23,6 +23,7 @@ import {
   isValidInstant,
   sortBookingsForList,
   toDrWallClock,
+  toPublicDoctor,
 } from "@doctoresrd/shared";
 import { Router } from "express";
 import {
@@ -237,7 +238,7 @@ doctorsRouter.get("/", (req, res) => {
   });
 
   // Card place label: nearest consultorio when searching by location, else primary.
-  res.json(sorted.map((d) => toSummary(d, d.nearestLocationId)));
+  res.json(sorted.map((d) => toPublicDoctor(toSummary(d, d.nearestLocationId))));
 });
 
 // Protected /me/* routes (Bearer JWT required)
@@ -796,8 +797,12 @@ doctorsRouter.get("/:id", (req, res) => {
   const doctorReviews = approvedReviews(doc.id);
   const tagCounts = countReviewTags(doctorReviews);
   const featuredTags = featuredReviewTags(doctorReviews);
+  // Private fields (email, exequátur request, …) only for the owner or an admin.
+  const profile = viewerCanSeeInactive(req, doc.id)
+    ? withLocationLabel(doc)
+    : toPublicDoctor(withLocationLabel(doc));
   res.json({
-    ...withLocationLabel(doc),
+    ...profile,
     tagCounts,
     featuredTags,
     ...(inactive ? { inactive: true } : {}),

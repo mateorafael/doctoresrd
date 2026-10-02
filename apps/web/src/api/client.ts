@@ -16,6 +16,7 @@ import type { PracticeLocation,
   DoctorProfile,
   DoctorSearchParams,
   DoctorSummary,
+  PublicDoctorSummary,
   Review,
   Slot,
   SlotGenerateResult,
@@ -179,7 +180,7 @@ export const api = {
   getSpecialties: () => request<Specialty[]>("/specialties"),
 
   searchDoctors: (params: DoctorSearchParams) =>
-    request<DoctorSummary[]>(
+    request<PublicDoctorSummary[]>(
       `/doctors${qs({
         q: params.q ?? params.name,
         specialty: params.specialty,

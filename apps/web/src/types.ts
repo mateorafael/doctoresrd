@@ -71,6 +71,16 @@ export type DoctorSummary = {
   licenseVerifiedUntil?: string | null;
 };
 
+/**
+ * Doctor card from public search. The API strips private fields (email,
+ * exequátur request) from public responses; they only come back from
+ * authenticated `/doctors/me`, auth responses and admin views.
+ */
+export type PublicDoctorSummary = Omit<
+  DoctorSummary,
+  "email" | "exequaturNumber" | "exequaturSpecialtyId"
+>;
+
 export type FeaturedTag = {
   id: string;
   count: number;
