@@ -24,7 +24,11 @@ function isFakeDataEnabled(): boolean {
   return (process.env.USE_FAKE_DATA ?? "true").toLowerCase() !== "false";
 }
 
-/** True on Railway / production builds (never simulate Google there by default). */
+/**
+ * True on any deployed build (never simulate Google there by default).
+ * NODE_ENV=production is enough (InstaCloud, Docker); RAILWAY_* vars are a
+ * fallback for Railway services that don't set NODE_ENV.
+ */
 function isDeployedEnvironment(): boolean {
   return (
     process.env.NODE_ENV === "production" ||
