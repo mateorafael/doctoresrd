@@ -28,3 +28,10 @@ logs/
 # local
 tmp/
 .turbo/
+
+# end-to-end tests (apps/e2e)
+dist-e2e/
+apps/e2e/test-results/
+apps/e2e/test-results-smoke/
+apps/e2e/playwright-report/
+apps/e2e/playwright-report-smoke/

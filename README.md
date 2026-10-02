@@ -1,8 +1,15 @@
 # DoctoresRD.com
 
+[![CI](https://github.com/mateorafael/doctoresrd/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mateorafael/doctoresrd/actions/workflows/ci.yml)
+[![Smoke (producción)](https://github.com/mateorafael/doctoresrd/actions/workflows/smoke.yml/badge.svg)](https://github.com/mateorafael/doctoresrd/actions/workflows/smoke.yml)
+
 Doctor discovery and booking for the Dominican Republic (ZocDoc-style).
 
 Private repository. Spanish primary UI with English toggle.
+
+## Tests & CI
+
+See **[TESTING.md](TESTING.md)** (Spanish): what runs on every PR / push to `main`, how to read a failed check, and how to run everything locally (`npm test`, `npm run typecheck`, `npm run test:e2e`, `npm run check:mobile`, `npm run test:e2e:smoke`).
 
 ## Monorepo layout
 
@@ -12,7 +19,7 @@ Private repository. Spanish primary UI with English toggle.
 
 ## Prerequisites
 
-- Node.js 18+
+- Node.js 20 (see `.nvmrc`; 18+ still works)
 - npm 9+ (workspaces)
 
 ## Setup
