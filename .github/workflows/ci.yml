@@ -1,0 +1,132 @@
+# CI: runs on every pull request and every push to main.
+# Two jobs in parallel (to keep Actions minutes low, no matrix):
+#   1. checks — build, typecheck, API + web unit tests (incl. time-zone runs), Prisma migrations on Postgres 16
+#   2. e2e    — Playwright end-to-end flows + mobile layout check against a local API (fake data) and built web
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Build, typecheck, unit tests y Prisma
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: drd_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+
+      - name: Build (shared, Prisma client, API, web)
+        run: npm run build
+
+      - name: Typecheck
+        run: npm run typecheck -w @doctoresrd/shared -w @doctoresrd/api -w @doctoresrd/web -w @doctoresrd/e2e
+
+      - name: API tests (incl. TZ=Asia/Tokyo y America/Los_Angeles)
+        run: npm run test -w @doctoresrd/api
+
+      - name: Web tests (incl. TZ=Asia/Tokyo y America/Los_Angeles)
+        run: npm run test -w @doctoresrd/web
+
+      - name: Prisma — validate schema
+        working-directory: apps/api
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/drd_ci
+        run: npx prisma validate
+
+      - name: Prisma — apply all migrations from zero (postgres:16)
+        working-directory: apps/api
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/drd_ci
+        run: npx prisma migrate deploy
+
+      - name: Prisma — migrations match schema.prisma (no drift)
+        working-directory: apps/api
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/drd_ci
+        run: |
+          psql "postgresql://postgres:postgres@localhost:5432/postgres" -c "CREATE DATABASE drd_shadow" >/dev/null
+          # 1) migration history vs schema (shadow DB replays every migration)
+          npx prisma migrate diff \
+            --from-migrations prisma/migrations \
+            --to-schema-datamodel prisma/schema.prisma \
+            --shadow-database-url postgresql://postgres:postgres@localhost:5432/drd_shadow \
+            --exit-code
+          # 2) the database we just migrated vs schema
+          npx prisma migrate diff \
+            --from-url "$DATABASE_URL" \
+            --to-schema-datamodel prisma/schema.prisma \
+            --exit-code
+
+      - name: Prisma — seed runs on the migrated database
+        working-directory: apps/api
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/drd_ci
+        run: npm run db:seed
+
+  e2e:
+    name: E2E (Playwright) + móvil
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CI: "true"
+      E2E_API_PORT: "4311"
+      E2E_WEB_PORT: "4312"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+
+      - name: Build (shared, Prisma client, API)
+        # The web is built by Playwright (apps/web/dist-e2e) pointing at the local API.
+        run: npm run build:railway
+
+      - name: Chrome version (preinstalled on the runner, used via channel "chrome")
+        run: google-chrome --version
+
+      - name: E2E flows + mobile layout check (360/375/390/414/768/1280)
+        # Starts the API (USE_FAKE_DATA=true, BILLING_MODE=fake, no real keys) and a built web preview.
+        # External requests (maps, geocoding, fonts) are blocked inside the browser.
+        run: npx playwright test
+        working-directory: apps/e2e
+
+      - name: Upload Playwright report, traces and screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ github.run_attempt }}
+          path: |
+            apps/e2e/playwright-report/
+            apps/e2e/test-results/
+          retention-days: 7

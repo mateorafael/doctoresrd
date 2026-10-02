@@ -17,6 +17,7 @@
  *   SCREENSHOTS=dir save a full-page PNG for every route/width into dir
  *   AUDIT=1         also list small tap targets (< 40px) and inputs under 16px on phone widths
  *   UI_LANG=en      run with the English UI (default: Spanish)
+ *   OFFLINE=1       abort every request not going to BASE_URL/API_URL (map tiles, fonts…); used in CI
  * Exit code 1 when any route overflows at any width.
  */
 import { existsSync, mkdirSync } from "node:fs";
@@ -37,6 +38,8 @@ const SHOTS = process.env.SCREENSHOTS || "";
 const AUDIT = process.env.AUDIT === "1";
 const BOOK = process.env.BOOK === "1";
 const UI_LANG = process.env.UI_LANG === "en" ? "en" : "es";
+const OFFLINE = process.env.OFFLINE === "1";
+const ALLOWED_ORIGINS = [new URL(BASE).origin, new URL(API).origin];
 
 function chromePath() {
   if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
@@ -206,7 +209,7 @@ function scenarios(doctorId) {
         await p.locator(".admin-tab").nth(2).click();
         await settle(p);
         // Expand the newest event to check the details box (request id, JSON) fits too.
-        await p.locator(".event-row__head").first().click().catch(() => {});
+        await p.locator(".event-row__head").first().click({ timeout: 3000 }).catch(() => {}); // no events on a fresh API
         await p.waitForTimeout(200);
       },
     },
@@ -299,6 +302,19 @@ async function main() {
           /* storage unavailable */
         }
       }, UI_LANG);
+      if (OFFLINE) {
+        await ctx.route("**/*", (route) => {
+          const url = route.request().url();
+          if (url.startsWith("data:") || url.startsWith("blob:")) return route.continue();
+          let origin = "";
+          try {
+            origin = new URL(url).origin;
+          } catch {
+            /* unparsable url */
+          }
+          return ALLOWED_ORIGINS.includes(origin) ? route.continue() : route.abort();
+        });
+      }
       const page = await ctx.newPage();
       let row;
       try {

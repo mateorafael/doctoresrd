@@ -1,0 +1,89 @@
+import { defineConfig } from "@playwright/test";
+import { API_PORT, API_URL, WEB_PORT, WEB_URL } from "./support/env";
+
+/**
+ * DoctoresRD end-to-end test pack.
+ *
+ * Starts the API (in-memory fake data, fake billing, no email/Stripe/Google) and
+ * a production build of the web app (vite preview) on local ports, then runs:
+ *   - project "flows":  tests/*.spec.ts (core user journeys)
+ *   - project "mobile": the existing check:mobile overflow script (360…1280px)
+ *
+ * Needs `npm run build` first (API dist + shared). Uses the installed Google
+ * Chrome by default (E2E_CHROME_CHANNEL="" → Playwright's bundled Chromium).
+ */
+const CI = Boolean(process.env.CI);
+const channel = process.env.E2E_CHROME_CHANNEL ?? "chrome";
+
+export default defineConfig({
+  testDir: "./tests",
+  outputDir: "./test-results",
+  // One worker: every test talks to the same in-memory API, and the pack is small.
+  workers: 1,
+  fullyParallel: false,
+  forbidOnly: CI,
+  retries: CI ? 1 : 0,
+  timeout: 60_000,
+  expect: { timeout: 10_000 },
+  reporter: CI
+    ? [["list"], ["html", { open: "never", outputFolder: "playwright-report" }], ["github"]]
+    : [["list"], ["html", { open: "never", outputFolder: "playwright-report" }]],
+  use: {
+    baseURL: WEB_URL,
+    locale: "es-DO",
+    timezoneId: "America/Santo_Domingo",
+    actionTimeout: 15_000,
+    navigationTimeout: 20_000,
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
+    video: "off",
+    ...(channel ? { channel } : {}),
+  },
+  projects: [
+    { name: "flows", testIgnore: /mobile-layout\.spec\.ts/ },
+    { name: "mobile", testMatch: /mobile-layout\.spec\.ts/, timeout: 8 * 60_000 },
+  ],
+  webServer: [
+    {
+      name: "api",
+      command: "node ../api/dist/index.js",
+      url: `${API_URL}/health`,
+      reuseExistingServer: !CI,
+      timeout: 60_000,
+      stdout: "ignore",
+      stderr: "pipe",
+      env: {
+        PORT: String(API_PORT),
+        NODE_ENV: "test",
+        USE_FAKE_DATA: "true",
+        BILLING_MODE: "fake",
+        FRONTEND_URL: WEB_URL,
+        CORS_ORIGINS: `${WEB_URL},http://localhost:${WEB_PORT}`,
+        JWT_SECRET: "e2e-only-not-a-secret",
+        LOG_LEVEL: "warn",
+        LOG_PRETTY: "0",
+        // Make sure nothing real is configured, even if a local .env exists.
+        STRIPE_SECRET_KEY: "",
+        STRIPE_WEBHOOK_SECRET: "",
+        RESEND_API_KEY: "",
+        MAIL_FROM: "",
+        GOOGLE_CLIENT_ID: "",
+        GOOGLE_CLIENT_SECRET: "",
+        DATABASE_URL: "",
+        GIT_COMMIT_SHA: process.env.GITHUB_SHA ?? "e2e-local",
+      },
+    },
+    {
+      name: "web",
+      // Own build dir so the regular dist/ (pointing at another API) is untouched.
+      command: `npx vite build --outDir dist-e2e --emptyOutDir --logLevel warn && npx vite preview --outDir dist-e2e --host 127.0.0.1 --port ${WEB_PORT} --strictPort`,
+      cwd: "../web",
+      url: WEB_URL,
+      reuseExistingServer: !CI,
+      timeout: 120_000,
+      stdout: "ignore",
+      stderr: "pipe",
+      env: { VITE_API_URL: API_URL },
+    },
+  ],
+});

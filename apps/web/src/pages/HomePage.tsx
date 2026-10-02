@@ -260,7 +260,7 @@ export function HomePage() {
             <StatusMessage kind="empty">{t("noResults")}</StatusMessage>
           )}
           {!loading && !error && doctors && doctors.length > 0 && (
-            <ul className="doctor-list">
+            <ul className="doctor-list" data-testid="search-results-list">
               {doctors.map((d) => (
                 <li key={d.id}>
                   <Link to={`/doctors/${d.id}`} className="doctor-card card">
