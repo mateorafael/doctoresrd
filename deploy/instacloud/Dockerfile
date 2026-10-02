@@ -1,6 +1,12 @@
 # syntax=docker/dockerfile:1
 # DoctoresRD API (apps/api) — container image for InstaCloud (or any Docker host).
-# Build context: repo root.  docker build -t doctoresrd-api .
+# Build context: repo root.  docker build -f deploy/instacloud/Dockerfile -t doctoresrd-api .
+# (BuildKit picks up deploy/instacloud/Dockerfile.dockerignore next to this file.)
+# This file deliberately lives outside the repo root: Railway always builds with a
+# root-level Dockerfile when it finds one (overriding builder = "NIXPACKS" in
+# railway.toml), and Railway must keep its current Nixpacks build until cutover.
+# Deploy to InstaCloud with deploy/instacloud/deploy.sh, which stages a clean
+# export with this Dockerfile + .dockerignore copied to the root.
 # Migrations are NOT run at startup; run them as a separate step, e.g.
 #   npx prisma migrate deploy --schema apps/api/prisma/schema.prisma
 # then the seed (specialties catalog only; demo doctors need SEED_DEMO=true and
