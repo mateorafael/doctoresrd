@@ -23,6 +23,7 @@ import {
   isValidInstant,
   sortBookingsForList,
   toDrWallClock,
+  toPublicDoctor,
 } from "@doctoresrd/shared";
 import { Router } from "express";
 import {
@@ -62,6 +63,7 @@ import { bookingCancelRouter } from "./bookingCancel";
 import { scheduleBlocksRouter } from "./scheduleBlocks";
 import { deleteBlocksForLocation } from "../data/blockStore";
 import { parseLocationInput } from "../services/locationInput";
+import { MAX_MEDIA_BYTES, getMediaStore, publicApiBase, type MediaKind } from "../services/media";
 
 export const doctorsRouter = Router();
 
@@ -236,7 +238,7 @@ doctorsRouter.get("/", (req, res) => {
   });
 
   // Card place label: nearest consultorio when searching by location, else primary.
-  res.json(sorted.map((d) => toSummary(d, d.nearestLocationId)));
+  res.json(sorted.map((d) => toPublicDoctor(toSummary(d, d.nearestLocationId))));
 });
 
 // Protected /me/* routes (Bearer JWT required)
@@ -415,6 +417,9 @@ doctorsRouter.post("/me/profile", requireDoctorAuth, (req, res) => {
     doc.languages = sanitizeLanguageList(updates.languages);
   }
   if (Array.isArray(updates.locations)) {
+    const ownLocationIds = new Set(doc.locations.map((l) => l.id));
+    const locationIdTaken = (id: string) =>
+      doctors.some((d) => d.id !== doctorId && d.locations.some((l) => l.id === id));
     doc.locations = updates.locations.map((loc: Record<string, unknown>, i: number) => {
       const latRaw = loc.lat;
       const lngRaw = loc.lng;
@@ -427,7 +432,11 @@ doctorsRouter.post("/me/profile", requireDoctorAuth, (req, res) => {
           ? undefined
           : Number(lngRaw);
       return {
-        id: typeof loc.id === "string" && loc.id ? loc.id : `loc-${doctorId}-${i + 1}`,
+        // Keep an id only if it is one of this doctor's consultorios (ids are global).
+        id:
+          typeof loc.id === "string" && loc.id && (ownLocationIds.has(loc.id) || !locationIdTaken(loc.id))
+            ? loc.id
+            : `loc-${doctorId}-${i + 1}`,
         doctorId,
         name: String(loc.name ?? "").trim() || "Consultorio",
         address: String(loc.address ?? "").trim(),
@@ -452,71 +461,49 @@ doctorsRouter.post("/me/profile", requireDoctorAuth, (req, res) => {
   res.json(withLocationLabel(doc));
 });
 
-doctorsRouter.post("/me/photo", requireDoctorAuth, (req, res) => {
-  const doctorId = req.auth!.sub;
-  const doc = getDoctor(doctorId);
-  if (!doc) {
-    res.status(404).json({ error: "Doctor not found", code: "DOCTOR_NOT_FOUND" });
-    return;
-  }
-  const { mimeType, dataBase64 } = req.body ?? {};
-  if (!dataBase64 || typeof dataBase64 !== "string") {
-    res.status(400).json({ error: "Debes subir una foto", code: "PHOTO_REQUIRED" });
-    return;
-  }
-  const raw = String(dataBase64).replace(/^data:[^;]+;base64,/, "");
-  const buf = Buffer.from(raw, "base64");
-  if (!buf.length || buf.length > 5 * 1024 * 1024) {
-    res.status(400).json({ error: "Foto inválida o mayor de 5 MB", code: "PHOTO_TOO_LARGE" });
-    return;
-  }
-  const ext =
-    String(mimeType || "").includes("png") ? "png" :
-    String(mimeType || "").includes("webp") ? "webp" : "jpg";
-  const fs = require("fs") as typeof import("fs");
-  const path = require("path") as typeof import("path");
-  const dir = path.join(process.cwd(), "uploads");
-  fs.mkdirSync(dir, { recursive: true });
-  const safe = `${doctorId}-${Date.now()}.${ext}`;
-  fs.writeFileSync(path.join(dir, safe), buf);
-  const host = req.get("host") || "localhost";
-  const base = process.env.PUBLIC_API_URL || `${req.protocol}://${host}`;
-  doc.photoUrl = `${base.replace(/\/$/, "")}/uploads/${safe}`;
-  res.json({ photoUrl: doc.photoUrl });
+/** Shared handler for POST /me/photo and /me/cover (base64 JSON body, ≤5 MB). */
+function imageUploadHandler(kind: MediaKind) {
+  const labels =
+    kind === "photo"
+      ? { required: "Debes subir una foto", requiredCode: "PHOTO_REQUIRED", tooLarge: "Foto inválida o mayor de 5 MB", tooLargeCode: "PHOTO_TOO_LARGE", field: "photoUrl" as const }
+      : { required: "Debes subir una portada", requiredCode: "COVER_REQUIRED", tooLarge: "Portada inválida o mayor de 5 MB", tooLargeCode: "COVER_TOO_LARGE", field: "coverUrl" as const };
+  return async (req: import("express").Request, res: import("express").Response) => {
+    const doctorId = req.auth!.sub;
+    const doc = getDoctor(doctorId);
+    if (!doc) {
+      res.status(404).json({ error: "Doctor not found", code: "DOCTOR_NOT_FOUND" });
+      return;
+    }
+    const { mimeType, dataBase64 } = req.body ?? {};
+    if (!dataBase64 || typeof dataBase64 !== "string") {
+      res.status(400).json({ error: labels.required, code: labels.requiredCode });
+      return;
+    }
+    const raw = String(dataBase64).replace(/^data:[^;]+;base64,/, "");
+    const buf = Buffer.from(raw, "base64");
+    if (!buf.length || buf.length > MAX_MEDIA_BYTES) {
+      res.status(400).json({ error: labels.tooLarge, code: labels.tooLargeCode });
+      return;
+    }
+    // Disk in fake mode; Postgres (bytea, served at /media/:id) in database mode.
+    const saved = await getMediaStore().save({
+      doctorId,
+      kind,
+      mimeType: String(mimeType || ""),
+      data: buf,
+      baseUrl: publicApiBase(req),
+    });
+    doc[labels.field] = saved.url;
+    res.json({ [labels.field]: saved.url });
+  };
+}
+
+doctorsRouter.post("/me/photo", requireDoctorAuth, (req, res, next) => {
+  imageUploadHandler("photo")(req, res).catch(next);
 });
 
-
-doctorsRouter.post("/me/cover", requireDoctorAuth, (req, res) => {
-  const doctorId = req.auth!.sub;
-  const doc = getDoctor(doctorId);
-  if (!doc) {
-    res.status(404).json({ error: "Doctor not found", code: "DOCTOR_NOT_FOUND" });
-    return;
-  }
-  const { mimeType, dataBase64 } = req.body ?? {};
-  if (!dataBase64 || typeof dataBase64 !== "string") {
-    res.status(400).json({ error: "Debes subir una portada", code: "COVER_REQUIRED" });
-    return;
-  }
-  const raw = String(dataBase64).replace(/^data:[^;]+;base64,/, "");
-  const buf = Buffer.from(raw, "base64");
-  if (!buf.length || buf.length > 5 * 1024 * 1024) {
-    res.status(400).json({ error: "Portada inválida o mayor de 5 MB", code: "COVER_TOO_LARGE" });
-    return;
-  }
-  const ext =
-    String(mimeType || "").includes("png") ? "png" :
-    String(mimeType || "").includes("webp") ? "webp" : "jpg";
-  const fs = require("fs") as typeof import("fs");
-  const path = require("path") as typeof import("path");
-  const dir = path.join(process.cwd(), "uploads");
-  fs.mkdirSync(dir, { recursive: true });
-  const safe = `cover-${doctorId}-${Date.now()}.${ext}`;
-  fs.writeFileSync(path.join(dir, safe), buf);
-  const host = req.get("host") || "localhost";
-  const base = process.env.PUBLIC_API_URL || `${req.protocol}://${host}`;
-  doc.coverUrl = `${base.replace(/\/$/, "")}/uploads/${safe}`;
-  res.json({ coverUrl: doc.coverUrl });
+doctorsRouter.post("/me/cover", requireDoctorAuth, (req, res, next) => {
+  imageUploadHandler("cover")(req, res).catch(next);
 });
 
 doctorsRouter.put("/me/hours", requireDoctorAuth, (req, res) => {
@@ -810,8 +797,12 @@ doctorsRouter.get("/:id", (req, res) => {
   const doctorReviews = approvedReviews(doc.id);
   const tagCounts = countReviewTags(doctorReviews);
   const featuredTags = featuredReviewTags(doctorReviews);
+  // Private fields (email, exequátur request, …) only for the owner or an admin.
+  const profile = viewerCanSeeInactive(req, doc.id)
+    ? withLocationLabel(doc)
+    : toPublicDoctor(withLocationLabel(doc));
   res.json({
-    ...withLocationLabel(doc),
+    ...profile,
     tagCounts,
     featuredTags,
     ...(inactive ? { inactive: true } : {}),

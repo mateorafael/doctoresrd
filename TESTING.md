@@ -14,7 +14,7 @@ La idea es sencilla: **si todo está en verde, el cambio no rompió nada de lo i
 | **Smoke en producción** (`.github/workflows/smoke.yml`) | Cada 6 horas, después de cada push a `main` y cuando lo lances a mano | Pestaña **Actions** → "Smoke (producción)" | ~1 min (hasta ~11 min si espera un deploy) |
 | **Vercel** | En cada PR y push (lo maneja Vercel, no GitHub Actions) | Check "Vercel" en el PR | ~1 min |
 
-### CI tiene dos partes (corren al mismo tiempo)
+### CI tiene tres partes (corren al mismo tiempo)
 
 1. **Build, typecheck, unit tests y Prisma**
    - `npm run build` (shared, cliente Prisma, API y web).
@@ -27,6 +27,10 @@ La idea es sencilla: **si todo está en verde, el cambio no rompió nada de lo i
    - Un navegador Chrome real hace los recorridos de la lista de abajo, como lo haría una persona.
    - El navegador **bloquea todo lo externo** (mapas, geocodificación, fuentes), así que nunca se llama a Nominatim ni a otros servicios reales.
    - Al final corre el chequeo de pantallas móviles (`check:mobile`): ninguna página puede moverse de lado en 360, 375, 390, 414, 768 ni 1280 px.
+3. **E2E en modo base de datos (Postgres 16)** — Paso 16
+   - La API corre con `USE_FAKE_DATA=false` sobre un Postgres 16 vacío con todas las migraciones.
+   - Prueba de reinicio (`npm run test:db`): registra un médico, edita el perfil (foto, formación, enlaces), crea consultorio y horario, bloquea un día, activa el plan (falso) y el impulso, lo busca, reserva como paciente, deja y modera reseñas y envía un reporte; **mata la API, la vuelve a levantar** y comprueba que todo sigue ahí. También comprueba que un fallo al guardar responde `503 PERSISTENCE_FAILED` y recarga desde la base de datos.
+   - Luego siembra los datos de demostración en Postgres (`SEED_DEMO=true`) y corre los mismos recorridos de Playwright contra la API en modo base de datos.
 
 ### Smoke en producción (solo lectura)
 

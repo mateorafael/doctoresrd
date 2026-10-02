@@ -25,6 +25,11 @@ export function isInPaymentGrace(doctorId: string, now: Date = new Date()): bool
   return !Number.isNaN(t) && t > now.getTime();
 }
 
+/** Persistence hook: every doctor currently in (or with a stored) payment grace. */
+export function listPaymentGrace(): Array<[string, string]> {
+  return [...graceUntilByDoctor.entries()];
+}
+
 /** Test helper. */
 export function resetPaymentGraceForTests(): void {
   graceUntilByDoctor.clear();

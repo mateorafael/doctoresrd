@@ -1,8 +1,9 @@
 import type { ProblemReport, ProblemReportInput } from "@doctoresrd/shared";
+import { seedDemoInMemory } from "../config/dataMode";
 
 /**
- * In-memory problem reports ("Reportar problema") for USE_FAKE_DATA mode.
- * Mirrors the Prisma ProblemReport model (problem_reports table) for later.
+ * Problem reports ("Reportar problema"). In memory for USE_FAKE_DATA=true; in
+ * database mode this array is a cache of the problem_reports table (data/persistence).
  */
 export type StoredProblemReport = ProblemReport & {
   /** Server-only: hashed client IP (never sent to the SPA). */
@@ -35,7 +36,8 @@ export function addProblemReport(
     createdAt: new Date().toISOString(),
   };
   problemReports.push(report);
-  if (problemReports.length > MAX_STORED_REPORTS) {
+  // Fake mode only: in database mode reports are kept in Postgres (no cap).
+  if (seedDemoInMemory && problemReports.length > MAX_STORED_REPORTS) {
     problemReports.splice(0, problemReports.length - MAX_STORED_REPORTS);
   }
   return report;

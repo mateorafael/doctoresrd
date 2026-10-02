@@ -20,9 +20,11 @@ import {
   nextId,
 } from "./fake";
 import { blockCoveringSlot } from "./blockStore";
+import { seedDemoInMemory } from "../config/dataMode";
 
-/** In-memory availability exceptions for the fake layer. */
-export const availabilityExceptions: AvailabilityException[] = [
+/** Availability exceptions (demo rows in fake mode; loaded from Postgres in DB mode). */
+export const availabilityExceptions: AvailabilityException[] = [];
+const demoAvailabilityExceptions: AvailabilityException[] = [
   {
     id: "ex-1",
     doctorId: "doc-1",
@@ -43,8 +45,16 @@ export const availabilityExceptions: AvailabilityException[] = [
   },
 ];
 
-/** Mutable slot store (fake). Booked slots from seed bookings are pre-seeded lazily. */
+if (seedDemoInMemory) availabilityExceptions.push(...demoAvailabilityExceptions);
+
+/** Mutable slot store. Booked slots from seed bookings are pre-seeded lazily (fake mode). */
 const slotsById = new Map<string, SlotRecord>();
+
+/** Persistence hook (DB mode): replace every slot with the rows loaded from Postgres. */
+export function replaceAllSlots(records: SlotRecord[]): void {
+  slotsById.clear();
+  for (const r of records) slotsById.set(r.id, { ...r });
+}
 
 function seedBookedFromBookings(): void {
   for (const b of bookings) {

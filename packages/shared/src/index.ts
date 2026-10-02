@@ -91,6 +91,41 @@ export type DoctorSummary = {
 };
 
 /**
+ * Fields of DoctorSummary/DoctorProfile that are private to the doctor and admins.
+ * Public responses (search list, public profile) must not include them; they
+ * stay in authenticated `/doctors/me`, auth responses and admin views.
+ */
+export const PRIVATE_DOCTOR_FIELDS = [
+  "email",
+  "exequaturNumber",
+  "exequaturSpecialtyId",
+] as const;
+
+export type PrivateDoctorField = (typeof PRIVATE_DOCTOR_FIELDS)[number];
+
+/** Doctor card as returned by public search (`GET /doctors`). */
+export type PublicDoctorSummary = Omit<DoctorSummary, PrivateDoctorField>;
+
+/**
+ * Strip private fields from a doctor object for public responses.
+ * Verification requests that are still pending (or were rejected) are internal
+ * admin state, so the public view only distinguishes "verified" from "none";
+ * a plan in payment grace ("past_due") is shown publicly as "active".
+ */
+export function toPublicDoctor<T extends Partial<DoctorSummary>>(
+  d: T
+): Omit<T, PrivateDoctorField> {
+  const out: Record<string, unknown> = { ...d };
+  for (const k of PRIVATE_DOCTOR_FIELDS) delete out[k];
+  if ("verificationStatus" in out) {
+    out.verificationStatus = out.verificationStatus === "verified" ? "verified" : "none";
+    if (out.verificationStatus !== "verified") out.licenseVerifiedUntil = null;
+  }
+  if (out.subscriptionStatus === "past_due") out.subscriptionStatus = "active";
+  return out as Omit<T, PrivateDoctorField>;
+}
+
+/**
  * DoctoresRD plan (item 20): ONE recurring plan that makes the profile public and
  * includes the exequátur verification (the verified seal still needs admin approval).
  * Replaces the old RD$200/month subscription + separate RD$500 verification fee.
@@ -220,6 +255,9 @@ export type DoctorProfileWithTags = DoctorProfile & {
   tagCounts?: FeaturedTag[];
   featuredTags?: FeaturedTag[];
 };
+
+/** Public profile (`GET /doctors/:id` for anonymous visitors / other users). */
+export type PublicDoctorProfile = Omit<DoctorProfileWithTags, PrivateDoctorField>;
 
 export type AuthTokenResponse = {
   token: string;

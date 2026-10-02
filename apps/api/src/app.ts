@@ -22,12 +22,15 @@ import { errorHandler, errorShapeMiddleware, notFoundHandler } from "./observabi
 import { httpLogMiddleware } from "./observability/httpLogger";
 import { REQUEST_ID_HEADER, requestContextMiddleware } from "./observability/requestContext";
 import { getVersionInfo } from "./observability/version";
+import { getDataBackend, persistenceMiddleware, readinessMiddleware } from "./data/persistence";
+import { getMediaStore } from "./services/media";
 
 /** Public /health body. Env var names only — never values. */
 export function healthBody() {
   const version = getVersionInfo();
   return {
-    ok: true,
+    // false only in database mode while the stores are not loaded yet
+    ok: getDataBackend().ready,
     ...version,
     billingMode: getBillingMode(),
     stripeWebhookConfigured: Boolean(process.env.STRIPE_WEBHOOK_SECRET?.trim()),
@@ -37,6 +40,22 @@ export function healthBody() {
     mailMissingEnv: getMissingMailEnv(),
     reportsToConfigured: Boolean(process.env.REPORTS_TO?.trim()),
     geocoder: getGeocodeService().providerName,
+    persistence: persistenceHealth(),
+  };
+}
+
+/** Non-secret persistence status for /health (database mode: last write, failures). */
+function persistenceHealth() {
+  const s = getDataBackend().stats() as Record<string, unknown>;
+  if (s.mode === "memory") return { mode: "memory" };
+  return {
+    mode: s.mode,
+    ready: s.ready,
+    ...(s.initError ? { initError: s.initError } : {}),
+    flushes: s.flushes,
+    failures: s.failures,
+    lastFlushAt: s.lastFlushAt,
+    lastFlushMs: s.lastFlushMs,
   };
 }
 
@@ -49,6 +68,9 @@ export function createApp(): Express {
   app.use(requestContextMiddleware);
   app.use(httpLogMiddleware);
   app.use(errorShapeMiddleware);
+  // Database mode: mutating requests answer only after their changes are in Postgres.
+  app.use(readinessMiddleware);
+  app.use(persistenceMiddleware);
 
   app.use(
     cors({
@@ -78,6 +100,22 @@ export function createApp(): Express {
 
   app.use(express.json({ limit: "8mb" }));
   app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
+  // Uploaded photos/covers stored in Postgres (database mode). Ids are unique per upload.
+  app.get("/media/:id", (req, res, next) => {
+    getMediaStore()
+      .get(req.params.id)
+      .then((media) => {
+        if (!media) {
+          res.status(404).json({ error: "Imagen no encontrada", code: "NOT_FOUND" });
+          return;
+        }
+        res.setHeader("Content-Type", media.mimeType);
+        res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+        res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+        res.end(media.data);
+      })
+      .catch(next);
+  });
 
   app.get("/health", (_req, res) => {
     res.json(healthBody());

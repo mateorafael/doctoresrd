@@ -110,6 +110,23 @@ export function findDoctorIdByStripeSubscription(
  */
 const processedStripeKeys = new Set<string>();
 
+export function listProcessedStripeKeys(): string[] {
+  return [...processedStripeKeys];
+}
+
+/** Persistence hook (DB mode): replace billing state with what Postgres has. */
+export function replaceBillingState(input: {
+  subscriptions: Array<[string, SubscriptionRecord]>;
+  processedKeys: string[];
+  events: PaymentEventRecord[];
+}): void {
+  subscriptionRecords.clear();
+  for (const [doctorId, rec] of input.subscriptions) subscriptionRecords.set(doctorId, rec);
+  processedStripeKeys.clear();
+  for (const k of input.processedKeys) processedStripeKeys.add(k);
+  paymentEvents.splice(0, paymentEvents.length, ...input.events);
+}
+
 export function hasProcessedStripeKey(key: string): boolean {
   return processedStripeKeys.has(key);
 }

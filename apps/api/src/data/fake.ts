@@ -10,6 +10,8 @@ import type {
 import { SPECIALTY_CATALOG, doctorLocationLabel } from "@doctoresrd/shared";
 import { isBoostActive } from "../services/boostFairness";
 import { isInPaymentGrace } from "./planGrace";
+import { seedDemoInMemory } from "../config/dataMode";
+import { newEntityId } from "./ids";
 
 export const specialties = SPECIALTY_CATALOG;
 
@@ -115,7 +117,13 @@ const hours: WeeklyHours[] = [
   { locationId: "loc-7", dayOfWeek: 5, openTime: "09:00", closeTime: "14:00" },
 ];
 
-export const doctors: DoctorProfile[] = [
+/**
+ * All doctor profiles. Fake mode starts with the demo doctors below; database mode
+ * (USE_FAKE_DATA=false) starts empty and is loaded from Postgres at startup.
+ */
+export const doctors: DoctorProfile[] = [];
+
+const demoDoctors: DoctorProfile[] = [
   {
     id: "doc-1",
     name: "Dra. María Fernández",
@@ -316,7 +324,8 @@ export const doctors: DoctorProfile[] = [
   },
 ];
 
-export const reviews: Review[] = [
+export const reviews: Review[] = [];
+const demoReviews: Review[] = [
   {
     id: "rev-1",
     doctorId: "doc-1",
@@ -430,7 +439,8 @@ export const reviews: Review[] = [
   },
 ];
 
-export const bookings: Booking[] = [
+export const bookings: Booking[] = [];
+const demoBookings: Booking[] = [
   {
     id: "book-1",
     doctorId: "doc-1",
@@ -459,9 +469,20 @@ export const bookings: Booking[] = [
   },
 ];
 
+if (seedDemoInMemory) {
+  doctors.push(...demoDoctors);
+  reviews.push(...demoReviews);
+  bookings.push(...demoBookings);
+}
+
 let idCounter = 100;
 
+/**
+ * New entity id. Fake mode keeps the short sequential ids (doc-101, …); database
+ * mode uses random ids so they never collide with rows written before a restart.
+ */
 export function nextId(prefix: string): string {
+  if (!seedDemoInMemory) return newEntityId(prefix);
   idCounter += 1;
   return `${prefix}-${idCounter}`;
 }

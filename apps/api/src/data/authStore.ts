@@ -1,6 +1,8 @@
 /**
- * In-memory doctor/admin credential store (Step 12).
- * Aligns with fake doctors where possible; Prisma Doctor.passwordHash later.
+ * Doctor/admin credential store (Step 12). In database mode (Step 16) the
+ * credentials are a cache of doctors.email / doctors.passwordHash and the reset
+ * tokens of password_reset_tokens (see data/persistence).
+ * Admin login stays env-based (ADMIN_USERNAME / ADMIN_PASSWORD).
  */
 import { randomBytes } from "crypto";
 import bcrypt from "bcryptjs";
@@ -8,6 +10,7 @@ import { bookings, doctors, nextId, reviews } from "./fake";
 import { deleteSubscriptionRecord } from "./billingStore";
 import { setPaymentGraceUntil } from "./planGrace";
 import type { DoctorProfile } from "@doctoresrd/shared";
+import { seedDemoInMemory, useFakeData } from "../config/dataMode";
 
 const BCRYPT_ROUNDS = 10;
 /** Demo password for seeded fake doctors — documented in README. */
@@ -49,7 +52,12 @@ export function getAdminUsername(): string {
 
 export function getAdminPassword(): string {
   const v = process.env.ADMIN_PASSWORD;
-  if (v === undefined) return DEFAULT_ADMIN_PASSWORD;
+  if (v === undefined) {
+    // Database mode in production never falls back to the documented default:
+    // without ADMIN_PASSWORD the admin login is disabled.
+    if (!useFakeData && process.env.NODE_ENV === "production") return "";
+    return DEFAULT_ADMIN_PASSWORD;
+  }
   return v;
 }
 
@@ -68,6 +76,8 @@ export function validateAdminLogin(
 export function ensureAuthSeeded(): void {
   if (seeded) return;
   seeded = true;
+  // Database mode: credentials are loaded from Postgres, never demo passwords.
+  if (!seedDemoInMemory) return;
 
   const hash = bcrypt.hashSync(DEMO_DOCTOR_PASSWORD, BCRYPT_ROUNDS);
   for (const d of doctors) {

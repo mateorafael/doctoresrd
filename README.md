@@ -134,8 +134,13 @@ From the repo root (with `DATABASE_URL` set in `apps/api/.env` or the environmen
 npm install
 npm run db:generate   # prisma generate
 npm run db:migrate    # prisma migrate deploy — applies committed migrations
-npm run db:seed       # specialties + 2 fake doctors + admin (optional)
+npm run db:seed       # specialties catalog only (SEED_DEMO=true adds the 7 demo doctors — never in production)
 ```
+
+No admin row is seeded: admin login is `ADMIN_USERNAME` / `ADMIN_PASSWORD` (in database mode with
+`NODE_ENV=production` there is no default password — the admin login stays disabled until it is set).
+Old demo rows (demo doctors, `admin@doctoresrd.com`) can be removed with
+`node apps/api/dist/scripts/removeDemoData.js` (dry run) / `--apply`.
 
 For iterative schema work against a disposable local DB:
 
@@ -143,7 +148,25 @@ For iterative schema work against a disposable local DB:
 npm run db:migrate:dev -w @doctoresrd/api
 ```
 
-API stubs still return fake JSON while `USE_FAKE_DATA=true` (default). Step 10’s slot/booking/boost pipeline runs on the fake store with a `BookingStore` interface ready for Prisma later. Prisma client is available at `apps/api/src/db/prisma.ts`.
+### Data modes (Step 16)
+
+| `USE_FAKE_DATA` | Source of truth | Starts with |
+|---|---|---|
+| `true` (default) | process memory | the demo data in `apps/api/src/data/fake.ts` (tests, local dev) |
+| `false` | **Postgres** (Prisma) | whatever is in the database — no demo data |
+
+In database mode (`apps/api/src/data/persistence/`) the API loads every table into its stores at startup
+(it exits if the database is unreachable) and every POST/PUT/PATCH/DELETE answers **only after its changes
+are committed** to Postgres in one transaction (`503 PERSISTENCE_FAILED` + reload from the DB if the write
+fails). Doctors, accounts, profiles (education, links, exequátur, subspecialty), consultorios, hours,
+slots, bookings, reviews (tags + moderation), schedule blocks, plans/boost, Stripe idempotency keys, payment
+events, Google Calendar connections, password reset tokens, problem reports and the Registro all live in
+Postgres. Photos/covers are stored as `bytea` in `media_assets` and served at `GET /media/:id`.
+**Run a single API instance per database** (the stores are a per-process cache).
+
+Local database mode: `DATABASE_URL=… npm run db:migrate && SEED_DEMO=true npm run db:seed`, then start the API
+with `USE_FAKE_DATA=false`. Tests: `TEST_DATABASE_URL=… npm run test:db -w @doctoresrd/api` (restart test),
+`E2E_DATABASE_URL=… npx playwright test` in `apps/e2e`.
 
 ## Slots, boost fairness & booking (Step 10)
 
@@ -237,7 +260,7 @@ Doctors can **Conectar Google Calendar** from the doctor portal. On successful p
 7. Verify: `curl https://api.doctoresrd.com/health` → `"googleCalendar":"configured"` (it lists missing var **names** otherwise).
 8. Scopes requested: `https://www.googleapis.com/auth/calendar.events` and `userinfo.email`.
 
-Refresh tokens are stored **server-only** (never returned to the SPA); they live in the in-memory store like the rest of `USE_FAKE_DATA` data, so doctors must reconnect after an API redeploy/restart. The OAuth `state` is a signed, single-use, 10-minute JWT (survives restarts).
+Refresh tokens are stored **server-only** (never returned to the SPA). With `USE_FAKE_DATA=true` they live in memory (reconnect after a restart); with `USE_FAKE_DATA=false` they are stored in `doctors.googleCalendarRefreshToken` (plaintext column for now — encrypt before cutover if required). The OAuth `state` is a signed, single-use, 10-minute JWT (survives restarts).
 
 **Demo mode:** when Google credentials are missing, Connect simulates a connection only locally (`USE_FAKE_DATA=true` and not on Railway / `NODE_ENV=production`). On Railway it returns `503 GOOGLE_NOT_CONFIGURED` and the doctor portal shows a clear Spanish message. Override with `GOOGLE_CALENDAR_FAKE=true|false`.
 
@@ -578,7 +601,7 @@ After DNS propagates, set API `FRONTEND_URL` to the canonical SPA origin (e.g. `
 | `CORS_ORIGINS` | No | Extra comma-separated CORS origins (www, Vercel preview, localhost) |
 | `PORT` | No | Railway injects `PORT`; app already reads it |
 | `NODE_ENV` | Recommended | `production` |
-| `USE_FAKE_DATA` | Prod | Set `false` when Prisma-backed reads are enabled |
+| `USE_FAKE_DATA` | Prod | `false` = Postgres is the source of truth (Step 16; needs `DATABASE_URL` + `prisma migrate deploy`) |
 | `BILLING_MODE` | Optional | `fake` (default if no Stripe key) or `stripe` |
 | `STRIPE_SECRET_KEY` | Stripe | Live/test secret key |
 | `STRIPE_WEBHOOK_SECRET` | Stripe | Webhook signing secret |

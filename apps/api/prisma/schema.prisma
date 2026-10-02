@@ -20,6 +20,7 @@ enum SlotStatus {
 }
 
 enum BookingStatus {
+  pending
   confirmed
   cancelled
   completed
@@ -62,59 +63,80 @@ model Subspecialty {
 }
 
 model Doctor {
-  id                   String         @id @default(cuid())
-  email                String         @unique
-  passwordHash         String
-  name                 String
+  id                            String        @id @default(cuid())
+  email                         String        @unique
+  passwordHash                  String
+  name                          String
   /// Only female/male; null = not specified.
-  gender               Gender?
-  photoUrl             String?
-  coverUrl             String?
-  websiteUrl           String?
-  publicationsUrl      String?
-  instagramUrl         String?
-  bio                  String?
+  gender                        Gender?
+  photoUrl                      String?
+  coverUrl                      String?
+  websiteUrl                    String?
+  publicationsUrl               String?
+  instagramUrl                  String?
+  bio                           String?
   /// Formación: ordered JSON list of { institution, title?, startYear?, endYear? }
-  education            Json           @default("[]")
-  specialtyId          String
-  specialty            Specialty      @relation(fields: [specialtyId], references: [id])
-  subspecialtyId       String?
-  subspecialty         Subspecialty?  @relation(fields: [subspecialtyId], references: [id])
-  languages            String[]       @default([])
-  active               Boolean        @default(true)
-  stripeCustomerId     String?        @unique
-  stripeSubscriptionId String?        @unique
-  boostEnabled         Boolean        @default(false)
-  boostExpiresAt       DateTime?
+  education                     Json          @default("[]")
+  specialtyId                   String
+  specialty                     Specialty     @relation(fields: [specialtyId], references: [id])
+  subspecialtyId                String?
+  subspecialty                  Subspecialty? @relation(fields: [subspecialtyId], references: [id])
+  languages                     String[]      @default([])
+  active                        Boolean       @default(true)
+  stripeCustomerId              String?       @unique
+  stripeSubscriptionId          String?       @unique
+  boostEnabled                  Boolean       @default(false)
+  boostExpiresAt                DateTime?
   /// Dominican exequátur number
-  exequaturNumber      String?
+  exequaturNumber               String?
   /// Specialty catalog id used for exequátur verification
-  exequaturSpecialtyId String?
+  exequaturSpecialtyId          String?
   /// none | pending | verified | rejected
-  verificationStatus   String         @default("none")
-  licenseVerifiedUntil DateTime?
+  verificationStatus            String        @default("none")
+  licenseVerifiedUntil          DateTime?
   /// none | active | past_due | canceled (item 20: public only with an active plan)
-  subscriptionStatus   String         @default("none")
+  subscriptionStatus            String        @default("none")
   /// DoctoresRD plan interval: monthly (RD$500) | yearly (RD$5,400); null = no plan
-  planInterval         String?
+  planInterval                  String?
   /// End of the current paid period (next renewal, or end date while cancel-pending)
-  subscriptionRenewsAt DateTime?
+  subscriptionRenewsAt          DateTime?
   /// Doctor canceled: no more charges, stays public until subscriptionRenewsAt
-  subscriptionCancelAtPeriodEnd Boolean @default(false)
+  subscriptionCancelAtPeriodEnd Boolean       @default(false)
   /// Renewal payment failed: public until this date, then inactive
-  paymentGraceUntil    DateTime?
+  paymentGraceUntil             DateTime?
   /// Google Calendar OAuth refresh token (server-only; never expose to clients)
-  googleCalendarRefreshToken String?
-  googleCalendarEmail        String?
-  googleCalendarConnectedAt  DateTime?
-  createdAt            DateTime       @default(now())
-  updatedAt            DateTime       @updatedAt
+  googleCalendarRefreshToken    String?
+  googleCalendarEmail           String?
+  googleCalendarConnectedAt     DateTime?
+  /// Calendar connected in fake mode (no Google HTTP; dev/test only)
+  googleCalendarFake            Boolean       @default(false)
+  /// Step 16: billing-private plan state (was billingStore in memory)
+  hasSubscriptionRecord         Boolean       @default(false)
+  subscriptionCancelRequestedAt DateTime?
+  /// Stripe subscription that already ended; late events for it are ignored
+  endedStripeSubscriptionId     String?
+  /// `created` (unix seconds) of the last customer.subscription.* event applied
+  lastSubscriptionEventAt       Float?
+  paymentFailedAt               DateTime?
+  /// Cached counters shown on cards (recomputed by the API)
+  ratingsAvg                    Float         @default(0)
+  ratingsCount                  Int           @default(0)
+  /// 0–1 share of near-term slots already booked (boost fairness)
+  scheduleFullness              Float         @default(0)
+  /// Recent login IP hashes (self-review detection; server-only)
+  loginIpHashes                 String[]      @default([])
+  createdAt                     DateTime      @default(now())
+  updatedAt                     DateTime      @updatedAt
 
   locations              PracticeLocation[]
   availabilityExceptions AvailabilityException[]
   scheduleBlocks         ScheduleBlock[]
   reviews                Review[]
   paymentEvents          PaymentEvent[]
+  slots                  Slot[]
+  bookings               Booking[]
+  passwordResetTokens    PasswordResetToken[]
+  mediaAssets            MediaAsset[]
 
   @@index([specialtyId])
   @@index([subspecialtyId])
@@ -126,16 +148,18 @@ model Doctor {
 }
 
 model PracticeLocation {
-  id       String  @id @default(cuid())
-  doctorId String
-  doctor   Doctor  @relation(fields: [doctorId], references: [id], onDelete: Cascade)
-  name     String
-  address  String
+  id        String  @id @default(cuid())
+  doctorId  String
+  doctor    Doctor  @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  name      String
+  address   String
   /// Optional city/sector part of the address (display only; search uses lat/lng)
-  city     String?
-  lat      Float?
-  lng      Float?
-  phone    String?
+  city      String?
+  lat       Float?
+  lng       Float?
+  phone     String?
+  /// Position in the doctor's list (0 = primary consultorio)
+  sortOrder Int     @default(0)
 
   weeklyHours            WeeklyHours[]
   availabilityExceptions AvailabilityException[]
@@ -156,6 +180,7 @@ model WeeklyHours {
   weekday    Int
   openTime   String
   closeTime  String
+  sortOrder  Int              @default(0)
 
   @@unique([locationId, weekday, openTime, closeTime])
   @@index([locationId])
@@ -163,13 +188,13 @@ model WeeklyHours {
 }
 
 model AvailabilityException {
-  id         String                     @id @default(cuid())
+  id         String                    @id @default(cuid())
   doctorId   String
-  doctor     Doctor                     @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  doctor     Doctor                    @relation(fields: [doctorId], references: [id], onDelete: Cascade)
   locationId String?
-  location   PracticeLocation?          @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  location   PracticeLocation?         @relation(fields: [locationId], references: [id], onDelete: Cascade)
   /// Calendar date (UTC date portion)
-  date       DateTime                   @db.Date
+  date       DateTime                  @db.Date
   type       AvailabilityExceptionType
   /// When type = special_hours
   openTime   String?
@@ -208,25 +233,33 @@ model ScheduleBlock {
 
 model Slot {
   id         String           @id @default(cuid())
+  doctorId   String
+  doctor     Doctor           @relation(fields: [doctorId], references: [id], onDelete: Cascade)
   locationId String
   location   PracticeLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
   start      DateTime
   end        DateTime
   status     SlotStatus       @default(open)
-  /// Re-bookable after a cancellation, so a slot may have several bookings
-  /// (at most one that is not cancelled).
-  bookings   Booking[]
 
+  @@index([doctorId, start])
   @@index([locationId, start])
   @@index([status])
   @@index([start, end])
   @@map("slots")
 }
 
+/// A booking keeps its own copy of doctor/location/time: the slot (and even the
+/// consultorio) may be deleted or re-opened later, the appointment history stays.
+/// A slot is re-bookable after a cancellation, so several bookings may share a
+/// slotId (at most one that is not cancelled).
 model Booking {
   id                 String        @id @default(cuid())
+  doctorId           String
+  doctor             Doctor        @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  locationId         String
   slotId             String
-  slot               Slot          @relation(fields: [slotId], references: [id], onDelete: Restrict)
+  start              DateTime
+  end                DateTime
   patientName        String
   phone              String
   email              String
@@ -235,10 +268,13 @@ model Booking {
   cancelledAt        DateTime?
   /// Optional message from the doctor, included in the patient email.
   cancellationReason String?
+  /// Google Calendar event created for this booking (deleted on cancellation)
+  googleEventId      String?
+  googleEventFake    Boolean       @default(false)
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
-  review             Review?
 
+  @@index([doctorId, start])
   @@index([slotId])
   @@index([status])
   @@index([email])
@@ -246,17 +282,17 @@ model Booking {
 }
 
 model Review {
-  id                 String       @id @default(cuid())
-  doctorId           String
-  doctor             Doctor       @relation(fields: [doctorId], references: [id], onDelete: Cascade)
-  bookingId          String?      @unique
-  booking            Booking?     @relation(fields: [bookingId], references: [id], onDelete: SetNull)
-  stars              Int          @default(0)
-  comment            String
-  patientDisplayName String
-  tags               String[]     @default([])
+  id                   String       @id @default(cuid())
+  doctorId             String
+  doctor               Doctor       @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  /// Optional booking reference sent by the patient (not enforced)
+  bookingId            String?
+  stars                Int          @default(0)
+  comment              String
+  patientDisplayName   String
+  tags                 String[]     @default([])
   /// @deprecated Prefer status; kept for older rows.
-  hidden             Boolean      @default(false)
+  hidden               Boolean      @default(false)
   status               ReviewStatus @default(pending)
   /// Hashed client IP at submit time (server-only anti-abuse).
   submitterIpHash      String?
@@ -264,6 +300,7 @@ model Review {
   createdAt            DateTime     @default(now())
 
   @@index([doctorId, createdAt])
+  @@index([bookingId])
   @@index([hidden])
   @@index([doctorId, status])
   @@index([status])
@@ -285,12 +322,14 @@ model PaymentEvent {
   id            String   @id @default(cuid())
   doctorId      String?
   doctor        Doctor?  @relation(fields: [doctorId], references: [id], onDelete: SetNull)
-  stripeEventId String?  @unique
+  /// Stripe event / checkout session / invoice id (not unique: one id can log several rows)
+  stripeEventId String?
   type          String
   payload       Json?
   createdAt     DateTime @default(now())
 
   @@index([doctorId])
+  @@index([stripeEventId])
   @@index([type])
   @@index([createdAt])
   @@map("payment_events")
@@ -343,4 +382,41 @@ model EventLog {
   @@index([doctorId, createdAt])
   @@index([requestId])
   @@map("event_logs")
+}
+
+/// Stripe webhook idempotency: event ids and checkout session ids already applied.
+model StripeProcessedKey {
+  key       String   @id
+  createdAt DateTime @default(now())
+
+  @@map("stripe_processed_keys")
+}
+
+/// Admin-issued password reset links (1 h).
+model PasswordResetToken {
+  token     String   @id
+  doctorId  String
+  doctor    Doctor   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([doctorId])
+  @@map("password_reset_tokens")
+}
+
+/// Uploaded doctor photo / cover image, stored in Postgres (bytea) for now.
+/// Served by GET /media/:id. Move to object storage when volume grows.
+model MediaAsset {
+  id        String   @id
+  doctorId  String
+  doctor    Doctor   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  /// photo | cover
+  kind      String
+  mimeType  String
+  byteSize  Int
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  @@index([doctorId, kind])
+  @@map("media_assets")
 }
