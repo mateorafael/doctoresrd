@@ -41,6 +41,8 @@ export interface DataBackend {
   readonly mode: DataBackendMode;
   /** Bumped every time the cache is reloaded from the database. */
   readonly generation: number;
+  /** False until init() has loaded the stores (requests get 503 meanwhile). */
+  readonly ready: boolean;
   init(): Promise<void>;
   /** Persist pending in-memory changes (no-op in memory mode). */
   flush(): Promise<void>;
@@ -54,6 +56,7 @@ export interface DataBackend {
 export class MemoryDataBackend implements DataBackend {
   readonly mode = "memory" as const;
   readonly generation = 0;
+  readonly ready = true;
   async init(): Promise<void> {}
   async flush(): Promise<void> {}
   scheduleFlush(): void {}
@@ -101,6 +104,8 @@ type AnyDelegate = any;
 export class PrismaDataBackend implements DataBackend {
   readonly mode = "database" as const;
   generation = 0;
+  ready = false;
+  lastInitError: string | null = null;
   private persisted = new Map<TableName, Map<string, string>>();
   private chain: Promise<void> = Promise.resolve();
   private timer: NodeJS.Timeout | null = null;
@@ -119,9 +124,16 @@ export class PrismaDataBackend implements DataBackend {
   }
 
   async init(): Promise<void> {
-    await this.prisma.$connect();
-    await syncSpecialtyCatalog(this.prisma);
-    await this.reload();
+    try {
+      await this.prisma.$connect();
+      await syncSpecialtyCatalog(this.prisma);
+      await this.reload();
+    } catch (err) {
+      this.lastInitError = String((err as Error)?.message ?? err).split("\n").filter(Boolean).slice(-1)[0]?.slice(0, 300) ?? "error";
+      throw err;
+    }
+    this.ready = true;
+    this.lastInitError = null;
     log.info(this.stats(), "database backend ready: stores loaded from Postgres");
   }
 
@@ -258,6 +270,8 @@ export class PrismaDataBackend implements DataBackend {
     for (const [k, v] of this.persisted) rows[k] = v.size;
     return {
       mode: this.mode,
+      ready: this.ready,
+      ...(this.lastInitError ? { initError: this.lastInitError } : {}),
       generation: this.generation,
       flushes: this.flushCount,
       failures: this.failures,

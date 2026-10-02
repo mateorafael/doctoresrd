@@ -22,14 +22,15 @@ import { errorHandler, errorShapeMiddleware, notFoundHandler } from "./observabi
 import { httpLogMiddleware } from "./observability/httpLogger";
 import { REQUEST_ID_HEADER, requestContextMiddleware } from "./observability/requestContext";
 import { getVersionInfo } from "./observability/version";
-import { getDataBackend, persistenceMiddleware } from "./data/persistence";
+import { getDataBackend, persistenceMiddleware, readinessMiddleware } from "./data/persistence";
 import { getMediaStore } from "./services/media";
 
 /** Public /health body. Env var names only — never values. */
 export function healthBody() {
   const version = getVersionInfo();
   return {
-    ok: true,
+    // false only in database mode while the stores are not loaded yet
+    ok: getDataBackend().ready,
     ...version,
     billingMode: getBillingMode(),
     stripeWebhookConfigured: Boolean(process.env.STRIPE_WEBHOOK_SECRET?.trim()),
@@ -49,6 +50,8 @@ function persistenceHealth() {
   if (s.mode === "memory") return { mode: "memory" };
   return {
     mode: s.mode,
+    ready: s.ready,
+    ...(s.initError ? { initError: s.initError } : {}),
     flushes: s.flushes,
     failures: s.failures,
     lastFlushAt: s.lastFlushAt,
@@ -66,6 +69,7 @@ export function createApp(): Express {
   app.use(httpLogMiddleware);
   app.use(errorShapeMiddleware);
   // Database mode: mutating requests answer only after their changes are in Postgres.
+  app.use(readinessMiddleware);
   app.use(persistenceMiddleware);
 
   app.use(

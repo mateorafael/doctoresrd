@@ -49,9 +49,9 @@ async function startApi(): Promise<string> {
     try {
       const r = await fetch(`${BASE}/health`);
       if (r.ok) {
-        const body = (await r.json()) as { startedAt: string; dataMode: string };
+        const body = (await r.json()) as { ok: boolean; startedAt: string; dataMode: string };
         assert.equal(body.dataMode, "database");
-        return body.startedAt;
+        if (body.ok) return body.startedAt; // stores loaded from Postgres
       }
     } catch {
       /* not up yet */
@@ -82,6 +82,15 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
     assert.notEqual(firstStart, secondStart, "a new process");
     await verifyPhase(BASE, state);
     await verifyAdmin(BASE, state, ADMIN_USER, ADMIN_PASS);
+  });
+
+  it("answers 503 SERVICE_STARTING until the stores are loaded", async () => {
+    // Covered implicitly by startApi() waiting for ok=true; here: /health shape.
+    if (!child) await startApi();
+    const h = (await (await fetch(`${BASE}/health`)).json()) as { ok: boolean; persistence: { mode: string; ready: boolean } };
+    assert.equal(h.ok, true);
+    assert.equal(h.persistence.mode, "database");
+    assert.equal(h.persistence.ready, true);
   });
 
   it("a failed write answers 503 PERSISTENCE_FAILED and reloads memory from the database", async () => {

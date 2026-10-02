@@ -12,7 +12,7 @@ import { getGeocodeService } from "./services/geocoding/service";
 import { getGoogleCalendarMode, getMissingGoogleEnv } from "./services/googleCalendar";
 import { getMailMode, getMissingMailEnv } from "./services/mail";
 import { lapseEndedSubscriptions } from "./services/subscriptionLifecycle";
-import { getDataBackend, initDataBackend } from "./data/persistence";
+import { getDataBackend, initDataBackendWithRetry } from "./data/persistence";
 
 ensureAuthSeeded();
 
@@ -48,17 +48,13 @@ void pruneOldEvents();
 setInterval(() => void pruneOldEvents(), 24 * 60 * 60 * 1000).unref();
 
 async function main(): Promise<void> {
-  // Database mode: load every store from Postgres before serving any request.
-  // If the database is unreachable, exit so the platform restarts us (never
-  // serve an empty site).
-  try {
-    await initDataBackend();
-  } catch (err) {
-    logger.fatal({ err: { message: (err as Error)?.message } }, "could not load data from the database; exiting");
-    setTimeout(() => process.exit(1), 200).unref();
-    return;
-  }
   const app = createApp();
+  // Listen right away; in database mode every route but /health answers
+  // 503 SERVICE_STARTING until the stores are loaded from Postgres (normally
+  // ~1 s). If the database is down or the schema is behind (image deployed
+  // before `prisma migrate deploy`), keep retrying instead of serving an empty
+  // site or crash-looping.
+  void initDataBackendWithRetry();
   app.listen(PORT, () => {
     const gcal = getGoogleCalendarMode();
     const mail = getMailMode();

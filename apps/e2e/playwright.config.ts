@@ -54,7 +54,8 @@ export default defineConfig({
     {
       name: "api",
       command: "node ../api/dist/index.js",
-      url: `${API_URL}/health`,
+      // /health answers 200 while the DB-mode API is still loading; /specialties is 503 until ready.
+      url: DB_URL ? `${API_URL}/specialties` : `${API_URL}/health`,
       reuseExistingServer: !CI,
       timeout: 60_000,
       stdout: "ignore",

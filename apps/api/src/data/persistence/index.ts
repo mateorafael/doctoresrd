@@ -33,11 +33,47 @@ export function setDataBackend(next: DataBackend | null): void {
   backend = next;
 }
 
-/** Load stores from the database (DB mode). Call once before app.listen. */
+/** Load stores from the database (DB mode). */
 export async function initDataBackend(): Promise<DataBackend> {
   const b = getDataBackend();
   await b.init();
   return b;
+}
+
+/**
+ * Keep trying to load the stores until it works (database down at boot, or the
+ * new image started before `prisma migrate deploy`). Meanwhile the API answers
+ * 503 SERVICE_STARTING (readinessMiddleware) and /health reports ready=false.
+ */
+export async function initDataBackendWithRetry(opts: { maxDelayMs?: number } = {}): Promise<DataBackend> {
+  const b = getDataBackend();
+  let delay = 2000;
+  for (;;) {
+    try {
+      await b.init();
+      return b;
+    } catch (err) {
+      log.error(
+        { err: { message: String((err as Error)?.message ?? err).slice(0, 500) }, retryInMs: delay },
+        "could not load data from the database; retrying (API answers 503 meanwhile)"
+      );
+      await new Promise((r) => setTimeout(r, delay));
+      delay = Math.min(delay * 2, opts.maxDelayMs ?? 30_000);
+    }
+  }
+}
+
+/** 503 for every route but /health until the stores are loaded (DB mode). */
+export function readinessMiddleware(req: Request, res: Response, next: NextFunction): void {
+  if (getDataBackend().ready || req.path === "/health") {
+    next();
+    return;
+  }
+  res.setHeader("Retry-After", "5");
+  res.status(503).json({
+    error: "El servicio está iniciando. Intenta de nuevo en unos segundos.",
+    code: "SERVICE_STARTING",
+  });
 }
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
