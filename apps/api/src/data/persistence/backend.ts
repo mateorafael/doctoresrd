@@ -27,6 +27,7 @@ import {
   TABLES,
   applySnapshot,
   buildCollectContext,
+  takeRowsNeedingRewrite,
   type DbSnapshot,
   type Row,
   type TableName,
@@ -154,6 +155,12 @@ export class PrismaDataBackend implements DataBackend {
       const m = new Map<string, string>();
       for (const row of t.collect(ctx)) m.set(String(row[t.key]), JSON.stringify(row));
       this.persisted.set(t.name, m);
+    }
+    // Rows whose stored form is outdated (e.g. plaintext token → encrypted): force an update.
+    for (const ref of takeRowsNeedingRewrite()) {
+      const [table, key] = [ref.slice(0, ref.indexOf(":")), ref.slice(ref.indexOf(":") + 1)];
+      const m = this.persisted.get(table as TableName);
+      if (m?.has(key)) m.set(key, "__rewrite__");
     }
     this.generation += 1;
   }

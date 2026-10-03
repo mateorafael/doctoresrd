@@ -31,7 +31,7 @@ test("médico nuevo: inactivo → paga anual RD$5,400 → visible; sin doble pag
   await page.getByRole("button", { name: "¿Nuevo? Regístrate" }).click();
   await page.getByLabel("Nombre completo").fill(name);
   await page.getByLabel("Correo electrónico").fill(email);
-  await page.getByLabel("Contraseña").fill("password123");
+  await page.getByLabel("Contraseña").fill("Prueba-Pago-Segura-2026");
   await page.getByRole("button", { name: "Registrarse" }).click();
 
   // Inactive until paid: banner in the Doctor Area, hidden from the public.

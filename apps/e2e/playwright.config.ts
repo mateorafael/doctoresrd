@@ -68,6 +68,8 @@ export default defineConfig({
         FRONTEND_URL: WEB_URL,
         CORS_ORIGINS: `${WEB_URL},http://localhost:${WEB_PORT}`,
         JWT_SECRET: "e2e-only-not-a-secret",
+        // One browser on 127.0.0.1 plays every patient/doctor: scale the per-IP limits.
+        RATE_LIMIT_MULTIPLIER: "50",
         LOG_LEVEL: "warn",
         LOG_PRETTY: "0",
         // Make sure nothing real is configured, even if a local .env exists.

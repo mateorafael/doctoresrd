@@ -1,7 +1,9 @@
 import cors from "cors";
 import express, { type Express } from "express";
+import helmet from "helmet";
 import path from "path";
 import { getAllowedCorsOrigins } from "./config/origins";
+import { trustProxyHops } from "./config/security";
 import { adminRouter } from "./routes/admin";
 import { authRouter } from "./routes/auth";
 import { googleCalendarCallbackHandler } from "./routes/calendar";
@@ -23,7 +25,14 @@ import { httpLogMiddleware } from "./observability/httpLogger";
 import { REQUEST_ID_HEADER, requestContextMiddleware } from "./observability/requestContext";
 import { getVersionInfo } from "./observability/version";
 import { getDataBackend, persistenceMiddleware, readinessMiddleware } from "./data/persistence";
-import { getMediaStore } from "./services/media";
+import { getMediaStore, isServableImageMime, setMediaSecurityHeaders } from "./services/media";
+import { rateLimitByIp } from "./services/rateLimit";
+
+/** Per-IP ceiling across the whole API (abuse/scraping guard; normal use is far below). */
+export const GLOBAL_REQUESTS_PER_IP_PER_MINUTE = 300;
+/** JSON body cap for every route except the photo/cover uploads (base64, ≤5 MB image). */
+export const JSON_BODY_LIMIT = "200kb";
+export const UPLOAD_BODY_LIMIT = "8mb";
 
 /** Public /health body. Env var names only — never values. */
 export function healthBody() {
@@ -63,6 +72,29 @@ export function createApp(): Express {
   const allowedOrigins = getAllowedCorsOrigins();
   const app = express();
   app.disable("x-powered-by");
+  // Behind InstaCloud's router (and Cloudflare): req.ip = the address the trusted
+  // proxy saw, never a client-supplied X-Forwarded-For entry.
+  app.set("trust proxy", trustProxyHops());
+
+  // Security headers. JSON API: nothing may be framed or execute as a document.
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        useDefaults: false,
+        directives: {
+          defaultSrc: ["'none'"],
+          frameAncestors: ["'none'"],
+          baseUri: ["'none'"],
+          formAction: ["'none'"],
+        },
+      },
+      strictTransportSecurity: { maxAge: 31536000, includeSubDomains: true },
+      referrerPolicy: { policy: "no-referrer" },
+      crossOriginResourcePolicy: { policy: "same-site" },
+      crossOriginOpenerPolicy: { policy: "same-origin" },
+      xFrameOptions: { action: "deny" },
+    })
+  );
 
   // Observability first: request id + async context, access log, error shape.
   app.use(requestContextMiddleware);
@@ -84,8 +116,15 @@ export function createApp(): Express {
       },
       // Let the browser read the request id (shown in error messages).
       exposedHeaders: [REQUEST_ID_HEADER],
+      methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
+      allowedHeaders: ["Content-Type", "Authorization", "X-Client-Fingerprint", "X-Request-Id"],
+      credentials: false,
+      maxAge: 600,
     })
   );
+
+  const globalLimiter = rateLimitByIp({ limit: GLOBAL_REQUESTS_PER_IP_PER_MINUTE, windowMs: 60_000 });
+  app.use((req, res, next) => (req.path === "/health" ? next() : globalLimiter(req, res, next)));
 
   // Canceled subscriptions whose paid period ended lapse before any read (profile hidden).
   app.use(subscriptionLapseMiddleware);
@@ -98,20 +137,29 @@ export function createApp(): Express {
   // Own small body parser (8 KB), so it goes before the global JSON parser.
   app.use("/client-errors", clientErrorsRouter);
 
-  app.use(express.json({ limit: "8mb" }));
-  app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
+  // Only the photo/cover uploads may send big bodies; everything else ≤ 200 KB.
+  app.use(["/doctors/me/photo", "/doctors/me/cover"], express.json({ limit: UPLOAD_BODY_LIMIT }));
+  app.use(express.json({ limit: JSON_BODY_LIMIT }));
+  app.use(
+    "/uploads",
+    express.static(path.join(process.cwd(), "uploads"), {
+      dotfiles: "deny",
+      index: false,
+      setHeaders: (res) => setMediaSecurityHeaders(res),
+    })
+  );
   // Uploaded photos/covers stored in Postgres (database mode). Ids are unique per upload.
   app.get("/media/:id", (req, res, next) => {
     getMediaStore()
       .get(req.params.id)
       .then((media) => {
-        if (!media) {
+        if (!media || !isServableImageMime(media.mimeType)) {
           res.status(404).json({ error: "Imagen no encontrada", code: "NOT_FOUND" });
           return;
         }
         res.setHeader("Content-Type", media.mimeType);
         res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-        res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+        setMediaSecurityHeaders(res);
         res.end(media.data);
       })
       .catch(next);

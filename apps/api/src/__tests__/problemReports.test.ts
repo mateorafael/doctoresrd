@@ -53,6 +53,8 @@ function configureMail(): void {
 
 async function withApp(run: (base: string) => Promise<void>): Promise<void> {
   const app = express();
+  // Same as createApp(): one trusted proxy, so X-Forwarded-For simulates client IPs.
+  app.set("trust proxy", 1);
   app.use(express.json());
   app.use("/reports", reportsRouter);
   app.use("/admin", adminRouter);

@@ -95,6 +95,18 @@ function optionalText(value: unknown, max: number): string | undefined {
   return v || undefined;
 }
 
+/** Absolute http(s) URL without credentials or whitespace/control characters. */
+export function isHttpPageUrl(raw: string): boolean {
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f\s]/.test(raw)) return false;
+  try {
+    const u = new URL(raw);
+    return (u.protocol === "http:" || u.protocol === "https:") && !u.username && !u.password;
+  } catch {
+    return false;
+  }
+}
+
 /** Validates + normalizes a report submission (same rules on web and API). */
 export function validateProblemReport(raw: unknown): ValidateProblemReportResult {
   const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -139,7 +151,10 @@ export function validateProblemReport(raw: unknown): ValidateProblemReportResult
     };
   }
 
-  const pageUrl = optionalText(body.pageUrl, REPORT_PAGE_URL_MAX_LENGTH);
+  // Only absolute http(s) page URLs are kept: the admin panel renders it as a link,
+  // so "javascript:…" or "data:…" values must never be stored.
+  const pageUrlText = optionalText(body.pageUrl, REPORT_PAGE_URL_MAX_LENGTH);
+  const pageUrl = pageUrlText && isHttpPageUrl(pageUrlText) ? pageUrlText : undefined;
   const userAgent = optionalText(body.userAgent, REPORT_USER_AGENT_MAX_LENGTH);
   return {
     ok: true,

@@ -16,9 +16,20 @@ import {
   toPublicReview,
 } from "../services/reviewSecurity";
 
+import { rateLimitByIp } from "../services/rateLimit";
+
 export const reviewsRouter = Router();
 
-reviewsRouter.post("/", (req, res) => {
+export const REVIEW_COMMENT_MAX = 2000;
+export const REVIEW_NAME_MAX = 80;
+/** Per IP: at most 5 reviews per hour (spam / rating manipulation). */
+export const reviewLimiter = rateLimitByIp({
+  limit: 5,
+  windowMs: 60 * 60 * 1000,
+  message: "Enviaste demasiadas reseñas seguidas. Intenta más tarde.",
+});
+
+reviewsRouter.post("/", reviewLimiter, (req, res) => {
   const doctorAuth = tryGetDoctorAuth(req);
   if (doctorAuth) {
     res.status(403).json({
@@ -36,6 +47,20 @@ reviewsRouter.post("/", (req, res) => {
     res.status(400).json({
       error: "Se requieren doctorId, comentario y nombre del paciente",
       code: "MISSING_FIELDS",
+    });
+    return;
+  }
+
+  if (
+    typeof comment !== "string" ||
+    typeof patientDisplayName !== "string" ||
+    comment.length > REVIEW_COMMENT_MAX ||
+    patientDisplayName.trim().length > REVIEW_NAME_MAX ||
+    (bookingId !== undefined && bookingId !== null && String(bookingId).length > 100)
+  ) {
+    res.status(400).json({
+      error: `La reseña puede tener hasta ${REVIEW_COMMENT_MAX} caracteres y el nombre hasta ${REVIEW_NAME_MAX}.`,
+      code: "REVIEW_TOO_LONG",
     });
     return;
   }

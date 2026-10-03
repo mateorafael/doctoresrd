@@ -21,14 +21,32 @@ export function getPrimaryFrontendUrl(): string {
   return primary ?? "http://localhost:5173";
 }
 
-/** Allowed browser origins for CORS (FRONTEND_URL ∪ CORS_ORIGINS). */
-export function getAllowedCorsOrigins(): string[] {
+/** True for http://localhost / 127.0.0.1 style dev origins. */
+export function isLocalDevOrigin(origin: string): boolean {
+  try {
+    const u = new URL(origin);
+    return ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Allowed browser origins for CORS (FRONTEND_URL ∪ CORS_ORIGINS), exact match.
+ * In production only https origins are kept (no localhost / plain http) unless
+ * ALLOW_INSECURE_CORS_ORIGINS=true.
+ */
+export function getAllowedCorsOrigins(env: NodeJS.ProcessEnv = process.env): string[] {
   const merged = [
-    ...splitOrigins(process.env.FRONTEND_URL),
-    ...splitOrigins(process.env.CORS_ORIGINS),
-  ];
+    ...splitOrigins(env.FRONTEND_URL),
+    ...splitOrigins(env.CORS_ORIGINS),
+  ].map((o) => o.replace(/\/+$/, ""));
   if (merged.length === 0) {
     return ["http://localhost:5173"];
   }
-  return [...new Set(merged)];
+  const prod = env.NODE_ENV === "production" && env.ALLOW_INSECURE_CORS_ORIGINS?.trim().toLowerCase() !== "true";
+  const filtered = prod
+    ? merged.filter((o) => o.startsWith("https://") && !isLocalDevOrigin(o) && !o.includes("*"))
+    : merged;
+  return [...new Set(filtered)];
 }

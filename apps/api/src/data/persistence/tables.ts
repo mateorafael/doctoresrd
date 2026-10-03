@@ -20,6 +20,12 @@ import type {
 } from "@doctoresrd/shared";
 import { SPECIALTY_CATALOG } from "@doctoresrd/shared";
 import { bookings, doctors, reviews } from "../fake";
+import {
+  decryptSecret,
+  encryptSecretStable,
+  isEncryptedSecret,
+  rememberStoredCiphertext,
+} from "../../services/tokenCrypto";
 import { doctorCredentials, passwordResetTokens, type DoctorCredential, type PasswordResetToken } from "../authStore";
 import {
   listProcessedStripeKeys,
@@ -165,7 +171,8 @@ function doctorRows(ctx: CollectContext): Row[] {
       lastSubscriptionEventAt: orNull(rec?.lastSubscriptionEventAt),
       paymentFailedAt: isoOrNull(rec?.paymentFailedAt),
       paymentGraceUntil: isoOrNull(grace.get(d.id)),
-      googleCalendarRefreshToken: conn ? conn.refreshToken : null,
+      // Encrypted at rest (AES-256-GCM, TOKEN_ENCRYPTION_KEY); plaintext only in memory.
+      googleCalendarRefreshToken: conn ? encryptSecretStable(conn.refreshToken) : null,
       googleCalendarEmail: conn ? conn.email : null,
       googleCalendarConnectedAt: conn ? isoOrNull(conn.connectedAt) : null,
       googleCalendarFake: Boolean(conn?.fake),
@@ -404,6 +411,19 @@ export const TABLES: TableSpec[] = [
 
 // ---------------------------------------------------------------- hydrate ----
 
+/**
+ * "table:key" rows whose stored form must be re-written on the next flush even
+ * though the in-memory value is unchanged (legacy plaintext secrets → encrypted).
+ * Filled by applySnapshot, drained by the backend after each reload.
+ */
+const rowsNeedingRewrite = new Set<string>();
+
+export function takeRowsNeedingRewrite(): string[] {
+  const out = [...rowsNeedingRewrite];
+  rowsNeedingRewrite.clear();
+  return out;
+}
+
 /** Raw rows as returned by prisma.<table>.findMany() (Dates are Date objects). */
 export type DbSnapshot = Record<TableName, Row[]>;
 
@@ -526,10 +546,25 @@ export function applySnapshot(db: DbSnapshot): void {
       nextSubs.push([id, rec]);
     }
     if (r.paymentGraceUntil) nextGrace.push([id, iso(r.paymentGraceUntil)!]);
+    let refreshToken: string | null = null;
     if (r.googleCalendarRefreshToken !== null && r.googleCalendarRefreshToken !== undefined) {
+      const stored = String(r.googleCalendarRefreshToken);
+      try {
+        refreshToken = decryptSecret(stored);
+        rememberStoredCiphertext(refreshToken, stored);
+        // Legacy plaintext row: re-write it encrypted on the next flush.
+        if (!isEncryptedSecret(stored) && encryptSecretStable(refreshToken) !== stored) {
+          rowsNeedingRewrite.add(`doctor:${id}`);
+        }
+      } catch {
+        // Wrong/missing key or tampered value: treat as disconnected (doctor reconnects).
+        refreshToken = null;
+      }
+    }
+    if (refreshToken !== null) {
       nextConnections.push({
         doctorId: id,
-        refreshToken: String(r.googleCalendarRefreshToken),
+        refreshToken,
         email: String(r.googleCalendarEmail ?? ""),
         connectedAt: iso(r.googleCalendarConnectedAt) ?? new Date(0).toISOString(),
         ...(r.googleCalendarFake ? { fake: true } : {}),

@@ -11,7 +11,7 @@
  */
 import fs from "fs";
 import path from "path";
-import type { Request } from "express";
+import type { Request, Response } from "express";
 import { useFakeData } from "../config/dataMode";
 import { newEntityId } from "../data/ids";
 
@@ -25,6 +25,49 @@ export interface MediaStore {
   readonly storage: "disk" | "database";
   save(input: { doctorId: string; kind: MediaKind; mimeType: string; data: Buffer; baseUrl: string }): Promise<SavedMedia>;
   get(id: string): Promise<{ mimeType: string; data: Buffer } | null>;
+}
+
+/** The only image types accepted and served (no SVG: it can carry scripts). */
+export const ALLOWED_IMAGE_MIME = ["image/jpeg", "image/png", "image/webp"] as const;
+export type AllowedImageMime = (typeof ALLOWED_IMAGE_MIME)[number];
+
+/**
+ * Detect the real image type from its first bytes (magic numbers). The
+ * client-declared mimeType is ignored: an HTML/SVG/script payload labelled
+ * "image/png" is rejected here.
+ */
+export function sniffImageMime(buf: Buffer): AllowedImageMime | null {
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "image/jpeg";
+  if (
+    buf.length >= 8 &&
+    buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47 &&
+    buf[4] === 0x0d && buf[5] === 0x0a && buf[6] === 0x1a && buf[7] === 0x0a
+  ) {
+    return "image/png";
+  }
+  if (
+    buf.length >= 12 &&
+    buf.toString("ascii", 0, 4) === "RIFF" &&
+    buf.toString("ascii", 8, 12) === "WEBP"
+  ) {
+    return "image/webp";
+  }
+  return null;
+}
+
+export function isServableImageMime(mime: string): mime is AllowedImageMime {
+  return (ALLOWED_IMAGE_MIME as readonly string[]).includes(mime);
+}
+
+/**
+ * Headers for user-uploaded images (/media/:id and /uploads/*): never sniffed as
+ * another type, never rendered as a document, loadable as <img> from the web app.
+ */
+export function setMediaSecurityHeaders(res: Response): void {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Content-Disposition", "inline");
+  res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+  res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
 }
 
 export function mediaExtension(mimeType: string): "png" | "webp" | "jpg" {

@@ -258,6 +258,13 @@ export const api = {
       body: JSON.stringify({ email, password, name }),
     }),
 
+  /** Complete an admin-generated reset link (/doctor?resetToken=…). */
+  doctorPasswordReset: (resetToken: string, password: string) =>
+    request<{ ok: true }>("/auth/doctor/password-reset", {
+      method: "POST",
+      body: JSON.stringify({ token: resetToken, password }),
+    }),
+
   getBillingStatus: (token: string) =>
     request<BillingStatus>("/billing/status", {}, token),
 

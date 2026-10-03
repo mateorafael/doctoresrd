@@ -96,8 +96,25 @@ export function DoctorAreaPage() {
   );
 
   const [mode, setMode] = useState<"login" | "register">("login");
-  const [email, setEmail] = useState("maria.fernandez@example.com");
-  const [password, setPassword] = useState("password123");
+  // Demo credentials are only pre-filled in local dev builds, never in production.
+  const [email, setEmail] = useState(import.meta.env.DEV ? "maria.fernandez@example.com" : "");
+  const [password, setPassword] = useState(import.meta.env.DEV ? "password123" : "");
+  // Admin-generated reset link: /doctor?resetToken=… (read once, then removed from the URL).
+  const [resetToken] = useState<string | null>(() => {
+    try {
+      const v = new URLSearchParams(window.location.search).get("resetToken");
+      if (v) {
+        const url = new URL(window.location.href);
+        url.searchParams.delete("resetToken");
+        window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+      }
+      return v;
+    } catch {
+      return null;
+    }
+  });
+  const [resetPassword, setResetPassword] = useState("");
+  const [resetDone, setResetDone] = useState(false);
   const [regName, setRegName] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
@@ -518,6 +535,22 @@ export function DoctorAreaPage() {
     }
   }
 
+  async function onResetPassword(e: FormEvent) {
+    e.preventDefault();
+    if (!resetToken) return;
+    setLoginBusy(true);
+    setLoginError(null);
+    try {
+      await api.doctorPasswordReset(resetToken, resetPassword);
+      setResetDone(true);
+      setResetPassword("");
+    } catch (err) {
+      setLoginError(err instanceof ApiError ? err.message : t("errorGeneric"));
+    } finally {
+      setLoginBusy(false);
+    }
+  }
+
   async function onRegister(e: FormEvent) {
     e.preventDefault();
     setLoginBusy(true);
@@ -750,10 +783,38 @@ export function DoctorAreaPage() {
     }
   }
 
+  if ((!token || !doctor) && resetToken && !resetDone) {
+    return (
+      <div className="page">
+        <h1>{t("resetPasswordTitle")}</h1>
+        <form className="card stack-form narrow" onSubmit={onResetPassword}>
+          <label>
+            {t("resetPasswordNew")}
+            <input
+              type="password"
+              required
+              minLength={10}
+              maxLength={128}
+              value={resetPassword}
+              onChange={(e) => setResetPassword(e.target.value)}
+              autoComplete="new-password"
+            />
+          </label>
+          <p className="muted small">{t("passwordPolicyHint")}</p>
+          {loginError && <StatusMessage kind="error">{loginError}</StatusMessage>}
+          <button type="submit" className="btn btn-primary" disabled={loginBusy}>
+            {loginBusy ? t("loading") : t("resetPasswordSubmit")}
+          </button>
+        </form>
+      </div>
+    );
+  }
+
   if (!token || !doctor) {
     return (
       <div className="page">
         <h1>{mode === "login" ? t("doctorLogin") : t("registerTitle")}</h1>
+        {resetDone && <StatusMessage kind="success">{t("resetPasswordDone")}</StatusMessage>}
         <form
           className="card stack-form narrow"
           onSubmit={mode === "login" ? onLogin : onRegister}
@@ -784,7 +845,8 @@ export function DoctorAreaPage() {
             <input
               type="password"
               required
-              minLength={8}
+              minLength={mode === "register" ? 10 : undefined}
+              maxLength={128}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete={
@@ -792,6 +854,7 @@ export function DoctorAreaPage() {
               }
             />
           </label>
+          {mode === "register" && <p className="muted small">{t("passwordPolicyHint")}</p>}
           {loginError && (
             <StatusMessage kind="error">{loginError}</StatusMessage>
           )}
@@ -812,7 +875,7 @@ export function DoctorAreaPage() {
           >
             {mode === "login" ? t("needAccount") : t("haveAccount")}
           </button>
-          <p className="muted small">{t("demoHint")}</p>
+          {import.meta.env.DEV && <p className="muted small">{t("demoHint")}</p>}
         </form>
       </div>
     );

@@ -4,7 +4,7 @@
  * tokens of password_reset_tokens (see data/persistence).
  * Admin login stays env-based (ADMIN_USERNAME / ADMIN_PASSWORD).
  */
-import { randomBytes } from "crypto";
+import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import bcrypt from "bcryptjs";
 import { bookings, doctors, nextId, reviews } from "./fake";
 import { deleteSubscriptionRecord } from "./billingStore";
@@ -69,7 +69,24 @@ export function validateAdminLogin(
   const u = String(username ?? "").trim();
   const p = String(password ?? "");
   if (!u || !p) return false;
-  return u === getAdminUsername() && p === getAdminPassword();
+  const expectedPassword = getAdminPassword();
+  if (!expectedPassword) return false;
+  // Constant-time comparisons (no early exit that leaks which part was wrong).
+  const userOk = constantTimeEqual(u, getAdminUsername());
+  const passOk = constantTimeEqual(p, expectedPassword);
+  return userOk && passOk;
+}
+
+/** Compare two strings in constant time (via fixed-length SHA-256 digests). */
+export function constantTimeEqual(a: string, b: string): boolean {
+  const da = createHash("sha256").update(String(a), "utf8").digest();
+  const db = createHash("sha256").update(String(b), "utf8").digest();
+  return timingSafeEqual(da, db);
+}
+
+/** Reset tokens are stored as SHA-256 hashes; only the emailed/shared link has the raw token. */
+export function hashResetToken(token: string): string {
+  return createHash("sha256").update(`doctoresrd-reset:${token}`, "utf8").digest("hex");
 }
 
 /** Sync seed so routes work immediately after import. */
@@ -223,7 +240,7 @@ export function createPasswordReset(
       passwordResetTokens.splice(i, 1);
     }
   }
-  passwordResetTokens.push({ token, doctorId, expiresAt });
+  passwordResetTokens.push({ token: hashResetToken(token), doctorId, expiresAt });
   const frontend =
     process.env.FRONTEND_URL?.split(",")[0]?.trim() || "http://localhost:5173";
   const resetUrl = `${frontend.replace(/\/$/, "")}/doctor?resetToken=${token}`;
@@ -232,6 +249,29 @@ export function createPasswordReset(
     token,
     expiresAt: new Date(expiresAt).toISOString(),
   };
+}
+
+/**
+ * Consume a password-reset token: single use, 1 h expiry. Returns the doctor id
+ * whose password was changed, or throws INVALID_RESET_TOKEN.
+ */
+export async function consumePasswordReset(rawToken: string, newPassword: string): Promise<string> {
+  const now = Date.now();
+  // Drop expired tokens first.
+  for (let i = passwordResetTokens.length - 1; i >= 0; i--) {
+    if (passwordResetTokens[i].expiresAt <= now) passwordResetTokens.splice(i, 1);
+  }
+  const hashed = hashResetToken(String(rawToken ?? ""));
+  const entry = passwordResetTokens.find((t) => constantTimeEqual(t.token, hashed));
+  const cred = entry ? doctorCredentials.find((c) => c.doctorId === entry.doctorId) : undefined;
+  if (!entry || !cred) {
+    throw Object.assign(new Error("Invalid or expired reset token"), { code: "INVALID_RESET_TOKEN" });
+  }
+  cred.passwordHash = await hashPassword(newPassword);
+  for (let i = passwordResetTokens.length - 1; i >= 0; i--) {
+    if (passwordResetTokens[i].doctorId === entry.doctorId) passwordResetTokens.splice(i, 1);
+  }
+  return entry.doctorId;
 }
 
 /** Seeded demo doctors (fake data) can't be deleted; restart restores them anyway. */

@@ -19,7 +19,30 @@ import {
 } from "../services/billing";
 import { paymentEvents } from "../data/billingStore";
 import { isBillingConflictError } from "../services/billingGuards";
-import { getPrimaryFrontendUrl } from "../config/origins";
+import { getAllowedCorsOrigins, getPrimaryFrontendUrl } from "../config/origins";
+
+/**
+ * Checkout success/cancel URL from the client: kept only when it points at one of
+ * our own web origins (no open redirect through Stripe Checkout); else the default.
+ */
+export function safeReturnUrl(raw: unknown, fallback: string): string {
+  if (typeof raw !== "string" || !raw.trim() || raw.length > 2000) return fallback;
+  try {
+    const u = new URL(raw.trim());
+    if (u.protocol !== "https:" && u.protocol !== "http:") return fallback;
+    if (u.username || u.password) return fallback;
+    const allowed = new Set([getPrimaryFrontendUrl(), ...getAllowedCorsOrigins()].map((o) => {
+      try {
+        return new URL(o).origin;
+      } catch {
+        return "";
+      }
+    }));
+    return allowed.has(u.origin) ? u.toString() : fallback;
+  } catch {
+    return fallback;
+  }
+}
 import { recordEvent } from "../observability/events";
 
 export const billingRouter = Router();
@@ -65,12 +88,8 @@ billingRouter.get("/events", requireDoctorAuth, (req, res) => {
 
 billingRouter.post("/subscribe", requireDoctorAuth, async (req, res) => {
   const doctorId = req.auth!.sub;
-  const successUrl =
-    (req.body?.successUrl as string) ||
-    `${getPrimaryFrontendUrl()}/doctor?billing=success`;
-  const cancelUrl =
-    (req.body?.cancelUrl as string) ||
-    `${getPrimaryFrontendUrl()}/doctor?billing=cancel`;
+  const successUrl = safeReturnUrl(req.body?.successUrl, `${getPrimaryFrontendUrl()}/doctor?billing=success`);
+  const cancelUrl = safeReturnUrl(req.body?.cancelUrl, `${getPrimaryFrontendUrl()}/doctor?billing=cancel`);
 
   try {
     const result = await startSubscribeCheckout(doctorId, successUrl, cancelUrl, {
@@ -109,12 +128,8 @@ billingRouter.get("/plans", (_req, res) => {
 
 billingRouter.post("/boost", requireDoctorAuth, async (req, res) => {
   const doctorId = req.auth!.sub;
-  const successUrl =
-    (req.body?.successUrl as string) ||
-    `${getPrimaryFrontendUrl()}/doctor?billing=boost-success`;
-  const cancelUrl =
-    (req.body?.cancelUrl as string) ||
-    `${getPrimaryFrontendUrl()}/doctor?billing=cancel`;
+  const successUrl = safeReturnUrl(req.body?.successUrl, `${getPrimaryFrontendUrl()}/doctor?billing=boost-success`);
+  const cancelUrl = safeReturnUrl(req.body?.cancelUrl, `${getPrimaryFrontendUrl()}/doctor?billing=cancel`);
 
   try {
     const result = await startBoostCheckout(doctorId, successUrl, cancelUrl);
@@ -234,10 +249,10 @@ export async function billingWebhookHandler(
       details: { code: code ?? "WEBHOOK_ERROR", message, signaturePresent: Boolean(sig) },
     });
     if (code === "WEBHOOK_SIGNATURE_INVALID") {
-      res.status(400).json({ error: message, code });
+      res.status(400).json({ error: "Webhook signature invalid", code });
       return;
     }
-    res.status(400).json({ error: message, code: code ?? "WEBHOOK_ERROR" });
+    res.status(400).json({ error: "Webhook error", code: code ?? "WEBHOOK_ERROR" });
   }
 }
 

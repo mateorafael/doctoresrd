@@ -11,7 +11,16 @@
 export type LocationInputErrorCode =
   | "LOCATION_FIELDS_REQUIRED"
   | "LOCATION_COORDS_INCOMPLETE"
-  | "LOCATION_INVALID_COORDS";
+  | "LOCATION_INVALID_COORDS"
+  | "LOCATION_FIELD_TOO_LONG";
+
+/** Max characters per consultorio text field. */
+export const LOCATION_FIELD_MAX: Record<"name" | "address" | "city" | "phone", number> = {
+  name: 120,
+  address: 300,
+  city: 100,
+  phone: 40,
+};
 
 export const LOCATION_ERROR_MESSAGES: Record<LocationInputErrorCode, string> = {
   LOCATION_FIELDS_REQUIRED: "Escribe el nombre y la dirección del consultorio.",
@@ -19,6 +28,8 @@ export const LOCATION_ERROR_MESSAGES: Record<LocationInputErrorCode, string> = {
     "Escribe la latitud y la longitud juntas, o deja ambas vacías para guardar el consultorio sin ubicación en el mapa.",
   LOCATION_INVALID_COORDS:
     "Coordenadas inválidas: la latitud va de -90 a 90 y la longitud de -180 a 180 (ej.: 18.4725 y -69.9392).",
+  LOCATION_FIELD_TOO_LONG:
+    "Un campo del consultorio es demasiado largo: nombre (máx. 120), dirección (300), ciudad (100), teléfono (40).",
 };
 
 export type LocationFields = {
@@ -123,6 +134,11 @@ export function parseLocationInput(
       out.lat = lat;
       out.lng = lng;
     }
+  }
+
+  for (const key of ["name", "address", "city", "phone"] as const) {
+    const v = out[key];
+    if (typeof v === "string" && v.length > LOCATION_FIELD_MAX[key]) return fail("LOCATION_FIELD_TOO_LONG");
   }
 
   return { ok: true, value: out };
