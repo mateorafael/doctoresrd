@@ -1,0 +1,16 @@
+import { expect, test } from "../support/fixtures";
+
+test.describe("Política de Privacidad", () => {
+  test("/privacidad carga directamente y se enlaza desde el pie de página", async ({ page, pageErrors }) => {
+    await page.goto("/privacidad");
+    await expect(page.getByRole("heading", { level: 1, name: "Política de Privacidad" })).toBeVisible();
+    await expect(page.getByText("3 de octubre de 2026")).toBeVisible();
+    await expect(page.getByRole("link", { name: "privacidad@doctoresrd.com" }).first()).toBeVisible();
+
+    await page.goto("/");
+    await page.locator(".site-footer").getByRole("link", { name: "Política de Privacidad" }).click();
+    await expect(page).toHaveURL(/\/privacidad$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Política de Privacidad" })).toBeVisible();
+    expect(pageErrors).toEqual([]);
+  });
+});

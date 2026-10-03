@@ -4,6 +4,8 @@ export const dict = {
   es: {
     appName: "DoctoresRD",
     footerCredit: "made with ❤️ by Rafael Mateo · 2026",
+    privacyPolicy: "Política de Privacidad",
+    privacyConsentPrefix: "Al continuar aceptas la",
     navSearch: "Buscar",
     navDoctor: "Login",
     highlights: "Destacados",
@@ -603,6 +605,8 @@ export const dict = {
   en: {
     appName: "DoctoresRD",
     footerCredit: "made with ❤️ by Rafael Mateo · 2026",
+    privacyPolicy: "Privacy Policy",
+    privacyConsentPrefix: "By continuing you accept the",
     navSearch: "Search",
     navDoctor: "Login",
     highlights: "Highlights",
