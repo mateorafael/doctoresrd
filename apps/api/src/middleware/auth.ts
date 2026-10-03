@@ -17,22 +17,57 @@ declare global {
   }
 }
 
-const DEFAULT_SECRET = "dev-only-change-me-doctoresrd";
+import { DEV_JWT_SECRET, isProduction, jwtSecretProblems } from "../config/security";
+
+/** Tokens are always HS256 and carry this issuer; anything else is rejected. */
+export const JWT_ALGORITHM = "HS256" as const;
+export const JWT_ISSUER = "doctoresrd-api";
+/** Default lifetimes (override with JWT_DOCTOR_TTL / JWT_ADMIN_TTL, e.g. "12h"). */
+export const DEFAULT_DOCTOR_TOKEN_TTL = "3d";
+export const DEFAULT_ADMIN_TOKEN_TTL = "8h";
 
 export function getJwtSecret(): string {
-  return process.env.JWT_SECRET?.trim() || DEFAULT_SECRET;
+  const configured = process.env.JWT_SECRET?.trim();
+  if (isProduction()) {
+    // Never sign or accept production tokens with a missing/weak secret.
+    const problems = jwtSecretProblems(configured);
+    if (problems.length) throw new Error(`Insecure JWT configuration: ${problems.join("; ")}`);
+    return configured!;
+  }
+  return configured || DEV_JWT_SECRET;
 }
 
-export function signToken(payload: AuthPayload, expiresIn: string | number = "7d"): string {
-  return jwt.sign(payload, getJwtSecret(), { expiresIn } as jwt.SignOptions);
+export function tokenTtl(role: TokenRole): string {
+  const env = role === "admin" ? process.env.JWT_ADMIN_TTL : process.env.JWT_DOCTOR_TTL;
+  const v = env?.trim();
+  if (v && /^\d+[smhd]?$/.test(v)) return v;
+  return role === "admin" ? DEFAULT_ADMIN_TOKEN_TTL : DEFAULT_DOCTOR_TOKEN_TTL;
+}
+
+export function signToken(payload: AuthPayload, expiresIn?: string | number): string {
+  const { sub, role, email } = payload;
+  return jwt.sign({ sub, role, email }, getJwtSecret(), {
+    algorithm: JWT_ALGORITHM,
+    issuer: JWT_ISSUER,
+    expiresIn: expiresIn ?? tokenTtl(role),
+  } as jwt.SignOptions);
 }
 
 export function verifyToken(token: string): AuthPayload {
-  const decoded = jwt.verify(token, getJwtSecret()) as AuthPayload;
-  if (!decoded?.sub || !decoded?.role) {
+  const decoded = jwt.verify(token, getJwtSecret(), {
+    algorithms: [JWT_ALGORITHM],
+    issuer: JWT_ISSUER,
+  }) as Partial<AuthPayload> & { purpose?: unknown };
+  if (
+    !decoded ||
+    typeof decoded.sub !== "string" ||
+    !decoded.sub ||
+    (decoded.role !== "doctor" && decoded.role !== "admin") ||
+    decoded.purpose !== undefined
+  ) {
     throw new Error("Invalid token payload");
   }
-  return decoded;
+  return { sub: decoded.sub, role: decoded.role, email: String(decoded.email ?? "") };
 }
 
 export function extractBearer(req: Request): string | null {

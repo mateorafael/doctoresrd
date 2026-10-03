@@ -13,6 +13,20 @@ import { getGoogleCalendarMode, getMissingGoogleEnv } from "./services/googleCal
 import { getMailMode, getMissingMailEnv } from "./services/mail";
 import { lapseEndedSubscriptions } from "./services/subscriptionLifecycle";
 import { getDataBackend, initDataBackendWithRetry } from "./data/persistence";
+import { checkSecurityConfig } from "./config/security";
+
+// Refuse to start in production with insecure secrets (weak JWT_SECRET, no
+// TOKEN_ENCRYPTION_KEY in database mode). Names only are logged, never values.
+{
+  const { errors, warnings } = checkSecurityConfig();
+  for (const w of warnings) logger.warn({ securityConfig: w }, `security config: ${w}`);
+  if (errors.length) {
+    for (const e of errors) logger.fatal({ securityConfig: e }, `security config: ${e}`);
+    // eslint-disable-next-line no-console
+    console.error(`Refusing to start: ${errors.join("; ")}`);
+    process.exit(1);
+  }
+}
 
 ensureAuthSeeded();
 

@@ -963,8 +963,17 @@ export function startPaymentGrace(doctorId: string, now: Date = new Date()): voi
 }
 
 /**
+ * Unsigned (loose JSON) webhooks are only for local dev/tests: never in
+ * production unless ALLOW_UNSIGNED_WEBHOOKS=true is set explicitly.
+ */
+export function allowUnsignedWebhooks(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.ALLOW_UNSIGNED_WEBHOOKS?.trim().toLowerCase() === "true") return true;
+  return env.NODE_ENV !== "production";
+}
+
+/**
  * Verify Stripe signature when STRIPE_WEBHOOK_SECRET is set;
- * otherwise loose-parse JSON (fake / local testing).
+ * otherwise loose-parse JSON (fake / local testing, never production).
  *
  * Idempotent: an event id is applied at most once (Stripe retries deliveries), and a
  * checkout session is applied at most once (see applyCheckoutCompleted).
@@ -987,6 +996,14 @@ export async function handleStripeWebhook(
   if (webhookSecret && !signature) {
     // With a secret configured every event must be signed: never loose-parse.
     throw Object.assign(new Error("Missing Stripe-Signature header"), {
+      code: "WEBHOOK_SIGNATURE_INVALID",
+    });
+  }
+
+  if (!webhookSecret && !allowUnsignedWebhooks()) {
+    // Production without STRIPE_WEBHOOK_SECRET: unsigned events could forge
+    // payments/cancellations for any doctor, so nothing is accepted.
+    throw Object.assign(new Error("Stripe webhook is not configured (STRIPE_WEBHOOK_SECRET missing)"), {
       code: "WEBHOOK_SIGNATURE_INVALID",
     });
   }

@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --import tsx --test src/utils/searchPolicy.test.ts src/utils/locationLabels.test.ts src/utils/queryString.test.ts src/utils/calendarReason.test.ts src/utils/bookingCancel.test.ts src/utils/scheduleBlocks.test.ts src/utils/languagesCatalog.test.ts src/utils/billingState.test.ts src/components/BillingNotices.test.tsx src/components/VerifiedSeal.test.tsx src/utils/educationDraft.test.ts src/components/Education.test.tsx src/components/ProfileUrlInput.test.tsx src/utils/locationDraft.test.ts src/components/LocationsEditorView.test.tsx src/components/ReportProblem.test.tsx src/utils/dayWindow.test.ts src/components/Logo.test.tsx src/utils/drTimeViews.test.tsx src/pages/HomePage.test.tsx src/utils/locationPin.test.ts src/utils/favicon.test.ts src/components/ReviewTag.test.tsx src/components/Observability.test.tsx && npm run test:tz",
+    "test": "node --import tsx --test src/utils/searchPolicy.test.ts src/utils/locationLabels.test.ts src/utils/queryString.test.ts src/utils/calendarReason.test.ts src/utils/bookingCancel.test.ts src/utils/scheduleBlocks.test.ts src/utils/languagesCatalog.test.ts src/utils/billingState.test.ts src/components/BillingNotices.test.tsx src/components/VerifiedSeal.test.tsx src/utils/educationDraft.test.ts src/components/Education.test.tsx src/components/ProfileUrlInput.test.tsx src/utils/locationDraft.test.ts src/components/LocationsEditorView.test.tsx src/components/ReportProblem.test.tsx src/utils/dayWindow.test.ts src/components/Logo.test.tsx src/utils/drTimeViews.test.tsx src/pages/HomePage.test.tsx src/utils/locationPin.test.ts src/utils/favicon.test.ts src/components/ReviewTag.test.tsx src/components/Observability.test.tsx src/utils/security.test.tsx && npm run test:tz",
     "test:tz": "TZ=Asia/Tokyo node --import tsx --test src/utils/drTimeViews.test.tsx src/utils/scheduleBlocks.test.ts src/utils/billingState.test.ts && TZ=America/Los_Angeles node --import tsx --test src/utils/drTimeViews.test.tsx src/utils/scheduleBlocks.test.ts src/utils/billingState.test.ts",
     "check:mobile": "node scripts/mobile-overflow-check.mjs",
     "typecheck": "tsc --noEmit"
@@ -24,9 +24,9 @@
     "@types/react": "^18.3.11",
     "@types/react-dom": "^18.3.1",
     "@types/react-router-dom": "^5.3.3",
-    "@vitejs/plugin-react": "^4.3.2",
+    "@vitejs/plugin-react": "^4.7.0",
     "playwright-core": "^1.63.0",
     "typescript": "^5.6.3",
-    "vite": "^5.4.8"
+    "vite": "^6.4.3"
   }
 }

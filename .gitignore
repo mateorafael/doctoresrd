@@ -35,3 +35,17 @@ apps/e2e/test-results/
 apps/e2e/test-results-smoke/
 apps/e2e/playwright-report/
 apps/e2e/playwright-report-smoke/
+
+# Local agent credentials
+.insta/agent-session.json
+
+.insta/.agent-session-*.tmp
+
+# Local: the control plane this machine linked against
+.insta/link-plane.json
+
+# InstaCloud: agent skills installed by `npx skills add` (regenerable, not source)
+.claude/skills/
+.agents/skills/
+.github/skills/
+skills-lock.json

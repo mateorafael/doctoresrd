@@ -3,6 +3,7 @@ import { api, ApiError, type AdminProblemReport } from "../api/client";
 import { useI18n } from "../i18n/context";
 import { fillTemplate } from "../utils/bookingCancel";
 import { problemReportTypeLabel } from "../utils/problemReports";
+import { safeHttpUrl } from "../utils/security";
 import { StatusMessage } from "./StatusMessage";
 import { formatDrDateTime } from "../utils/drTime";
 
@@ -54,12 +55,12 @@ export function AdminReportsList({ reports, busyId, onToggle }: ViewProps) {
             <div>
               <dt>{t("adminReportPage")}</dt>
               <dd>
-                {r.pageUrl ? (
-                  <a href={r.pageUrl} target="_blank" rel="noreferrer">
+                {r.pageUrl && safeHttpUrl(r.pageUrl) ? (
+                  <a href={safeHttpUrl(r.pageUrl)!} target="_blank" rel="noopener noreferrer">
                     {r.pageUrl}
                   </a>
                 ) : (
-                  "—"
+                  r.pageUrl || "—"
                 )}
               </dd>
             </div>

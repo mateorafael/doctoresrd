@@ -1,6 +1,8 @@
 import { Router } from "express";
 import type { AuthTokenResponse } from "@doctoresrd/shared";
+import { checkPasswordPolicy } from "@doctoresrd/shared";
 import {
+  consumePasswordReset,
   findDoctorCredByEmail,
   getAdminUsername,
   registerDoctorUser,
@@ -16,7 +18,59 @@ import {
 } from "../services/reviewSecurity";
 import { recordEvent } from "../observability/events";
 import { maskEmail } from "../observability/redact";
-import { SlidingWindowRateLimiter } from "../services/rateLimit";
+import {
+  SlidingWindowRateLimiter,
+  clientKey,
+  createLimiter,
+  rateLimitByIp,
+  sendRateLimited,
+} from "../services/rateLimit";
+import { createHash } from "crypto";
+
+/**
+ * Brute-force protection (security hardening):
+ *  - per IP: at most LOGIN_FAILS_PER_IP failed logins per 15 min (doctor + admin);
+ *  - per account: at most LOGIN_FAILS_PER_ACCOUNT failed logins per 15 min, then the
+ *    account is temporarily locked (429) until the window passes — whatever the IP.
+ * Successful logins don't count. Sign-ups and reset attempts are capped per IP.
+ */
+export const LOGIN_FAILS_PER_IP = 20;
+export const LOGIN_FAILS_PER_ACCOUNT = 10;
+export const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+export const loginIpFailLimiter = createLimiter(LOGIN_FAILS_PER_IP, LOGIN_WINDOW_MS);
+export const loginAccountFailLimiter = createLimiter(LOGIN_FAILS_PER_ACCOUNT, LOGIN_WINDOW_MS);
+export const registerLimiter = rateLimitByIp({
+  limit: 5,
+  windowMs: 60 * 60 * 1000,
+  message: "Demasiados registros desde esta conexión. Intenta de nuevo más tarde.",
+});
+export const passwordResetLimiter = rateLimitByIp({ limit: 10, windowMs: 60 * 60 * 1000 });
+
+const LOCKED_MESSAGE =
+  "Demasiados intentos fallidos. Por seguridad, espera unos minutos antes de intentar de nuevo.";
+
+function accountKey(kind: "doctor" | "admin", user: string): string {
+  return createHash("sha256").update(`${kind}:${user.trim().toLowerCase()}`).digest("hex");
+}
+
+/** 429 (and true) when this IP or this account is over its failed-login quota. */
+function loginBlocked(req: import("express").Request, res: import("express").Response, acct: string): boolean {
+  const ip = clientKey(req);
+  const wait = Math.max(
+    loginIpFailLimiter.isLimited(ip) ? loginIpFailLimiter.retryAfterSeconds(ip) : 0,
+    loginAccountFailLimiter.isLimited(acct) ? loginAccountFailLimiter.retryAfterSeconds(acct) : 0
+  );
+  if (wait > 0) {
+    sendRateLimited(res, wait, LOCKED_MESSAGE);
+    return true;
+  }
+  return false;
+}
+
+function noteLoginFailure(req: import("express").Request, acct: string): void {
+  loginIpFailLimiter.record(clientKey(req));
+  loginAccountFailLimiter.record(acct);
+}
 
 /**
  * auth.login_failed is rate-aware: at most LOGIN_FAIL_EVENTS_PER_IP events per IP
@@ -65,20 +119,28 @@ export function resetLoginFailEventsForTests(): void {
 
 export const authRouter = Router();
 
-authRouter.post("/doctor/register", async (req, res) => {
+const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,63}$/;
+
+authRouter.post("/doctor/register", registerLimiter, async (req, res) => {
   const { email, password, name } = req.body ?? {};
-  if (!email || !password || !name) {
+  if (!email || !password || !name || typeof email !== "string" || typeof password !== "string" || typeof name !== "string") {
     res.status(400).json({
       error: "email, password, and name are required",
       code: "MISSING_FIELDS",
     });
     return;
   }
-  if (String(password).length < 8) {
-    res.status(400).json({
-      error: "password must be at least 8 characters",
-      code: "WEAK_PASSWORD",
-    });
+  if (email.length > 254 || !EMAIL_RE.test(email.trim())) {
+    res.status(400).json({ error: "El correo no es válido.", code: "INVALID_EMAIL" });
+    return;
+  }
+  if (!name.trim() || name.trim().length > 120) {
+    res.status(400).json({ error: "Escribe tu nombre completo (máximo 120 caracteres).", code: "INVALID_NAME" });
+    return;
+  }
+  const policy = checkPasswordPolicy(password, email);
+  if (!policy.ok) {
+    res.status(400).json({ error: policy.message, code: "WEAK_PASSWORD", reason: policy.code });
     return;
   }
 
@@ -125,8 +187,11 @@ authRouter.post("/doctor/login", async (req, res) => {
     return;
   }
 
+  const acct = accountKey("doctor", String(email));
+  if (loginBlocked(req, res, acct)) return;
   const cred = findDoctorCredByEmail(String(email));
-  if (!cred || !(await verifyPassword(String(password), cred.passwordHash))) {
+  if (!cred || !(await verifyPassword(String(password).slice(0, 256), cred.passwordHash))) {
+    noteLoginFailure(req, acct);
     recordLoginFailed(req, "doctor", String(email), cred ? "wrong_password" : "unknown_email");
     res.status(401).json({ error: "Invalid email or password", code: "INVALID_CREDENTIALS" });
     return;
@@ -163,7 +228,14 @@ authRouter.post("/admin/login", (req, res) => {
     return;
   }
 
+  // The /doctor portal tries admin login first with whatever was typed: an email
+  // there is almost always a doctor (whose own login is checked next), so only
+  // attempts that look like the admin account count toward the lockout.
+  const looksLikeAdmin = username === getAdminUsername() || !username.includes("@");
+  const acct = accountKey("admin", username);
+  if (looksLikeAdmin && loginBlocked(req, res, acct)) return;
   if (!validateAdminLogin(username, password)) {
+    if (looksLikeAdmin) noteLoginFailure(req, acct);
     // The /doctor portal tries admin login first with whatever was typed; an email
     // there is almost always a doctor, whose own login attempt is recorded next.
     if (username === getAdminUsername() || !username.includes("@")) {
@@ -187,4 +259,43 @@ authRouter.post("/admin/login", (req, res) => {
     admin: { id: "admin-1", username: adminUsername },
   };
   res.json(body);
+});
+
+/**
+ * POST /auth/doctor/password-reset { token, password }
+ * Completes the reset link an admin generated (/doctor?resetToken=…). Single use,
+ * 1 h expiry, same password policy as sign-up. Rate-limited per IP.
+ */
+authRouter.post("/doctor/password-reset", passwordResetLimiter, async (req, res) => {
+  const token = typeof req.body?.token === "string" ? req.body.token.trim() : "";
+  const password = req.body?.password;
+  if (!token || token.length > 200 || typeof password !== "string") {
+    res.status(400).json({ error: "token and password are required", code: "MISSING_FIELDS" });
+    return;
+  }
+  const policy = checkPasswordPolicy(password);
+  if (!policy.ok) {
+    res.status(400).json({ error: policy.message, code: "WEAK_PASSWORD", reason: policy.code });
+    return;
+  }
+  try {
+    const doctorId = await consumePasswordReset(token, password);
+    recordEvent({
+      type: "auth.password_reset",
+      summary: "Un médico restableció su contraseña con un enlace de restablecimiento",
+      doctorId,
+      details: { doctorId },
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    const code = (err as { code?: string }).code;
+    if (code === "INVALID_RESET_TOKEN") {
+      res.status(400).json({
+        error: "El enlace para restablecer la contraseña no es válido o ya expiró. Pide uno nuevo.",
+        code,
+      });
+      return;
+    }
+    throw err;
+  }
 });

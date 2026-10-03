@@ -62,7 +62,7 @@ export function createOAuthState(doctorId: string): string {
   return jwt.sign(
     { sub: doctorId, purpose: STATE_PURPOSE, nonce },
     getJwtSecret(),
-    { expiresIn: Math.floor(STATE_TTL_MS / 1000) }
+    { algorithm: "HS256", audience: STATE_PURPOSE, expiresIn: Math.floor(STATE_TTL_MS / 1000) }
   );
 }
 
@@ -82,7 +82,10 @@ export function consumeOAuthState(
   if (!state) return null;
   let payload: { sub?: unknown; purpose?: unknown; nonce?: unknown; exp?: number };
   try {
-    payload = jwt.verify(state, getJwtSecret()) as typeof payload;
+    payload = jwt.verify(state, getJwtSecret(), {
+      algorithms: ["HS256"],
+      audience: STATE_PURPOSE,
+    }) as typeof payload;
   } catch {
     return null;
   }

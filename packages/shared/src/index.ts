@@ -440,6 +440,7 @@ export {
   problemReportTypeLabel,
   validateProblemReport,
   isProblemReportHoneypotHit,
+  isHttpPageUrl,
 } from "./problemReports";
 export type {
   ProblemReportType,
@@ -496,3 +497,12 @@ export type {
   EventLevel,
   EventType,
 } from "./events";
+
+export {
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MAX_BYTES,
+  checkPasswordPolicy,
+  safeHttpUrl,
+} from "./security";
+export type { PasswordPolicyCode, PasswordPolicyResult } from "./security";

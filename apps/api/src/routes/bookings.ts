@@ -6,10 +6,47 @@ import { syncBookingToCalendar } from "../services/googleCalendar";
 import { recordEvent } from "../observability/events";
 import { formatDrDateTime } from "@doctoresrd/shared";
 
+import { rateLimitByIp } from "../services/rateLimit";
+
 export const bookingsRouter = Router();
 
-bookingsRouter.post("/", (req, res) => {
+/** Per IP: at most 10 bookings per hour (stops one client from holding every slot). */
+export const bookingLimiter = rateLimitByIp({
+  limit: 10,
+  windowMs: 60 * 60 * 1000,
+  message: "Hiciste demasiadas reservas seguidas. Intenta más tarde o llama al consultorio.",
+});
+
+const BOOKING_EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,63}$/;
+
+/** Patient fields: types and sizes (null = OK). */
+export function bookingFieldError(body: Record<string, unknown>): string | null {
+  const { patientName, phone, email, doctorId, slotId } = body;
+  for (const v of [patientName, phone, email, doctorId, slotId]) {
+    if (v !== undefined && v !== null && typeof v !== "string" && typeof v !== "number") return "INVALID";
+  }
+  if (typeof patientName === "string" && patientName.trim().length > 120) return "INVALID";
+  if (typeof phone === "string" && (phone.trim().length > 40 || !/^[0-9+()\-.\s]*$/.test(phone.trim()))) return "INVALID";
+  if (typeof email === "string" && email.trim() && (email.trim().length > 254 || !BOOKING_EMAIL_RE.test(email.trim()))) {
+    return "INVALID_EMAIL";
+  }
+  if (String(doctorId ?? "").length > 100 || String(slotId ?? "").length > 200) return "INVALID";
+  return null;
+}
+
+bookingsRouter.post("/", bookingLimiter, (req, res) => {
   const { doctorId, slotId, patientName, phone, email } = req.body ?? {};
+  const fieldError = bookingFieldError(req.body ?? {});
+  if (fieldError) {
+    res.status(400).json({
+      error:
+        fieldError === "INVALID_EMAIL"
+          ? "El correo no es válido."
+          : "Revisa tu nombre (máx. 120), teléfono (solo números, máx. 40) y correo.",
+      code: fieldError === "INVALID_EMAIL" ? "INVALID_EMAIL" : "INVALID_PATIENT_FIELDS",
+    });
+    return;
+  }
 
   if (doctorId) {
     const doc = getDoctor(String(doctorId));

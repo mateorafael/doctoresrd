@@ -62,8 +62,43 @@ import { calendarRouter } from "./calendar";
 import { bookingCancelRouter } from "./bookingCancel";
 import { scheduleBlocksRouter } from "./scheduleBlocks";
 import { deleteBlocksForLocation } from "../data/blockStore";
-import { parseLocationInput } from "../services/locationInput";
-import { MAX_MEDIA_BYTES, getMediaStore, publicApiBase, type MediaKind } from "../services/media";
+import { LOCATION_FIELD_MAX, parseLocationInput } from "../services/locationInput";
+import { safeHttpUrl } from "@doctoresrd/shared";
+
+/** Input caps (security hardening: no unbounded strings/arrays from clients). */
+export const PROFILE_NAME_MAX = 120;
+export const PROFILE_BIO_MAX = 4000;
+export const MAX_LOCATIONS_PER_DOCTOR = 20;
+export const MAX_HOURS_ROWS = 200;
+export const MAX_ENABLED_STARTS = 7 * 24 * 4;
+export const MAX_GENERATE_DAYS = 120;
+const HM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Weekly hours rows from a client: bounded, day 0–6, "HH:MM" times. Null = invalid. */
+function parseHoursInput(raw: unknown[]): import("@doctoresrd/shared").WeeklyHours[] | null {
+  if (raw.length > MAX_HOURS_ROWS) return null;
+  const out: import("@doctoresrd/shared").WeeklyHours[] = [];
+  for (const item of raw) {
+    const h = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+    const dayOfWeek = Number(h.dayOfWeek) || 0;
+    const openTime = String(h.openTime ?? "09:00");
+    const closeTime = String(h.closeTime ?? "17:00");
+    const locationId = String(h.locationId ?? "").slice(0, 100);
+    if (!Number.isInteger(dayOfWeek) || dayOfWeek < 0 || dayOfWeek > 6) return null;
+    if (!HM_RE.test(openTime) || !HM_RE.test(closeTime)) return null;
+    out.push({ locationId, dayOfWeek, openTime, closeTime });
+  }
+  return out;
+}
+
+/** Photo/cover URL from a client: blank clears it; otherwise an absolute http(s) URL. */
+function parseImageUrl(raw: string): { ok: true; value: string | undefined } | { ok: false } {
+  const v = raw.trim();
+  if (!v) return { ok: true, value: undefined };
+  const safe = safeHttpUrl(v);
+  return safe ? { ok: true, value: v } : { ok: false };
+}
+import { MAX_MEDIA_BYTES, getMediaStore, publicApiBase, sniffImageMime, type MediaKind } from "../services/media";
 
 export const doctorsRouter = Router();
 
@@ -381,14 +416,56 @@ doctorsRouter.post("/me/profile", requireDoctorAuth, (req, res) => {
     }
     nextUrls[key] = parsedUrl.value;
   }
+  if (typeof updates.name === "string" && (!updates.name.trim() || updates.name.trim().length > PROFILE_NAME_MAX)) {
+    res.status(400).json({ error: `Escribe tu nombre (máximo ${PROFILE_NAME_MAX} caracteres).`, code: "INVALID_NAME" });
+    return;
+  }
+  if (typeof updates.bio === "string" && updates.bio.length > PROFILE_BIO_MAX) {
+    res.status(400).json({ error: `La biografía no puede pasar de ${PROFILE_BIO_MAX} caracteres.`, code: "BIO_TOO_LONG" });
+    return;
+  }
+  const nextImages: Partial<Record<"photoUrl" | "coverUrl", string | undefined>> = {};
+  for (const key of ["photoUrl", "coverUrl"] as const) {
+    if (typeof updates[key] !== "string") continue;
+    const parsedImg = parseImageUrl(updates[key]);
+    if (!parsedImg.ok) {
+      res.status(400).json({ error: "La imagen debe ser un enlace http(s) válido.", code: "INVALID_IMAGE_URL", field: key });
+      return;
+    }
+    nextImages[key] = parsedImg.value;
+  }
+  let nextHours: import("@doctoresrd/shared").WeeklyHours[] | undefined;
+  if (Array.isArray(updates.hours)) {
+    const parsedHours = parseHoursInput(updates.hours);
+    if (!parsedHours) {
+      res.status(400).json({ error: "Horario inválido.", code: "INVALID_HOURS" });
+      return;
+    }
+    nextHours = parsedHours;
+  }
+  if (Array.isArray(updates.locations)) {
+    const tooLong = (v: unknown, max: number) => typeof v === "string" && v.trim().length > max;
+    const badLoc =
+      updates.locations.length > MAX_LOCATIONS_PER_DOCTOR ||
+      updates.locations.some(
+        (loc: unknown) =>
+          !loc ||
+          typeof loc !== "object" ||
+          tooLong((loc as Record<string, unknown>).name, LOCATION_FIELD_MAX.name) ||
+          tooLong((loc as Record<string, unknown>).address, LOCATION_FIELD_MAX.address) ||
+          tooLong((loc as Record<string, unknown>).city, LOCATION_FIELD_MAX.city) ||
+          tooLong((loc as Record<string, unknown>).phone, LOCATION_FIELD_MAX.phone)
+      );
+    if (badLoc) {
+      res.status(400).json({ error: "Consultorios inválidos o demasiado largos.", code: "INVALID_LOCATIONS" });
+      return;
+    }
+  }
   if (typeof updates.name === "string") doc.name = updates.name.trim();
   // `city` is no longer a doctor field: ignored if an old client still sends it.
   if (typeof updates.bio === "string") doc.bio = updates.bio;
-  if (typeof updates.photoUrl === "string") {
-    doc.photoUrl = updates.photoUrl.trim() || undefined;
-  }
-  if (typeof updates.coverUrl === "string") {
-    doc.coverUrl = updates.coverUrl.trim() || undefined;
+  for (const [key, value] of Object.entries(nextImages) as ["photoUrl" | "coverUrl", string | undefined][]) {
+    doc[key] = value;
   }
   if (nextGender !== undefined) doc.gender = nextGender;
   if (typeof updates.specialtyId === "string") {
@@ -447,14 +524,7 @@ doctorsRouter.post("/me/profile", requireDoctorAuth, (req, res) => {
       };
     });
   }
-  if (Array.isArray(updates.hours)) {
-    doc.hours = updates.hours.map((h: Record<string, unknown>) => ({
-      locationId: String(h.locationId ?? ""),
-      dayOfWeek: Number(h.dayOfWeek) || 0,
-      openTime: String(h.openTime ?? "09:00"),
-      closeTime: String(h.closeTime ?? "17:00"),
-    }));
-  }
+  if (nextHours) doc.hours = nextHours;
   for (const [key, value] of Object.entries(nextUrls) as [ProfileUrlField, string | undefined][]) {
     doc[key] = value;
   }
@@ -479,17 +549,26 @@ function imageUploadHandler(kind: MediaKind) {
       res.status(400).json({ error: labels.required, code: labels.requiredCode });
       return;
     }
+    void mimeType; // client-declared type is not trusted; the bytes decide
     const raw = String(dataBase64).replace(/^data:[^;]+;base64,/, "");
     const buf = Buffer.from(raw, "base64");
     if (!buf.length || buf.length > MAX_MEDIA_BYTES) {
       res.status(400).json({ error: labels.tooLarge, code: labels.tooLargeCode });
       return;
     }
+    const sniffed = sniffImageMime(buf);
+    if (!sniffed) {
+      res.status(400).json({
+        error: "Formato de imagen no permitido: sube una foto JPG, PNG o WebP.",
+        code: "UNSUPPORTED_IMAGE_TYPE",
+      });
+      return;
+    }
     // Disk in fake mode; Postgres (bytea, served at /media/:id) in database mode.
     const saved = await getMediaStore().save({
       doctorId,
       kind,
-      mimeType: String(mimeType || ""),
+      mimeType: sniffed,
       data: buf,
       baseUrl: publicApiBase(req),
     });
@@ -515,12 +594,12 @@ doctorsRouter.put("/me/hours", requireDoctorAuth, (req, res) => {
   }
   const hours = req.body?.hours ?? req.body ?? [];
   if (Array.isArray(hours)) {
-    doc.hours = hours.map((h: Record<string, unknown>) => ({
-      locationId: String(h.locationId ?? ""),
-      dayOfWeek: Number(h.dayOfWeek) || 0,
-      openTime: String(h.openTime ?? "09:00"),
-      closeTime: String(h.closeTime ?? "17:00"),
-    }));
+    const parsedHours = parseHoursInput(hours);
+    if (!parsedHours) {
+      res.status(400).json({ error: "Horario inválido.", code: "INVALID_HOURS" });
+      return;
+    }
+    doc.hours = parsedHours;
   }
   res.json({ ok: true, hours: doc.hours, doctorId });
 });
@@ -539,6 +618,10 @@ doctorsRouter.post("/me/locations", requireDoctorAuth, (req, res) => {
   }
   // Only name + address are required; city, phone and map coordinates are
   // optional (without coordinates it just doesn't show in distance search).
+  if (doc.locations.length >= MAX_LOCATIONS_PER_DOCTOR) {
+    res.status(400).json({ error: `Máximo ${MAX_LOCATIONS_PER_DOCTOR} consultorios.`, code: "TOO_MANY_LOCATIONS" });
+    return;
+  }
   const parsed = parseLocationInput(req.body, { partial: false });
   if (!parsed.ok) {
     res.status(400).json({ error: parsed.error, code: parsed.code });
@@ -643,8 +726,12 @@ doctorsRouter.put("/me/availability", requireDoctorAuth, (req, res) => {
   const locationId = String(req.body?.locationId ?? "");
   const weekStartRaw = String(req.body?.weekStart ?? "");
   const enabledStarts = Array.isArray(req.body?.enabledStarts)
-    ? req.body.enabledStarts.map((x: unknown) => String(x))
+    ? req.body.enabledStarts.map((x: unknown) => String(x).slice(0, 40))
     : [];
+  if (enabledStarts.length > MAX_ENABLED_STARTS) {
+    res.status(400).json({ error: "Demasiados horarios para una semana.", code: "TOO_MANY_SLOTS" });
+    return;
+  }
   if (!locationId || !weekStartRaw) {
     res.status(400).json({
       error: "locationId y weekStart son requeridos",
@@ -723,15 +810,25 @@ doctorsRouter.post("/me/slots/generate", requireDoctorAuth, async (req, res) => 
   const locationId = req.body?.locationId
     ? String(req.body.locationId)
     : undefined;
-  const from = req.body?.from ? new Date(String(req.body.from)) : undefined;
-  const to = req.body?.to ? new Date(String(req.body.to)) : undefined;
+  let from = req.body?.from ? new Date(String(req.body.from)) : undefined;
+  let to = req.body?.to ? new Date(String(req.body.to)) : undefined;
+  if ((from && Number.isNaN(from.getTime())) || (to && Number.isNaN(to.getTime()))) {
+    from = undefined;
+    to = undefined;
+  }
+  // Never generate an unbounded number of slots (memory/DB growth).
+  const maxSpanMs = MAX_GENERATE_DAYS * 24 * 60 * 60 * 1000;
+  if (from && to && (to.getTime() - from.getTime() > maxSpanMs || to < from)) {
+    res.status(400).json({ error: `El rango máximo es de ${MAX_GENERATE_DAYS} días.`, code: "RANGE_TOO_LARGE" });
+    return;
+  }
 
   const result = await generateSlotsForDoctor({
     doctorId,
     locationId,
     from,
     to,
-    days: Number.isFinite(days) ? days : DEFAULT_GENERATE_DAYS,
+    days: Number.isFinite(days) ? Math.min(Math.max(Math.trunc(days), 1), MAX_GENERATE_DAYS) : DEFAULT_GENERATE_DAYS,
   });
 
   refreshScheduleFullness();

@@ -22,21 +22,13 @@ export function normalizeIp(raw: string): string {
 }
 
 /**
- * Best-effort client IP from Express (trust proxy may be unset in fake/dev).
+ * Client IP as resolved by Express from the socket and X-Forwarded-For, honoring
+ * the app's "trust proxy" hop count (TRUST_PROXY_HOPS, default 1: the proxy in
+ * front of the API). The left-most X-Forwarded-For entry is client-controlled,
+ * so it is never read directly (it would let anyone dodge per-IP rate limits).
  */
 export function getClientIp(req: Request): string {
-  const xf = req.headers["x-forwarded-for"];
-  if (typeof xf === "string" && xf.trim()) {
-    return normalizeIp(xf.split(",")[0] ?? "");
-  }
-  if (Array.isArray(xf) && xf[0]) {
-    return normalizeIp(String(xf[0]).split(",")[0] ?? "");
-  }
-  const realIp = req.headers["x-real-ip"];
-  if (typeof realIp === "string" && realIp.trim()) {
-    return normalizeIp(realIp);
-  }
-  return normalizeIp(req.socket?.remoteAddress || req.ip || "");
+  return normalizeIp(req.ip || req.socket?.remoteAddress || "");
 }
 
 export function getOptionalFingerprint(req: Request): string | undefined {
