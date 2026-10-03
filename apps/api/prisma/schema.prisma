@@ -287,6 +287,9 @@ model Review {
   doctor               Doctor       @relation(fields: [doctorId], references: [id], onDelete: Cascade)
   /// Optional booking reference sent by the patient (not enforced)
   bookingId            String?
+  /// Logged-in patient who wrote the review (EMR phase 1); null = anonymous. Never public.
+  patientId            String?
+  patient              Patient?     @relation(fields: [patientId], references: [id], onDelete: SetNull)
   stars                Int          @default(0)
   comment              String
   patientDisplayName   String
@@ -301,6 +304,7 @@ model Review {
 
   @@index([doctorId, createdAt])
   @@index([bookingId])
+  @@index([patientId])
   @@index([hidden])
   @@index([doctorId, status])
   @@index([status])
@@ -394,13 +398,18 @@ model StripeProcessedKey {
 
 /// Admin-issued password reset links (1 h).
 model PasswordResetToken {
-  token     String   @id
-  doctorId  String
-  doctor    Doctor   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
-  expiresAt DateTime
-  createdAt DateTime @default(now())
+  token       String   @id
+  /// doctor | patient | facility (EMR phase 1)
+  accountType String   @default("doctor")
+  /// Doctor tokens keep the FK (cascade); patient/facility tokens use accountId.
+  doctorId    String?
+  doctor      Doctor?  @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  accountId   String?
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
 
   @@index([doctorId])
+  @@index([accountType, accountId])
   @@map("password_reset_tokens")
 }
 
@@ -408,8 +417,12 @@ model PasswordResetToken {
 /// Served by GET /media/:id. Move to object storage when volume grows.
 model MediaAsset {
   id        String   @id
-  doctorId  String
-  doctor    Doctor   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  /// doctor | patient | facility (EMR phase 1). Doctor rows keep the FK below.
+  ownerType String   @default("doctor")
+  /// Patient / facility id when ownerType != doctor.
+  ownerId   String?
+  doctorId  String?
+  doctor    Doctor?  @relation(fields: [doctorId], references: [id], onDelete: Cascade)
   /// photo | cover
   kind      String
   mimeType  String
@@ -418,5 +431,170 @@ model MediaAsset {
   createdAt DateTime @default(now())
 
   @@index([doctorId, kind])
+  @@index([ownerType, ownerId, kind])
   @@map("media_assets")
+}
+
+// ============================================================================
+// EMR phase 1: patient, pharmacy and laboratory accounts + access log.
+// (Doctors keep their own table and auth.) Emails are unique per account type,
+// not across types: a doctor can also have a patient account.
+// ============================================================================
+
+enum FacilityKind {
+  pharmacy
+  laboratory
+}
+
+/// Patient account (free). Never public: only doctors, pharmacies and labs can
+/// find one, by cédula, and every lookup is written to access_logs.
+model Patient {
+  id                String    @id @default(cuid())
+  email             String    @unique
+  /// Dominican cédula, normalized to 11 digits (shown as ###-#######-#). Sensitive.
+  cedula            String    @unique
+  passwordHash      String
+  name              String
+  phone             String?
+  birthDate         DateTime? @db.Date
+  photoUrl          String?
+  /// View-only medical bio for the patient; edited by doctors (phase 2).
+  bloodType         String?
+  medicalConditions String[]  @default([])
+  active            Boolean   @default(true)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  reviews       Review[]
+  recordEntries MedicalRecordEntry[]
+
+  @@map("patients")
+}
+
+/// Pharmacy or laboratory account. ONE ROW PER LOCATION (each location is billed
+/// separately: pharmacies RD$2,000/month; labs configurable, same by default).
+model Facility {
+  id                            String       @id @default(cuid())
+  kind                          FacilityKind
+  email                         String
+  passwordHash                  String
+  name                          String
+  /// Registro Nacional del Contribuyente (optional)
+  rnc                           String?
+  address                       String
+  city                          String?
+  lat                           Float?
+  lng                           Float?
+  phone                         String
+  /// Pharmacy / lab operating license number (reviewed by admin; phase 2 gate)
+  licenseNumber                 String?
+  /// none | pending | verified | rejected
+  verificationStatus            String       @default("none")
+  photoUrl                      String?
+  active                        Boolean      @default(true)
+  /// none | active | past_due | canceled — Buscar Paciente needs active (or past_due in grace)
+  subscriptionStatus            String       @default("none")
+  subscriptionRenewsAt          DateTime?
+  subscriptionCancelAtPeriodEnd Boolean      @default(false)
+  paymentGraceUntil             DateTime?
+  stripeCustomerId              String?      @unique
+  stripeSubscriptionId          String?      @unique
+  createdAt                     DateTime     @default(now())
+  updatedAt                     DateTime     @updatedAt
+
+  @@unique([kind, email])
+  @@index([kind])
+  @@index([subscriptionStatus])
+  @@map("facilities")
+}
+
+/// Append-only audit trail of every patient lookup / record view / action by
+/// doctors, pharmacies and labs. UPDATE and DELETE are rejected by a trigger.
+/// No foreign keys on purpose: rows outlive deleted accounts.
+model AccessLog {
+  id        String   @id
+  /// doctor | pharmacy | laboratory | patient | admin
+  actorType String
+  actorId   String
+  /// Null for a lookup that found nobody.
+  patientId String?
+  /// patient.lookup | patient.lookup_miss | record.view | record.add | record.print | prescription.fulfill
+  action    String
+  /// e.g. "patient:<id>", "record:<id>"
+  entity    String?
+  /// Salted SHA-256 of the client IP (never the raw IP).
+  ipHash    String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([patientId, createdAt])
+  @@index([actorType, actorId, createdAt])
+  @@index([createdAt])
+  @@map("access_logs")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2 (tables created now, NOT used by phase 1 code): typed, color-coded
+// record entries with a "signed by" line, date and attachments. Append-only:
+// corrections are new entries that point at the one they amend.
+// ---------------------------------------------------------------------------
+
+enum RecordEntryType {
+  lab_result
+  medical_procedure
+  dental_procedure
+  prescription
+  vaccination
+  note
+}
+
+model MedicalRecordEntry {
+  id                    String          @id @default(cuid())
+  patientId             String
+  patient               Patient         @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  type                  RecordEntryType
+  title                 String
+  body                  String
+  /// When it happened (procedure / sample / prescription date and time)
+  occurredAt            DateTime
+  /// doctor | laboratory (labs may only add lab_result)
+  authorType            String
+  authorId              String
+  /// Snapshot for the "Firmado por …" line (name at signing time)
+  signedByName          String
+  /// Exequátur (doctors) or license number (labs) at signing time
+  signedByCredential    String?
+  institution           String?
+  /// Type-specific structured data (e.g. medications, doses, vaccine lot)
+  data                  Json            @default("{}")
+  /// Correction of an earlier entry (that entry stays, marked as amended in UI)
+  amendsEntryId         String?
+  /// Prescriptions: dispensed once ("Despachada por X")
+  fulfilledAt           DateTime?
+  fulfilledByFacilityId String?
+  fulfilledByName       String?
+  createdAt             DateTime        @default(now())
+
+  attachments RecordAttachment[]
+
+  @@index([patientId, occurredAt])
+  @@index([patientId, type])
+  @@index([authorType, authorId])
+  @@map("medical_record_entries")
+}
+
+model RecordAttachment {
+  id         String             @id @default(cuid())
+  entryId    String
+  entry      MedicalRecordEntry @relation(fields: [entryId], references: [id], onDelete: Restrict)
+  fileName   String
+  mimeType   String
+  byteSize   Int
+  /// Bytes in Postgres for now (like media_assets); move to object storage later.
+  data       Bytes?
+  storageKey String?
+  createdAt  DateTime           @default(now())
+
+  @@index([entryId])
+  @@map("record_attachments")
 }

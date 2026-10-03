@@ -225,6 +225,8 @@ export type Review = {
   comment: string;
   patientDisplayName: string;
   bookingId?: string;
+  /** Logged-in patient who wrote it (EMR phase 1). Server-only: never public. */
+  patientId?: string;
   createdAt: string;
   tags?: string[];
   /** New reviews start pending until the doctor accepts or declines. */
@@ -506,3 +508,40 @@ export {
   safeHttpUrl,
 } from "./security";
 export type { PasswordPolicyCode, PasswordPolicyResult } from "./security";
+
+export {
+  FACILITY_KINDS,
+  isFacilityKind,
+  PATIENT_LOOKUP_ROLES,
+  canLookupPatients,
+  CEDULA_DIGITS,
+  normalizeCedula,
+  formatCedula,
+  maskCedula,
+  cedulaCheckDigitOk,
+  BLOOD_TYPES,
+  PHARMACY_PLAN_MONTHLY_AMOUNT_DOP,
+  LAB_PLAN_MONTHLY_AMOUNT_DOP_DEFAULT,
+  FACILITY_PLAN_STRIPE_LOOKUP_KEYS,
+  RECORD_ENTRY_TYPES,
+  PRESCRIPTION_DISPENSED_COLOR,
+  RECORD_PERMISSIONS,
+  ageFromBirthDate,
+  parseBirthDate,
+} from "./emr";
+export type {
+  AccountRole,
+  FacilityKind,
+  BloodType,
+  PatientSelf,
+  PatientLookupResult,
+  PatientLookupHistoryItem,
+  FacilitySubscriptionStatus,
+  FacilitySelf,
+  FacilityBillingStatus,
+  AccountAuthResponse,
+  AccessLogAction,
+  AccessLogEntry,
+  RecordEntryType,
+  RecordEntry,
+} from "./emr";

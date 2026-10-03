@@ -1,0 +1,151 @@
+import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { Navigate, useNavigate } from "react-router-dom";
+import { ApiError } from "../api/client";
+import { emrApi, fileToBase64 } from "../api/emr";
+import { RecordTypeLegend } from "../components/RecordTypeLegend";
+import { StatusMessage } from "../components/StatusMessage";
+import { clearAccountSession, getAccountToken } from "../auth/accountSession";
+import { useI18n } from "../i18n/context";
+import { formatDate } from "../utils/formatTime";
+import type { PatientSelf } from "../utils/emr";
+
+/** /paciente — the patient's private profile (photo + phone editable) and "Mi historial médico". */
+export function PatientProfilePage() {
+  const { t, lang } = useI18n();
+  const navigate = useNavigate();
+  const token = getAccountToken("patient");
+  const [me, setMe] = useState<PatientSelf | null>(null);
+  const [phone, setPhone] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!token) return;
+    try {
+      const p = await emrApi.patientMe(token);
+      setMe(p);
+      setPhone(p.phone ?? "");
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        clearAccountSession();
+        navigate("/login?tipo=paciente", { replace: true });
+        return;
+      }
+      setError(err instanceof ApiError ? err.message : t("errorGeneric"));
+    }
+  }, [token, navigate, t]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  if (!token) return <Navigate to="/login?tipo=paciente" replace />;
+
+  async function onPhoto(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file || !token) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const { photoUrl } = await emrApi.patientPhoto(token, await fileToBase64(file));
+      setMe((prev) => (prev ? { ...prev, photoUrl } : prev));
+      setNotice(t("photoUpdated"));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t("errorGeneric"));
+    } finally {
+      setBusy(false);
+      e.target.value = "";
+    }
+  }
+
+  async function onSavePhone(e: FormEvent) {
+    e.preventDefault();
+    if (!token) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setMe(await emrApi.patientUpdate(token, { phone: phone.trim() || null }));
+      setNotice(t("phoneSaved"));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t("errorGeneric"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function logout() {
+    clearAccountSession();
+    navigate("/", { replace: true });
+  }
+
+  return (
+    <div className="page emr-page">
+      <div className="page-head">
+        <h1>{t("myProfile")}</h1>
+        <button type="button" className="btn btn-secondary" onClick={logout}>
+          {t("logout")}
+        </button>
+      </div>
+      {error && <StatusMessage kind="error">{error}</StatusMessage>}
+      {notice && <StatusMessage kind="success">{notice}</StatusMessage>}
+      {!me && !error && <StatusMessage kind="loading">{t("loading")}</StatusMessage>}
+      {me && (
+        <>
+          <section className="card emr-profile" aria-label={t("myProfile")}>
+            <div className="emr-profile__photo">
+              {me.photoUrl ? <img src={me.photoUrl} alt="" /> : <span aria-hidden>{me.name.slice(0, 1)}</span>}
+              <label className="btn btn-secondary btn-small">
+                {t("changePhoto")}
+                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={onPhoto} disabled={busy} hidden />
+              </label>
+            </div>
+            <dl className="emr-facts">
+              <dt>{t("fullName")}</dt>
+              <dd>{me.name}</dd>
+              <dt>{t("cedula")}</dt>
+              <dd>{me.cedula}</dd>
+              <dt>{t("email")}</dt>
+              <dd>{me.email}</dd>
+              <dt>{t("birthDate")}</dt>
+              <dd>{me.birthDate ? formatDate(me.birthDate, lang) : t("notSpecified")}</dd>
+            </dl>
+            <form className="emr-inline-form" onSubmit={onSavePhone}>
+              <label>
+                {t("phone")}
+                <input type="tel" maxLength={25} value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" />
+              </label>
+              <button type="submit" className="btn btn-primary btn-small" disabled={busy}>
+                {t("savePhone")}
+              </button>
+            </form>
+            <p className="muted small">{t("profilePrivateNote")}</p>
+            <p className="muted small">{t("identityLockedNote")}</p>
+          </section>
+
+          <section className="card" aria-label={t("medicalBio")}>
+            <h2 className="section-title">{t("medicalBio")}</h2>
+            <div className="emr-chips">
+              <span className="emr-chip">
+                {t("bloodType")}: {me.bloodType ?? t("notSpecified")}
+              </span>
+              {me.medicalConditions.map((c) => (
+                <span key={c} className="emr-chip">
+                  {c}
+                </span>
+              ))}
+            </div>
+          </section>
+
+          <section className="card" aria-labelledby="mi-historial">
+            <h2 id="mi-historial" className="section-title">
+              {t("myMedicalHistory")} <span className="emr-badge">{t("medicalHistoryComing")}</span>
+            </h2>
+            <StatusMessage kind="empty">{t("medicalHistoryEmpty")}</StatusMessage>
+            <RecordTypeLegend />
+          </section>
+        </>
+      )}
+    </div>
+  );
+}

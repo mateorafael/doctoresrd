@@ -67,18 +67,20 @@ export function ipHashesMatch(
   return a === b;
 }
 
-/** Strip server-only anti-abuse fields before sending Review JSON to clients. */
+/** Strip server-only fields (anti-abuse, patient account link) before sending Review JSON to clients. */
 export function toPublicReview<T extends Record<string, unknown>>(review: T): Omit<
   T,
-  "submitterIpHash" | "submitterFingerprint"
+  "submitterIpHash" | "submitterFingerprint" | "patientId"
 > {
   const {
     submitterIpHash: _ip,
     submitterFingerprint: _fp,
+    patientId: _pid,
     ...rest
   } = review as T & {
     submitterIpHash?: unknown;
     submitterFingerprint?: unknown;
+    patientId?: unknown;
   };
   return rest;
 }

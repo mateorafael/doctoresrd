@@ -84,6 +84,68 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
     await verifyAdmin(BASE, state, ADMIN_USER, ADMIN_PASS);
   });
 
+  it("EMR phase 1: keeps patient / pharmacy accounts, photo, plan and the access log across a restart", async () => {
+    if (!child) await startApi();
+    const api = new Api(BASE);
+    const stamp = Date.now().toString().slice(-8);
+    const cedula = `402${stamp}`.padEnd(11, "7").slice(0, 11);
+    const password = "Contraseña-DB-2026";
+    const pat = await api.ok("POST", "/auth/patient/register", {
+      email: `pac-${stamp}@example.test`,
+      cedula,
+      password,
+      name: "Paciente DB",
+      birthDate: "1991-03-04",
+    }, "192.0.2.10");
+    const patient = api.withToken(String(pat.token));
+    const photo = await patient.ok("POST", "/patients/me/photo", {
+      dataBase64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+    });
+    const far = await api.ok("POST", "/auth/pharmacy/register", {
+      email: `far-${stamp}@example.test`,
+      password,
+      name: "Farmacia DB",
+      address: "Calle 1",
+      phone: "809-555-0000",
+    }, "192.0.2.11");
+    const pharmacy = api.withToken(String(far.token));
+    await pharmacy.ok("POST", "/facilities/me/billing/checkout", {});
+    const found = await pharmacy.ok("POST", "/patients/lookup", { cedula });
+    assert.equal(found.name, "Paciente DB");
+
+    await stopApi();
+    await startApi();
+
+    const pLogin = await api.ok("POST", "/auth/patient/login", { email: `pac-${stamp}@example.test`, password });
+    const me = await api.withToken(String(pLogin.token)).ok("GET", "/patients/me");
+    assert.equal(me.birthDate, "1991-03-04");
+    assert.equal(me.photoUrl, photo.photoUrl);
+    const media = await fetch(`${BASE}${new URL(String(photo.photoUrl)).pathname}`);
+    assert.equal(media.status, 200);
+    const fLogin = await api.ok("POST", "/auth/pharmacy/login", { email: `far-${stamp}@example.test`, password });
+    const fac = api.withToken(String(fLogin.token));
+    const fme = await fac.ok("GET", "/facilities/me");
+    assert.equal(fme.subscriptionStatus, "active");
+    const history = (await fac.ok("GET", "/patients/lookup/history")) as unknown as Array<Record<string, unknown>>;
+    assert.equal(history.length, 1);
+    assert.equal(history[0]!.name, "Paciente DB");
+
+    // The audit row is in Postgres, and Postgres refuses to change it.
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { PrismaClient } = require("@prisma/client") as typeof import("@prisma/client");
+    const prisma = new PrismaClient({ datasourceUrl: DB_URL });
+    try {
+      const rows = await prisma.accessLog.findMany({ where: { actorId: String((far.facility as Record<string, unknown>).id) } });
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0]!.action, "patient.lookup");
+      await assert.rejects(prisma.accessLog.deleteMany({ where: { id: rows[0]!.id } }), /append-only/);
+      const stored = await prisma.patient.findFirst({ where: { email: `pac-${stamp}@example.test` } });
+      assert.equal(stored!.cedula, cedula);
+    } finally {
+      await prisma.$disconnect();
+    }
+  });
+
   it("answers 503 SERVICE_STARTING until the stores are loaded", async () => {
     // Covered implicitly by startApi() waiting for ok=true; here: /health shape.
     if (!child) await startApi();

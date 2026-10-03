@@ -18,6 +18,7 @@ import { doctorSpecialtyLine } from "../utils/specialtyLabels";
 import { ProfileLinks } from "../components/ProfileLinks";
 import { coerceEducation } from "../utils/education";
 import { getDoctorToken } from "../auth/doctorSession";
+import { getAccountToken } from "../auth/accountSession";
 import { getAdminToken } from "../auth/adminSession";
 import { ProfileUnavailable, isProfileUnavailableCode } from "../components/ProfileUnavailable";
 
@@ -223,7 +224,8 @@ export function DoctorProfilePage() {
           tags: reviewTags,
         },
         // Doctors can't review: send the session so the API can say so (it was never sent).
-        getDoctorToken()
+        // A logged-in patient's token links the review to their account (EMR phase 1).
+        getDoctorToken() || getAccountToken("patient")
       );
       // Pending reviews stay off the public list until the doctor accepts.
       setReviewMsg(`${t("reviewThanks")} ${t("reviewPendingNote")}`);

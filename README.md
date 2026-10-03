@@ -608,6 +608,11 @@ After DNS propagates, set API `FRONTEND_URL` to the canonical SPA origin (e.g. `
 | `STRIPE_PRICE_PLAN_MONTHLY` | Stripe (optional) | Price id, RD$500/month (else lookup_key `plan_monthly_dop_500`) |
 | `STRIPE_PRICE_PLAN_YEARLY` | Stripe (optional) | Price id, RD$5,400/year (else lookup_key `plan_yearly_dop_5400`) |
 | `STRIPE_PRICE_BOOST_3D` | Stripe (optional) | Price id, RD$500 one-time (else lookup_key `boost_3d_dop_500`) |
+| `STRIPE_PRICE_PHARMACY_MONTHLY` | Stripe (optional) | Price id, pharmacy plan per location/month (else lookup_key `pharmacy_plan_monthly_dop_2000`) |
+| `STRIPE_PRICE_LAB_MONTHLY` | Stripe (optional) | Price id, laboratory plan per location/month (else lookup_key `lab_plan_monthly_dop_<amount>`) |
+| `PHARMACY_PLAN_MONTHLY_AMOUNT_DOP` | No | Pharmacy plan amount in DOP (default 2000) |
+| `LAB_PLAN_MONTHLY_AMOUNT_DOP` | No | Laboratory plan amount in DOP (default = pharmacy price, 2000 — pending confirmation) |
+| `JWT_PATIENT_TTL` / `JWT_FACILITY_TTL` | No | Token lifetimes for patient (default 3d) and pharmacy/lab (default 12h) sessions |
 | `STRIPE_AUTO_CREATE_PRICES` | Stripe (optional) | `false` = never auto-create missing Prices |
 | `SLOT_LENGTH_MINUTES` | Optional | Default `30` |
 | `S3_*` | Optional | Photo storage when wired |

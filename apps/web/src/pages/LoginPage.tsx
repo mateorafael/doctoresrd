@@ -1,0 +1,294 @@
+import { useState, type FormEvent } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { ApiError } from "../api/client";
+import { emrApi } from "../api/emr";
+import { StatusMessage } from "../components/StatusMessage";
+import { profilePathFor, setAccountSession, type AccountRole } from "../auth/accountSession";
+import { useI18n } from "../i18n/context";
+import type { DictKey } from "../i18n/dict";
+import { PHARMACY_PLAN_MONTHLY_AMOUNT_DOP, normalizeCedula, type AccountAuthResponse } from "../utils/emr";
+
+/** URL ?tipo= values (Spanish, shareable) ↔ account roles. */
+const TIPO_TO_ROLE: Record<string, AccountRole> = { paciente: "patient", farmacia: "pharmacy", laboratorio: "laboratory" };
+
+const TITLES: Record<AccountRole, { login: DictKey; register: DictKey }> = {
+  patient: { login: "patientLoginTitle", register: "patientRegisterTitle" },
+  pharmacy: { login: "pharmacyLoginTitle", register: "pharmacyRegisterTitle" },
+  laboratory: { login: "labLoginTitle", register: "labRegisterTitle" },
+};
+
+/**
+ * /login — account type picker (Paciente · Doctor · Farmacia · Laboratorio) and
+ * the login / sign-up form for patients, pharmacies and labs. "Doctor" goes to
+ * the existing doctor portal (/doctor), which also hosts the hidden admin login.
+ */
+export function LoginPage() {
+  const { t } = useI18n();
+  const [params, setParams] = useSearchParams();
+  const role = TIPO_TO_ROLE[params.get("tipo") ?? ""] ?? null;
+  const resetToken = params.get("resetToken");
+
+  const pick = (tipo: string | null) => {
+    const next = new URLSearchParams();
+    if (tipo) next.set("tipo", tipo);
+    setParams(next);
+  };
+
+  if (!role) {
+    const amount = PHARMACY_PLAN_MONTHLY_AMOUNT_DOP.toLocaleString("en-US");
+    return (
+      <div className="page">
+        <h1>{t("loginPageTitle")}</h1>
+        <p className="muted">{t("loginPageSub")}</p>
+        <div className="role-cards">
+          <button type="button" className="card role-card role-card--patient" onClick={() => pick("paciente")}>
+            <span className="role-card__icon" aria-hidden>🧑</span>
+            <strong>{t("roleCardPatient")}</strong>
+            <span className="muted small">{t("roleCardPatientDesc")}</span>
+          </button>
+          <Link to="/doctor" className="card role-card role-card--doctor">
+            <span className="role-card__icon" aria-hidden>🩺</span>
+            <strong>{t("roleCardDoctor")}</strong>
+            <span className="muted small">{t("roleCardDoctorDesc")}</span>
+          </Link>
+          <button type="button" className="card role-card role-card--pharmacy" onClick={() => pick("farmacia")}>
+            <span className="role-card__icon" aria-hidden>💊</span>
+            <strong>{t("roleCardPharmacy")}</strong>
+            <span className="muted small">{t("roleCardPharmacyDesc").replace("{amount}", amount)}</span>
+          </button>
+          <button type="button" className="card role-card role-card--lab" onClick={() => pick("laboratorio")}>
+            <span className="role-card__icon" aria-hidden>🧪</span>
+            <strong>{t("roleCardLab")}</strong>
+            <span className="muted small">{t("roleCardLabDesc")}</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return resetToken ? (
+    <ResetForm role={role} token={resetToken} onDone={() => pick(params.get("tipo"))} />
+  ) : (
+    <AccountForm key={role} role={role} titles={TITLES[role]} onBack={() => pick(null)} />
+  );
+}
+
+function AccountForm({ role, titles, onBack }: { role: AccountRole; titles: { login: DictKey; register: DictKey }; onBack: () => void }) {
+  const { t } = useI18n();
+  const navigate = useNavigate();
+  const [mode, setMode] = useState<"login" | "register">("login");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [f, setF] = useState({
+    email: "",
+    password: "",
+    name: "",
+    cedula: "",
+    phone: "",
+    birthDate: "",
+    address: "",
+    city: "",
+    rnc: "",
+    licenseNumber: "",
+  });
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((prev) => ({ ...prev, [k]: e.target.value }));
+  const isPatient = role === "patient";
+  const register = mode === "register";
+
+  function done(res: AccountAuthResponse) {
+    const name = "patient" in res ? res.patient.name : res.facility.name;
+    setAccountSession(res.token, res.role, name);
+    navigate(profilePathFor(res.role), { replace: true });
+  }
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (register && isPatient && !normalizeCedula(f.cedula)) {
+      setError(t("cedulaInvalid"));
+      return;
+    }
+    setBusy(true);
+    try {
+      if (!register) {
+        done(isPatient ? await emrApi.patientLogin(f.email, f.password) : await emrApi.facilityLogin(role, f.email, f.password));
+      } else if (isPatient) {
+        done(
+          await emrApi.patientRegister({
+            email: f.email,
+            password: f.password,
+            name: f.name,
+            cedula: f.cedula,
+            phone: f.phone || undefined,
+            birthDate: f.birthDate || undefined,
+          })
+        );
+      } else {
+        done(
+          await emrApi.facilityRegister(role, {
+            email: f.email,
+            password: f.password,
+            name: f.name,
+            address: f.address,
+            city: f.city || undefined,
+            phone: f.phone,
+            rnc: f.rnc || undefined,
+            licenseNumber: f.licenseNumber || undefined,
+          })
+        );
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t("errorGeneric"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="page">
+      <h1>{t(register ? titles.register : titles.login)}</h1>
+      <button type="button" className="btn btn-secondary btn-small role-back" onClick={onBack}>
+        ← {t("roleBack")}
+      </button>
+      <form className="card stack-form narrow" onSubmit={onSubmit} aria-label={t(register ? titles.register : titles.login)}>
+        {register && (
+          <label>
+            {isPatient ? t("fullName") : t("facilityName")}
+            <input required maxLength={120} value={f.name} onChange={set("name")} autoComplete={isPatient ? "name" : "organization"} />
+          </label>
+        )}
+        {register && isPatient && (
+          <label>
+            {t("cedula")}
+            <input
+              required
+              inputMode="numeric"
+              placeholder="001-1234567-8"
+              maxLength={13}
+              value={f.cedula}
+              onChange={set("cedula")}
+              aria-describedby="cedula-hint"
+            />
+            <span id="cedula-hint" className="muted small">{t("cedulaHint")}</span>
+          </label>
+        )}
+        <label>
+          {t("email")}
+          <input type="email" required value={f.email} onChange={set("email")} autoComplete="username" />
+        </label>
+        <label>
+          {t("password")}
+          <input
+            type="password"
+            required
+            minLength={register ? 10 : undefined}
+            maxLength={128}
+            value={f.password}
+            onChange={set("password")}
+            autoComplete={register ? "new-password" : "current-password"}
+          />
+        </label>
+        {register && <p className="muted small">{t("passwordPolicyHint")}</p>}
+        {register && isPatient && (
+          <>
+            <label>
+              {t("phoneOptional")}
+              <input type="tel" maxLength={25} value={f.phone} onChange={set("phone")} autoComplete="tel" />
+            </label>
+            <label>
+              {t("birthDateOptional")}
+              <input type="date" value={f.birthDate} onChange={set("birthDate")} autoComplete="bday" />
+            </label>
+          </>
+        )}
+        {register && !isPatient && (
+          <>
+            <label>
+              {t("facilityAddress")}
+              <input required maxLength={300} value={f.address} onChange={set("address")} autoComplete="street-address" />
+            </label>
+            <label>
+              {t("facilityCity")}
+              <input maxLength={120} value={f.city} onChange={set("city")} />
+            </label>
+            <label>
+              {t("phone")}
+              <input type="tel" required maxLength={25} value={f.phone} onChange={set("phone")} autoComplete="tel" />
+            </label>
+            <label>
+              {t("facilityRnc")}
+              <input inputMode="numeric" maxLength={20} value={f.rnc} onChange={set("rnc")} />
+            </label>
+            <label>
+              {t("facilityLicense")}
+              <input maxLength={60} value={f.licenseNumber} onChange={set("licenseNumber")} />
+            </label>
+            <p className="muted small">{t("perLocationNote")}</p>
+          </>
+        )}
+        {error && <StatusMessage kind="error">{error}</StatusMessage>}
+        <button type="submit" className="btn btn-primary" disabled={busy}>
+          {busy ? t("loading") : register ? t("register") : t("login")}
+        </button>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={() => {
+            setMode(register ? "login" : "register");
+            setError(null);
+          }}
+        >
+          {register ? t("haveAccount") : t("needAccount")}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function ResetForm({ role, token, onDone }: { role: AccountRole; token: string; onDone: () => void }) {
+  const { t } = useI18n();
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [ok, setOk] = useState(false);
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await emrApi.accountPasswordReset(role, token, password);
+      setOk(true);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t("errorGeneric"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="page">
+      <h1>{t("resetPasswordFor")}</h1>
+      {ok ? (
+        <div className="card stack-form narrow">
+          <StatusMessage kind="success">{t("resetPasswordDone")}</StatusMessage>
+          <button type="button" className="btn btn-primary" onClick={onDone}>
+            {t("login")}
+          </button>
+        </div>
+      ) : (
+        <form className="card stack-form narrow" onSubmit={onSubmit}>
+          <label>
+            {t("password")}
+            <input type="password" required minLength={10} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+          </label>
+          <p className="muted small">{t("passwordPolicyHint")}</p>
+          {error && <StatusMessage kind="error">{error}</StatusMessage>}
+          <button type="submit" className="btn btn-primary" disabled={busy}>
+            {busy ? t("loading") : t("resetPasswordSubmit")}
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}

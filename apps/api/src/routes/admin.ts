@@ -11,6 +11,7 @@ import {
   toAdminProblemReport,
 } from "../data/reportStore";
 import { requireAdminAuth } from "../middleware/auth";
+import { createAccountPasswordReset, findFacilityByEmail, findPatientByEmail } from "../data/accountStore";
 import { adminResolveVerification, getAdminPlanInfo } from "../services/billing";
 import {
   addDaysToDateKey,
@@ -257,4 +258,31 @@ adminRouter.get("/events/summary", async (_req, res, next) => {
   } catch (err) {
     next(err);
   }
+});
+
+/**
+ * EMR phase 1: password-reset link for a patient / pharmacy / laboratory account,
+ * found by email (no admin UI yet; same 1 h single-use link as doctors).
+ * POST /admin/accounts/password-reset { accountType, email }
+ */
+adminRouter.post("/accounts/password-reset", (req, res) => {
+  const accountType = String(req.body?.accountType ?? "");
+  const email = typeof req.body?.email === "string" ? req.body.email : "";
+  const acct =
+    accountType === "patient"
+      ? findPatientByEmail(email)
+      : accountType === "pharmacy" || accountType === "laboratory"
+        ? findFacilityByEmail(accountType, email)
+        : undefined;
+  if (!acct) {
+    res.status(404).json({ error: "Cuenta no encontrada", code: "ACCOUNT_NOT_FOUND" });
+    return;
+  }
+  const result = createAccountPasswordReset(accountType === "patient" ? "patient" : "facility", acct.id);
+  adminAction(`Admin generó un enlace para restablecer la contraseña de una cuenta de ${accountType} (${maskEmail(acct.email)})`, null, {
+    action: "account_password_reset",
+    accountType,
+    accountId: acct.id,
+  });
+  res.json({ ok: true, resetUrl: result.resetUrl, expiresAt: result.expiresAt });
 });
