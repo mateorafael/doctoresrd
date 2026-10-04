@@ -504,3 +504,15 @@
   gap: 0.4rem;
   margin: 0.5rem 0 1rem;
 }
+
+/* Phase 3 added a 4th admin tab: on phones the tabs wrap instead of widening the page. */
+@media (max-width: 640px) {
+  .admin-tabs {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    max-width: 100%;
+  }
+  .admin-tab {
+    padding: 0.5rem 0.6rem;
+  }
+}
