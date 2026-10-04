@@ -10,6 +10,7 @@ import {
 } from "../auth/doctorSession";
 import { ReportProblemButton } from "../components/ReportProblem";
 import { StatusMessage } from "../components/StatusMessage";
+import { PrivacyConsentNote } from "../components/PrivacyConsentNote";
 import { ScheduleWeekGrid } from "../components/ScheduleWeekGrid";
 import { ScheduleBlocksPanel } from "../components/ScheduleBlocksPanel";
 import { BookingsTable } from "../components/BookingsTable";
@@ -855,6 +856,7 @@ export function DoctorAreaPage() {
             />
           </label>
           {mode === "register" && <p className="muted small">{t("passwordPolicyHint")}</p>}
+          {mode === "register" && <PrivacyConsentNote />}
           {loginError && (
             <StatusMessage kind="error">{loginError}</StatusMessage>
           )}

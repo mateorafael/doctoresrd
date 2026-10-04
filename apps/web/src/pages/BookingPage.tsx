@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import { ScheduleWeekGrid } from "../components/ScheduleWeekGrid";
 import { StatusMessage } from "../components/StatusMessage";
+import { PrivacyConsentNote } from "../components/PrivacyConsentNote";
 import { ProfileUnavailable, isProfileUnavailableCode } from "../components/ProfileUnavailable";
 import { useI18n } from "../i18n/context";
 import type { DictKey } from "../i18n/dict";
@@ -250,6 +251,7 @@ export function BookingPage() {
           {submitError && (
             <StatusMessage kind="error">{submitError}</StatusMessage>
           )}
+          <PrivacyConsentNote />
           <button
             type="submit"
             className="btn btn-primary"
