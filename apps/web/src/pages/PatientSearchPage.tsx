@@ -5,6 +5,8 @@ import { emrApi, tokenSubject } from "../api/emr";
 import { AddRecordEntryForm } from "../components/AddRecordEntryForm";
 import { MedicalBioCard } from "../components/MedicalBioCard";
 import { PatientTags } from "../components/PatientTags";
+import { PatientTagEditor } from "../components/PatientTagEditor";
+import { PatientTagHistory } from "../components/PatientTagHistory";
 import { RecordEntryList } from "../components/MedicalRecord";
 import { RecordTypeLegend } from "../components/RecordTypeLegend";
 import { StatusMessage } from "../components/StatusMessage";
@@ -46,6 +48,7 @@ export function PatientSearchPage() {
   const [adding, setAdding] = useState(false);
   const [amending, setAmending] = useState<RecordEntry | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const [editingTags, setEditingTags] = useState(false);
   const [locations, setLocations] = useState<PracticeLocation[]>([]);
   const me = tokenSubject(token);
 
@@ -78,6 +81,7 @@ export function PatientSearchPage() {
     setAdding(false);
     setAmending(null);
     setSaved(null);
+    setEditingTags(false);
     if (result) void loadRecord(result.id);
   }, [result, loadRecord]);
 
@@ -225,8 +229,28 @@ export function PatientSearchPage() {
                 </dd>
               </dl>
               <PatientTags patient={record?.patient ?? result} />
+              {record?.canEditTags && token && !editingTags && (
+                <button type="button" className="btn btn-secondary btn-small tag-edit-button" onClick={() => setEditingTags(true)}>
+                  ✎ {t("tagsEdit")}
+                </button>
+              )}
             </div>
           </section>
+
+          {record?.canEditTags && token && editingTags && (
+            <PatientTagEditor
+              key={`tags-${result.id}`}
+              token={token}
+              patientId={result.id}
+              patient={record.patient}
+              onSaved={(p) => {
+                setRecord((prev) => (prev ? { ...prev, patient: p } : prev));
+                // Refresh the tag history (each change is logged as a record view too).
+                void loadRecord(result.id);
+              }}
+              onClose={() => setEditingTags(false)}
+            />
+          )}
 
           <MedicalBioCard
             key={result.id}
@@ -241,6 +265,8 @@ export function PatientSearchPage() {
                 : undefined
             }
           />
+
+          {record && <PatientTagHistory changes={record.tagHistory ?? []} />}
 
           <section className="card" aria-labelledby="expediente">
             <div className="page-head">

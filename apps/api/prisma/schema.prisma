@@ -651,3 +651,23 @@ model RecordAttachment {
   @@index([entryId])
   @@map("record_attachments")
 }
+
+/// Patient header tags: append-only history of each add / remove (doctors only).
+/// Written in the same transaction as its access_logs row; UPDATE / DELETE are
+/// rejected by a trigger. No FK to patients on purpose (history outlives edits).
+model PatientTagChange {
+  id         String   @id
+  patientId  String
+  /// allergy | medication | condition
+  category   String
+  tag        String
+  /// add | remove
+  action     String
+  doctorId   String
+  /// Snapshot of the doctor's name at the time
+  doctorName String
+  createdAt  DateTime @default(now())
+
+  @@index([patientId, createdAt])
+  @@map("patient_tag_changes")
+}

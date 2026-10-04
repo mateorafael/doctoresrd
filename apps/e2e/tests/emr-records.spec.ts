@@ -102,19 +102,38 @@ test.describe("Expediente: doctor", () => {
     await expect(corrected.nth(0).locator(".record-badge", { hasText: "Corrección" })).toBeVisible();
     await expect(corrected.nth(1).locator(".record-badge", { hasText: "Corregida" })).toBeVisible();
 
-    // Medical bio (doctor only).
+    // Header tags (doctor only): type + category + Agregar, chips with ×, Guardar etiquetas.
     const allergy = `Sulfa ${uniq()}`;
-    await page.getByRole("button", { name: "Editar datos médicos" }).click();
-    const bio = page.getByRole("form", { name: "Editar datos médicos" });
-    await bio.getByLabel("Alergias").fill(`Penicilina, ${allergy}`);
     const contMed = `Losartán 50 mg ${uniq()}`;
-    await bio.getByLabel("Medicamentos continuos").fill(`Metformina 500 mg, ${contMed}`);
-    await bio.getByRole("button", { name: "Guardar datos médicos" }).click();
-    await expect(page.getByText("Datos médicos actualizados.")).toBeVisible();
-    // Phase 3: shown as tags in the patient header.
+    await page.getByRole("button", { name: /Editar etiquetas/ }).click();
+    const editor = page.getByTestId("tag-editor");
+    await editor.getByLabel("Nueva etiqueta").fill(allergy);
+    await editor.getByLabel("Categoría").selectOption("allergy");
+    await editor.getByRole("button", { name: "Agregar", exact: true }).click();
+    await editor.getByLabel("Nueva etiqueta").fill(contMed);
+    await editor.getByLabel("Categoría").selectOption("medication");
+    await editor.getByRole("button", { name: "Agregar", exact: true }).click();
+    await expect(editor.getByRole("button", { name: `Quitar ${allergy}` })).toBeVisible();
+    await editor.getByRole("button", { name: "Guardar etiquetas" }).click();
+    await expect(editor).toHaveCount(0);
     const header = page.locator(".emr-profile");
     await expect(header.locator(".patient-tag--allergy", { hasText: allergy })).toBeVisible();
     await expect(header.locator(".patient-tag--medication", { hasText: contMed })).toBeVisible();
+    await expect(page.getByText(/Actualizado por Dra. María Fernández/)).toBeVisible();
+    // Visible change history.
+    const tagHistory = page.getByTestId("tag-history");
+    await tagHistory.locator("summary").click();
+    await expect(tagHistory).toContainText(`Dra. María Fernández agregó alergia «${allergy}»`);
+    await expect(tagHistory).toContainText(`agregó medicamento continuo «${contMed}»`);
+
+    // Remove both again with the × (keeps the demo patient unchanged for other tests).
+    await page.getByRole("button", { name: /Editar etiquetas/ }).click();
+    await editor.getByRole("button", { name: `Quitar ${allergy}` }).click();
+    await editor.getByRole("button", { name: `Quitar ${contMed}` }).click();
+    await editor.getByRole("button", { name: "Guardar etiquetas" }).click();
+    await expect(editor).toHaveCount(0);
+    await expect(header.locator(".patient-tag", { hasText: allergy })).toHaveCount(0);
+    await expect(tagHistory).toContainText(`Dra. María Fernández quitó alergia «${allergy}»`);
     await expect(page.getByText(/Actualizado por Dra. María Fernández/)).toBeVisible();
   });
 });
@@ -125,7 +144,8 @@ test.describe("Expediente: laboratorio", () => {
     await expect(page).toHaveURL(/\/laboratorio$/);
     await searchDemoPatient(page);
     // Lab sees the whole record but can't edit the bio.
-    await expect(page.getByRole("button", { name: "Editar datos médicos" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Editar (tipo de sangre|etiquetas)/ })).toHaveCount(0);
+    await expect(page.getByTestId("tag-history")).toBeVisible();
 
     const test = `Perfil lipídico ${uniq()}`;
     await page.getByRole("button", { name: "+ Agregar resultado de laboratorio" }).click();
@@ -164,7 +184,8 @@ test.describe("Expediente: farmacia", () => {
     expect(types.length).toBeGreaterThan(0);
     expect(new Set(types)).toEqual(new Set(["prescription"]));
     await expect(page.getByRole("button", { name: /Agregar/ })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Editar datos médicos" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Editar (tipo de sangre|etiquetas)/ })).toHaveCount(0);
+    await expect(page.getByTestId("tag-history")).toBeVisible();
     // Phase 3: allergies + continuous medications as tags in the header.
     await expect(page.locator(".emr-profile .patient-tag--allergy", { hasText: "Penicilina" })).toBeVisible();
     await expect(page.locator(".emr-profile .patient-tag--medication").first()).toBeVisible();
@@ -297,7 +318,8 @@ test.describe("Expediente: paciente", () => {
     const dates = await page.locator(".record-item time").evaluateAll((els) => els.map((e) => e.getAttribute("datetime") ?? ""));
     expect([...dates].sort().reverse()).toEqual(dates);
     await expect(page.getByRole("button", { name: /Agregar/ })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Editar datos médicos" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Editar (tipo de sangre|etiquetas)/ })).toHaveCount(0);
+    await expect(page.getByTestId("tag-history")).toBeVisible();
     await expect(page.locator(".emr-profile .patient-tag--allergy", { hasText: "Penicilina" })).toBeVisible();
     await expect(page.locator(".emr-profile .patient-tag--medication", { hasText: "Metformina 500 mg" })).toBeVisible();
 

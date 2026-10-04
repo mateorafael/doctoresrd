@@ -592,3 +592,56 @@
 .facility-alert p {
   margin: 0.15rem 0;
 }
+
+/* Patient header tags: doctor editor + change history. */
+.tag-edit-button {
+  margin-top: 0.5rem;
+}
+.tag-editor__add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+.tag-editor__add label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.9rem;
+}
+.tag-editor__group {
+  margin: 0.5rem 0;
+}
+.patient-tag__remove {
+  margin-left: 0.35rem;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 0.15rem;
+  border-radius: 999px;
+}
+.patient-tag__remove:hover,
+.patient-tag__remove:focus-visible {
+  background: rgba(0, 0, 0, 0.12);
+}
+.tag-history summary {
+  cursor: pointer;
+}
+.tag-history__list {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+.tag-history__item--add span:first-child {
+  color: #166534;
+}
+.tag-history__item--remove span:first-child {
+  color: #991b1b;
+}

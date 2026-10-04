@@ -4,6 +4,7 @@ import { ApiError } from "../api/client";
 import { emrApi, fileToBase64 } from "../api/emr";
 import { MedicalBioCard } from "../components/MedicalBioCard";
 import { PatientTags } from "../components/PatientTags";
+import { PatientTagHistory } from "../components/PatientTagHistory";
 import { RecordEntryList } from "../components/MedicalRecord";
 import { RecordTypeLegend } from "../components/RecordTypeLegend";
 import { StatusMessage } from "../components/StatusMessage";
@@ -139,6 +140,7 @@ export function PatientProfilePage() {
           </section>
 
           <MedicalBioCard bio={record?.patient ?? { ...me, bioUpdatedAt: null, bioUpdatedByName: null }} />
+          {record && <PatientTagHistory changes={record.tagHistory ?? []} />}
 
           <section className="card" aria-labelledby="mi-historial">
             <h2 id="mi-historial" className="section-title">
