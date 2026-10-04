@@ -44,6 +44,18 @@ describe("admin env credentials", () => {
     assert.equal(validateAdminLogin("rail-admin", "RailSecret99!"), true);
     assert.equal(validateAdminLogin("admin", "ColegioDuarte1!"), false);
   });
+
+  it("username is case-insensitive (phone keyboards type 'Admin'); password stays exact", () => {
+    delete process.env.ADMIN_USERNAME;
+    delete process.env.ADMIN_PASSWORD;
+    assert.equal(validateAdminLogin("Admin", "ColegioDuarte1!"), true);
+    assert.equal(validateAdminLogin(" ADMIN ", "ColegioDuarte1!"), true);
+    assert.equal(validateAdminLogin("Admin", "colegioduarte1!"), false);
+    process.env.ADMIN_USERNAME = "Rail-Admin";
+    process.env.ADMIN_PASSWORD = "RailSecret99!";
+    assert.equal(validateAdminLogin("rail-admin", "RailSecret99!"), true);
+    assert.equal(validateAdminLogin("rail-admin", "railsecret99!"), false);
+  });
 });
 
 describe("admin verification resolve", () => {

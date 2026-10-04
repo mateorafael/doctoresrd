@@ -72,7 +72,9 @@ export function validateAdminLogin(
   const expectedPassword = getAdminPassword();
   if (!expectedPassword) return false;
   // Constant-time comparisons (no early exit that leaks which part was wrong).
-  const userOk = constantTimeEqual(u, getAdminUsername());
+  // The username is case-insensitive: phone keyboards capitalize the first letter
+  // ("Admin"), which used to lock Rafael out on mobile. The password stays exact.
+  const userOk = constantTimeEqual(u.toLowerCase(), getAdminUsername().trim().toLowerCase());
   const passOk = constantTimeEqual(p, expectedPassword);
   return userOk && passOk;
 }
