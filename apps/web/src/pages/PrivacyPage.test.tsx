@@ -13,6 +13,12 @@ const html = renderToStaticMarkup(
 );
 
 describe("Política de Privacidad (/privacidad)", () => {
+  it("says reviews require a patient account (older anonymous reviews stay displayed)", () => {
+    const text = html.replace(/\s+/g, " ");
+    assert.ok(text.includes("para dejar una reseña debes iniciar sesión con tu cuenta de paciente"));
+    assert.ok(text.includes("sin cuenta, se siguen mostrando"));
+  });
+
   it("renders the title, effective date and contact email", () => {
     assert.match(html, /<h1>Política de Privacidad<\/h1>/);
     assert.match(html, /3 de octubre de 2026/);

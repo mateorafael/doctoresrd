@@ -474,6 +474,14 @@ textarea:focus {
   font-size: 0.9rem;
 }
 
+.review-login-required {
+  margin: 0.25rem 0 0;
+  padding: 0.75rem 1rem;
+  border: 1px dashed var(--border, #e5e7eb);
+  border-radius: 10px;
+  background: rgba(249, 115, 22, 0.06);
+}
+
 .review-list {
   list-style: none;
   padding: 0;

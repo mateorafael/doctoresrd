@@ -10,6 +10,7 @@ import type { DictKey } from "../i18n/dict";
 import type { DoctorProfile, FeaturedTag, PracticeLocation, Review, Specialty } from "../types";
 import { REVIEW_TAG_OPTIONS, tagLabelKey } from "../utils/reviewTags";
 import { ReviewTag, ReviewTagList } from "../components/ReviewTag";
+import { ReviewLoginRequired } from "../components/ReviewLoginRequired";
 import { formatDate, formatTime } from "../utils/formatTime";
 import { mapsEmbedUrl, mapsSearchUrl } from "../utils/maps";
 import { locationAddressLine, locationOptionLabel } from "../utils/locationLabels";
@@ -18,7 +19,7 @@ import { doctorSpecialtyLine } from "../utils/specialtyLabels";
 import { ProfileLinks } from "../components/ProfileLinks";
 import { coerceEducation } from "../utils/education";
 import { getDoctorToken } from "../auth/doctorSession";
-import { getAccountToken } from "../auth/accountSession";
+import { getAccountToken, subscribeSession } from "../auth/accountSession";
 import { getAdminToken } from "../auth/adminSession";
 import { ProfileUnavailable, isProfileUnavailableCode } from "../components/ProfileUnavailable";
 
@@ -113,6 +114,9 @@ export function DoctorProfilePage() {
   const [reviewBusy, setReviewBusy] = useState(false);
   const [reviewMsg, setReviewMsg] = useState<string | null>(null);
   const [reviewErr, setReviewErr] = useState<string | null>(null);
+  // Leaving a review requires a logged-in patient account (search and profiles stay public).
+  const [patientToken, setPatientToken] = useState(() => getAccountToken("patient"));
+  useEffect(() => subscribeSession(() => setPatientToken(getAccountToken("patient"))), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -223,9 +227,8 @@ export function DoctorProfilePage() {
           patientDisplayName: reviewName,
           tags: reviewTags,
         },
-        // Doctors can't review: send the session so the API can say so (it was never sent).
-        // A logged-in patient's token links the review to their account (EMR phase 1).
-        getDoctorToken() || getAccountToken("patient")
+        // Only logged-in patients can review; the token links the review to the account.
+        patientToken
       );
       // Pending reviews stay off the public list until the doctor accepts.
       setReviewMsg(`${t("reviewThanks")} ${t("reviewPendingNote")}`);
@@ -497,6 +500,10 @@ export function DoctorProfilePage() {
               </ul>
             )}
             <h3>{t("leaveReview")}</h3>
+            {!patientToken ? (
+              <ReviewLoginRequired />
+            ) : (
+            <>
             <p className="muted small">{t("reviewPendingNote")}</p>
             <form className="stack-form" onSubmit={onReview}>
               <label>
@@ -540,6 +547,8 @@ export function DoctorProfilePage() {
                 {reviewBusy ? t("loading") : t("submitReview")}
               </button>
             </form>
+            </>
+            )}
           </section>
         </div>
 

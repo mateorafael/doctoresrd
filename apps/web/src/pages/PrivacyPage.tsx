@@ -99,9 +99,12 @@ export function PrivacyPage() {
             sensible y solo con tu consentimiento.
           </li>
           <li>
-            <strong>Reseñas</strong>: calificación, comentario, etiquetas, el nombre que elijas
-            mostrar y, de forma opcional, el número de reserva. Para evitar abusos guardamos una
-            huella cifrada (hash) de tu dirección IP; nunca la publicamos.
+            <strong>Reseñas</strong>: para dejar una reseña debes iniciar sesión con tu cuenta de
+            paciente; la reseña queda vinculada a tu cuenta, pero esa vinculación nunca se
+            publica. Guardamos calificación, comentario, etiquetas, el nombre que elijas mostrar
+            y, de forma opcional, el número de reserva. Para evitar abusos guardamos una huella
+            cifrada (hash) de tu dirección IP; nunca la publicamos. Las reseñas enviadas antes de
+            este requisito, sin cuenta, se siguen mostrando.
           </li>
           <li>
             <strong>Reportes de problemas</strong>: la descripción que escribas, tu correo si
