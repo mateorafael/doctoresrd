@@ -327,7 +327,7 @@ patientsRouter.patch("/me", requirePatientAuth, (req, res) => {
   const p = currentPatient(req, res);
   if (!p) return;
   const b = req.body ?? {};
-  const forbidden = ["name", "cedula", "email", "birthDate", "bloodType", "medicalConditions"].filter((k) => k in b);
+  const forbidden = ["name", "cedula", "email", "birthDate", "bloodType", "medicalConditions", "allergies"].filter((k) => k in b);
   if (forbidden.length) {
     res.status(403).json({
       error: "Solo puedes cambiar tu foto y tu teléfono. Para corregir otros datos, usa Reportar problema.",

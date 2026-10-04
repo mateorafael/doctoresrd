@@ -204,3 +204,182 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* EMR phase 2: expediente (color-coded expandable entries, add form, bio). */
+.record-list {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.record-item {
+  border: 1px solid var(--border);
+  border-left: 8px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.record-item.is-amended .record-item__title {
+  text-decoration: line-through;
+  text-decoration-color: var(--muted);
+}
+.record-item__head {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  padding: 0.65rem 0.85rem;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.record-item__head:hover,
+.record-item__head:focus-visible {
+  background: var(--primary-soft);
+}
+.record-item__type {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #1f2937;
+  border-radius: 999px;
+  padding: 0.1rem 0.6rem;
+  white-space: nowrap;
+}
+.record-item__title {
+  font-weight: 600;
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.record-item__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.75rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.record-item__chevron {
+  margin-left: auto;
+  color: var(--muted);
+}
+.record-item__body {
+  padding: 0 0.85rem 0.85rem;
+  border-top: 1px dashed var(--border);
+}
+.record-item__text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.record-badge {
+  font-size: 0.72rem;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.05rem 0.5rem;
+}
+.record-badge--amended {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fcd34d;
+}
+.record-note {
+  font-size: 0.9rem;
+  color: var(--muted);
+  font-style: italic;
+}
+.record-note--warn {
+  color: #92400e;
+  font-style: normal;
+  font-weight: 600;
+}
+.record-signed {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 0.88rem;
+  color: var(--success);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.record-attachments,
+.record-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.5rem;
+}
+.record-rx__meds {
+  padding-left: 1.25rem;
+}
+.record-rx__meds li {
+  margin-bottom: 0.4rem;
+}
+.record-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+}
+.record-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.record-form__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.record-form__row > label {
+  flex: 1 1 200px;
+}
+.record-form__datetime {
+  display: flex;
+  gap: 0.5rem;
+}
+.record-meds {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.record-med {
+  border-left: 4px solid #fb923c;
+  padding-left: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+.record-med__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 0.5rem;
+  width: 100%;
+}
+.record-med__wide {
+  grid-column: 1 / -1;
+}
+.emr-allergies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+.emr-chip--allergy {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+.emr-chip--blood {
+  font-weight: 600;
+}

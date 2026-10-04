@@ -139,7 +139,7 @@ describe("cédula helpers", () => {
     assert.equal(RECORD_PERMISSIONS.pharmacy.add.length, 0);
     assert.equal(RECORD_PERMISSIONS.patient.add.length, 0);
     assert.equal(RECORD_PERMISSIONS.pharmacy.fulfillPrescriptions, true);
-    assert.ok(!RECORD_PERMISSIONS.doctor.add.includes("lab_result"));
+    assert.ok(RECORD_PERMISSIONS.doctor.add.includes("lab_result"));
   });
 });
 
@@ -425,6 +425,9 @@ describe("Buscar Paciente: permissions, gating and access log", () => {
       },
       async forPatient() {
         return [];
+      },
+      async hasLookedUp() {
+        return false;
       },
     });
     const r = await call(LOOKUP, { token: doctorToken(), json: { cedula: DEMO_PATIENT_CEDULA } });

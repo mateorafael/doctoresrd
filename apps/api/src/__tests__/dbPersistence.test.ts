@@ -146,6 +146,79 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
     }
   });
 
+  it("EMR phase 2: record entries + attachments + bio persist; the record is append-only in Postgres", async () => {
+    if (!child) await startApi();
+    const api = new Api(BASE);
+    const stamp = (Date.now() + 1).toString().slice(-8);
+    const cedula = `223${stamp}`.padEnd(11, "3").slice(0, 11);
+    const password = "Contraseña-DB-2026";
+    const pat = await api.ok("POST", "/auth/patient/register", {
+      email: `rec-${stamp}@example.test`,
+      cedula,
+      password,
+      name: "Paciente Expediente",
+    }, "192.0.2.20");
+    const patientId = String((pat.patient as Record<string, unknown>).id);
+    const labReg = await api.ok("POST", "/auth/laboratory/register", {
+      email: `lab-${stamp}@example.test`,
+      password,
+      name: "Laboratorio DB",
+      address: "Calle 2",
+      phone: "809-555-0001",
+      licenseNumber: "LAB-DB-1",
+    }, "192.0.2.21");
+    const lab = api.withToken(String(labReg.token));
+    await lab.ok("POST", "/facilities/me/billing/checkout", {});
+    await lab.ok("POST", "/patients/lookup", { cedula });
+    const pdf = Buffer.from("%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n", "latin1");
+    const first = await lab.ok("POST", `/patients/${patientId}/records`, {
+      type: "lab_result",
+      title: "Hemograma",
+      body: "Normal",
+      attachments: [{ fileName: "hemograma.pdf", dataBase64: pdf.toString("base64") }],
+    });
+    const fix = await lab.ok("POST", `/patients/${patientId}/records`, {
+      type: "lab_result",
+      title: "Hemograma (corregido)",
+      body: "Plaquetas 250k",
+      amendsEntryId: first.id,
+    });
+
+    await stopApi();
+    await startApi();
+
+    const pLogin = await api.ok("POST", "/auth/patient/login", { email: `rec-${stamp}@example.test`, password });
+    const ptoken = String(pLogin.token);
+    const view = await api.withToken(ptoken).ok("GET", "/patients/me/record");
+    const entries = view.entries as unknown as Array<Record<string, any>>;
+    assert.equal(entries.length, 2);
+    const orig = entries.find((e) => e.id === first.id)!;
+    assert.deepEqual(orig.amendedByEntryIds, [fix.id]);
+    assert.equal(orig.signedByCredential, "Licencia LAB-DB-1");
+    const att = orig.attachments[0];
+    assert.equal(att.mimeType, "application/pdf");
+    const file = await fetch(`${BASE}/records/${first.id}/attachments/${att.id}`, { headers: { Authorization: `Bearer ${ptoken}` } });
+    assert.equal(file.status, 200);
+    assert.ok(Buffer.from(await file.arrayBuffer()).equals(pdf));
+
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { PrismaClient } = require("@prisma/client") as typeof import("@prisma/client");
+    const prisma = new PrismaClient({ datasourceUrl: DB_URL });
+    try {
+      await assert.rejects(prisma.medicalRecordEntry.update({ where: { id: String(first.id) }, data: { title: "x" } }), /append-only/);
+      await assert.rejects(prisma.medicalRecordEntry.delete({ where: { id: String(fix.id) } }), /append-only/);
+      await assert.rejects(prisma.recordAttachment.deleteMany({ where: { entryId: String(first.id) } }), /append-only/);
+      const logs = await prisma.accessLog.findMany({ where: { patientId }, orderBy: { createdAt: "asc" } });
+      assert.deepEqual(
+        logs.map((l) => `${l.actorType}:${l.action}`),
+        ["laboratory:patient.lookup", "laboratory:record.add", "laboratory:record.add", "patient:record.view", "patient:record.attachment_view"]
+      );
+      assert.equal(logs[1]!.entity, `record:${first.id}`);
+    } finally {
+      await prisma.$disconnect();
+    }
+  });
+
   it("answers 503 SERVICE_STARTING until the stores are loaded", async () => {
     // Covered implicitly by startApi() waiting for ok=true; here: /health shape.
     if (!child) await startApi();

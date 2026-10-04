@@ -8,6 +8,7 @@ import { adminRouter } from "./routes/admin";
 import { authRouter } from "./routes/auth";
 import { accountAuthRouter, facilitiesRouter, patientsRouter } from "./routes/accounts";
 import { patientLookupRouter } from "./routes/patientLookup";
+import { recordFilesRouter, recordsPatientRouter } from "./routes/records";
 import { googleCalendarCallbackHandler } from "./routes/calendar";
 import { bookingsRouter } from "./routes/bookings";
 import { billingRouter, billingWebhookHandler } from "./routes/billing";
@@ -35,6 +36,8 @@ export const GLOBAL_REQUESTS_PER_IP_PER_MINUTE = 300;
 /** JSON body cap for every route except the photo/cover uploads (base64, ≤5 MB image). */
 export const JSON_BODY_LIMIT = "200kb";
 export const UPLOAD_BODY_LIMIT = "8mb";
+/** EMR record entries: up to 5 files, 15 MB together, base64 (+33%) + text. */
+export const RECORD_BODY_LIMIT = "21mb";
 
 /** Public /health body. Env var names only — never values. */
 export function healthBody() {
@@ -117,7 +120,7 @@ export function createApp(): Express {
         callback(null, false);
       },
       // Let the browser read the request id (shown in error messages).
-      exposedHeaders: [REQUEST_ID_HEADER],
+      exposedHeaders: [REQUEST_ID_HEADER, "Content-Disposition"],
       methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
       allowedHeaders: ["Content-Type", "Authorization", "X-Client-Fingerprint", "X-Request-Id"],
       credentials: false,
@@ -144,6 +147,7 @@ export function createApp(): Express {
     ["/doctors/me/photo", "/doctors/me/cover", "/patients/me/photo", "/facilities/me/photo"],
     express.json({ limit: UPLOAD_BODY_LIMIT })
   );
+  app.use("/patients/:id/records", express.json({ limit: RECORD_BODY_LIMIT }));
   app.use(express.json({ limit: JSON_BODY_LIMIT }));
   app.use(
     "/uploads",
@@ -178,6 +182,9 @@ export function createApp(): Express {
   // EMR phase 1: patient / pharmacy / laboratory accounts + Buscar Paciente.
   app.use("/auth", accountAuthRouter);
   app.use("/patients", patientLookupRouter);
+  // EMR phase 2: expediente (record entries, medical bio, PDF, attachments).
+  app.use("/patients", recordsPatientRouter);
+  app.use("/records", recordFilesRouter);
   app.use("/patients", patientsRouter);
   app.use("/facilities", facilitiesRouter);
   app.get("/auth/google/callback", (req, res, next) => {

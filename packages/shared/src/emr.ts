@@ -103,6 +103,7 @@ export type PatientSelf = {
   /** View-only medical bio (edited by doctors in phase 2). */
   bloodType: string | null;
   medicalConditions: string[];
+  allergies: string[];
   createdAt: string;
 };
 
@@ -117,6 +118,10 @@ export type PatientLookupResult = {
   age: number | null;
   bloodType: string | null;
   medicalConditions: string[];
+  allergies: string[];
+  /** Last medical-bio change ("Actualizado por Dr. X"), when known. */
+  bioUpdatedAt: string | null;
+  bioUpdatedByName: string | null;
 };
 
 /** "Historial" of a doctor / pharmacy / lab: patients they looked up. */
@@ -194,6 +199,9 @@ export type AccessLogAction =
   | "record.view"
   | "record.add"
   | "record.print"
+  | "record.attachment_view"
+  | "patient.bio_update"
+  /** Phase 3: */
   | "prescription.fulfill";
 
 export type AccessLogEntry = {
@@ -214,37 +222,53 @@ export type AccessLogEntry = {
 /* ------------------------------------------------------------------ */
 
 export type RecordEntryType =
-  | "lab_result"
+  | "note"
   | "medical_procedure"
   | "dental_procedure"
   | "prescription"
-  | "vaccination"
-  | "note";
+  | "lab_result"
+  | "vaccination";
+
+/** Display / picker order. */
+export const RECORD_ENTRY_TYPE_ORDER: readonly RecordEntryType[] = [
+  "note",
+  "medical_procedure",
+  "dental_procedure",
+  "prescription",
+  "lab_result",
+  "vaccination",
+] as const;
+
+export function isRecordEntryType(v: unknown): v is RecordEntryType {
+  return typeof v === "string" && (RECORD_ENTRY_TYPE_ORDER as readonly string[]).includes(v);
+}
 
 /**
- * Color-coded, expandable entries (patient profile). Prescriptions are orange; a
- * dispensed prescription additionally shows "Despachada por X" (teal).
+ * Color-coded, expandable entries. Prescriptions (recetas) are ORANGE. A
+ * dispensed prescription will also show "Despachada por X" (phase 3, teal).
  */
 export const RECORD_ENTRY_TYPES: Record<
   RecordEntryType,
   { labelEs: string; labelEn: string; color: string }
 > = {
-  lab_result: { labelEs: "Resultados de laboratorio", labelEn: "Laboratory results", color: "#9ca3af" },
+  note: { labelEs: "Nota médica", labelEn: "Medical note", color: "#93c5fd" },
   medical_procedure: { labelEs: "Procedimiento médico", labelEn: "Medical procedure", color: "#86efac" },
   dental_procedure: { labelEs: "Procedimiento dental", labelEn: "Dental procedure", color: "#f9a8d4" },
-  prescription: { labelEs: "Receta médica", labelEn: "Prescription", color: "#fdba74" },
-  vaccination: { labelEs: "Vacunación", labelEn: "Vaccination", color: "#fde047" },
-  note: { labelEs: "Nota", labelEn: "Note", color: "#93c5fd" },
+  prescription: { labelEs: "Receta", labelEn: "Prescription", color: "#fb923c" },
+  lab_result: { labelEs: "Resultado de laboratorio", labelEn: "Lab result", color: "#9ca3af" },
+  vaccination: { labelEs: "Vacuna", labelEn: "Vaccination", color: "#fde047" },
 };
 export const PRESCRIPTION_DISPENSED_COLOR = "#5eead4";
 
 /**
- * Who may see / add which entry types (phase 2 enforces it in the API). Nobody
- * edits or deletes entries: corrections are new entries (append-only record).
+ * Who may see / add which entry types (enforced by the API). Nobody edits or
+ * deletes entries: corrections are new entries that point at the original
+ * (amendsEntryId), so the record is append-only.
  *
- * NOTE pharmacy visibility: the written spec says "records and prescriptions";
- * the logic diagram says pharmacists only see prescriptions. Least privilege
- * (prescriptions only) is the default here — pending Rafael's confirmation.
+ * Pharmacy: ONLY prescriptions plus basic patient info (confirmed by Rafael).
+ * Laboratory: views the record, adds ONLY lab results.
+ * Doctor (verified exequátur + active plan): any type, and edits the medical bio.
+ * Patient: own full record, read-only.
  */
 export const RECORD_PERMISSIONS: Record<
   Exclude<AccountRole, "admin">,
@@ -253,7 +277,7 @@ export const RECORD_PERMISSIONS: Record<
   patient: { view: "own", add: [], fulfillPrescriptions: false, editMedicalBio: false },
   doctor: {
     view: "all",
-    add: ["medical_procedure", "dental_procedure", "prescription", "vaccination", "note"],
+    add: ["note", "medical_procedure", "dental_procedure", "prescription", "lab_result", "vaccination"],
     fulfillPrescriptions: false,
     editMedicalBio: true,
   },
@@ -261,7 +285,123 @@ export const RECORD_PERMISSIONS: Record<
   laboratory: { view: "all", add: ["lab_result"], fulfillPrescriptions: false, editMedicalBio: false },
 };
 
-/** Phase 2 entry shape (API → SPA). */
+function permsFor(role: string | null | undefined) {
+  return role && role in RECORD_PERMISSIONS ? RECORD_PERMISSIONS[role as Exclude<AccountRole, "admin">] : null;
+}
+
+/** May `role` see entries of `type`? (patients: only inside their own record) */
+export function canViewEntryType(role: string | null | undefined, type: RecordEntryType): boolean {
+  const p = permsFor(role);
+  if (!p) return false;
+  if (p.view === "all" || p.view === "own") return true;
+  return p.view.includes(type);
+}
+
+export function canAddEntryType(role: string | null | undefined, type: RecordEntryType): boolean {
+  const p = permsFor(role);
+  return Boolean(p && p.add.includes(type));
+}
+
+export function addableEntryTypes(role: string | null | undefined): RecordEntryType[] {
+  const p = permsFor(role);
+  return p ? RECORD_ENTRY_TYPE_ORDER.filter((t) => p.add.includes(t)) : [];
+}
+
+export function canEditMedicalBio(role: string | null | undefined): boolean {
+  return Boolean(permsFor(role)?.editMedicalBio);
+}
+
+/* ---- Entry limits (API validates; SPA mirrors) ---- */
+
+export const RECORD_LIMITS = {
+  title: 160,
+  body: 8000,
+  field: 200,
+  instructions: 500,
+  diagnosis: 500,
+  medications: 20,
+  attachments: 5,
+  /** Per file (PDF / JPEG / PNG / WebP), checked by magic bytes. */
+  attachmentBytes: 5 * 1024 * 1024,
+  /** All files of one entry together. */
+  attachmentTotalBytes: 15 * 1024 * 1024,
+  bioItems: 20,
+  bioItem: 80,
+} as const;
+
+export const RECORD_ATTACHMENT_MIME = ["application/pdf", "image/jpeg", "image/png", "image/webp"] as const;
+export type RecordAttachmentMime = (typeof RECORD_ATTACHMENT_MIME)[number];
+
+/* ---- Type-specific structured data (entry.data) ---- */
+
+/** One line of a Dominican prescription. */
+export type PrescriptionMedication = {
+  /** Nombre (genérico y/o comercial) */
+  name: string;
+  /** Concentración, e.g. "500 mg" */
+  concentration: string;
+  /** Forma farmacéutica, e.g. "Tableta" */
+  form: string;
+  /** Dosis, e.g. "1 tableta" */
+  dose: string;
+  /** Frecuencia, e.g. "cada 8 horas" */
+  frequency: string;
+  /** Duración, e.g. "7 días" */
+  duration: string;
+  /** Cantidad a despachar, e.g. "21 tabletas" */
+  quantity: string;
+  /** Indicaciones, e.g. "Tomar con alimentos" */
+  instructions: string;
+};
+
+export const PRESCRIPTION_MEDICATION_FIELDS: readonly (keyof PrescriptionMedication)[] = [
+  "name",
+  "concentration",
+  "form",
+  "dose",
+  "frequency",
+  "duration",
+  "quantity",
+  "instructions",
+] as const;
+
+/** Required on every medication line (instructions are optional). */
+export const PRESCRIPTION_MEDICATION_REQUIRED: readonly (keyof PrescriptionMedication)[] = [
+  "name",
+  "concentration",
+  "form",
+  "dose",
+  "frequency",
+  "duration",
+  "quantity",
+] as const;
+
+/**
+ * Everything printed on the prescription, frozen at signing time (a later change
+ * to the doctor's profile or the patient's data never alters a signed receta).
+ */
+export type PrescriptionData = {
+  kind: "prescription";
+  patient: { name: string; cedula: string; birthDate: string | null; age: number | null };
+  prescriber: {
+    name: string;
+    specialty: string | null;
+    exequatur: string | null;
+    institutionName: string;
+    institutionAddress: string;
+    phone: string | null;
+  };
+  medications: PrescriptionMedication[];
+  diagnosis: string | null;
+};
+
+export type VaccinationData = { kind: "vaccination"; doseLabel: string | null; lot: string | null };
+
+export type RecordEntryData = PrescriptionData | VaccinationData | { kind: "basic" };
+
+export type RecordAttachmentMeta = { id: string; fileName: string; mimeType: string; byteSize: number };
+
+/** Entry as returned to the SPA. */
 export type RecordEntry = {
   id: string;
   patientId: string;
@@ -271,16 +411,64 @@ export type RecordEntry = {
   occurredAt: string;
   authorType: AccountRole;
   authorId: string;
-  /** "Firmado por Dr. X, exequátur 1234 — Clínica Y" */
+  /** Name for the "Firmado por …" line (snapshot at signing time). */
   signedByName: string;
+  /** "Exequátur 1234" (doctors) / "Licencia LAB-1" (labs), snapshot. */
   signedByCredential: string | null;
   institution: string | null;
-  attachments: Array<{ id: string; fileName: string; mimeType: string; byteSize: number }>;
-  /** Prescriptions only. */
+  data: RecordEntryData;
+  attachments: RecordAttachmentMeta[];
+  /** This entry corrects an earlier one. */
+  amendsEntryId: string | null;
+  /** Later corrections of this entry (ids, oldest first). */
+  amendedByEntryIds: string[];
+  /** Prescriptions, phase 3 (no UI yet). */
   fulfilledAt: string | null;
   fulfilledByName: string | null;
   createdAt: string;
 };
+
+/** GET /patients/:id/record (and /patients/me/record). */
+export type PatientRecordView = {
+  patient: PatientLookupResult;
+  /** Newest first (occurredAt, then createdAt). Already filtered for the viewer. */
+  entries: RecordEntry[];
+  /** "all", or the only types this viewer can see (pharmacy: prescriptions). */
+  visibleTypes: RecordEntryType[] | "all";
+  canAddTypes: RecordEntryType[];
+  canEditBio: boolean;
+};
+
+/** "Firmado por Dra. María Pérez, Exequátur 1234 — Clínica Abreu" */
+export function signedByLine(e: Pick<RecordEntry, "signedByName" | "signedByCredential" | "institution">): string {
+  const parts = [e.signedByName, e.signedByCredential].filter(Boolean).join(", ");
+  return e.institution ? `${parts} — ${e.institution}` : parts;
+}
+
+/** Newest first; ties broken by creation time then id (stable). */
+export function compareEntriesNewestFirst(
+  a: Pick<RecordEntry, "occurredAt" | "createdAt" | "id">,
+  b: Pick<RecordEntry, "occurredAt" | "createdAt" | "id">
+): number {
+  return (
+    b.occurredAt.localeCompare(a.occurredAt) || b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)
+  );
+}
+
+/** Split / trim / dedupe a bio list ("Diabetes, Hipertensión"). */
+export function normalizeBioList(raw: unknown): string[] | null {
+  const arr = Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(/[,\n]/) : null;
+  if (!arr) return null;
+  const out: string[] = [];
+  for (const v of arr) {
+    if (typeof v !== "string") return null;
+    const t = v.trim().replace(/\s+/g, " ");
+    if (!t) continue;
+    if (t.length > RECORD_LIMITS.bioItem) return null;
+    if (!out.some((o) => o.toLowerCase() === t.toLowerCase())) out.push(t);
+  }
+  return out.length > RECORD_LIMITS.bioItems ? null : out;
+}
 
 /** Whole years between birthDate (YYYY-MM-DD) and now; null when unknown. */
 export function ageFromBirthDate(birthDate: string | null | undefined, now: Date = new Date()): number | null {

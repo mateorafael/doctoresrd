@@ -35,6 +35,9 @@ export type PatientRecord = {
   photoUrl: string | null;
   bloodType: string | null;
   medicalConditions: string[];
+  allergies: string[];
+  bioUpdatedAt: string | null;
+  bioUpdatedByName: string | null;
   active: boolean;
   createdAt: string;
 };
@@ -107,6 +110,9 @@ export function ensureAccountsSeeded(): void {
       photoUrl: null,
       bloodType: "O+",
       medicalConditions: ["Prediabetes"],
+      allergies: ["Penicilina"],
+      bioUpdatedAt: null,
+      bioUpdatedByName: null,
       active: true,
       createdAt: created,
     },
@@ -121,6 +127,9 @@ export function ensureAccountsSeeded(): void {
       photoUrl: null,
       bloodType: null,
       medicalConditions: [],
+      allergies: [],
+      bioUpdatedAt: null,
+      bioUpdatedByName: null,
       active: true,
       createdAt: created,
     }
@@ -241,6 +250,9 @@ export async function registerPatient(input: {
     photoUrl: null,
     bloodType: null,
     medicalConditions: [],
+    allergies: [],
+    bioUpdatedAt: null,
+    bioUpdatedByName: null,
     active: true,
     createdAt: new Date().toISOString(),
   };
@@ -355,6 +367,7 @@ export function toPatientSelf(p: PatientRecord): PatientSelf {
     photoUrl: p.photoUrl,
     bloodType: p.bloodType,
     medicalConditions: [...p.medicalConditions],
+    allergies: [...(p.allergies ?? [])],
     createdAt: p.createdAt,
   };
 }
@@ -370,7 +383,25 @@ export function toPatientLookup(p: PatientRecord, now: Date = new Date()): Patie
     age: ageFromBirthDate(p.birthDate, now),
     bloodType: p.bloodType,
     medicalConditions: [...p.medicalConditions],
+    allergies: [...(p.allergies ?? [])],
+    bioUpdatedAt: p.bioUpdatedAt ?? null,
+    bioUpdatedByName: p.bioUpdatedByName ?? null,
   };
+}
+
+/** Doctor edit of the medical bio (blood type, conditions, allergies). */
+export function updatePatientBio(
+  p: PatientRecord,
+  patch: { bloodType?: string | null; medicalConditions?: string[]; allergies?: string[] },
+  byName: string,
+  now: Date = new Date()
+): PatientRecord {
+  if (patch.bloodType !== undefined) p.bloodType = patch.bloodType;
+  if (patch.medicalConditions !== undefined) p.medicalConditions = [...patch.medicalConditions];
+  if (patch.allergies !== undefined) p.allergies = [...patch.allergies];
+  p.bioUpdatedAt = now.toISOString();
+  p.bioUpdatedByName = byName;
+  return p;
 }
 
 export function patientCedulaMasked(p: PatientRecord): string {

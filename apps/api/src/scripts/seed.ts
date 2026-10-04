@@ -43,6 +43,47 @@ async function main(): Promise<void> {
       // Existing rows are updated, nothing that isn't demo data is deleted.
       await backend.primeExistingKeys();
       await backend.flush({ allowDeletes: false });
+      // EMR phase 2: demo expediente entries for the demo patient (append-only
+      // table: only missing ones are inserted, nothing is updated).
+      const { MemoryRecordRepository, seedDemoRecords } = require("../data/recordStore") as typeof import("../data/recordStore");
+      const mem = new MemoryRecordRepository();
+      seedDemoRecords(mem);
+      const demoEntries = await mem.listForPatient("pat-1", "all");
+      const existing = new Set(
+        (await prisma.medicalRecordEntry.findMany({ where: { id: { in: demoEntries.map((e) => e.id) } }, select: { id: true } })).map(
+          (e) => e.id
+        )
+      );
+      for (const e of [...demoEntries].reverse()) {
+        if (existing.has(e.id)) continue;
+        const files = await Promise.all(e.attachments.map((a) => mem.getAttachment(a.id)));
+        await prisma.medicalRecordEntry.create({
+          data: {
+            id: e.id,
+            patientId: e.patientId,
+            type: e.type,
+            title: e.title,
+            body: e.body,
+            occurredAt: new Date(e.occurredAt),
+            authorType: e.authorType,
+            authorId: e.authorId,
+            signedByName: e.signedByName,
+            signedByCredential: e.signedByCredential,
+            institution: e.institution,
+            data: e.data as object,
+            createdAt: new Date(e.createdAt),
+            attachments: {
+              create: files.filter(Boolean).map((f) => ({
+                id: f!.id,
+                fileName: f!.fileName,
+                mimeType: f!.mimeType,
+                byteSize: f!.byteSize,
+                data: new Uint8Array(f!.data),
+              })),
+            },
+          },
+        });
+      }
     } else {
       console.log("Demo data skipped (set SEED_DEMO=true for local/CI demo doctors).");
     }
@@ -52,6 +93,7 @@ async function main(): Promise<void> {
       locations: await prisma.practiceLocation.count(),
       slots: await prisma.slot.count(),
       reviews: await prisma.review.count(),
+      recordEntries: await prisma.medicalRecordEntry.count(),
     });
   } finally {
     await prisma.$disconnect();
