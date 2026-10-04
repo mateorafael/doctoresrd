@@ -21,6 +21,14 @@ const ADMIN_PASS = "admin-db-test-password";
 
 let child: ChildProcess | null = null;
 
+/** EMR phase 3: pharmacies / labs need an admin-approved RNC before searching. */
+async function approveFacility(api: Api, facilityId: string): Promise<void> {
+  const login = await api.ok("POST", "/auth/admin/login", { username: ADMIN_USER, password: ADMIN_PASS });
+  const admin = api.withToken(String(login.token));
+  const row = await admin.ok("PATCH", `/admin/facilities/${facilityId}/verification`, { action: "approve" });
+  assert.equal(row.verificationStatus, "verified");
+}
+
 async function startApi(): Promise<string> {
   const entry = path.resolve(__dirname, "../../dist/index.js");
   child = spawn(process.execPath, [entry], {
@@ -107,9 +115,12 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
       name: "Farmacia DB",
       address: "Calle 1",
       phone: "809-555-0000",
+      rnc: "101-00099-1",
+      licenseNumber: "FAR-DB-1",
     }, "192.0.2.11");
     const pharmacy = api.withToken(String(far.token));
     await pharmacy.ok("POST", "/facilities/me/billing/checkout", {});
+    await approveFacility(api, String((far.facility as Record<string, unknown>).id));
     const found = await pharmacy.ok("POST", "/patients/lookup", { cedula });
     assert.equal(found.name, "Paciente DB");
 
@@ -165,10 +176,12 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
       name: "Laboratorio DB",
       address: "Calle 2",
       phone: "809-555-0001",
+      rnc: "00112345678",
       licenseNumber: "LAB-DB-1",
     }, "192.0.2.21");
     const lab = api.withToken(String(labReg.token));
     await lab.ok("POST", "/facilities/me/billing/checkout", {});
+    await approveFacility(api, String((labReg.facility as Record<string, unknown>).id));
     await lab.ok("POST", "/patients/lookup", { cedula });
     const pdf = Buffer.from("%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n", "latin1");
     const first = await lab.ok("POST", `/patients/${patientId}/records`, {
@@ -194,7 +207,7 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
     assert.equal(entries.length, 2);
     const orig = entries.find((e) => e.id === first.id)!;
     assert.deepEqual(orig.amendedByEntryIds, [fix.id]);
-    assert.equal(orig.signedByCredential, "Licencia LAB-DB-1");
+    assert.equal(orig.signedByCredential, "Habilitación MISPAS LAB-DB-1");
     const att = orig.attachments[0];
     assert.equal(att.mimeType, "application/pdf");
     const file = await fetch(`${BASE}/records/${first.id}/attachments/${att.id}`, { headers: { Authorization: `Bearer ${ptoken}` } });
@@ -214,6 +227,132 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
         ["laboratory:patient.lookup", "laboratory:record.add", "laboratory:record.add", "patient:record.view", "patient:record.attachment_view"]
       );
       assert.equal(logs[1]!.entity, `record:${first.id}`);
+    } finally {
+      await prisma.$disconnect();
+    }
+  });
+
+  it("EMR phase 3: facility verification persists; a prescription is dispensed exactly once (app + Postgres)", async () => {
+    if (!child) await startApi();
+    const api = new Api(BASE);
+    const stamp = (Date.now() + 2).toString().slice(-8);
+    const cedula = `224${stamp}`.padEnd(11, "4").slice(0, 11);
+    const password = "Contraseña-DB-2026";
+    const pat = await api.ok("POST", "/auth/patient/register", {
+      email: `rx-${stamp}@example.test`,
+      cedula,
+      password,
+      name: "Paciente Receta",
+    }, "192.0.2.30");
+    const patientId = String((pat.patient as Record<string, unknown>).id);
+    const farReg = await api.ok("POST", "/auth/pharmacy/register", {
+      email: `far3-${stamp}@example.test`,
+      password,
+      name: "Farmacia Despacho DB",
+      address: "Calle 3",
+      phone: "809-555-0003",
+      rnc: "1-01-00077-7",
+      registroMercantil: "777SD",
+      licenseNumber: "HAB-DB-3",
+    }, "192.0.2.31");
+    const facilityId = String((farReg.facility as Record<string, unknown>).id);
+    const far = api.withToken(String(farReg.token));
+    await far.ok("POST", "/facilities/me/billing/checkout", {});
+    const refused = await fetch(`${BASE}/patients/lookup`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${farReg.token}` },
+      body: JSON.stringify({ cedula }),
+    });
+    assert.equal(refused.status, 403);
+    assert.equal(((await refused.json()) as { code: string }).code, "VERIFICATION_REQUIRED");
+    await approveFacility(api, facilityId);
+    await far.ok("POST", "/patients/lookup", { cedula });
+
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { PrismaClient } = require("@prisma/client") as typeof import("@prisma/client");
+    const prisma = new PrismaClient({ datasourceUrl: DB_URL });
+    const rxData = {
+      kind: "prescription",
+      patient: { name: "Paciente Receta", cedula, birthDate: null, age: null },
+      prescriber: { name: "Dra. DB", specialty: null, exequatur: "999", institutionName: "Centro DB", institutionAddress: "Calle 9", phone: null },
+      medications: [{ name: "Losartán", concentration: "50 mg", form: "Tableta", dose: "1", frequency: "diaria", duration: "30 días", quantity: "30", instructions: "" }],
+      diagnosis: null,
+    };
+    const mk = (id: string, amendsEntryId: string | null = null) =>
+      prisma.medicalRecordEntry.create({
+        data: {
+          id,
+          patientId,
+          type: "prescription",
+          title: "Losartán 50 mg",
+          body: "",
+          occurredAt: new Date(),
+          authorType: "doctor",
+          authorId: "doc-db",
+          signedByName: "Dra. DB",
+          signedByCredential: "Exequátur 999",
+          institution: "Centro DB",
+          data: rxData,
+          amendsEntryId,
+        },
+      });
+    try {
+      const rxId = `rec-db-rx-${stamp}`;
+      const oldId = `rec-db-old-${stamp}`;
+      await mk(rxId);
+      await mk(oldId);
+      await mk(`rec-db-fix-${stamp}`, oldId);
+
+      // Concurrent dispenses through the API: exactly one wins.
+      const tries = await Promise.all(
+        Array.from({ length: 4 }, () =>
+          fetch(`${BASE}/records/${rxId}/fulfill`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${farReg.token}` }, body: "{}" })
+        )
+      );
+      assert.deepEqual(tries.map((t) => t.status).sort(), [200, 409, 409, 409]);
+      const corrected = await fetch(`${BASE}/records/${oldId}/fulfill`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${farReg.token}` },
+        body: "{}",
+      });
+      assert.equal(corrected.status, 409);
+      assert.equal(((await corrected.json()) as { code: string }).code, "PRESCRIPTION_CORRECTED");
+
+      await stopApi();
+      await startApi();
+
+      const fLogin = await api.ok("POST", "/auth/pharmacy/login", { email: `far3-${stamp}@example.test`, password });
+      const fme = await api.withToken(String(fLogin.token)).ok("GET", "/facilities/me");
+      assert.equal(fme.verificationStatus, "verified");
+      assert.equal(fme.registroMercantil, "777SD");
+      assert.equal(fme.licenseNumber, "HAB-DB-3");
+      const pLogin = await api.ok("POST", "/auth/patient/login", { email: `rx-${stamp}@example.test`, password });
+      const view = await api.withToken(String(pLogin.token)).ok("GET", "/patients/me/record");
+      const rx = (view.entries as unknown as Array<Record<string, any>>).find((e) => e.id === rxId)!;
+      assert.equal(rx.fulfilledByName, "Farmacia Despacho DB");
+      assert.ok(rx.fulfilledAt);
+
+      // Postgres itself: no second dispense, no other change, no dispensing a corrected
+      // receta, no correcting a dispensed one.
+      const again = await prisma.medicalRecordEntry.updateMany({
+        where: { id: rxId, fulfilledAt: null },
+        data: { fulfilledAt: new Date(), fulfilledByFacilityId: "x", fulfilledByName: "x" },
+      });
+      assert.equal(again.count, 0);
+      await assert.rejects(
+        prisma.medicalRecordEntry.update({ where: { id: rxId }, data: { fulfilledAt: new Date(), fulfilledByFacilityId: "x", fulfilledByName: "x" } }),
+        /append-only/
+      );
+      await assert.rejects(
+        prisma.medicalRecordEntry.update({ where: { id: oldId }, data: { fulfilledAt: new Date(), fulfilledByFacilityId: "x", fulfilledByName: "x" } }),
+        /corrected/
+      );
+      await assert.rejects(mk(`rec-db-fix2-${stamp}`, rxId), /dispensed prescription cannot be corrected/);
+      const logs = await prisma.accessLog.findMany({ where: { OR: [{ actorId: facilityId }, { entity: `facility:${facilityId}` }] }, orderBy: { createdAt: "asc" } });
+      assert.deepEqual(
+        logs.map((l) => `${l.actorType}:${l.action}`),
+        ["admin:facility.verify", "pharmacy:patient.lookup", "pharmacy:prescription.fulfill"]
+      );
     } finally {
       await prisma.$disconnect();
     }

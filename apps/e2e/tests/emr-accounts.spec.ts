@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
-import { DEMO_PASSWORD, DOCTORS } from "../support/env";
-import { expect, loginDoctorUi, test } from "../support/fixtures";
+import type { APIRequestContext } from "@playwright/test";
+import { ADMIN_PASSWORD, ADMIN_USER, DEMO_PASSWORD, DOCTORS } from "../support/env";
+import { adminToken, expect, loginDoctorUi, test } from "../support/fixtures";
 
 /**
  * EMR phase 1: four login types (Paciente · Doctor · Farmacia · Laboratorio),
@@ -20,6 +21,20 @@ function randomCedula(): string {
   let d = "9";
   while (d.length < 11) d += Math.floor(Math.random() * 10);
   return `${d.slice(0, 3)}-${d.slice(3, 10)}-${d.slice(10)}`;
+}
+
+/** Phase 3: an admin approves the (pending) facility registered with this email. */
+async function approveFacility(api: APIRequestContext, email: string): Promise<void> {
+  const token = await adminToken(api, ADMIN_USER, ADMIN_PASSWORD);
+  const list = await api.get("/admin/facilities?status=pending", { headers: { Authorization: `Bearer ${token}` } });
+  expect(list.ok()).toBeTruthy();
+  const row = ((await list.json()) as Array<{ id: string; email: string }>).find((f) => f.email === email);
+  expect(row, `pending facility ${email}`).toBeTruthy();
+  const res = await api.patch(`/admin/facilities/${row!.id}/verification`, {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { action: "approve" },
+  });
+  expect(res.ok()).toBeTruthy();
 }
 
 async function expectNav(page: Page, labels: string[]): Promise<void> {
@@ -98,14 +113,21 @@ test.describe("Paciente", () => {
 });
 
 test.describe("Farmacia", () => {
-  test("registro, plan RD$2,000/mes por sucursal, Buscar Paciente e Historial", async ({ page }) => {
+  test("registro, plan RD$2,000/mes por sucursal, verificación, Buscar Paciente e Historial", async ({ page, api }) => {
+    const email = `farm-${uniq()}@example.com`;
     await pickRole(page, "Farmacia");
     await page.getByRole("button", { name: "¿Nuevo? Regístrate" }).click();
     await page.getByLabel("Nombre de la sucursal").fill("Farmacia E2E — Sucursal Norte");
-    await page.getByLabel("Correo electrónico").fill(`farm-${uniq()}@example.com`);
+    await page.getByLabel("Correo electrónico").fill(email);
     await page.getByLabel("Contraseña").fill(NEW_PASSWORD);
     await page.getByLabel("Dirección").fill("Av. Principal 123");
     await page.getByLabel("Teléfono").fill("809-555-1234");
+    // Phase 3: RNC and habilitación MISPAS are required (format checked before sending).
+    await page.getByLabel("RNC").fill("1-01-123");
+    await page.getByLabel("Habilitación de Salud Pública (MISPAS)").fill("HAB-E2E-1");
+    await page.getByRole("button", { name: "Registrarse" }).click();
+    await expect(page.getByRole("alert")).toContainText("9 dígitos");
+    await page.getByLabel("RNC").fill("1-01-12345-6");
     await page.getByRole("button", { name: "Registrarse" }).click();
 
     await expect(page).toHaveURL(/\/farmacia$/);
@@ -124,6 +146,14 @@ test.describe("Farmacia", () => {
     await page.locator("#site-nav").getByRole("link", { name: "Perfil" }).click();
     await page.getByRole("button", { name: "Activar plan" }).click();
     await expect(page.locator(".emr-status--active")).toHaveText("Activa");
+    await expect(page.locator(".emr-status--pending")).toHaveText("En verificación");
+
+    // Paying is not enough: refused until an admin verifies the RNC.
+    await page.locator("#site-nav").getByRole("link", { name: "Buscar Paciente" }).click();
+    await page.getByLabel("Cédula").fill(DEMO_PATIENT.cedula);
+    await page.getByRole("button", { name: "Buscar", exact: true }).click();
+    await expect(page.getByRole("alert")).toContainText("verificación");
+    await approveFacility(api, email);
 
     await page.locator("#site-nav").getByRole("link", { name: "Buscar Paciente" }).click();
     await page.getByLabel("Cédula").fill(DEMO_PATIENT.cedula);
@@ -158,9 +188,19 @@ test.describe("Laboratorio", () => {
     await page.getByLabel("Contraseña").fill(NEW_PASSWORD);
     await page.getByLabel("Dirección").fill("Calle 5");
     await page.getByLabel("Teléfono").fill("809-555-4321");
+    // Sole proprietor: cédula as RNC. Habilitación missing → refused before sending.
+    await page.getByLabel("RNC").fill("001-1234567-8");
+    await page.getByRole("button", { name: "Registrarse" }).click();
+    // The browser blocks the submit: the habilitación field is required.
+    await expect(page).toHaveURL(/tipo=laboratorio/);
+    expect(await page.getByLabel("Habilitación de Salud Pública (MISPAS)").evaluate((el) => (el as HTMLInputElement).validity.valueMissing)).toBe(true);
+    await page.getByLabel("Habilitación de Salud Pública (MISPAS)").fill("LAB-E2E-1");
+    await page.getByLabel("Registro Mercantil (opcional)").fill("55555SD");
     await page.getByRole("button", { name: "Registrarse" }).click();
     await expect(page).toHaveURL(/\/laboratorio$/);
     await expect(page.getByRole("heading", { name: "Perfil de laboratorio" })).toBeVisible();
+    await expect(page.locator(".emr-status--pending")).toHaveText("En verificación");
+    await expect(page.getByText("001-1234567-8")).toBeVisible();
     await expectNav(page, ["Buscar Doctor", "Buscar Paciente", "Perfil"]);
   });
 

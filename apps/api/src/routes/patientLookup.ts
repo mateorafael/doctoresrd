@@ -10,9 +10,10 @@
  * Patients (and anonymous visitors) can never search or list patients.
  *
  * Gating (consistent with the doctor plan gate):
- *   doctor      active account + active plan (or past_due in grace) + verified exequátur
- *   pharmacy /  active account + active plan (or past_due in grace)
- *   laboratory
+ *   doctor      active account + active plan (or past_due in grace) + current exequátur verification
+ *   pharmacy /  active account + active plan (or past_due in grace) + admin-verified RNC
+ *   laboratory  (checked on EVERY request, so record access stops when either lapses
+ *               and comes back when fixed)
  */
 import { Router, type Request, type Response } from "express";
 import { maskCedula, normalizeCedula, type PatientLookupHistoryItem } from "@doctoresrd/shared";
@@ -22,6 +23,7 @@ import { getDoctor, isPubliclyListed } from "../data/fake";
 import { requireRoles } from "../middleware/auth";
 import { moduleLogger } from "../observability/logger";
 import { facilityHasActivePlan } from "../services/facilityBilling";
+import { isVerificationCurrent } from "../services/billingGuards";
 import { clientKey, createLimiter, sendRateLimited } from "../services/rateLimit";
 import { getClientIp, hashClientIp } from "../services/reviewSecurity";
 
@@ -56,7 +58,8 @@ export function lookupGate(role: string, actorId: string, now: Date = new Date()
         error: "Necesitas un plan activo para buscar pacientes. Actívalo en tu Perfil.",
       };
     }
-    if (doc.verificationStatus !== "verified") {
+    // Current exequátur verification (approved and not past licenseVerifiedUntil).
+    if (!isVerificationCurrent(doc, now)) {
       return {
         ok: false,
         status: 403,
@@ -76,6 +79,18 @@ export function lookupGate(role: string, actorId: string, now: Date = new Date()
       status: 403,
       code: "PLAN_REQUIRED",
       error: "Necesitas un plan activo para buscar pacientes. Actívalo en tu Perfil.",
+    };
+  }
+  // Admin-approved RNC (checked on every request: revoking stops access at once).
+  if (f.verificationStatus !== "verified") {
+    return {
+      ok: false,
+      status: 403,
+      code: "VERIFICATION_REQUIRED",
+      error:
+        f.verificationStatus === "rejected"
+          ? "Tu cuenta no fue verificada. Revisa el motivo en tu Perfil y corrige tus datos."
+          : "Tu cuenta está en verificación: un administrador revisará tu RNC. Te avisaremos cuando esté lista.",
     };
   }
   return { ok: true };

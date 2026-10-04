@@ -539,6 +539,11 @@ export {
   signedByLine,
   compareEntriesNewestFirst,
   normalizeBioList,
+  isDispensable,
+  normalizeRnc,
+  formatRnc,
+  rncKind,
+  DGII_RNC_LOOKUP_URL,
   ageFromBirthDate,
   parseBirthDate,
 } from "./emr";
@@ -564,4 +569,5 @@ export type {
   RecordEntryData,
   RecordAttachmentMeta,
   PatientRecordView,
+  AdminFacilityRow,
 } from "./emr";

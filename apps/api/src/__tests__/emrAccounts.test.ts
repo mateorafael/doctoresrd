@@ -231,11 +231,11 @@ describe("pharmacy and laboratory accounts", () => {
 
     // Same email may open a lab account (different type), not a 2nd pharmacy.
     r = await call("/auth/pharmacy/register", {
-      json: { email: "sucursal1@farma.do", password: PASSWORD, name: "X", address: "Y", phone: "809-555-1000" },
+      json: { email: "sucursal1@farma.do", password: PASSWORD, name: "X", address: "Y", phone: "809-555-1000", rnc: "101123456", licenseNumber: "LIC-9" },
     });
     assert.equal(r.status, 409);
     r = await call("/auth/laboratory/register", {
-      json: { email: "sucursal1@farma.do", password: PASSWORD, name: "Lab", address: "Y", phone: "809-555-1000" },
+      json: { email: "sucursal1@farma.do", password: PASSWORD, name: "Lab", address: "Y", phone: "809-555-1000", rnc: "00112345678", licenseNumber: "LAB-9" },
     });
     assert.equal(r.status, 201);
     assert.equal(r.body.role, "laboratory");
@@ -252,7 +252,9 @@ describe("pharmacy and laboratory accounts", () => {
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.equal(r.body.mode, "fake");
     assert.equal(r.body.status.subscriptionStatus, "active");
-    assert.equal(r.body.status.canLookupPatients, true);
+    // Paying is not enough: this branch is still waiting for admin verification.
+    assert.equal(r.body.status.verified, false);
+    assert.equal(r.body.status.canLookupPatients, false);
     r = await call("/facilities/me/billing/checkout", { token, json: {} });
     assert.equal(r.status, 409);
     r = await call("/facilities/me/billing/cancel", { token, json: {} });

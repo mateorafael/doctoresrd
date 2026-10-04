@@ -2,6 +2,7 @@
 import { request, requestBlob } from "./client";
 import type {
   AccountAuthResponse,
+  AdminFacilityRow,
   FacilityBillingStatus,
   FacilityKind,
   FacilitySelf,
@@ -38,7 +39,25 @@ export type NewRecordEntryBody = {
   attachments?: Array<{ fileName: string; dataBase64: string }>;
 };
 
-export type MedicalBioPatch = { bloodType?: string | null; medicalConditions?: string[]; allergies?: string[] };
+export type MedicalBioPatch = {
+  bloodType?: string | null;
+  medicalConditions?: string[];
+  allergies?: string[];
+  continuousMedications?: string[];
+};
+
+/** PATCH /facilities/me — changing rnc / registroMercantil / licenseNumber sends the account back to review. */
+export type FacilityPatch = {
+  name?: string;
+  address?: string;
+  phone?: string;
+  city?: string | null;
+  rnc?: string;
+  registroMercantil?: string | null;
+  licenseNumber?: string;
+};
+
+export type AdminFacilityStatusFilter = "pending" | "verified" | "rejected" | "all";
 
 const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 
@@ -62,7 +81,19 @@ export const emrApi = {
 
   facilityRegister: (
     kind: FacilityKind,
-    body: { email: string; password: string; name: string; address: string; city?: string; phone: string; rnc?: string; licenseNumber?: string }
+    body: {
+      email: string;
+      password: string;
+      name: string;
+      address: string;
+      city?: string;
+      phone: string;
+      /** Required: 9-digit RNC or 11-digit cédula. */
+      rnc: string;
+      registroMercantil?: string;
+      /** Required: habilitación de Salud Pública (MISPAS). */
+      licenseNumber: string;
+    }
   ) => request<AccountAuthResponse>(`/auth/${kind}/register`, post(body)),
 
   facilityLogin: (kind: FacilityKind, email: string, password: string) =>
@@ -78,6 +109,8 @@ export const emrApi = {
     request<{ photoUrl: string }>("/patients/me/photo", post({ dataBase64 }), token),
 
   facilityMe: (token: string) => request<FacilityMe>("/facilities/me", {}, token),
+  facilityUpdate: (token: string, body: FacilityPatch) =>
+    request<FacilityMe>("/facilities/me", { method: "PATCH", body: JSON.stringify(body) }, token),
   facilityPhoto: (token: string, dataBase64: string) =>
     request<{ photoUrl: string }>("/facilities/me/photo", post({ dataBase64 }), token),
   facilityCheckout: (token: string, returnPath: string) =>
@@ -107,6 +140,20 @@ export const emrApi = {
       token
     ),
   prescriptionPdf: (token: string, entryId: string) => requestBlob(`/records/${encodeURIComponent(entryId)}/pdf`, token),
+  /** Phase 3: pharmacy marks a prescription dispensed (once; 409 if already). */
+  fulfillPrescription: (token: string, entryId: string) =>
+    request<RecordEntry>(`/records/${encodeURIComponent(entryId)}/fulfill`, post({}), token),
+
+  /* Phase 3: admin review of pharmacies / labs (admin token). */
+  adminFacilities: (token: string, status: AdminFacilityStatusFilter = "pending") =>
+    request<AdminFacilityRow[]>(`/admin/facilities?status=${status}`, {}, token),
+  adminFacilityVerification: (token: string, facilityId: string, action: "approve" | "reject", note?: string) =>
+    request<AdminFacilityRow>(
+      `/admin/facilities/${encodeURIComponent(facilityId)}/verification`,
+      { method: "PATCH", body: JSON.stringify({ action, note }) },
+      token
+    ),
+
   attachment: (token: string, entryId: string, attachmentId: string) =>
     requestBlob(`/records/${encodeURIComponent(entryId)}/attachments/${encodeURIComponent(attachmentId)}`, token),
 };

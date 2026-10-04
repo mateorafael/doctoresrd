@@ -12,7 +12,7 @@ import { useI18n } from "../i18n/context";
 import { StatusMessage } from "./StatusMessage";
 import type { Lang } from "../i18n/dict";
 import { formatDateTime } from "../utils/formatTime";
-import { RECORD_ENTRY_TYPES, signedByLine, type RecordEntry, type RecordEntryType } from "../utils/emr";
+import { RECORD_ENTRY_TYPES, isDispensable, signedByLine, type RecordEntry, type RecordEntryType } from "../utils/emr";
 
 export function entryTypeLabel(type: RecordEntryType, lang: Lang): string {
   const meta = RECORD_ENTRY_TYPES[type];
@@ -28,12 +28,19 @@ type Props = {
   onAmend?: (entry: RecordEntry) => void;
   /** Initially expanded entry ids (tests / deep links). */
   initiallyOpen?: string[];
+  /** Pharmacy (verified + paying): may mark prescriptions dispensed. */
+  canFulfill?: boolean;
+  /** Called with the updated entry after a successful dispense (reload the record). */
+  onFulfilled?: (entry: RecordEntry) => void;
 };
 
-export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOpen = [] }: Props) {
+export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOpen = [], canFulfill = false, onFulfilled }: Props) {
   const { t, lang } = useI18n();
   const [open, setOpen] = useState<Set<string>>(() => new Set(initiallyOpen));
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
   const byId = new Map(entries.map((e) => [e.id, e]));
 
   const toggle = (id: string) =>
@@ -55,11 +62,31 @@ export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOp
     }
   }
 
+  async function dispense(e: RecordEntry) {
+    setError(null);
+    setNotice(null);
+    setBusy(e.id);
+    try {
+      const updated = await emrApi.fulfillPrescription(token, e.id);
+      setConfirming(null);
+      setNotice(t("rxDispensedOk"));
+      onFulfilled?.(updated);
+    } catch (err) {
+      setConfirming(null);
+      setError(err instanceof ApiError ? err.message : t("errorGeneric"));
+      // Someone else may have dispensed it meanwhile: refresh to show who.
+      if (err instanceof ApiError && err.status === 409) onFulfilled?.(e);
+    } finally {
+      setBusy(null);
+    }
+  }
+
   if (entries.length === 0) return <p className="muted">{t("recordEmpty")}</p>;
 
   return (
     <>
       {error && <StatusMessage kind="error">{error}</StatusMessage>}
+      {notice && <StatusMessage kind="success">{notice}</StatusMessage>}
       <ol className="record-list">
         {entries.map((e) => {
           const meta = RECORD_ENTRY_TYPES[e.type];
@@ -95,6 +122,7 @@ export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOp
                   <span className="record-badge record-badge--amended">{t("entryAmended")}</span>
                 )}
                 {e.amendsEntryId && <span className="record-badge">{t("entryIsCorrection")}</span>}
+                {e.fulfilledAt && <span className="record-badge record-badge--dispensed">{t("rxDispensed")}</span>}
                 <span className="record-item__chevron" aria-hidden>
                   {isOpen ? "▾" : "▸"}
                 </span>
@@ -115,6 +143,17 @@ export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOp
                         corrects ? formatDateTime(corrects.occurredAt, lang) : e.amendsEntryId
                       )}
                     </p>
+                  )}
+                  {e.fulfilledAt && (
+                    <p className="record-note record-note--dispensed" data-testid="dispensed-line">
+                      ✔{" "}
+                      {t("rxDispensedBy")
+                        .replace("{who}", e.fulfilledByName ?? "—")
+                        .replace("{date}", formatDateTime(e.fulfilledAt, lang))}
+                    </p>
+                  )}
+                  {canFulfill && e.type === "prescription" && !e.fulfilledAt && e.amendedByEntryIds.length > 0 && (
+                    <p className="record-note record-note--warn">{t("rxCorrectedNoDispense")}</p>
                   )}
                   <EntryDetails entry={e} />
                   {e.attachments.length > 0 && (
@@ -139,12 +178,35 @@ export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOp
                         {t("downloadPdf")}
                       </button>
                     )}
-                    {onAmend && canAmend?.(e) && (
+                    {canFulfill && isDispensable(e) && confirming !== e.id && (
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-small"
+                        onClick={() => {
+                          setNotice(null);
+                          setConfirming(e.id);
+                        }}
+                      >
+                        {t("rxDispense")}
+                      </button>
+                    )}
+                    {onAmend && canAmend?.(e) && !e.fulfilledAt && (
                       <button type="button" className="btn btn-secondary btn-small" onClick={() => onAmend(e)}>
                         {t("entryAmend")}
                       </button>
                     )}
                   </div>
+                  {canFulfill && confirming === e.id && isDispensable(e) && (
+                    <div className="record-dispense-confirm" role="group" aria-label={t("rxDispense")}>
+                      <span>{t("rxDispenseConfirm")}</span>
+                      <button type="button" className="btn btn-primary btn-small" disabled={busy === e.id} onClick={() => void dispense(e)}>
+                        {busy === e.id ? t("loading") : t("rxDispenseYes")}
+                      </button>
+                      <button type="button" className="btn btn-secondary btn-small" disabled={busy === e.id} onClick={() => setConfirming(null)}>
+                        {t("entryCancel")}
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </li>

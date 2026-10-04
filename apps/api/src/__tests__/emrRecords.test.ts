@@ -304,7 +304,7 @@ describe("laboratory: views record, adds ONLY lab results", () => {
     const e = r.body as RecordEntry;
     assert.equal(e.authorType, "laboratory");
     assert.equal(e.signedByName, "Lic. Pedro Ruiz, bioanalista");
-    assert.equal(e.signedByCredential, "Licencia LAB-0001");
+    assert.equal(e.signedByCredential, "Habilitación MISPAS LAB-0001");
     assert.equal(e.institution, "Laboratorio Clínico Duarte");
     assert.deepEqual(e.attachments.map((a) => [a.fileName, a.mimeType]), [
       ["glucosa.pdf", "application/pdf"],
