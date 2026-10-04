@@ -504,6 +504,9 @@ model Facility {
   verifiedAt                    DateTime?
   /// Admin username that made the last decision
   verifiedBy                    String?
+  /// Phase 4: the verification is valid until this instant (end of the chosen day, DR).
+  /// Past it the facility loses access until an admin renews it. Null = legacy (no expiry).
+  licenseVerifiedUntil          DateTime?
   photoUrl                      String?
   active                        Boolean      @default(true)
   /// none | active | past_due | canceled — Buscar Paciente needs active (or past_due in grace)
@@ -592,7 +595,9 @@ model MedicalRecordEntry {
   fulfilledByName       String?
   createdAt             DateTime             @default(now())
 
-  attachments RecordAttachment[]
+  attachments      RecordAttachment[]
+  voidAlerts       FacilityAlert[]    @relation("AlertVoidedEntry")
+  correctionAlerts FacilityAlert[]    @relation("AlertCorrectionEntry")
 
   @@index([patientId, occurredAt])
   @@index([patientId, type])
@@ -600,6 +605,35 @@ model MedicalRecordEntry {
   @@index([amendsEntryId])
   @@index([fulfilledByFacilityId])
   @@map("medical_record_entries")
+}
+
+/// Phase 4: in-app alerts for pharmacies / labs. Written in the SAME transaction
+/// as the correction that voided a dispensed receta (and its access_logs rows),
+/// so an alert exists for every voided receta. Only readAt ever changes (trigger).
+/// facilityId has no FK on purpose (like fulfilledByFacilityId): facilities are
+/// written by the cache flush, alerts directly, and must never wait on each other.
+model FacilityAlert {
+  id                  String             @id @default(cuid())
+  facilityId          String
+  /// prescription_voided
+  kind                String
+  patientId           String
+  /// Snapshots shown in the alert (name + masked cédula only)
+  patientName         String
+  patientCedulaMasked String
+  entryId             String
+  entry               MedicalRecordEntry @relation("AlertVoidedEntry", fields: [entryId], references: [id], onDelete: Restrict)
+  correctionEntryId   String
+  correctionEntry     MedicalRecordEntry @relation("AlertCorrectionEntry", fields: [correctionEntryId], references: [id], onDelete: Restrict)
+  originalTitle       String
+  correctionTitle     String
+  doctorName          String
+  dispensedAt         DateTime?
+  createdAt           DateTime           @default(now())
+  readAt              DateTime?
+
+  @@index([facilityId, createdAt])
+  @@map("facility_alerts")
 }
 
 model RecordAttachment {

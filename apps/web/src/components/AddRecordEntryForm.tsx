@@ -159,6 +159,11 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
       {amending && (
         <p className="record-note">{t("entryAmending").replace("{date}", formatDateTime(amending.occurredAt, lang))}</p>
       )}
+      {amending?.type === "prescription" && amending.fulfilledAt && (
+        <p className="record-note record-note--voided" role="alert" data-testid="amend-dispensed-warning">
+          ⚠ {t("amendDispensedWarning").replace("{who}", amending.fulfilledByName ?? "—")}
+        </p>
+      )}
       {error && <StatusMessage kind="error">{error}</StatusMessage>}
 
       {allowedTypes.length > 1 && !amending && (

@@ -5,7 +5,7 @@
  *   (restart the API: insta --agent compute restart api)
  *   npx tsx scripts/persistence-check.ts verify <apiUrl> <stateFile>
  *
- * Creates a test doctor (persist-…@example.test) and related rows; remove them
+ * Creates a test doctor (persist-…@example.test), a test patient (paciente-…@example.test, who writes the reviews) and related rows; remove them
  * afterwards (see README → Data modes, removeTestData).
  */
 import fs from "node:fs";
@@ -22,9 +22,9 @@ async function main(): Promise<void> {
     // the InstaCloud container (localhost), i.e. not from the doctor's IP.
     const svc = process.argv.find((a) => a.startsWith("--reviews-from-container="))?.split("=")[1];
     const submitReview = svc
-      ? async (body: Record<string, unknown>) => {
-          const js = `fetch("http://127.0.0.1:"+(process.env.PORT||3001)+"/reviews",{method:"POST",headers:{"Content-Type":"application/json"},body:process.argv[1]}).then(async r=>{const t=await r.text();console.log(r.status+" "+t);if(r.status!==201)process.exit(1)})`;
-          const out = execFileSync(process.env.INSTA_BIN || "insta", ["--agent", "compute", "exec", svc, "--", "node", "-e", js, JSON.stringify(body)], { encoding: "utf8" });
+      ? async (body: Record<string, unknown>, _ip: string, token: string) => {
+          const js = `fetch("http://127.0.0.1:"+(process.env.PORT||3001)+"/reviews",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+process.argv[2]},body:process.argv[1]}).then(async r=>{const t=await r.text();console.log(r.status+" "+t);if(r.status!==201)process.exit(1)})`;
+          const out = execFileSync(process.env.INSTA_BIN || "insta", ["--agent", "compute", "exec", svc, "--", "node", "-e", js, JSON.stringify(body), token], { encoding: "utf8" });
           const line = out.trim().split("\n").pop() ?? "";
           const id = String(JSON.parse(line.slice(line.indexOf(" ") + 1)).id);
           log(`review ${id} submitted from the container`);

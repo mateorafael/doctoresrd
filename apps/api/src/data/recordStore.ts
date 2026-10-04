@@ -11,10 +11,16 @@
  * failure aborts the add. Nothing here ever deletes an entry; the only update
  * is the one-time pharmacy dispense of a prescription (fulfill), enforced here
  * AND by the database trigger.
+ *
+ * Phase 4: correcting a DISPENSED prescription is allowed and voids it ("Anulada"):
+ * the correction, its record.add audit row, a prescription.void audit row and an
+ * alert for the dispensing pharmacy (facility_alerts) are written together — in
+ * one transaction in the database, or not at all.
  */
 import {
   compareEntriesNewestFirst,
   type AccountRole,
+  type FacilityAlert,
   type RecordAttachmentMeta,
   type RecordEntry,
   type RecordEntryData,
@@ -55,12 +61,60 @@ export class FulfillError extends Error {
   }
 }
 
-/** Thrown by create() when the entry to correct was already dispensed. */
-export class AmendDispensedError extends Error {
-  readonly code = "PRESCRIPTION_DISPENSED";
+/**
+ * What a correction needs in case it voids a dispensed receta: snapshots for the
+ * pharmacy alert and the extra audit row (action prescription.void).
+ */
+export type VoidContext = {
+  patientName: string;
+  patientCedulaMasked: string;
+  doctorName: string;
+  /** Built for the voided original (entity record:<originalId>). */
+  voidAudit: AccessLogInput;
+};
+
+export type CreateResult = {
+  entry: RecordEntry;
+  /** Set when the correction voided a dispensed prescription (the pharmacy was alerted). */
+  voidAlert: FacilityAlert | null;
+};
+
+/** A correction would void a dispensed receta but no VoidContext was given: refused (fail closed). */
+export class VoidContextRequiredError extends Error {
+  readonly code = "VOID_CONTEXT_REQUIRED";
   constructor() {
-    super("PRESCRIPTION_DISPENSED");
+    super("VOID_CONTEXT_REQUIRED");
   }
+}
+
+/** The original is a dispensed prescription with a known pharmacy: correcting it voids it. */
+function voidsDispensed(orig: Pick<RecordEntry, "type" | "fulfilledAt" | "fulfilledByFacilityId"> | null | undefined): boolean {
+  return Boolean(orig && orig.type === "prescription" && orig.fulfilledAt && orig.fulfilledByFacilityId);
+}
+
+function buildAlert(
+  id: string,
+  orig: Pick<RecordEntry, "id" | "title" | "fulfilledAt" | "fulfilledByFacilityId" | "patientId">,
+  correction: Pick<RecordEntry, "id" | "title">,
+  ctx: VoidContext,
+  createdAt: string
+): FacilityAlert {
+  return {
+    id,
+    facilityId: orig.fulfilledByFacilityId!,
+    kind: "prescription_voided",
+    patientId: orig.patientId,
+    patientName: ctx.patientName,
+    patientCedulaMasked: ctx.patientCedulaMasked,
+    entryId: orig.id,
+    correctionEntryId: correction.id,
+    originalTitle: orig.title,
+    correctionTitle: correction.title,
+    doctorName: ctx.doctorName,
+    dispensedAt: orig.fulfilledAt ?? null,
+    createdAt,
+    readAt: null,
+  };
 }
 
 function refusalFor(e: RecordEntry | null): FulfillRefusal | null {
@@ -78,8 +132,19 @@ export interface RecordRepository {
   /** Entries of these types (or all), newest first, with amendedByEntryIds filled in. */
   listForPatient(patientId: string, types: readonly RecordEntryType[] | "all"): Promise<RecordEntry[]>;
   get(id: string): Promise<RecordEntry | null>;
-  /** Creates the entry + attachments and writes `audit` atomically. */
-  create(input: NewEntryInput, attachments: NewAttachment[], audit: AccessLogInput): Promise<RecordEntry>;
+  /**
+   * Creates the entry + attachments and writes `audit` atomically. A correction
+   * of a dispensed prescription also writes `voidCtx.voidAudit` and the pharmacy
+   * alert in the same unit (VoidContextRequiredError without a voidCtx).
+   */
+  create(input: NewEntryInput, attachments: NewAttachment[], audit: AccessLogInput, voidCtx?: VoidContext): Promise<CreateResult>;
+  /** Alerts for this pharmacy / lab, newest first. */
+  listAlerts(facilityId: string, limit: number): Promise<FacilityAlert[]>;
+  /**
+   * Marks the facility's alert read (once) and writes `audit` with it. Returns
+   * the alert (already-read ones unchanged), or null if it isn't theirs.
+   */
+  markAlertRead(alertId: string, facilityId: string, audit: AccessLogInput): Promise<FacilityAlert | null>;
   getAttachment(id: string): Promise<StoredAttachment | null>;
   /**
    * Marks a prescription as dispensed by a pharmacy, EXACTLY once (atomic: of two
@@ -117,6 +182,7 @@ export class MemoryRecordRepository implements RecordRepository {
   readonly storage = "memory" as const;
   private entries: MemEntry[] = [];
   private files = new Map<string, StoredAttachment>();
+  private alerts: FacilityAlert[] = [];
 
   async listForPatient(patientId: string, types: readonly RecordEntryType[] | "all"): Promise<RecordEntry[]> {
     const rows = this.entries.filter((e) => e.patientId === patientId && (types === "all" || types.includes(e.type)));
@@ -130,19 +196,49 @@ export class MemoryRecordRepository implements RecordRepository {
     return siblings.find((x) => x.id === id) ?? null;
   }
 
-  async create(input: NewEntryInput, attachments: NewAttachment[], audit: AccessLogInput): Promise<RecordEntry> {
-    this.assertAmendable(input.amendsEntryId);
+  async create(input: NewEntryInput, attachments: NewAttachment[], audit: AccessLogInput, voidCtx?: VoidContext): Promise<CreateResult> {
     // Audit first: if it can't be written the entry is not created.
     await getAccessLog().append(audit);
-    // Re-check after the await (a dispense may have landed meanwhile).
-    this.assertAmendable(input.amendsEntryId);
-    return this.insert(input, attachments);
+    // A dispense may land during any await: re-check until the state is stable,
+    // then insert synchronously (no await between the last check and the insert).
+    let voidLogged = false;
+    for (;;) {
+      const orig = input.amendsEntryId ? this.entries.find((x) => x.id === input.amendsEntryId) : undefined;
+      if (voidsDispensed(orig) && !voidLogged) {
+        if (!voidCtx) throw new VoidContextRequiredError();
+        await getAccessLog().append(voidCtx.voidAudit);
+        voidLogged = true;
+        continue;
+      }
+      const entry = this.insert(input, attachments);
+      let voidAlert: FacilityAlert | null = null;
+      if (orig && voidsDispensed(orig) && voidCtx) {
+        voidAlert = buildAlert(newEntityId("alr"), orig as RecordEntry, entry, voidCtx, new Date().toISOString());
+        this.alerts.push(Object.freeze({ ...voidAlert }));
+      }
+      return { entry, voidAlert };
+    }
   }
 
-  private assertAmendable(amendsEntryId: string | null): void {
-    if (!amendsEntryId) return;
-    const orig = this.entries.find((x) => x.id === amendsEntryId);
-    if (orig?.fulfilledAt) throw new AmendDispensedError();
+  async listAlerts(facilityId: string, limit: number): Promise<FacilityAlert[]> {
+    return this.alerts
+      .filter((a) => a.facilityId === facilityId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, limit)
+      .map((a) => ({ ...a }));
+  }
+
+  async markAlertRead(alertId: string, facilityId: string, audit: AccessLogInput): Promise<FacilityAlert | null> {
+    const found = this.alerts.find((a) => a.id === alertId && a.facilityId === facilityId);
+    if (!found) return null;
+    if (found.readAt) return { ...found };
+    await getAccessLog().append(audit);
+    const i = this.alerts.findIndex((a) => a.id === alertId);
+    const cur = this.alerts[i]!;
+    if (cur.readAt) return { ...cur };
+    const next = Object.freeze({ ...cur, readAt: new Date().toISOString() });
+    this.alerts[i] = next;
+    return { ...next };
   }
 
   async fulfill(entryId: string, by: FulfillInput, audit: AccessLogInput): Promise<RecordEntry> {
@@ -225,14 +321,42 @@ export type RecordPrisma = {
     findUnique(args: Row): Promise<Row | null>;
   };
   recordAttachment: { findUnique(args: Row): Promise<Row | null> };
+  facilityAlert: {
+    findMany(args: Row): Promise<Row[]>;
+    findFirst(args: Row): Promise<Row | null>;
+  };
   $transaction<T>(fn: (tx: {
     medicalRecordEntry: {
       create(args: Row): Promise<Row>;
       updateMany(args: Row): Promise<{ count: number }>;
+      findUnique(args: Row): Promise<Row | null>;
     };
     accessLog: { create(args: Row): Promise<unknown> };
+    facilityAlert: {
+      create(args: Row): Promise<Row>;
+      updateMany(args: Row): Promise<{ count: number }>;
+    };
   }) => Promise<T>): Promise<T>;
 };
+
+function rowToAlert(r: Row): FacilityAlert {
+  return {
+    id: String(r.id),
+    facilityId: String(r.facilityId),
+    kind: "prescription_voided",
+    patientId: String(r.patientId),
+    patientName: String(r.patientName),
+    patientCedulaMasked: String(r.patientCedulaMasked),
+    entryId: String(r.entryId),
+    correctionEntryId: String(r.correctionEntryId),
+    originalTitle: String(r.originalTitle),
+    correctionTitle: String(r.correctionTitle),
+    doctorName: String(r.doctorName),
+    dispensedAt: isoOf(r.dispensedAt),
+    createdAt: isoOf(r.createdAt)!,
+    readAt: isoOf(r.readAt),
+  };
+}
 
 const ATTACHMENT_META = { select: { id: true, fileName: true, mimeType: true, byteSize: true }, orderBy: { createdAt: "asc" } };
 
@@ -323,11 +447,14 @@ export class PrismaRecordRepository implements RecordRepository {
     return after!;
   }
 
-  async create(input: NewEntryInput, attachments: NewAttachment[], audit: AccessLogInput): Promise<RecordEntry> {
+  async create(input: NewEntryInput, attachments: NewAttachment[], audit: AccessLogInput, voidCtx?: VoidContext): Promise<CreateResult> {
     const log = toAccessLogEntry(audit);
-    const row = await this.db.$transaction(async (tx) => {
+    return this.db.$transaction(async (tx) => {
       await tx.accessLog.create({ data: { ...log, createdAt: new Date(log.createdAt) } });
-      return tx.medicalRecordEntry.create({
+      // The amend trigger locks the original row (FOR UPDATE) for the rest of this
+      // transaction: a concurrent dispense either committed before (seen below) or
+      // waits and is then refused (the receta was corrected).
+      const row = await tx.medicalRecordEntry.create({
         data: {
           id: input.id,
           patientId: input.patientId,
@@ -355,8 +482,47 @@ export class PrismaRecordRepository implements RecordRepository {
         },
         include: { attachments: ATTACHMENT_META },
       });
+      const entry = rowToEntry(row);
+      let voidAlert: FacilityAlert | null = null;
+      if (input.amendsEntryId) {
+        const origRow = await tx.medicalRecordEntry.findUnique({ where: { id: input.amendsEntryId } });
+        const orig = origRow ? rowToEntry(origRow) : null;
+        if (orig && voidsDispensed(orig)) {
+          if (!voidCtx) throw new VoidContextRequiredError();
+          const vlog = toAccessLogEntry(voidCtx.voidAudit);
+          await tx.accessLog.create({ data: { ...vlog, createdAt: new Date(vlog.createdAt) } });
+          const alert = buildAlert(newEntityId("alr"), orig, entry, voidCtx, new Date().toISOString());
+          const created = await tx.facilityAlert.create({
+            data: {
+              ...alert,
+              dispensedAt: alert.dispensedAt ? new Date(alert.dispensedAt) : null,
+              createdAt: new Date(alert.createdAt),
+              readAt: null,
+            },
+          });
+          voidAlert = rowToAlert(created);
+        }
+      }
+      return { entry, voidAlert };
     });
-    return rowToEntry(row);
+  }
+
+  async listAlerts(facilityId: string, limit: number): Promise<FacilityAlert[]> {
+    const rows = await this.db.facilityAlert.findMany({ where: { facilityId }, orderBy: { createdAt: "desc" }, take: limit });
+    return rows.map(rowToAlert);
+  }
+
+  async markAlertRead(alertId: string, facilityId: string, audit: AccessLogInput): Promise<FacilityAlert | null> {
+    const existing = await this.db.facilityAlert.findFirst({ where: { id: alertId, facilityId } });
+    if (!existing) return null;
+    if (existing.readAt) return rowToAlert(existing);
+    const log = toAccessLogEntry(audit);
+    await this.db.$transaction(async (tx) => {
+      const { count } = await tx.facilityAlert.updateMany({ where: { id: alertId, facilityId, readAt: null }, data: { readAt: new Date() } });
+      if (count === 1) await tx.accessLog.create({ data: { ...log, createdAt: new Date(log.createdAt) } });
+    });
+    const after = await this.db.facilityAlert.findFirst({ where: { id: alertId, facilityId } });
+    return after ? rowToAlert(after) : null;
   }
 
   async getAttachment(id: string): Promise<StoredAttachment | null> {

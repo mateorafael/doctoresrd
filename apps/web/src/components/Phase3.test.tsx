@@ -46,7 +46,7 @@ describe("dispensed prescriptions", () => {
     assert.ok(html.includes("Esta receta fue corregida: despacha la receta corregida."));
   });
 
-  it("a dispensed prescription shows the badge and 'Despachada por X, fecha' to everyone; no button, no Corregir", () => {
+  it("a dispensed prescription shows the badge and 'Despachada por X, fecha' to everyone; no dispense button (phase 4: Corregir allowed)", () => {
     const done = { ...rx, fulfilledAt: "2026-09-03T15:10:00.000Z", fulfilledByFacilityId: "fac-1", fulfilledByName: "Farmacia Central — Naco" };
     for (const canFulfill of [true, false]) {
       const html = wrap(
@@ -62,7 +62,7 @@ describe("dispensed prescriptions", () => {
       assert.ok(html.includes("record-badge--dispensed"));
       assert.match(html, /Despachada por Farmacia Central — Naco, /);
       assert.ok(!html.includes("Marcar como despachada"));
-      assert.ok(!html.includes(">Corregir<"), "a dispensed receta can't be corrected");
+      assert.ok(html.includes(">Corregir<"), "phase 4: a dispensed receta can be corrected (it gets voided)");
     }
   });
 });
@@ -106,6 +106,8 @@ describe("AdminFacilitiesList", () => {
     verificationNote: null,
     verifiedAt: null,
     verifiedBy: null,
+    licenseVerifiedUntil: null,
+    licenseExpired: false,
     subscriptionStatus: "active",
     canApprove: true,
     createdAt: "2026-10-01T12:00:00.000Z",

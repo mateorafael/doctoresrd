@@ -88,13 +88,32 @@ export function renderPrescriptionPdf(entry: RecordEntry, opts: PrescriptionPdfO
   doc.x = L;
   doc.moveDown(0.8);
 
+  // Phase 4: corrected AFTER it was dispensed = ANULADA (voided), with a watermark.
+  const voided = Boolean(opts.correctedBy && entry.fulfilledAt);
+  if (voided) {
+    const cx = doc.page.width / 2;
+    const cy = doc.page.height / 2;
+    const y0 = doc.y;
+    doc.save();
+    doc.rotate(-30, { origin: [cx, cy] });
+    doc.font("Helvetica-Bold").fontSize(96).fillColor("#b91c1c").fillOpacity(0.12);
+    doc.text("ANULADA", cx - 260, cy - 50, { width: 520, align: "center", lineBreak: false });
+    doc.restore();
+    doc.fillOpacity(1);
+    doc.x = L;
+    doc.y = y0;
+  }
   if (opts.correctedBy) {
     doc
       .font("Helvetica-Bold")
       .fontSize(10)
       .fillColor("#b91c1c")
       .text(
-        t(`CORREGIDA — esta receta fue reemplazada por la del ${formatDrDateTime(opts.correctedBy.occurredAt, "es")}. No despachar.`),
+        t(
+          voided
+            ? `ANULADA — el médico corrigió esta receta después de despacharse (corrección del ${formatDrDateTime(opts.correctedBy.occurredAt, "es")}). Vale la receta corregida. No despachar esta.`
+            : `CORREGIDA — esta receta fue reemplazada por la del ${formatDrDateTime(opts.correctedBy.occurredAt, "es")}. No despachar.`
+        ),
         { width: W }
       );
     doc.moveDown(0.5);

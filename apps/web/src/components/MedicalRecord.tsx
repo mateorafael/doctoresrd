@@ -4,6 +4,8 @@
  * date/time and author; expanded: content, type-specific details (receta
  * medications, vaccine dose/lot), attachments and the "Firmado por …" line.
  * Entries are never edited or deleted: corrections are linked entries.
+ * Phase 4: a dispensed receta can be corrected too; it then shows "Anulada"
+ * (the correction is the valid one) and the pharmacy that dispensed it is alerted.
  */
 import { useState } from "react";
 import { ApiError } from "../api/client";
@@ -12,7 +14,7 @@ import { useI18n } from "../i18n/context";
 import { StatusMessage } from "./StatusMessage";
 import type { Lang } from "../i18n/dict";
 import { formatDateTime } from "../utils/formatTime";
-import { RECORD_ENTRY_TYPES, isDispensable, signedByLine, type RecordEntry, type RecordEntryType } from "../utils/emr";
+import { RECORD_ENTRY_TYPES, isDispensable, isVoidedPrescription, signedByLine, type RecordEntry, type RecordEntryType } from "../utils/emr";
 
 export function entryTypeLabel(type: RecordEntryType, lang: Lang): string {
   const meta = RECORD_ENTRY_TYPES[type];
@@ -94,10 +96,12 @@ export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOp
           const label = entryTypeLabel(e.type, lang);
           const amendedBy = e.amendedByEntryIds.map((id) => byId.get(id)).filter(Boolean) as RecordEntry[];
           const corrects = e.amendsEntryId ? byId.get(e.amendsEntryId) : undefined;
+          const voided = isVoidedPrescription(e);
+          const latestCorrection = amendedBy.length > 0 ? amendedBy[amendedBy.length - 1]! : undefined;
           return (
             <li
               key={e.id}
-              className={`record-item record-item--${e.type}${isOpen ? " is-open" : ""}${e.amendedByEntryIds.length ? " is-amended" : ""}`}
+              className={`record-item record-item--${e.type}${isOpen ? " is-open" : ""}${e.amendedByEntryIds.length ? " is-amended" : ""}${voided ? " record-item--voided" : ""}`}
               style={{ borderLeftColor: meta.color }}
               data-entry-id={e.id}
               data-entry-type={e.type}
@@ -118,8 +122,14 @@ export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOp
                   <time dateTime={e.occurredAt}>{formatDateTime(e.occurredAt, lang)}</time>
                   <span>{t("entryBy").replace("{who}", e.signedByName)}</span>
                 </span>
-                {e.amendedByEntryIds.length > 0 && (
-                  <span className="record-badge record-badge--amended">{t("entryAmended")}</span>
+                {voided ? (
+                  <span className="record-badge record-badge--voided" data-testid="voided-badge">
+                    {t("entryVoided")}
+                  </span>
+                ) : (
+                  e.amendedByEntryIds.length > 0 && (
+                    <span className="record-badge record-badge--amended">{t("entryAmended")}</span>
+                  )
                 )}
                 {e.amendsEntryId && <span className="record-badge">{t("entryIsCorrection")}</span>}
                 {e.fulfilledAt && <span className="record-badge record-badge--dispensed">{t("rxDispensed")}</span>}
@@ -129,7 +139,16 @@ export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOp
               </button>
               {isOpen && (
                 <div className="record-item__body" id={`entry-${e.id}`}>
-                  {e.amendedByEntryIds.length > 0 && (
+                  {voided && (
+                    <p className="record-note record-note--voided" role="alert" data-testid="voided-note">
+                      ⚠{" "}
+                      {t("entryVoidedNote").replace(
+                        "{date}",
+                        latestCorrection ? formatDateTime(latestCorrection.createdAt, lang) : "—"
+                      )}
+                    </p>
+                  )}
+                  {!voided && e.amendedByEntryIds.length > 0 && (
                     <p className="record-note record-note--warn">
                       {amendedBy.length > 0
                         ? t("entryCorrectedBy").replace("{date}", formatDateTime(amendedBy[amendedBy.length - 1]!.createdAt, lang))
@@ -190,7 +209,7 @@ export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOp
                         {t("rxDispense")}
                       </button>
                     )}
-                    {onAmend && canAmend?.(e) && !e.fulfilledAt && (
+                    {onAmend && canAmend?.(e) && (
                       <button type="button" className="btn btn-secondary btn-small" onClick={() => onAmend(e)}>
                         {t("entryAmend")}
                       </button>

@@ -31,8 +31,9 @@ export const reviewLimiter = rateLimitByIp({
 });
 
 reviewsRouter.post("/", reviewLimiter, (req, res) => {
-  // EMR phase 1: a logged-in patient's review is linked to their account
-  // (patientId, never public). Anonymous reviews keep working as before.
+  // Reviews require a logged-in patient account (phase 4): the review is linked
+  // to the account (patientId, never public). Older anonymous reviews stay
+  // displayed; new anonymous submissions are refused.
   const auth = tryGetAuth(req);
   const doctorAuth = auth?.role === "doctor" ? auth : null;
   const patient = auth?.role === "patient" ? getPatient(auth.sub) : undefined;
@@ -51,11 +52,17 @@ reviewsRouter.post("/", reviewLimiter, (req, res) => {
     });
     return;
   }
+  if (!patient || !patient.active) {
+    res.status(401).json({
+      error: "Inicia sesión como paciente para dejar una reseña.",
+      code: "PATIENT_LOGIN_REQUIRED",
+    });
+    return;
+  }
 
   const { doctorId, stars, comment, bookingId, tags } = req.body ?? {};
-  // Logged-in patients may omit the display name: their first name is used.
-  const patientDisplayName =
-    req.body?.patientDisplayName || (patient ? patient.name.trim().split(/\s+/)[0] : undefined);
+  // The display name defaults to the patient's first name.
+  const patientDisplayName = req.body?.patientDisplayName || patient.name.trim().split(/\s+/)[0];
 
   if (!doctorId || !comment || !patientDisplayName) {
     res.status(400).json({
@@ -113,7 +120,7 @@ reviewsRouter.post("/", reviewLimiter, (req, res) => {
     comment: String(comment),
     patientDisplayName: String(patientDisplayName),
     bookingId: bookingId ? String(bookingId) : undefined,
-    ...(patient ? { patientId: patient.id } : {}),
+    patientId: patient.id,
     createdAt: new Date().toISOString(),
     tags: cleanTags,
     status: "pending",

@@ -39,6 +39,8 @@ import {
 import { verifyPassword } from "../data/authStore";
 import { requireFacilityAuth, requirePatientAuth, signToken } from "../middleware/auth";
 import { recordEvent } from "../observability/events";
+import { getRecordStore } from "../data/recordStore";
+import { getClientIp, hashClientIp } from "../services/reviewSecurity";
 import { maskEmail } from "../observability/redact";
 import { MAX_MEDIA_BYTES, getMediaStore, publicApiBase, sniffImageMime } from "../services/media";
 import {
@@ -528,6 +530,56 @@ facilitiesRouter.post("/me/billing/cancel", requireFacilityAuth, (req, res) => {
     }
     throw err;
   }
+});
+
+/* ------------------------------------------------------------------ */
+/* Phase 4: alerts (e.g. a receta the pharmacy dispensed was voided)    */
+/* ------------------------------------------------------------------ */
+
+/** Newest first. Available even when unverified / unpaid: they must reach the patient. */
+facilitiesRouter.get("/me/alerts", requireFacilityAuth, (req, res, next) => {
+  (async () => {
+    const f = currentFacility(req, res);
+    if (!f) return;
+    const alerts = await getRecordStore().listAlerts(f.id, 50);
+    res.setHeader("Cache-Control", "no-store");
+    res.json(alerts);
+  })().catch(next);
+});
+
+/** Mark an alert read ("Ya contacté al paciente"); logged (facility.alert_read), fail-closed. */
+facilitiesRouter.post("/me/alerts/:alertId/read", requireFacilityAuth, (req, res, next) => {
+  (async () => {
+    const f = currentFacility(req, res);
+    if (!f) return;
+    const alertId = String(req.params.alertId).slice(0, 100);
+    const store = getRecordStore();
+    const mine = (await store.listAlerts(f.id, 500)).find((a) => a.id === alertId);
+    if (!mine) {
+      res.status(404).json({ error: "No encontramos esa alerta.", code: "ALERT_NOT_FOUND" });
+      return;
+    }
+    let updated;
+    try {
+      updated = await store.markAlertRead(alertId, f.id, {
+        actorType: f.kind,
+        actorId: f.id,
+        patientId: mine.patientId,
+        action: "facility.alert_read",
+        entity: `alert:${alertId}`,
+        ipHash: hashClientIp(getClientIp(req)),
+        userAgent: typeof req.headers["user-agent"] === "string" ? req.headers["user-agent"] : null,
+      });
+    } catch {
+      res.status(503).json({ error: "No pudimos registrar la acción. Intenta de nuevo en unos segundos.", code: "ACCESS_LOG_FAILED" });
+      return;
+    }
+    if (!updated) {
+      res.status(404).json({ error: "No encontramos esa alerta.", code: "ALERT_NOT_FOUND" });
+      return;
+    }
+    res.json(updated);
+  })().catch(next);
 });
 
 export function maskedAccountEmail(email: string): string {

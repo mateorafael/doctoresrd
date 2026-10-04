@@ -540,6 +540,10 @@ export {
   compareEntriesNewestFirst,
   normalizeBioList,
   isDispensable,
+  isVoidedPrescription,
+  isFacilityVerificationCurrent,
+  isFacilityLicenseExpired,
+  facilityLicenseUntilFromDay,
   normalizeRnc,
   formatRnc,
   rncKind,
@@ -570,4 +574,6 @@ export type {
   RecordAttachmentMeta,
   PatientRecordView,
   AdminFacilityRow,
+  FacilityAlert,
+  FacilityAlertKind,
 } from "./emr";

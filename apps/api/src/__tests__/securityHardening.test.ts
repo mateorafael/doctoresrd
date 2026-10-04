@@ -106,6 +106,7 @@ function withEnv<T>(vars: Record<string, string | undefined>, fn: () => T): T {
 }
 
 const doctorToken = (id = "doc-1") => signToken({ sub: id, role: "doctor", email: `${id}@example.com` });
+const patientAuth = () => ({ Authorization: `Bearer ${signToken({ sub: "pat-1", role: "patient", email: "paciente@example.com" })}` });
 
 /* ------------------------------------------------------------------ */
 
@@ -269,10 +270,10 @@ describe("rate limits, lockout and client IP trust", () => {
 
   it("reviews and bookings are rate-limited per IP", async () => {
     for (let i = 0; i < 5; i++) {
-      const r = await call("/reviews", { method: "POST", ip: "203.0.113.120", body: JSON.stringify({ doctorId: "doc-1", comment: `Muy buena atención ${i}`, patientDisplayName: "Paciente" }) });
+      const r = await call("/reviews", { method: "POST", ip: "203.0.113.120", headers: patientAuth(), body: JSON.stringify({ doctorId: "doc-1", comment: `Muy buena atención ${i}`, patientDisplayName: "Paciente" }) });
       assert.equal(r.status, 201);
     }
-    const limited = await call("/reviews", { method: "POST", ip: "203.0.113.120", body: JSON.stringify({ doctorId: "doc-1", comment: "Otra", patientDisplayName: "Paciente" }) });
+    const limited = await call("/reviews", { method: "POST", ip: "203.0.113.120", headers: patientAuth(), body: JSON.stringify({ doctorId: "doc-1", comment: "Otra", patientDisplayName: "Paciente" }) });
     assert.equal(limited.status, 429);
 
     for (let i = 0; i < 10; i++) {
@@ -284,7 +285,7 @@ describe("rate limits, lockout and client IP trust", () => {
   });
 
   it("review and booking fields are bounded", async () => {
-    const longReview = await call("/reviews", { method: "POST", ip: "203.0.113.130", body: JSON.stringify({ doctorId: "doc-1", comment: "x".repeat(2001), patientDisplayName: "P" }) });
+    const longReview = await call("/reviews", { method: "POST", ip: "203.0.113.130", headers: patientAuth(), body: JSON.stringify({ doctorId: "doc-1", comment: "x".repeat(2001), patientDisplayName: "P" }) });
     assert.equal(longReview.status, 400);
     const badPhone = await call("/bookings", { method: "POST", ip: "203.0.113.131", body: JSON.stringify({ doctorId: "doc-1", slotId: "s", patientName: "P", phone: "<script>", email: "a@b.co" }) });
     assert.equal(badPhone.status, 400);

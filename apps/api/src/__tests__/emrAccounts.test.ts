@@ -466,10 +466,12 @@ describe("patients never leak into public routes", () => {
 });
 
 describe("reviews by logged-in patients", () => {
-  it("anonymous reviews still work; a patient's review is linked (privately) to the account", async () => {
+  it("anonymous reviews are refused; a patient's review is linked (privately) to the account", async () => {
+    const before = reviews.length;
     let r = await call("/reviews", { json: { doctorId: "doc-1", comment: "Muy buena atención", patientDisplayName: "Anónimo" } });
-    assert.equal(r.status, 201);
-    assert.equal(reviews.find((x) => x.id === r.body.id)!.patientId, undefined);
+    assert.equal(r.status, 401);
+    assert.equal(r.body.code, "PATIENT_LOGIN_REQUIRED");
+    assert.equal(reviews.length, before, "nothing stored");
 
     const token = await login("patient", DEMO_PATIENT_EMAIL);
     r = await call("/reviews", { token, json: { doctorId: "doc-1", comment: "Excelente doctora" } });

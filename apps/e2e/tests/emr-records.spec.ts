@@ -222,6 +222,68 @@ test.describe("Expediente: farmacia", () => {
   });
 });
 
+test.describe("Expediente: receta corregida después de despacharse (fase 4)", () => {
+  test("el médico la corrige → queda «Anulada» y la farmacia recibe una alerta", async ({ page, api }) => {
+    const doc = await doctorToken(api, DOCTORS.maria.email);
+    const auth = { Authorization: `Bearer ${doc}` };
+    const found = await api.post("/patients/lookup", { headers: auth, data: { cedula: PATIENT.cedula } });
+    expect(found.ok()).toBeTruthy();
+    const patientId = (await found.json()).id as string;
+    const drug = `Ciprofloxacino ${uniq()}`;
+    const created = await api.post(`/patients/${patientId}/records`, {
+      headers: auth,
+      data: {
+        type: "prescription",
+        locationId: "loc-1",
+        medications: [
+          { name: drug, concentration: "500 mg", form: "Tableta", dose: "1", frequency: "cada 12 horas", duration: "5 días", quantity: "10", instructions: "" },
+        ],
+      },
+    });
+    expect(created.status()).toBe(201);
+    const entryId = (await created.json()).id as string;
+    const pharm = await api.post("/auth/pharmacy/login", { data: { email: "farmacia@example.com", password: DEMO_PASSWORD } });
+    const ptoken = (await pharm.json()).token as string;
+    const fulfilled = await api.post(`/records/${entryId}/fulfill`, { headers: { Authorization: `Bearer ${ptoken}` }, data: {} });
+    expect(fulfilled.ok()).toBeTruthy();
+
+    // Doctor corrects it in the UI: warned that it will be voided.
+    await loginDoctorUi(page, DOCTORS.maria.email);
+    await searchDemoPatient(page);
+    const rx = page.locator(".record-item", { hasText: drug });
+    await rx.locator(".record-item__head").click();
+    await rx.getByRole("button", { name: "Corregir" }).click();
+    const fix = page.getByRole("form", { name: "Corregir" });
+    await expect(fix.getByTestId("amend-dispensed-warning")).toContainText("Farmacia Central — Naco");
+    const fixed = `Levofloxacino ${uniq()}`;
+    await fix.locator('[data-med-index="0"]').getByLabel("Medicamento").fill(fixed);
+    await fix.getByRole("button", { name: "Firmar y guardar" }).click();
+    await expect(page.getByText("Entrada guardada en el expediente.")).toBeVisible();
+    const original = page.locator(".record-item", { hasText: drug }).filter({ hasNotText: fixed });
+    await expect(original.getByTestId("voided-badge")).toHaveText("Anulada");
+
+    // Pharmacy: alert on the profile, "Anulada" in the record.
+    await page.goto("/");
+    await page.evaluate(() => localStorage.clear());
+    await loginAccount(page, "pharmacy", "farmacia@example.com");
+    await expect(page).toHaveURL(/\/farmacia$/);
+    const alert = page.getByTestId("facility-alert").filter({ hasText: drug });
+    await expect(alert).toContainText(fixed);
+    await expect(alert).toContainText(PATIENT.name);
+    await expect(alert).toContainText("Dra. María Fernández");
+    await expect(alert).not.toContainText(PATIENT.cedula);
+    await alert.getByRole("button", { name: "Ya contacté al paciente" }).click();
+    await expect(alert).toContainText("Atendida el");
+
+    await searchDemoPatient(page);
+    const seen = page.locator(".record-item", { hasText: drug }).filter({ hasNotText: fixed });
+    await expect(seen.getByTestId("voided-badge")).toHaveText("Anulada");
+    await seen.locator(".record-item__head").click();
+    await expect(seen.getByTestId("voided-note")).toContainText("no despachar esta");
+    await expect(seen.getByRole("button", { name: "Marcar como despachada" })).toHaveCount(0);
+  });
+});
+
 test.describe("Expediente: paciente", () => {
   test("ve su historial completo, solo lectura, y descarga su receta", async ({ page }) => {
     await loginAccount(page, "patient", PATIENT.email);

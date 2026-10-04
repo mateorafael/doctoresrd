@@ -80,7 +80,7 @@ export type WriteOptions = {
    * the review as a self-review, so the check script submits it from another
    * client (inside the container).
    */
-  submitReview?: (body: Record<string, unknown>, ip: string) => Promise<{ id: string }>;
+  submitReview?: (body: Record<string, unknown>, ip: string, patientToken: string) => Promise<{ id: string }>;
 };
 
 export async function writePhase(
@@ -165,10 +165,21 @@ export async function writePhase(
   const bookingId = String(booking.id);
   log(`booked ${bookingId}`);
 
+  // Reviews need a logged-in patient account: register one (unique cédula).
+  const cedula = String(Date.now() % 1e11).padStart(11, "9");
+  const patientReg = await api.ok("POST", "/auth/patient/register", {
+    email: `paciente-${stamp}@example.test`,
+    password: `Paciente-${stamp}-Clave`,
+    name: "Paciente Prueba",
+    cedula,
+  }, PATIENT_IP);
+  const patientToken = String(patientReg.token);
+  const patient = api.withToken(patientToken);
   const submitReview =
-    opts.submitReview ?? (async (body: Record<string, unknown>, ip: string) => ({ id: String((await api.ok("POST", "/reviews", body, ip)).id) }));
-  const r1 = await submitReview({ doctorId, comment: `Muy buena atención ${stamp}`, patientDisplayName: "Paciente P.", tags: ["amable", "puntualidad"], bookingId }, PATIENT_IP);
-  const r2 = await submitReview({ doctorId, comment: `Reseña a rechazar ${stamp}`, patientDisplayName: "Otro P.", tags: ["escucha"] }, "203.0.113.78");
+    opts.submitReview ??
+    (async (body: Record<string, unknown>, ip: string) => ({ id: String((await patient.ok("POST", "/reviews", body, ip)).id) }));
+  const r1 = await submitReview({ doctorId, comment: `Muy buena atención ${stamp}`, patientDisplayName: "Paciente P.", tags: ["amable", "puntualidad"], bookingId }, PATIENT_IP, patientToken);
+  const r2 = await submitReview({ doctorId, comment: `Reseña a rechazar ${stamp}`, patientDisplayName: "Otro P.", tags: ["escucha"] }, "203.0.113.78", patientToken);
   await doc.ok("POST", `/doctors/me/reviews/${r1.id}/accept`, undefined, DOCTOR_ACCEPT_IP);
   await doc.ok("POST", `/doctors/me/reviews/${r2.id}/decline`, undefined, DOCTOR_ACCEPT_IP);
 

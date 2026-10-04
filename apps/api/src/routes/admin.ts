@@ -35,6 +35,8 @@ import {
 } from "@doctoresrd/shared";
 import { getEventsSummary, queryEvents, recordEvent, type EventQuery } from "../observability/events";
 import { maskEmail } from "../observability/redact";
+import { facilityLicenseUntilFromDay, isFacilityLicenseExpired } from "@doctoresrd/shared";
+import { buildFacilityVerificationEmail, sendFacilityEmail } from "../services/facilityEmails";
 
 function adminAction(summary: string, doctorId: string | null, details: Record<string, unknown>): void {
   recordEvent({ type: "admin.action", summary, doctorId, details });
@@ -237,13 +239,19 @@ adminRouter.patch("/verifications/:doctorId", (req, res, next) => {
 /* Pharmacies / laboratories: RNC + habilitación review                */
 /* ------------------------------------------------------------------ */
 
+/** Longest habilitación verification an admin can grant at once. */
+const FACILITY_LICENSE_MAX_MS = 5 * 366 * 24 * 60 * 60 * 1000;
+
 const FACILITY_ORDER = { pending: 0, rejected: 1, verified: 2, none: 3 } as const;
 
-/** ?status=pending (default) | verified | rejected | all — pending first, then newest. */
+/** ?status=pending (default) | verified | expired | rejected | all — pending first, then newest. */
 adminRouter.get("/facilities", (req, res) => {
   const status = String(req.query.status ?? "pending").toLowerCase();
+  const now = new Date();
   const rows = listFacilities()
-    .filter((f) => status === "all" || f.verificationStatus === status)
+    .filter((f) =>
+      status === "all" ? true : status === "expired" ? isFacilityLicenseExpired(f, now) : f.verificationStatus === status
+    )
     .map(toAdminFacilityRow)
     .sort((a, b) => {
       const oa = FACILITY_ORDER[a.verificationStatus as keyof typeof FACILITY_ORDER] ?? 9;
@@ -254,7 +262,13 @@ adminRouter.get("/facilities", (req, res) => {
   res.json(rows);
 });
 
-/** body { action: "approve" | "reject", note? } — reject needs a reason (shown to the facility) and also revokes. */
+/**
+ * body { action: "approve" | "reject", note?, licenseVerifiedUntil? }
+ *  - reject needs a reason (shown to the facility, also emailed) and also revokes.
+ *  - approve (or renew an expired one) needs licenseVerifiedUntil = "YYYY-MM-DD"
+ *    (valid through the end of that day, DR time): tomorrow … 5 years ahead.
+ * The facility is emailed the decision when mail is configured.
+ */
 adminRouter.patch("/facilities/:id/verification", (req, res, next) => {
   (async () => {
     const action = req.body?.action;
@@ -283,14 +297,41 @@ adminRouter.patch("/facilities/:id/verification", (req, res, next) => {
       });
       return;
     }
+    let until: string | null = null;
+    if (action === "approve") {
+      until = facilityLicenseUntilFromDay(req.body?.licenseVerifiedUntil);
+      const now = Date.now();
+      if (!until || Date.parse(until) <= now || Date.parse(until) > now + FACILITY_LICENSE_MAX_MS) {
+        res.status(400).json({
+          error: "Indica hasta qué fecha es válida la habilitación (una fecha futura, máximo 5 años).",
+          code: "INVALID_LICENSE_EXPIRY",
+        });
+        return;
+      }
+    }
     if (!(await auditVerification(req, res, action === "approve" ? "facility.verify" : "facility.reject", `facility:${f.id}`))) {
       return;
     }
-    setFacilityVerification(f, action, req.auth?.sub ?? "admin", action === "reject" ? rawNote : null);
+    setFacilityVerification(f, action, req.auth?.sub ?? "admin", action === "reject" ? rawNote : null, new Date(), until);
     adminAction(
       `Admin ${action === "approve" ? "verificó" : "rechazó"} ${f.kind === "pharmacy" ? "la farmacia" : "el laboratorio"} ${f.name}`,
       null,
-      { action: `facility_${action}`, facilityId: f.id, rnc: f.rnc ?? null, licenseNumber: f.licenseNumber ?? null }
+      {
+        action: `facility_${action}`,
+        facilityId: f.id,
+        rnc: f.rnc ?? null,
+        licenseNumber: f.licenseNumber ?? null,
+        licenseVerifiedUntil: f.licenseVerifiedUntil ?? null,
+      }
+    );
+    // Email the decision (with the reason / expiry). Never blocks or fails the request.
+    void sendFacilityEmail(() =>
+      buildFacilityVerificationEmail({
+        facility: { email: f.email, name: f.name, kind: f.kind },
+        action,
+        note: f.verificationNote,
+        licenseVerifiedUntil: f.licenseVerifiedUntil,
+      })
     );
     res.json(toAdminFacilityRow(f));
   })().catch(next);

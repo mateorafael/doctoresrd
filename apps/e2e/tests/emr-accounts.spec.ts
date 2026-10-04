@@ -32,7 +32,8 @@ async function approveFacility(api: APIRequestContext, email: string): Promise<v
   expect(row, `pending facility ${email}`).toBeTruthy();
   const res = await api.patch(`/admin/facilities/${row!.id}/verification`, {
     headers: { Authorization: `Bearer ${token}` },
-    data: { action: "approve" },
+    // Phase 4: approval sets the habilitación expiry (1 year ahead).
+    data: { action: "approve", licenseVerifiedUntil: new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10) },
   });
   expect(res.ok()).toBeTruthy();
 }

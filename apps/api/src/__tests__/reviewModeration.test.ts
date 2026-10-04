@@ -179,7 +179,53 @@ describe("doctor cannot create reviews", () => {
     );
   });
 
-  it("allows anonymous patient POST /reviews as pending without exposing IP", async () => {
+  it("rejects anonymous POST /reviews (401 PATIENT_LOGIN_REQUIRED); existing anonymous reviews stay public", async () => {
+    const legacyId = nextId("rev");
+    reviews.push({
+      id: legacyId,
+      doctorId: "doc-1",
+      comment: "Reseña anónima antigua",
+      patientDisplayName: "Paciente Anon",
+      createdAt: new Date().toISOString(),
+      tags: ["amable"],
+      status: "approved",
+    });
+    await withApp(
+      (app) => {
+        app.use("/reviews", reviewsRouter);
+        app.use("/doctors", doctorsRouter);
+      },
+      async (base) => {
+        const before = reviews.length;
+        const res = await fetch(`${base}/reviews`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Forwarded-For": "203.0.113.51" },
+          body: JSON.stringify({ doctorId: "doc-1", comment: "Reseña anónima", patientDisplayName: "Anon", tags: ["amable"] }),
+        });
+        assert.equal(res.status, 401);
+        const body = (await res.json()) as { code?: string; error?: string };
+        assert.equal(body.code, "PATIENT_LOGIN_REQUIRED");
+        assert.match(body.error ?? "", /Inicia sesión como paciente/);
+        assert.equal(reviews.length, before);
+        // A token for a patient that doesn't exist is refused too.
+        const ghost = signToken({ sub: "pat-no-existe", role: "patient", email: "ghost@example.com" });
+        const res2 = await fetch(`${base}/reviews`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${ghost}` },
+          body: JSON.stringify({ doctorId: "doc-1", comment: "x", patientDisplayName: "x" }),
+        });
+        assert.equal(res2.status, 401);
+        // The older anonymous review is still displayed.
+        const pub = (await (await fetch(`${base}/doctors/doc-1/reviews`)).json()) as { id: string }[];
+        assert.ok(pub.some((r) => r.id === legacyId));
+      }
+    );
+    reviews.splice(reviews.findIndex((r) => r.id === legacyId), 1);
+    recountApprovedRatings("doc-1");
+  });
+
+  it("allows a logged-in patient POST /reviews as pending without exposing IP", async () => {
+    const token = signToken({ sub: "pat-1", role: "patient", email: "paciente@example.com" });
     await withApp(
       (app) => {
         app.use("/reviews", reviewsRouter);
@@ -189,12 +235,13 @@ describe("doctor cannot create reviews", () => {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
             "X-Forwarded-For": "203.0.113.50",
           },
           body: JSON.stringify({
             doctorId: "doc-1",
-            comment: "Reseña anónima de prueba",
-            patientDisplayName: "Paciente Anon",
+            comment: "Reseña de paciente de prueba",
+            patientDisplayName: "Paciente P.",
             tags: ["amable"],
           }),
         });
@@ -203,9 +250,11 @@ describe("doctor cannot create reviews", () => {
         assert.equal(body.status, "pending");
         assert.equal(body.submitterIpHash, undefined);
         assert.equal(body.submitterFingerprint, undefined);
+        assert.equal(body.patientId, undefined);
         const stored = reviews.find((r) => r.id === body.id);
         assert.ok(stored?.submitterIpHash);
         assert.equal(stored!.submitterIpHash, hashClientIp("203.0.113.50"));
+        assert.equal(stored!.patientId, "pat-1");
       }
     );
   });

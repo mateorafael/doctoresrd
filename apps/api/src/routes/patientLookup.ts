@@ -16,7 +16,7 @@
  *               and comes back when fixed)
  */
 import { Router, type Request, type Response } from "express";
-import { maskCedula, normalizeCedula, type PatientLookupHistoryItem } from "@doctoresrd/shared";
+import { isFacilityLicenseExpired, maskCedula, normalizeCedula, type PatientLookupHistoryItem } from "@doctoresrd/shared";
 import { findPatientByCedula, getFacility, getPatient, patientCedulaMasked, toPatientLookup } from "../data/accountStore";
 import { getAccessLog } from "../data/accessLog";
 import { getDoctor, isPubliclyListed } from "../data/fake";
@@ -91,6 +91,16 @@ export function lookupGate(role: string, actorId: string, now: Date = new Date()
         f.verificationStatus === "rejected"
           ? "Tu cuenta no fue verificada. Revisa el motivo en tu Perfil y corrige tus datos."
           : "Tu cuenta está en verificación: un administrador revisará tu RNC. Te avisaremos cuando esté lista.",
+    };
+  }
+  // Phase 4: the verification expires (licenseVerifiedUntil) until the admin renews it.
+  if (isFacilityLicenseExpired(f, now)) {
+    return {
+      ok: false,
+      status: 403,
+      code: "VERIFICATION_EXPIRED",
+      error:
+        "La verificación de tu habilitación venció. Escríbenos (Reportar problema) con tu habilitación vigente para renovarla.",
     };
   }
   return { ok: true };

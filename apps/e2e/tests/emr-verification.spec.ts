@@ -84,14 +84,22 @@ test("verificación de farmacia: pendiente → rechazada con motivo → corregid
   const again = admin.locator(".admin-facility", { hasText: name });
   await expect(again).toContainText("HAB-NEW-2");
   await again.getByRole("button", { name: "Aprobar" }).click();
+  // Phase 4: approving asks until when the habilitación is valid (default: +1 year).
+  const approveForm = again.getByRole("form", { name: "Confirmar aprobación" });
+  await expect(approveForm.getByLabel("Habilitación válida hasta")).not.toHaveValue("");
+  await approveForm.getByLabel("Habilitación válida hasta").fill("2030-06-30");
+  await approveForm.getByRole("button", { name: "Confirmar aprobación" }).click();
   await expect(again).toHaveCount(0);
   await admin.getByRole("button", { name: "Verificados" }).click();
-  await expect(admin.locator(".admin-facility", { hasText: name }).locator(".emr-status--verified")).toHaveText("Verificada");
+  const verifiedRow = admin.locator(".admin-facility", { hasText: name });
+  await expect(verifiedRow.locator(".emr-status--verified")).toHaveText("Verificada");
+  await expect(verifiedRow.getByTestId("license-until")).toContainText("2030");
   await adminCtx.close();
 
   // --- Now the pharmacy can search ---
   await page.reload();
   await expect(page.locator(".emr-status--verified")).toHaveText("Verificada");
+  await expect(page.getByTestId("license-until")).toContainText("2030");
   await search(page);
   await expect(page.getByRole("heading", { name: "Juan Pérez" })).toBeVisible();
   // Allergies as tags in the header (pharmacies see them before dispensing).

@@ -27,6 +27,8 @@ import { resetLoginFailEventsForTests } from "../routes/auth";
 import { extractPdfText } from "../services/prescriptionPdf";
 
 const DEMO_PASSWORD = "password123";
+/** Phase 4: approving needs the habilitación expiry day (1 year ahead). */
+const FUTURE_DAY = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 const TINY_PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
@@ -214,7 +216,7 @@ describe("facility sign-up: RNC + habilitación required, starts pending", () =>
     assert.deepEqual(await lookupStatus(token), { status: 403, code: "VERIFICATION_REQUIRED" });
     assert.equal(accessLog.all().filter((x) => x.actorId === id).length, 0);
 
-    r = await call(`/admin/facilities/${id}/verification`, { method: "PATCH", token: adminToken(), json: { action: "approve" } });
+    r = await call(`/admin/facilities/${id}/verification`, { method: "PATCH", token: adminToken(), json: { action: "approve", licenseVerifiedUntil: FUTURE_DAY } });
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.equal(r.body.verificationStatus, "verified");
     assert.equal(r.body.verifiedBy, "admin-test");
@@ -265,7 +267,7 @@ describe("access is re-checked on every request (plan + verification)", () => {
     assert.equal(r.body.verificationStatus, "rejected");
     assert.equal(r.body.verificationNote, "RNC no coincide con DGII");
 
-    await call(`/admin/facilities/${f.id}/verification`, { method: "PATCH", token: adminToken(), json: { action: "approve" } });
+    await call(`/admin/facilities/${f.id}/verification`, { method: "PATCH", token: adminToken(), json: { action: "approve", licenseVerifiedUntil: FUTURE_DAY } });
     assert.equal((await call("/patients/pat-1/record", { token })).status, 200);
 
     // Plan lapses → blocked; renewed → back (the old lookup still counts: access never expires).
@@ -377,11 +379,7 @@ describe("pharmacy dispensing (Despachada), exactly once", () => {
     const pdf = await call("/records/rec-demo-rx/pdf", { token: pt });
     assert.equal(pdf.status, 200);
     assert.match(pdfText(pdf.bytes), /DESPACHADA por Farmacia Central . Naco el .+ m\. No volver a despachar\./);
-
-    // A dispensed prescription can no longer be corrected (new receta instead).
-    r = await call("/patients/pat-1/records", { token: doc, json: { ...RX, amendsEntryId: "rec-demo-rx" } });
-    assert.equal(r.status, 409);
-    assert.equal(r.body.code, "PRESCRIPTION_DISPENSED");
+    // Phase 4: correcting a dispensed prescription is allowed and voids it (emrPhase4.test.ts).
   });
 
   it("concurrent dispenses: exactly one wins", async () => {
@@ -452,7 +450,7 @@ describe("admin: facility review + verification log", () => {
     assert.equal((await call("/admin/facilities", { token: ph })).status, 403);
     assert.equal((await call("/admin/facilities")).status, 401);
     assert.equal(
-      (await call("/admin/facilities/fac-3/verification", { method: "PATCH", token: doctorToken(), json: { action: "approve" } })).status,
+      (await call("/admin/facilities/fac-3/verification", { method: "PATCH", token: doctorToken(), json: { action: "approve", licenseVerifiedUntil: FUTURE_DAY } })).status,
       403
     );
   });
@@ -478,7 +476,7 @@ describe("admin: facility review + verification log", () => {
     assert.equal(r.body.code, "NOTE_REQUIRED");
     r = await call("/admin/facilities/fac-3/verification", { method: "PATCH", token: admin, json: { action: "maybe" } });
     assert.equal(r.body.code, "INVALID_ACTION");
-    r = await call("/admin/facilities/nope/verification", { method: "PATCH", token: admin, json: { action: "approve" } });
+    r = await call("/admin/facilities/nope/verification", { method: "PATCH", token: admin, json: { action: "approve", licenseVerifiedUntil: FUTURE_DAY } });
     assert.equal(r.status, 404);
     assert.equal(accessLog.all().length, 0);
 
@@ -486,7 +484,7 @@ describe("admin: facility review + verification log", () => {
     assert.equal(r.status, 200);
     assert.equal(r.body.verificationStatus, "rejected");
     assert.equal(r.body.verificationNote, "Habilitación vencida");
-    r = await call("/admin/facilities/fac-3/verification", { method: "PATCH", token: admin, json: { action: "approve" } });
+    r = await call("/admin/facilities/fac-3/verification", { method: "PATCH", token: admin, json: { action: "approve", licenseVerifiedUntil: FUTURE_DAY } });
     assert.equal(r.body.verificationStatus, "verified");
     assert.equal(r.body.verificationNote, null);
     assert.deepEqual(
@@ -498,7 +496,7 @@ describe("admin: facility review + verification log", () => {
   it("can't approve without a habilitación on file (legacy rows)", async () => {
     const f = facilities.find((x) => x.id === "fac-3")!;
     f.licenseNumber = null;
-    const r = await call("/admin/facilities/fac-3/verification", { method: "PATCH", token: adminToken(), json: { action: "approve" } });
+    const r = await call("/admin/facilities/fac-3/verification", { method: "PATCH", token: adminToken(), json: { action: "approve", licenseVerifiedUntil: FUTURE_DAY } });
     assert.equal(r.status, 400);
     assert.equal(r.body.code, "MISSING_DOCUMENTS");
     assert.equal(f.verificationStatus, "pending");
@@ -506,7 +504,7 @@ describe("admin: facility review + verification log", () => {
 
   it("fail closed: no log row → no decision", async () => {
     resetAccessLogForTests(failingLog(accessLog));
-    let r = await call("/admin/facilities/fac-3/verification", { method: "PATCH", token: adminToken(), json: { action: "approve" } });
+    let r = await call("/admin/facilities/fac-3/verification", { method: "PATCH", token: adminToken(), json: { action: "approve", licenseVerifiedUntil: FUTURE_DAY } });
     assert.equal(r.status, 503);
     assert.equal(facilities.find((x) => x.id === "fac-3")!.verificationStatus, "pending");
     const d = getDoctor("doc-1")!;
