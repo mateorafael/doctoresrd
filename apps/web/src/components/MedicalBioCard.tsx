@@ -1,6 +1,9 @@
 /**
- * Medical bio (blood type, conditions, allergies). Read-only for patients,
- * pharmacies and labs; doctors can edit it (PATCH /patients/:id/bio, logged).
+ * Medical bio (blood type, conditions, allergies, continuous medications).
+ * Read-only for patients, pharmacies and labs; doctors can edit it
+ * (PATCH /patients/:id/bio, logged). Allergies / medications / conditions are
+ * shown as chips in the patient header (PatientTags); this card shows blood
+ * type and who last updated the bio, and hosts the doctor's edit form.
  */
 import { useState, type FormEvent } from "react";
 import { ApiError } from "../api/client";
@@ -11,7 +14,7 @@ import { BLOOD_TYPES, normalizeBioList, type PatientLookupResult } from "../util
 import { StatusMessage } from "./StatusMessage";
 
 type Bio = Pick<PatientLookupResult, "bloodType" | "medicalConditions" | "allergies"> &
-  Partial<Pick<PatientLookupResult, "bioUpdatedAt" | "bioUpdatedByName">>;
+  Partial<Pick<PatientLookupResult, "bioUpdatedAt" | "bioUpdatedByName" | "continuousMedications">>;
 
 type Props = {
   bio: Bio;
@@ -25,6 +28,7 @@ export function MedicalBioCard({ bio, edit }: Props) {
   const [blood, setBlood] = useState(bio.bloodType ?? "");
   const [conditions, setConditions] = useState(bio.medicalConditions.join(", "));
   const [allergies, setAllergies] = useState(bio.allergies.join(", "));
+  const [meds, setMeds] = useState((bio.continuousMedications ?? []).join(", "));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -34,7 +38,8 @@ export function MedicalBioCard({ bio, edit }: Props) {
     if (!edit) return;
     const c = normalizeBioList(conditions);
     const a = normalizeBioList(allergies);
-    if (!c || !a) {
+    const m = normalizeBioList(meds);
+    if (!c || !a || !m) {
       setError(t("bioListHint"));
       return;
     }
@@ -45,6 +50,7 @@ export function MedicalBioCard({ bio, edit }: Props) {
         bloodType: blood || null,
         medicalConditions: c,
         allergies: a,
+        continuousMedications: m,
       });
       edit.onSaved(p);
       setEditing(false);
@@ -68,6 +74,7 @@ export function MedicalBioCard({ bio, edit }: Props) {
               setBlood(bio.bloodType ?? "");
               setConditions(bio.medicalConditions.join(", "));
               setAllergies(bio.allergies.join(", "));
+              setMeds((bio.continuousMedications ?? []).join(", "));
               setNotice(null);
               setEditing(true);
             }}
@@ -84,24 +91,7 @@ export function MedicalBioCard({ bio, edit }: Props) {
             <span className="emr-chip emr-chip--blood">
               {t("bloodType")}: {bio.bloodType ?? t("notSpecified")}
             </span>
-            {bio.medicalConditions.map((c) => (
-              <span key={c} className="emr-chip">
-                {c}
-              </span>
-            ))}
           </div>
-          <p className="emr-allergies">
-            <strong>{t("allergies")}:</strong>{" "}
-            {bio.allergies.length ? (
-              bio.allergies.map((a) => (
-                <span key={a} className="emr-chip emr-chip--allergy">
-                  {a}
-                </span>
-              ))
-            ) : (
-              <span className="muted">{t("noneRecorded")}</span>
-            )}
-          </p>
           {bio.bioUpdatedAt && bio.bioUpdatedByName && (
             <p className="muted small">
               {t("bioUpdatedBy").replace("{who}", bio.bioUpdatedByName).replace("{date}", formatDateTime(bio.bioUpdatedAt, lang))}
@@ -130,6 +120,11 @@ export function MedicalBioCard({ bio, edit }: Props) {
           <label>
             {t("allergies")}
             <input value={allergies} onChange={(e) => setAllergies(e.target.value)} placeholder="Penicilina" />
+            <span className="muted small">{t("bioListHint")}</span>
+          </label>
+          <label>
+            {t("continuousMedications")}
+            <input value={meds} onChange={(e) => setMeds(e.target.value)} placeholder="Metformina 500 mg, Losartán 50 mg" />
             <span className="muted small">{t("bioListHint")}</span>
           </label>
           <div className="record-actions">

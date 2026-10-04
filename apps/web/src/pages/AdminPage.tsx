@@ -7,6 +7,7 @@ import {
   setAdminToken,
 } from "../auth/adminSession";
 import { AdminReportsPanel } from "../components/AdminReportsPanel";
+import { AdminFacilitiesPanel } from "../components/AdminFacilitiesPanel";
 import { AdminEventsPanel, type LogFilters } from "../components/AdminEventsPanel";
 import { SystemHealthCard } from "../components/SystemHealthCard";
 import type { SystemHealth } from "../api/client";
@@ -86,8 +87,14 @@ export function AdminPage() {
   const [detailBusy, setDetailBusy] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get("tab");
-  const tab: "doctors" | "reports" | "log" =
-    tabParam === "reportes" ? "reports" : tabParam === "registro" ? "log" : "doctors";
+  const tab: "doctors" | "facilities" | "reports" | "log" =
+    tabParam === "reportes"
+      ? "reports"
+      : tabParam === "registro"
+        ? "log"
+        : tabParam === "establecimientos"
+          ? "facilities"
+          : "doctors";
   const [health, setHealth] = useState<SystemHealth | null>(null);
   const [healthErr, setHealthErr] = useState<string | null>(null);
   const [eventsSummary, setEventsSummary] = useState<AdminEventsSummary | null>(null);
@@ -96,9 +103,15 @@ export function AdminPage() {
     filters: searchParams.get("q") ? { q: searchParams.get("q") ?? "" } : {},
   }));
 
-  function selectTab(next: "doctors" | "reports" | "log") {
+  function selectTab(next: "doctors" | "facilities" | "reports" | "log") {
     setSearchParams(
-      next === "reports" ? { tab: "reportes" } : next === "log" ? { tab: "registro" } : {},
+      next === "reports"
+        ? { tab: "reportes" }
+        : next === "log"
+          ? { tab: "registro" }
+          : next === "facilities"
+            ? { tab: "establecimientos" }
+            : {},
       { replace: true }
     );
   }
@@ -436,7 +449,13 @@ export function AdminPage() {
     <div className="page">
       <div className="page-head">
         <h1>
-          {tab === "reports" ? t("adminTabReports") : tab === "log" ? t("adminTabLog") : t("adminDoctors")}
+          {tab === "reports"
+            ? t("adminTabReports")
+            : tab === "log"
+              ? t("adminTabLog")
+              : tab === "facilities"
+                ? t("adminFacilitiesTab")
+                : t("adminDoctors")}
         </h1>
         <button type="button" className="btn btn-secondary" onClick={logout}>
           {t("logout")}
@@ -452,6 +471,15 @@ export function AdminPage() {
           onClick={() => selectTab("doctors")}
         >
           {t("adminTabDoctors")}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "facilities"}
+          className={tab === "facilities" ? "admin-tab is-active" : "admin-tab"}
+          onClick={() => selectTab("facilities")}
+        >
+          {t("adminFacilitiesTab")}
         </button>
         <button
           type="button"
@@ -482,7 +510,9 @@ export function AdminPage() {
         </button>
       </div>
 
-      {tab === "reports" ? (
+      {tab === "facilities" ? (
+        <AdminFacilitiesPanel token={token} onAuthError={logout} />
+      ) : tab === "reports" ? (
         <AdminReportsPanel token={token} onAuthError={logout} />
       ) : tab === "log" ? (
         <AdminEventsPanel

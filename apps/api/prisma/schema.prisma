@@ -449,25 +449,27 @@ enum FacilityKind {
 /// Patient account (free). Never public: only doctors, pharmacies and labs can
 /// find one, by cédula, and every lookup is written to access_logs.
 model Patient {
-  id                String    @id @default(cuid())
-  email             String    @unique
+  id                    String    @id @default(cuid())
+  email                 String    @unique
   /// Dominican cédula, normalized to 11 digits (shown as ###-#######-#). Sensitive.
-  cedula            String    @unique
-  passwordHash      String
-  name              String
-  phone             String?
-  birthDate         DateTime? @db.Date
-  photoUrl          String?
+  cedula                String    @unique
+  passwordHash          String
+  name                  String
+  phone                 String?
+  birthDate             DateTime? @db.Date
+  photoUrl              String?
   /// View-only medical bio for the patient; edited by doctors (phase 2).
-  bloodType         String?
-  medicalConditions String[]  @default([])
-  allergies         String[]  @default([])
+  bloodType             String?
+  medicalConditions     String[]  @default([])
+  allergies             String[]  @default([])
+  /// Medicamentos continuos (doctor-editable)
+  continuousMedications String[]  @default([])
   /// Last medical-bio edit (doctor), shown as "Actualizado por …"
-  bioUpdatedAt      DateTime?
-  bioUpdatedByName  String?
-  active            Boolean   @default(true)
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  bioUpdatedAt          DateTime?
+  bioUpdatedByName      String?
+  active                Boolean   @default(true)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 
   reviews       Review[]
   recordEntries MedicalRecordEntry[]
@@ -483,17 +485,25 @@ model Facility {
   email                         String
   passwordHash                  String
   name                          String
-  /// Registro Nacional del Contribuyente (optional)
+  /// RNC: 9 digits (company) or 11 (owner's cédula). Required at sign-up since
+  /// phase 3 (nullable only for legacy rows); checked by an admin on DGII.
   rnc                           String?
+  /// Registro Mercantil number (optional)
+  registroMercantil             String?
   address                       String
   city                          String?
   lat                           Float?
   lng                           Float?
   phone                         String
-  /// Pharmacy / lab operating license number (reviewed by admin; phase 2 gate)
+  /// Habilitación de Salud Pública (MISPAS) number (optional)
   licenseNumber                 String?
-  /// none | pending | verified | rejected
+  /// pending | verified | rejected (none = legacy). Search / add / dispense need verified.
   verificationStatus            String       @default("none")
+  /// Reason shown to the facility when rejected or revoked
+  verificationNote              String?
+  verifiedAt                    DateTime?
+  /// Admin username that made the last decision
+  verifiedBy                    String?
   photoUrl                      String?
   active                        Boolean      @default(true)
   /// none | active | past_due | canceled — Buscar Paciente needs active (or past_due in grace)
@@ -509,6 +519,7 @@ model Facility {
   @@unique([kind, email])
   @@index([kind])
   @@index([subscriptionStatus])
+  @@index([verificationStatus])
   @@map("facilities")
 }
 
@@ -522,7 +533,7 @@ model AccessLog {
   actorId   String
   /// Null for a lookup that found nobody.
   patientId String?
-  /// patient.lookup | patient.lookup_miss | record.view | record.add | record.print | prescription.fulfill
+  /// patient.lookup | patient.lookup_miss | record.view | record.add | record.print | prescription.fulfill | facility.verify | facility.reject | doctor.verify | doctor.reject
   action    String
   /// e.g. "patient:<id>", "record:<id>"
   entity    String?
@@ -587,6 +598,7 @@ model MedicalRecordEntry {
   @@index([patientId, type])
   @@index([authorType, authorId])
   @@index([amendsEntryId])
+  @@index([fulfilledByFacilityId])
   @@map("medical_record_entries")
 }
 

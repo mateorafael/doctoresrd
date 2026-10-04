@@ -4,13 +4,15 @@
  *   GET   /patients/me/record                     patient: own full record (read-only)
  *   GET   /patients/:id/record                    doctor | pharmacy | laboratory
  *   POST  /patients/:id/records                   doctor (any type) | laboratory (lab_result only)
- *   PATCH /patients/:id/bio                       doctor: blood type, conditions, allergies
+ *   PATCH /patients/:id/bio                       doctor: blood type, conditions, allergies, continuous meds
  *   GET   /records/:entryId/pdf                   prescription PDF (whoever may view it)
+ *   POST  /records/:entryId/fulfill               pharmacy: mark a prescription "Despachada" (once)
  *   GET   /records/:entryId/attachments/:attId    attachment bytes (whoever may view the entry)
  *
  * Rules (RECORD_PERMISSIONS in @doctoresrd/shared):
- *  - Doctors need a verified exequátur + active plan; pharmacies / labs an active
- *    plan (same gate as Buscar Paciente). A professional may only open a patient
+ *  - Doctors need a current exequátur verification + active plan; pharmacies /
+ *    labs an admin-verified RNC + active plan (same gate as Buscar Paciente,
+ *    re-checked on EVERY request — access never expires otherwise). A professional may only open a patient
  *    they found with a logged cédula lookup (knowing the cédula = the patient's
  *    consent to show the record).
  *  - Pharmacy: ONLY prescriptions + basic patient info. Lab: whole record, adds
@@ -33,6 +35,9 @@ import {
   canEditMedicalBio,
   canViewEntryType,
   formatCedula,
+  formatDrDateTime,
+  formatRnc,
+  isDispensable,
   isRecordEntryType,
   normalizeBioList,
   type AccessLogAction,
@@ -48,7 +53,13 @@ import {
 import { getFacility, getPatient, toPatientLookup, updatePatientBio, type PatientRecord } from "../data/accountStore";
 import { getAccessLog } from "../data/accessLog";
 import { getDoctor } from "../data/fake";
-import { getRecordStore, newRecordEntryId, type NewAttachment } from "../data/recordStore";
+import {
+  AmendDispensedError,
+  FulfillError,
+  getRecordStore,
+  newRecordEntryId,
+  type NewAttachment,
+} from "../data/recordStore";
 import { requirePatientAuth, requireRoles } from "../middleware/auth";
 import { moduleLogger } from "../observability/logger";
 import { sniffImageMime } from "../services/media";
@@ -82,6 +93,14 @@ const NOT_LOOKED_UP: Fail = {
   code: "LOOKUP_REQUIRED",
   error: "Busca al paciente por su cédula antes de abrir su expediente.",
 };
+function dispensedFail(orig: RecordEntry | null): Fail {
+  return {
+    status: 409,
+    code: "PRESCRIPTION_DISPENSED",
+    error: `Esta receta ya fue despachada${orig?.fulfilledByName ? ` por ${orig.fulfilledByName}` : ""} y no se puede corregir. Escribe una receta nueva.`,
+  };
+}
+
 const LOG_FAILED: Fail = {
   status: 503,
   code: "ACCESS_LOG_FAILED",
@@ -183,6 +202,8 @@ async function buildView(role: Role, p: PatientRecord): Promise<PatientRecordVie
     visibleTypes: visible,
     canAddTypes: addableEntryTypes(role),
     canEditBio: canEditMedicalBio(role),
+    // The gate (verified + paying) already passed to get here.
+    canFulfill: role === "pharmacy",
   };
 }
 
@@ -369,7 +390,11 @@ function resolveAuthor(req: Request, body: Record<string, unknown>, type: Record
   if (signer === "invalid") return bad("INVALID_SIGNER", "El nombre de quien firma no es válido.");
   return {
     signedByName: signer ?? f.name,
-    signedByCredential: f.licenseNumber ? `Licencia ${f.licenseNumber}` : null,
+    signedByCredential: f.licenseNumber
+      ? `Habilitación MISPAS ${f.licenseNumber}`
+      : f.rnc
+        ? `RNC ${formatRnc(f.rnc)}`
+        : null,
     institution: f.name,
   };
 }
@@ -409,6 +434,7 @@ recordsPatientRouter.post("/:id/records", requireRoles("doctor", "laboratory"), 
           error: "Solo quien firmó la entrada puede corregirla. Puedes agregar una entrada nueva.",
         });
       }
+      if (orig.fulfilledAt) return fail(res, dispensedFail(orig));
       amendsEntryId = orig.id;
     }
 
@@ -488,6 +514,11 @@ recordsPatientRouter.post("/:id/records", requireRoles("doctor", "laboratory"), 
         auditInput(req, "record.add", p.id, `record:${id}`)
       );
     } catch (err) {
+      // A pharmacy dispensed the original while this correction was being saved.
+      if (amendsEntryId && (err instanceof AmendDispensedError || (await getRecordStore().get(amendsEntryId).catch(() => null))?.fulfilledAt)) {
+        const orig = await getRecordStore().get(amendsEntryId).catch(() => null);
+        return fail(res, dispensedFail(orig));
+      }
       log.error({ err: { message: (err as Error)?.message }, actor: key }, "record add failed (entry + audit not written)");
       return fail(res, {
         status: 503,
@@ -507,14 +538,19 @@ recordsPatientRouter.post("/:id/records", requireRoles("doctor", "laboratory"), 
 recordsPatientRouter.patch("/:id/bio", requireRoles("doctor"), (req, res, next) => {
   (async () => {
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const patch: { bloodType?: string | null; medicalConditions?: string[]; allergies?: string[] } = {};
+    const patch: {
+      bloodType?: string | null;
+      medicalConditions?: string[];
+      allergies?: string[];
+      continuousMedications?: string[];
+    } = {};
     if ("bloodType" in body) {
       const v = body.bloodType;
       if (v === null || v === "") patch.bloodType = null;
       else if (typeof v === "string" && (BLOOD_TYPES as readonly string[]).includes(v)) patch.bloodType = v;
       else return fail(res, bad("INVALID_BLOOD_TYPE", "Tipo de sangre no válido."));
     }
-    for (const k of ["medicalConditions", "allergies"] as const) {
+    for (const k of ["medicalConditions", "allergies", "continuousMedications"] as const) {
       if (!(k in body)) continue;
       const list = normalizeBioList(body[k]);
       if (!list) {
@@ -592,5 +628,58 @@ recordFilesRouter.get("/:entryId/attachments/:attId", anyAccount, (req, res, nex
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
     res.end(file.data);
+  })().catch(next);
+});
+
+/* ------------------------------------------------------------------ */
+/* Pharmacy: mark a prescription dispensed ("Despachada")              */
+/* ------------------------------------------------------------------ */
+
+const FULFILL_REFUSED: Record<string, (e: RecordEntry | null) => Fail> = {
+  ENTRY_NOT_FOUND: () => ({ status: 404, code: "ENTRY_NOT_FOUND", error: "No encontramos esa receta." }),
+  NOT_A_PRESCRIPTION: () => ({ status: 400, code: "NOT_A_PRESCRIPTION", error: "Solo las recetas se pueden despachar." }),
+  PRESCRIPTION_CORRECTED: () => ({
+    status: 409,
+    code: "PRESCRIPTION_CORRECTED",
+    error: "Esta receta fue corregida por el médico: despacha la receta corregida.",
+  }),
+  ALREADY_DISPENSED: (e) => ({
+    status: 409,
+    code: "ALREADY_DISPENSED",
+    error: `Esta receta ya fue despachada${e?.fulfilledByName ? ` por ${e.fulfilledByName}` : ""}${
+      e?.fulfilledAt ? ` el ${formatDrDateTime(e.fulfilledAt, "es")}` : ""
+    }`.replace(/\.?$/, "."),
+  }),
+};
+
+recordFilesRouter.post("/:entryId/fulfill", requireRoles("pharmacy"), (req, res, next) => {
+  (async () => {
+    const { sub, role } = req.auth!;
+    const key = `${role}:${sub}`;
+    if (recordAddLimiter.isLimited(key)) {
+      sendRateLimited(res, recordAddLimiter.retryAfterSeconds(key), "Demasiadas acciones seguidas. Espera unos minutos.");
+      return;
+    }
+    // Same checks as viewing it: verified + paying pharmacy, looked-up patient.
+    const e = await entryForViewer(req, res);
+    if (!e) return;
+    const quick = e.type !== "prescription" ? "NOT_A_PRESCRIPTION" : e.fulfilledAt ? "ALREADY_DISPENSED" : !isDispensable(e) ? "PRESCRIPTION_CORRECTED" : null;
+    if (quick) return fail(res, FULFILL_REFUSED[quick]!(e));
+    const f = getFacility(sub)!;
+    recordAddLimiter.record(key);
+    try {
+      const updated = await getRecordStore().fulfill(
+        e.id,
+        { facilityId: f.id, name: f.name, at: new Date().toISOString() },
+        auditInput(req, "prescription.fulfill", e.patientId, `record:${e.id}`)
+      );
+      log.info({ actor: key, patientId: e.patientId, entryId: e.id }, "prescription dispensed");
+      res.setHeader("Cache-Control", "no-store");
+      res.json(updated);
+    } catch (err) {
+      if (err instanceof FulfillError) return fail(res, FULFILL_REFUSED[err.code]!(err.entry));
+      log.error({ err: { message: (err as Error)?.message }, actor: key }, "dispense failed (not marked, not logged)");
+      fail(res, LOG_FAILED);
+    }
   })().catch(next);
 });

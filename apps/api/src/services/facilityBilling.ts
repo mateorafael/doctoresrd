@@ -69,7 +69,9 @@ export function getFacilityBillingStatus(f: FacilityRecord, now: Date = new Date
     subscriptionStatus: f.subscriptionStatus,
     subscriptionRenewsAt: f.subscriptionRenewsAt,
     planAmountDop: facilityPlanAmountDop(f.kind),
-    canLookupPatients: facilityHasActivePlan(f, now),
+    hasActivePlan: facilityHasActivePlan(f, now),
+    canLookupPatients: facilityHasActivePlan(f, now) && f.verificationStatus === "verified",
+    verified: f.verificationStatus === "verified",
   };
 }
 

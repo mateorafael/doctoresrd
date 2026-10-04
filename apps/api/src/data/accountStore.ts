@@ -10,6 +10,10 @@ import bcrypt from "bcryptjs";
 import {
   ageFromBirthDate,
   formatCedula,
+  formatRnc,
+  normalizeRnc,
+  rncKind,
+  type AdminFacilityRow,
   maskCedula,
   type FacilityKind,
   type FacilitySelf,
@@ -36,6 +40,7 @@ export type PatientRecord = {
   bloodType: string | null;
   medicalConditions: string[];
   allergies: string[];
+  continuousMedications: string[];
   bioUpdatedAt: string | null;
   bioUpdatedByName: string | null;
   active: boolean;
@@ -54,8 +59,13 @@ export type FacilityRecord = {
   lat: number | null;
   lng: number | null;
   phone: string;
+  registroMercantil: string | null;
+  /** Habilitación MISPAS. */
   licenseNumber: string | null;
   verificationStatus: string;
+  verificationNote: string | null;
+  verifiedAt: string | null;
+  verifiedBy: string | null;
   photoUrl: string | null;
   active: boolean;
   subscriptionStatus: FacilitySubscriptionStatus;
@@ -111,6 +121,7 @@ export function ensureAccountsSeeded(): void {
       bloodType: "O+",
       medicalConditions: ["Prediabetes"],
       allergies: ["Penicilina"],
+      continuousMedications: ["Metformina 500 mg"],
       bioUpdatedAt: null,
       bioUpdatedByName: null,
       active: true,
@@ -128,6 +139,7 @@ export function ensureAccountsSeeded(): void {
       bloodType: null,
       medicalConditions: [],
       allergies: [],
+      continuousMedications: [],
       bioUpdatedAt: null,
       bioUpdatedByName: null,
       active: true,
@@ -136,12 +148,12 @@ export function ensureAccountsSeeded(): void {
   );
   const base = {
     passwordHash: hash,
-    rnc: null,
     city: "Santo Domingo",
     lat: null,
     lng: null,
     licenseNumber: null,
-    verificationStatus: "none",
+    registroMercantil: null,
+    verificationNote: null,
     photoUrl: null,
     active: true,
     subscriptionCancelAtPeriodEnd: false,
@@ -159,7 +171,11 @@ export function ensureAccountsSeeded(): void {
       name: "Farmacia Central — Naco",
       address: "Av. Tiradentes 10, Naco",
       phone: "809-555-0200",
+      rnc: "101000011",
       licenseNumber: "FAR-0001",
+      verificationStatus: "verified",
+      verifiedAt: created,
+      verifiedBy: "demo-admin",
       subscriptionStatus: "active",
       subscriptionRenewsAt: renews,
     },
@@ -171,7 +187,12 @@ export function ensureAccountsSeeded(): void {
       name: "Laboratorio Clínico Duarte",
       address: "Av. Duarte 55",
       phone: "809-555-0300",
+      rnc: "101000022",
+      registroMercantil: "12345SD",
       licenseNumber: "LAB-0001",
+      verificationStatus: "verified",
+      verifiedAt: created,
+      verifiedBy: "demo-admin",
       subscriptionStatus: "active",
       subscriptionRenewsAt: renews,
     },
@@ -183,6 +204,11 @@ export function ensureAccountsSeeded(): void {
       name: "Farmacia Sin Plan",
       address: "Calle El Conde 1",
       phone: "809-555-0400",
+      rnc: "101000033",
+      licenseNumber: "FAR-0003",
+      verificationStatus: "pending",
+      verifiedAt: null,
+      verifiedBy: null,
       subscriptionStatus: "none",
       subscriptionRenewsAt: null,
     }
@@ -251,6 +277,7 @@ export async function registerPatient(input: {
     bloodType: null,
     medicalConditions: [],
     allergies: [],
+    continuousMedications: [],
     bioUpdatedAt: null,
     bioUpdatedByName: null,
     active: true,
@@ -268,8 +295,10 @@ export async function registerFacility(input: {
   address: string;
   city: string | null;
   phone: string;
-  rnc: string | null;
-  licenseNumber: string | null;
+  /** Required (digits, 9 or 11). */
+  rnc: string;
+  registroMercantil: string | null;
+  licenseNumber: string;
 }): Promise<FacilityRecord> {
   const email = input.email.trim().toLowerCase();
   if (findFacilityByEmail(input.kind, email)) throw taken("EMAIL_TAKEN");
@@ -287,9 +316,13 @@ export async function registerFacility(input: {
     lat: null,
     lng: null,
     phone: input.phone,
+    registroMercantil: input.registroMercantil,
     licenseNumber: input.licenseNumber,
-    // A license number goes to admin review (phase 2 gate for record access).
-    verificationStatus: input.licenseNumber ? "pending" : "none",
+    // Every new facility waits for an admin to check its RNC on DGII.
+    verificationStatus: "pending",
+    verificationNote: null,
+    verifiedAt: null,
+    verifiedBy: null,
     photoUrl: null,
     active: true,
     subscriptionStatus: "none",
@@ -368,6 +401,7 @@ export function toPatientSelf(p: PatientRecord): PatientSelf {
     bloodType: p.bloodType,
     medicalConditions: [...p.medicalConditions],
     allergies: [...(p.allergies ?? [])],
+    continuousMedications: [...(p.continuousMedications ?? [])],
     createdAt: p.createdAt,
   };
 }
@@ -384,6 +418,7 @@ export function toPatientLookup(p: PatientRecord, now: Date = new Date()): Patie
     bloodType: p.bloodType,
     medicalConditions: [...p.medicalConditions],
     allergies: [...(p.allergies ?? [])],
+    continuousMedications: [...(p.continuousMedications ?? [])],
     bioUpdatedAt: p.bioUpdatedAt ?? null,
     bioUpdatedByName: p.bioUpdatedByName ?? null,
   };
@@ -392,13 +427,14 @@ export function toPatientLookup(p: PatientRecord, now: Date = new Date()): Patie
 /** Doctor edit of the medical bio (blood type, conditions, allergies). */
 export function updatePatientBio(
   p: PatientRecord,
-  patch: { bloodType?: string | null; medicalConditions?: string[]; allergies?: string[] },
+  patch: { bloodType?: string | null; medicalConditions?: string[]; allergies?: string[]; continuousMedications?: string[] },
   byName: string,
   now: Date = new Date()
 ): PatientRecord {
   if (patch.bloodType !== undefined) p.bloodType = patch.bloodType;
   if (patch.medicalConditions !== undefined) p.medicalConditions = [...patch.medicalConditions];
   if (patch.allergies !== undefined) p.allergies = [...patch.allergies];
+  if (patch.continuousMedications !== undefined) p.continuousMedications = [...patch.continuousMedications];
   p.bioUpdatedAt = now.toISOString();
   p.bioUpdatedByName = byName;
   return p;
@@ -419,12 +455,76 @@ export function toFacilitySelf(f: FacilityRecord): FacilitySelf {
     address: f.address,
     city: f.city,
     phone: f.phone,
+    registroMercantil: f.registroMercantil ?? null,
     licenseNumber: f.licenseNumber,
     verificationStatus: f.verificationStatus,
+    verificationNote: f.verificationNote ?? null,
+    verifiedAt: f.verifiedAt ?? null,
     photoUrl: f.photoUrl,
     subscriptionStatus: f.subscriptionStatus,
     subscriptionRenewsAt: f.subscriptionRenewsAt,
     subscriptionCancelAtPeriodEnd: f.subscriptionCancelAtPeriodEnd,
+    createdAt: f.createdAt,
+  };
+}
+
+export function isFacilityVerified(f: Pick<FacilityRecord, "verificationStatus">): boolean {
+  return f.verificationStatus === "verified";
+}
+
+/** Admin decision (logged by the caller). Reject = also revoke a verified facility. */
+export function setFacilityVerification(
+  f: FacilityRecord,
+  action: "approve" | "reject",
+  admin: string,
+  note: string | null,
+  now: Date = new Date()
+): FacilityRecord {
+  if (action === "approve" && !canApproveFacility(f)) throw Object.assign(new Error("MISSING_DOCUMENTS"), { code: "MISSING_DOCUMENTS" });
+  f.verificationStatus = action === "approve" ? "verified" : "rejected";
+  f.verificationNote = action === "approve" ? null : note;
+  f.verifiedAt = now.toISOString();
+  f.verifiedBy = admin;
+  return f;
+}
+
+export function listFacilities(): FacilityRecord[] {
+  return facilities;
+}
+
+/** Both required identifiers on file (legacy rows may lack the habilitación). */
+export function canApproveFacility(f: FacilityRecord): boolean {
+  return Boolean(normalizeRnc(f.rnc) && f.licenseNumber?.trim());
+}
+
+/** Facility edited its RNC / Registro Mercantil / habilitación: back to admin review. */
+export function markFacilityForReview(f: FacilityRecord): void {
+  f.verificationStatus = "pending";
+  f.verificationNote = null;
+  f.verifiedAt = null;
+  f.verifiedBy = null;
+}
+
+export function toAdminFacilityRow(f: FacilityRecord): AdminFacilityRow {
+  return {
+    id: f.id,
+    kind: f.kind,
+    name: f.name,
+    email: f.email,
+    address: f.address,
+    city: f.city,
+    phone: f.phone,
+    rnc: f.rnc,
+    rncFormatted: f.rnc ? formatRnc(f.rnc) : null,
+    rncKind: rncKind(f.rnc),
+    registroMercantil: f.registroMercantil ?? null,
+    licenseNumber: f.licenseNumber,
+    verificationStatus: f.verificationStatus,
+    verificationNote: f.verificationNote ?? null,
+    verifiedAt: f.verifiedAt ?? null,
+    verifiedBy: f.verifiedBy ?? null,
+    subscriptionStatus: f.subscriptionStatus,
+    canApprove: canApproveFacility(f),
     createdAt: f.createdAt,
   };
 }

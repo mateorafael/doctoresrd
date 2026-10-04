@@ -82,6 +82,67 @@ export function cedulaCheckDigitOk(digits: string): boolean {
 }
 
 /* ------------------------------------------------------------------ */
+/* RNC (pharmacies / laboratories)                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * RNC: 9 digits for a company (written 1-01-12345-6), or the owner's 11-digit
+ * cédula for a sole proprietor. Format only (the admin checks it on DGII's
+ * public RNC lookup before approving). Returns the digits, or null.
+ */
+export function normalizeRnc(raw: unknown): string | null {
+  if (typeof raw !== "string" && typeof raw !== "number") return null;
+  const s = String(raw).trim();
+  if (!s || s.length > 20 || !/^[\d\s-]+$/.test(s)) return null;
+  const d = s.replace(/\D/g, "");
+  if (d.length !== 9 && d.length !== 11) return null;
+  if (/^0+$/.test(d)) return null;
+  return d;
+}
+
+/** 101123456 → 1-01-12345-6; 11 digits → ###-#######-#. */
+export function formatRnc(digits: string | null | undefined): string {
+  const d = String(digits ?? "").replace(/\D/g, "");
+  if (d.length === 9) return `${d.slice(0, 1)}-${d.slice(1, 3)}-${d.slice(3, 8)}-${d.slice(8)}`;
+  if (d.length === 11) return formatCedula(d);
+  return d;
+}
+
+export function rncKind(digits: string | null | undefined): "company" | "person" | null {
+  const d = String(digits ?? "").replace(/\D/g, "");
+  return d.length === 9 ? "company" : d.length === 11 ? "person" : null;
+}
+
+/** Public DGII page where the admin checks an RNC / cédula (no deep link available). */
+export const DGII_RNC_LOOKUP_URL = "https://dgii.gov.do/app/WebApps/ConsultasWeb2/ConsultasWeb/consultas/rnc.aspx";
+
+/** Admin "Establecimientos" list row. */
+export type AdminFacilityRow = {
+  id: string;
+  kind: FacilityKind;
+  name: string;
+  email: string;
+  address: string;
+  city: string | null;
+  phone: string;
+  /** Digits + formatted. */
+  rnc: string | null;
+  rncFormatted: string | null;
+  rncKind: "company" | "person" | null;
+  registroMercantil: string | null;
+  /** Habilitación de Salud Pública (MISPAS) — required. */
+  licenseNumber: string | null;
+  verificationStatus: string;
+  verificationNote: string | null;
+  verifiedAt: string | null;
+  verifiedBy: string | null;
+  subscriptionStatus: FacilitySubscriptionStatus;
+  /** RNC + habilitación MISPAS on file (both required to approve). */
+  canApprove: boolean;
+  createdAt: string;
+};
+
+/* ------------------------------------------------------------------ */
 /* Account DTOs                                                        */
 /* ------------------------------------------------------------------ */
 
@@ -104,6 +165,8 @@ export type PatientSelf = {
   bloodType: string | null;
   medicalConditions: string[];
   allergies: string[];
+  /** Medicamentos continuos (chronic / long-term medications). */
+  continuousMedications: string[];
   createdAt: string;
 };
 
@@ -119,6 +182,7 @@ export type PatientLookupResult = {
   bloodType: string | null;
   medicalConditions: string[];
   allergies: string[];
+  continuousMedications: string[];
   /** Last medical-bio change ("Actualizado por Dr. X"), when known. */
   bioUpdatedAt: string | null;
   bioUpdatedByName: string | null;
@@ -147,9 +211,19 @@ export type FacilitySelf = {
   address: string;
   city: string | null;
   phone: string;
+  /** Registro Mercantil (optional). */
+  registroMercantil: string | null;
+  /** Habilitación de Salud Pública (MISPAS), required at sign-up (legacy rows may lack it). Stored in the `licenseNumber` column. */
   licenseNumber: string | null;
-  /** none | pending | verified | rejected — license review by admin (phase 2 gate). */
+  /**
+   * pending | verified | rejected (none only for legacy rows). An admin checks the
+   * RNC on DGII and approves; until then the account can't search patients or
+   * add / dispense anything.
+   */
   verificationStatus: string;
+  /** Reason shown to the facility when rejected / revoked. */
+  verificationNote: string | null;
+  verifiedAt: string | null;
   photoUrl: string | null;
   subscriptionStatus: FacilitySubscriptionStatus;
   subscriptionRenewsAt: string | null;
@@ -164,8 +238,12 @@ export type FacilityBillingStatus = {
   subscriptionRenewsAt: string | null;
   /** Monthly price for this location, in DOP. */
   planAmountDop: number;
-  /** True when the account may use Buscar Paciente. */
+  /** True when the account may use Buscar Paciente (active plan AND verified). */
   canLookupPatients: boolean;
+  /** Paying (active, or past_due within the grace period). */
+  hasActivePlan: boolean;
+  /** Admin-approved (RNC checked on DGII + habilitación MISPAS). */
+  verified: boolean;
 };
 
 export type AccountAuthResponse =
@@ -178,7 +256,7 @@ export type AccountAuthResponse =
 
 /** RD$2,000 per month PER LOCATION (each location = one account). */
 export const PHARMACY_PLAN_MONTHLY_AMOUNT_DOP = 2000;
-/** Lab pricing not decided yet: defaults to the pharmacy price (API env LAB_PLAN_MONTHLY_AMOUNT_DOP). */
+/** Lab price: RD$2,000 / month per location (confirmed by Rafael; env LAB_PLAN_MONTHLY_AMOUNT_DOP overrides). */
 export const LAB_PLAN_MONTHLY_AMOUNT_DOP_DEFAULT = PHARMACY_PLAN_MONTHLY_AMOUNT_DOP;
 
 export const FACILITY_PLAN_STRIPE_LOOKUP_KEYS: Record<FacilityKind, string> = {
@@ -202,7 +280,12 @@ export type AccessLogAction =
   | "record.attachment_view"
   | "patient.bio_update"
   /** Phase 3: */
-  | "prescription.fulfill";
+  | "prescription.fulfill"
+  /** Admin verification decisions (patientId null). */
+  | "facility.verify"
+  | "facility.reject"
+  | "doctor.verify"
+  | "doctor.reject";
 
 export type AccessLogEntry = {
   id: string;
@@ -413,7 +496,7 @@ export type RecordEntry = {
   authorId: string;
   /** Name for the "Firmado por …" line (snapshot at signing time). */
   signedByName: string;
-  /** "Exequátur 1234" (doctors) / "Licencia LAB-1" (labs), snapshot. */
+  /** "Exequátur 1234" (doctors) / "Habilitación MISPAS X" or "RNC 1-01-12345-6" (labs), snapshot. */
   signedByCredential: string | null;
   institution: string | null;
   data: RecordEntryData;
@@ -422,8 +505,9 @@ export type RecordEntry = {
   amendsEntryId: string | null;
   /** Later corrections of this entry (ids, oldest first). */
   amendedByEntryIds: string[];
-  /** Prescriptions, phase 3 (no UI yet). */
+  /** Prescriptions: dispensed ("Despachada") once by a pharmacy — when, which branch, its name. */
   fulfilledAt: string | null;
+  fulfilledByFacilityId: string | null;
   fulfilledByName: string | null;
   createdAt: string;
 };
@@ -437,7 +521,14 @@ export type PatientRecordView = {
   visibleTypes: RecordEntryType[] | "all";
   canAddTypes: RecordEntryType[];
   canEditBio: boolean;
+  /** Pharmacy (verified + paying) may mark prescriptions dispensed. */
+  canFulfill: boolean;
 };
+
+/** May this prescription still be dispensed? (not yet dispensed, never corrected) */
+export function isDispensable(e: Pick<RecordEntry, "type" | "fulfilledAt" | "amendedByEntryIds">): boolean {
+  return e.type === "prescription" && !e.fulfilledAt && e.amendedByEntryIds.length === 0;
+}
 
 /** "Firmado por Dra. María Pérez, Exequátur 1234 — Clínica Abreu" */
 export function signedByLine(e: Pick<RecordEntry, "signedByName" | "signedByCredential" | "institution">): string {

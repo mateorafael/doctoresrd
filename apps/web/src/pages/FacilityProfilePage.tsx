@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { emrApi, fileToBase64, type FacilityMe } from "../api/emr";
@@ -7,7 +7,7 @@ import { clearAccountSession, getAccountToken, profilePathFor } from "../auth/ac
 import { useI18n } from "../i18n/context";
 import type { DictKey } from "../i18n/dict";
 import { formatDate } from "../utils/formatTime";
-import type { FacilityKind } from "../utils/emr";
+import { formatRnc, normalizeRnc, type FacilityKind } from "../utils/emr";
 
 const SUB_LABEL: Record<string, DictKey> = {
   active: "subActive",
@@ -33,6 +33,9 @@ export function FacilityProfilePage({ kind }: { kind: FacilityKind }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [editingIds, setEditingIds] = useState(false);
+  const [ids, setIds] = useState({ rnc: "", registroMercantil: "", licenseNumber: "" });
+  const [idsError, setIdsError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -93,6 +96,36 @@ export function FacilityProfilePage({ kind }: { kind: FacilityKind }) {
     }
   }
 
+  async function onSaveIds(e: FormEvent) {
+    e.preventDefault();
+    if (!token) return;
+    setIdsError(null);
+    if (!normalizeRnc(ids.rnc)) {
+      setIdsError(t("facilityRncInvalid"));
+      return;
+    }
+    if (!ids.licenseNumber.trim()) {
+      setIdsError(t("facilityLicenseRequired"));
+      return;
+    }
+    setBusy(true);
+    try {
+      setMe(
+        await emrApi.facilityUpdate(token, {
+          rnc: ids.rnc,
+          registroMercantil: ids.registroMercantil.trim() || null,
+          licenseNumber: ids.licenseNumber.trim(),
+        })
+      );
+      setEditingIds(false);
+      setNotice(t("facilityIdsSaved"));
+    } catch (err) {
+      setIdsError(err instanceof ApiError ? err.message : t("errorGeneric"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function logout() {
     clearAccountSession();
     navigate("/", { replace: true });
@@ -130,17 +163,104 @@ export function FacilityProfilePage({ kind }: { kind: FacilityKind }) {
               <dd>{me.phone}</dd>
               <dt>{t("email")}</dt>
               <dd>{me.email}</dd>
-              {me.rnc && (
-                <>
-                  <dt>RNC</dt>
-                  <dd>{me.rnc}</dd>
-                </>
-              )}
-              <dt>{t("facilityLicense").replace(/ \(.*\)$/, "")}</dt>
-              <dd>
-                {me.licenseNumber ?? "—"} · {t(VERIFICATION_LABEL[me.verificationStatus] ?? "licenseVerificationNone")}
-              </dd>
             </dl>
+          </section>
+
+          <section
+            className={`card facility-verification facility-verification--${me.verificationStatus}`}
+            aria-labelledby="verificacion"
+            data-verification={me.verificationStatus}
+          >
+            <div className="page-head">
+              <h2 id="verificacion" className="section-title">
+                {t("facilityIdsTitle")}
+              </h2>
+              {!editingIds && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-small"
+                  onClick={() => {
+                    setIds({
+                      rnc: me.rnc ? formatRnc(me.rnc) : "",
+                      registroMercantil: me.registroMercantil ?? "",
+                      licenseNumber: me.licenseNumber ?? "",
+                    });
+                    setIdsError(null);
+                    setNotice(null);
+                    setEditingIds(true);
+                  }}
+                >
+                  {t("facilityIdsEdit")}
+                </button>
+              )}
+            </div>
+            <p>
+              <strong>{t("facilityVerification")}:</strong>{" "}
+              <span className={`emr-status emr-status--${me.verificationStatus}`}>
+                {t(VERIFICATION_LABEL[me.verificationStatus] ?? "licenseVerificationNone")}
+              </span>
+            </p>
+            {me.verificationStatus === "verified" ? (
+              <p className="muted small">{t("facilityVerificationVerifiedNote")}</p>
+            ) : me.verificationStatus === "rejected" ? (
+              <StatusMessage kind="error">
+                {t("facilityVerificationRejectedNote").replace("{note}", me.verificationNote ?? "—")}
+              </StatusMessage>
+            ) : (
+              <StatusMessage kind="empty">{t("facilityVerificationPendingNote")}</StatusMessage>
+            )}
+            {!editingIds && (
+              <dl className="emr-facts">
+                <dt>RNC</dt>
+                <dd>{me.rnc ? formatRnc(me.rnc) : "—"}</dd>
+                <dt>{t("facilityLicense")}</dt>
+                <dd>{me.licenseNumber ?? "—"}</dd>
+                <dt>{t("facilityRegistroMercantil").replace(/ \(.*\)$/, "")}</dt>
+                <dd>{me.registroMercantil ?? "—"}</dd>
+              </dl>
+            )}
+            {editingIds && (
+              <form className="record-form" onSubmit={onSaveIds} aria-label={t("facilityIdsEdit")}>
+                <label>
+                  {t("facilityRnc")}
+                  <input
+                    required
+                    inputMode="numeric"
+                    maxLength={20}
+                    value={ids.rnc}
+                    onChange={(e) => setIds((p) => ({ ...p, rnc: e.target.value }))}
+                  />
+                  <span className="muted small">{t("facilityRncHint")}</span>
+                </label>
+                <label>
+                  {t("facilityLicense")}
+                  <input
+                    required
+                    maxLength={60}
+                    value={ids.licenseNumber}
+                    onChange={(e) => setIds((p) => ({ ...p, licenseNumber: e.target.value }))}
+                  />
+                </label>
+                <label>
+                  {t("facilityRegistroMercantil")}
+                  <input
+                    maxLength={40}
+                    value={ids.registroMercantil}
+                    onChange={(e) => setIds((p) => ({ ...p, registroMercantil: e.target.value }))}
+                  />
+                </label>
+                <StatusMessage kind="empty">{t("facilityIdsWarning")}</StatusMessage>
+                {idsError && <StatusMessage kind="error">{idsError}</StatusMessage>}
+                <div className="record-actions">
+                  <button type="submit" className="btn btn-primary" disabled={busy}>
+                    {busy ? t("loading") : t("facilityIdsSave")}
+                  </button>
+                  <button type="button" className="btn btn-secondary" onClick={() => setEditingIds(false)} disabled={busy}>
+                    {t("entryCancel")}
+                  </button>
+                </div>
+              </form>
+            )}
           </section>
 
           <section className="card" aria-labelledby="suscripcion">
@@ -162,7 +282,7 @@ export function FacilityProfilePage({ kind }: { kind: FacilityKind }) {
               </p>
             )}
             <p className="muted small">{t("perLocationNote")}</p>
-            {!billing.canLookupPatients && (
+            {!billing.hasActivePlan && (
               <>
                 <StatusMessage kind="empty">{t("planRequiredForSearch")}</StatusMessage>
                 <button type="button" className="btn btn-primary" onClick={onActivate} disabled={busy}>
@@ -170,6 +290,7 @@ export function FacilityProfilePage({ kind }: { kind: FacilityKind }) {
                 </button>
               </>
             )}
+            {!billing.verified && <p className="muted small">{t("verificationRequiredForSearch")}</p>}
           </section>
         </>
       )}

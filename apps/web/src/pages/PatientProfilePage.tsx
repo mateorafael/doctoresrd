@@ -3,6 +3,7 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { emrApi, fileToBase64 } from "../api/emr";
 import { MedicalBioCard } from "../components/MedicalBioCard";
+import { PatientTags } from "../components/PatientTags";
 import { RecordEntryList } from "../components/MedicalRecord";
 import { RecordTypeLegend } from "../components/RecordTypeLegend";
 import { StatusMessage } from "../components/StatusMessage";
@@ -123,6 +124,7 @@ export function PatientProfilePage() {
               <dt>{t("birthDate")}</dt>
               <dd>{me.birthDate ? formatDate(me.birthDate, lang) : t("notSpecified")}</dd>
             </dl>
+            <PatientTags patient={record?.patient ?? me} />
             <form className="emr-inline-form" onSubmit={onSavePhone}>
               <label>
                 {t("phone")}

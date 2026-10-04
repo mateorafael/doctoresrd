@@ -99,6 +99,20 @@ export function renderPrescriptionPdf(entry: RecordEntry, opts: PrescriptionPdfO
       );
     doc.moveDown(0.5);
   }
+  if (entry.fulfilledAt) {
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(10)
+      .fillColor("#0f766e")
+      .text(
+        t(
+          `DESPACHADA por ${entry.fulfilledByName ?? "farmacia"} el ${formatDrDateTime(entry.fulfilledAt, "es")}`.replace(/\.?$/, ".") +
+            " No volver a despachar."
+        ),
+        { width: W }
+      );
+    doc.moveDown(0.5);
+  }
   if (opts.corrects) {
     doc
       .font("Helvetica-Oblique")

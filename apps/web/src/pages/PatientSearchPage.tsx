@@ -4,6 +4,7 @@ import { ApiError, api } from "../api/client";
 import { emrApi, tokenSubject } from "../api/emr";
 import { AddRecordEntryForm } from "../components/AddRecordEntryForm";
 import { MedicalBioCard } from "../components/MedicalBioCard";
+import { PatientTags } from "../components/PatientTags";
 import { RecordEntryList } from "../components/MedicalRecord";
 import { RecordTypeLegend } from "../components/RecordTypeLegend";
 import { StatusMessage } from "../components/StatusMessage";
@@ -223,6 +224,7 @@ export function PatientSearchPage() {
                   {result.age !== null ? ` (${t("ageYears").replace("{n}", String(result.age))})` : ""}
                 </dd>
               </dl>
+              <PatientTags patient={record?.patient ?? result} />
             </div>
           </section>
 
@@ -296,6 +298,16 @@ export function PatientSearchPage() {
                 onAmend={(e) => {
                   setSaved(null);
                   setAmending(e);
+                }}
+                canFulfill={record.canFulfill}
+                onFulfilled={(updated) => {
+                  if (updated.fulfilledAt) {
+                    setRecord((prev) =>
+                      prev ? { ...prev, entries: prev.entries.map((x) => (x.id === updated.id ? { ...x, ...updated } : x)) } : prev
+                    );
+                  } else {
+                    void loadRecord(result.id);
+                  }
                 }}
               />
             )}

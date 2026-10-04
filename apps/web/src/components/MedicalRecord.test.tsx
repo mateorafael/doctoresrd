@@ -18,6 +18,7 @@ const base: Omit<RecordEntry, "id" | "type" | "title" | "occurredAt" | "data"> =
   amendsEntryId: null,
   amendedByEntryIds: [],
   fulfilledAt: null,
+  fulfilledByFacilityId: null,
   fulfilledByName: null,
   createdAt: "2026-09-02T14:46:00.000Z",
 };
@@ -64,7 +65,7 @@ const lab: RecordEntry = {
   occurredAt: "2026-08-28T13:00:00.000Z",
   authorType: "laboratory",
   signedByName: "Lic. Rosa Almonte",
-  signedByCredential: "Licencia LAB-0001",
+  signedByCredential: "Habilitación MISPAS LAB-0001",
   institution: "Laboratorio Clínico Duarte",
   attachments: [{ id: "att-1", fileName: "hba1c.pdf", mimeType: "application/pdf", byteSize: 2048 }],
   data: { kind: "basic" },
@@ -100,7 +101,7 @@ describe("RecordEntryList (expediente)", () => {
     const html = render([rx, lab], ["rec-rx", "rec-lab"]);
     assert.equal((html.match(/aria-expanded="true"/g) ?? []).length, 2);
     assert.ok(html.includes("Firmado por Dra. María Fernández, Exequátur 12345 — Clínica del Corazón"));
-    assert.ok(html.includes("Firmado por Lic. Rosa Almonte, Licencia LAB-0001 — Laboratorio Clínico Duarte"));
+    assert.ok(html.includes("Firmado por Lic. Rosa Almonte, Habilitación MISPAS LAB-0001 — Laboratorio Clínico Duarte"));
     for (const s of ["Metformina 500 mg", "Tableta", "cada 12 horas", "90 días", "180 tabletas", "Prediabetes"]) {
       assert.ok(html.includes(s), s);
     }

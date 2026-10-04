@@ -17,6 +17,7 @@ import {
   checkPasswordPolicy,
   isFacilityKind,
   normalizeCedula,
+  normalizeRnc,
   parseBirthDate,
   type AccountAuthResponse,
   type FacilityKind,
@@ -27,6 +28,7 @@ import {
   findPatientByEmail,
   getFacility,
   getPatient,
+  markFacilityForReview,
   registerFacility,
   registerPatient,
   toFacilitySelf,
@@ -78,7 +80,49 @@ function optionalStr(v: unknown, max: number): string | null | "invalid" {
 }
 
 const PHONE_RE = /^[+\d][\d\s().-]{6,24}$/;
-const RNC_RE = /^\d{9}$|^\d{11}$/;
+const RNC_ERROR = "Escribe el RNC: 9 dígitos (empresa, ej. 1-01-12345-6) o tu cédula de 11 dígitos si eres persona física.";
+
+type FacilityIds = { rnc?: string; registroMercantil?: string | null; licenseNumber?: string | null };
+
+/**
+ * RNC and habilitación de Salud Pública (MISPAS) are REQUIRED (format only; the
+ * admin checks DGII / MISPAS); Registro Mercantil is optional. At sign-up
+ * (`signup`) the required ones must be present; on PATCH only fields present in
+ * the body are returned, and the required ones can't be cleared.
+ * Sends 400 and returns null when invalid.
+ */
+function parseFacilityIds(res: Response, b: Record<string, unknown>, signup: boolean): FacilityIds | null {
+  const out: FacilityIds = {};
+  if (signup || "rnc" in b) {
+    const rnc = normalizeRnc(b.rnc);
+    if (!rnc) {
+      bad(res, "INVALID_RNC", RNC_ERROR);
+      return null;
+    }
+    out.rnc = rnc;
+  }
+  if ("registroMercantil" in b) {
+    const v = optionalStr(b.registroMercantil, 40);
+    if (v === "invalid" || (v && !/^[A-Za-z0-9][A-Za-z0-9 ./-]{1,39}$/.test(v))) {
+      bad(res, "INVALID_REGISTRO_MERCANTIL", "El número de Registro Mercantil no es válido.");
+      return null;
+    }
+    out.registroMercantil = v;
+  }
+  if (signup || "licenseNumber" in b) {
+    const v = optionalStr(b.licenseNumber, 60);
+    if (!v) {
+      bad(res, "LICENSE_REQUIRED", "Escribe el número de habilitación de Salud Pública (MISPAS) del establecimiento.");
+      return null;
+    }
+    if (v === "invalid" || !/^[A-Za-z0-9][A-Za-z0-9 ./-]{1,59}$/.test(v)) {
+      bad(res, "INVALID_LICENSE", "El número de habilitación de Salud Pública no es válido.");
+      return null;
+    }
+    out.licenseNumber = v;
+  }
+  return out;
+}
 
 function bad(res: Response, code: string, error: string): void {
   res.status(400).json({ error, code });
@@ -220,13 +264,21 @@ accountAuthRouter.post("/:kind(pharmacy|laboratory)/register", registerLimiter, 
   if (!phone || !PHONE_RE.test(phone)) return bad(res, "INVALID_PHONE", "Escribe un teléfono válido.");
   const city = optionalStr(b.city, 120);
   if (city === "invalid") return bad(res, "INVALID_CITY", "La ciudad o sector no es válido.");
-  const rncRaw = optionalStr(b.rnc, 20);
-  const rnc = rncRaw && rncRaw !== "invalid" ? rncRaw.replace(/\D/g, "") : rncRaw;
-  if (rnc === "invalid" || (rnc && !RNC_RE.test(rnc))) return bad(res, "INVALID_RNC", "El RNC debe tener 9 dígitos (u 11 si es una cédula).");
-  const licenseNumber = optionalStr(b.licenseNumber, 60);
-  if (licenseNumber === "invalid") return bad(res, "INVALID_LICENSE", "El número de licencia no es válido.");
+  const ids = parseFacilityIds(res, b, true);
+  if (!ids) return;
   try {
-    const f = await registerFacility({ kind, email: b.email, password: b.password, name, address, city, phone, rnc, licenseNumber });
+    const f = await registerFacility({
+      kind,
+      email: b.email,
+      password: b.password,
+      name,
+      address,
+      city,
+      phone,
+      rnc: ids.rnc!,
+      registroMercantil: ids.registroMercantil ?? null,
+      licenseNumber: ids.licenseNumber!,
+    });
     res.status(201).json(facilityAuthBody(f));
   } catch (err) {
     if ((err as { code?: string }).code === "EMAIL_TAKEN") {
@@ -327,7 +379,7 @@ patientsRouter.patch("/me", requirePatientAuth, (req, res) => {
   const p = currentPatient(req, res);
   if (!p) return;
   const b = req.body ?? {};
-  const forbidden = ["name", "cedula", "email", "birthDate", "bloodType", "medicalConditions", "allergies"].filter((k) => k in b);
+  const forbidden = ["name", "cedula", "email", "birthDate", "bloodType", "medicalConditions", "allergies", "continuousMedications"].filter((k) => k in b);
   if (forbidden.length) {
     res.status(403).json({
       error: "Solo puedes cambiar tu foto y tu teléfono. Para corregir otros datos, usa Reportar problema.",
@@ -397,6 +449,23 @@ facilitiesRouter.patch("/me", requireFacilityAuth, (req, res) => {
     if (v === "invalid") return bad(res, "INVALID_CITY", "La ciudad o sector no es válido.");
     f.city = v;
   }
+  // Changing what the admin verified sends the account back to review.
+  const ids = parseFacilityIds(res, b, false);
+  if (!ids) return;
+  let changed = false;
+  if (ids.rnc !== undefined && ids.rnc !== f.rnc) {
+    f.rnc = ids.rnc;
+    changed = true;
+  }
+  if (ids.registroMercantil !== undefined && ids.registroMercantil !== f.registroMercantil) {
+    f.registroMercantil = ids.registroMercantil;
+    changed = true;
+  }
+  if (ids.licenseNumber !== undefined && ids.licenseNumber !== f.licenseNumber) {
+    f.licenseNumber = ids.licenseNumber;
+    changed = true;
+  }
+  if (changed) markFacilityForReview(f);
   res.json({ ...toFacilitySelf(f), billing: getFacilityBillingStatus(f) });
 });
 

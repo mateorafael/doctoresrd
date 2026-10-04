@@ -8,7 +8,9 @@
  *
  * An add and its access_logs row are written together: in database mode in ONE
  * transaction (both or neither); in memory the log row is appended first and a
- * failure aborts the add. Nothing here ever updates or deletes an entry.
+ * failure aborts the add. Nothing here ever deletes an entry; the only update
+ * is the one-time pharmacy dispense of a prescription (fulfill), enforced here
+ * AND by the database trigger.
  */
 import {
   compareEntriesNewestFirst,
@@ -42,6 +44,33 @@ export type NewEntryInput = {
   createdAt?: string;
 };
 
+export type FulfillInput = { facilityId: string; name: string; at: string };
+
+/** Why a dispense was refused (thrown as `{ code }`). */
+export type FulfillRefusal = "ENTRY_NOT_FOUND" | "NOT_A_PRESCRIPTION" | "PRESCRIPTION_CORRECTED" | "ALREADY_DISPENSED";
+
+export class FulfillError extends Error {
+  constructor(readonly code: FulfillRefusal, readonly entry: RecordEntry | null) {
+    super(code);
+  }
+}
+
+/** Thrown by create() when the entry to correct was already dispensed. */
+export class AmendDispensedError extends Error {
+  readonly code = "PRESCRIPTION_DISPENSED";
+  constructor() {
+    super("PRESCRIPTION_DISPENSED");
+  }
+}
+
+function refusalFor(e: RecordEntry | null): FulfillRefusal | null {
+  if (!e) return "ENTRY_NOT_FOUND";
+  if (e.type !== "prescription") return "NOT_A_PRESCRIPTION";
+  if (e.fulfilledAt) return "ALREADY_DISPENSED";
+  if (e.amendedByEntryIds.length) return "PRESCRIPTION_CORRECTED";
+  return null;
+}
+
 export type StoredAttachment = RecordAttachmentMeta & { entryId: string; data: Buffer };
 
 export interface RecordRepository {
@@ -52,6 +81,12 @@ export interface RecordRepository {
   /** Creates the entry + attachments and writes `audit` atomically. */
   create(input: NewEntryInput, attachments: NewAttachment[], audit: AccessLogInput): Promise<RecordEntry>;
   getAttachment(id: string): Promise<StoredAttachment | null>;
+  /**
+   * Marks a prescription as dispensed by a pharmacy, EXACTLY once (atomic: of two
+   * concurrent calls one wins, the other gets ALREADY_DISPENSED) and writes
+   * `audit` with it (both or neither). Throws FulfillError when refused.
+   */
+  fulfill(entryId: string, by: FulfillInput, audit: AccessLogInput): Promise<RecordEntry>;
 }
 
 export function newRecordEntryId(): string {
@@ -96,9 +131,51 @@ export class MemoryRecordRepository implements RecordRepository {
   }
 
   async create(input: NewEntryInput, attachments: NewAttachment[], audit: AccessLogInput): Promise<RecordEntry> {
+    this.assertAmendable(input.amendsEntryId);
     // Audit first: if it can't be written the entry is not created.
     await getAccessLog().append(audit);
+    // Re-check after the await (a dispense may have landed meanwhile).
+    this.assertAmendable(input.amendsEntryId);
     return this.insert(input, attachments);
+  }
+
+  private assertAmendable(amendsEntryId: string | null): void {
+    if (!amendsEntryId) return;
+    const orig = this.entries.find((x) => x.id === amendsEntryId);
+    if (orig?.fulfilledAt) throw new AmendDispensedError();
+  }
+
+  async fulfill(entryId: string, by: FulfillInput, audit: AccessLogInput): Promise<RecordEntry> {
+    // Synchronous check-and-claim (no await in between), so of concurrent calls
+    // exactly one wins; the claim is released if the audit row can't be written.
+    const i = this.entries.findIndex((x) => x.id === entryId);
+    const original = i >= 0 ? this.entries[i]! : null;
+    const amended = this.entries.some((x) => x.amendsEntryId === entryId);
+    const refusal: FulfillRefusal | null = !original
+      ? "ENTRY_NOT_FOUND"
+      : original.type !== "prescription"
+        ? "NOT_A_PRESCRIPTION"
+        : original.fulfilledAt
+          ? "ALREADY_DISPENSED"
+          : amended
+            ? "PRESCRIPTION_CORRECTED"
+            : null;
+    if (refusal) throw new FulfillError(refusal, await this.get(entryId));
+    const claimed = Object.freeze({
+      ...clone(original!),
+      fulfilledAt: by.at,
+      fulfilledByFacilityId: by.facilityId,
+      fulfilledByName: by.name,
+    }) as MemEntry;
+    this.entries[i] = claimed;
+    try {
+      await getAccessLog().append(audit);
+    } catch (err) {
+      const j = this.entries.indexOf(claimed);
+      if (j >= 0) this.entries[j] = original!;
+      throw err;
+    }
+    return (await this.get(entryId))!;
   }
 
   /** Demo seed / tests: insert without an audit row. */
@@ -114,6 +191,7 @@ export class MemoryRecordRepository implements RecordRepository {
       createdAt: input.createdAt ?? new Date().toISOString(),
       attachments: metas,
       fulfilledAt: null,
+      fulfilledByFacilityId: null,
       fulfilledByName: null,
     };
     this.entries.push(Object.freeze(clone(e)) as MemEntry);
@@ -148,7 +226,10 @@ export type RecordPrisma = {
   };
   recordAttachment: { findUnique(args: Row): Promise<Row | null> };
   $transaction<T>(fn: (tx: {
-    medicalRecordEntry: { create(args: Row): Promise<Row> };
+    medicalRecordEntry: {
+      create(args: Row): Promise<Row>;
+      updateMany(args: Row): Promise<{ count: number }>;
+    };
     accessLog: { create(args: Row): Promise<unknown> };
   }) => Promise<T>): Promise<T>;
 };
@@ -183,6 +264,7 @@ function rowToEntry(r: Row): RecordEntry {
     amendsEntryId: (r.amendsEntryId as string | null) ?? null,
     amendedByEntryIds: [],
     fulfilledAt: isoOf(r.fulfilledAt),
+    fulfilledByFacilityId: (r.fulfilledByFacilityId as string | null) ?? null,
     fulfilledByName: (r.fulfilledByName as string | null) ?? null,
     createdAt: isoOf(r.createdAt)!,
   };
@@ -211,6 +293,34 @@ export class PrismaRecordRepository implements RecordRepository {
     const e = rowToEntry(row);
     e.amendedByEntryIds = ((row.amendments as Row[] | undefined) ?? []).map((a) => String(a.id));
     return e;
+  }
+
+  async fulfill(entryId: string, by: FulfillInput, audit: AccessLogInput): Promise<RecordEntry> {
+    const log = toAccessLogEntry(audit);
+    let won = false;
+    try {
+      won = await this.db.$transaction(async (tx) => {
+        // Conditional UPDATE = the atomic claim: Postgres row-locks it, so of two
+        // concurrent dispenses exactly one matches "fulfilledAt IS NULL".
+        const { count } = await tx.medicalRecordEntry.updateMany({
+          where: { id: entryId, type: "prescription", fulfilledAt: null, amendments: { none: {} } },
+          data: { fulfilledAt: new Date(by.at), fulfilledByFacilityId: by.facilityId, fulfilledByName: by.name },
+        });
+        if (count !== 1) return false;
+        await tx.accessLog.create({ data: { ...log, createdAt: new Date(log.createdAt) } });
+        return true;
+      });
+    } catch (err) {
+      // The trigger refuses e.g. a correction that committed in between; report
+      // the real state if there is a refusal to report, else it's a write failure.
+      const now = await this.get(entryId).catch(() => null);
+      const refusal = refusalFor(now);
+      if (refusal) throw new FulfillError(refusal, now);
+      throw err;
+    }
+    const after = await this.get(entryId);
+    if (!won) throw new FulfillError(refusalFor(after) ?? "ALREADY_DISPENSED", after);
+    return after!;
   }
 
   async create(input: NewEntryInput, attachments: NewAttachment[], audit: AccessLogInput): Promise<RecordEntry> {
@@ -357,7 +467,7 @@ export function seedDemoRecords(repo: MemoryRecordRepository): void {
       authorType: "laboratory",
       authorId: "fac-2",
       signedByName: "Lic. Rosa Almonte, bioanalista",
-      signedByCredential: "Licencia LAB-0001",
+      signedByCredential: "Habilitación MISPAS LAB-0001",
       institution: "Laboratorio Clínico Duarte",
       data: { kind: "basic" },
       amendsEntryId: null,

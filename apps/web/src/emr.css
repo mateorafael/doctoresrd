@@ -383,3 +383,124 @@
 .emr-chip--blood {
   font-weight: 600;
 }
+
+/* ---------------- EMR phase 3 ---------------- */
+.patient-tags {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.patient-tag {
+  border-radius: 999px;
+  padding: 0.15rem 0.7rem;
+  font-size: 0.9rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.patient-tag--allergy {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #991b1b;
+  font-weight: 600;
+}
+.patient-tag--medication {
+  background: #dbeafe;
+  border-color: #93c5fd;
+  color: #1e3a8a;
+}
+.patient-tag--condition {
+  background: #f3e8ff;
+  border-color: #d8b4fe;
+  color: #581c87;
+}
+.patient-tag--none {
+  color: var(--muted, #6b7280);
+  font-style: italic;
+}
+.record-badge--dispensed {
+  background: #ccfbf1;
+  border-color: #5eead4;
+  color: #115e59;
+}
+.record-note--dispensed {
+  background: #f0fdfa;
+  border-left: 3px solid #14b8a6;
+  color: #115e59;
+  font-style: normal;
+  font-weight: 600;
+  padding: 0.35rem 0.6rem;
+}
+.record-dispense-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #5eead4;
+  border-radius: 8px;
+  background: #f0fdfa;
+}
+.facility-verification--pending {
+  border-left: 4px solid #f59e0b;
+}
+.facility-verification--rejected {
+  border-left: 4px solid #dc2626;
+}
+.facility-verification--verified {
+  border-left: 4px solid #16a34a;
+}
+.admin-facilities {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.admin-facility__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+.admin-facility__ids {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 0.75rem;
+  margin: 0.5rem 0;
+}
+.admin-facility__ids dt {
+  font-weight: 600;
+}
+.admin-facility__ids dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.admin-facility__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+.admin-facility__reject {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: flex-end;
+  width: 100%;
+}
+.admin-facility__reject label {
+  flex: 1 1 16rem;
+  display: flex;
+  flex-direction: column;
+}
+.admin-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.5rem 0 1rem;
+}

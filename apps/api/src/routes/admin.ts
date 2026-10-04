@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Request, type Response } from "express";
 import { doctors, getDoctor, toSummary } from "../data/fake";
 import {
   createPasswordReset,
@@ -11,13 +11,26 @@ import {
   toAdminProblemReport,
 } from "../data/reportStore";
 import { requireAdminAuth } from "../middleware/auth";
-import { createAccountPasswordReset, findFacilityByEmail, findPatientByEmail } from "../data/accountStore";
+import {
+  canApproveFacility,
+  createAccountPasswordReset,
+  findFacilityByEmail,
+  findPatientByEmail,
+  getFacility,
+  listFacilities,
+  setFacilityVerification,
+  toAdminFacilityRow,
+} from "../data/accountStore";
+import { getAccessLog } from "../data/accessLog";
+import { moduleLogger } from "../observability/logger";
+import { getClientIp, hashClientIp } from "../services/reviewSecurity";
 import { adminResolveVerification, getAdminPlanInfo } from "../services/billing";
 import {
   addDaysToDateKey,
   dateKeyFromInput,
   drDayStart,
   isEventLevel,
+  type AccessLogAction,
   type EventLevel,
 } from "@doctoresrd/shared";
 import { getEventsSummary, queryEvents, recordEvent, type EventQuery } from "../observability/events";
@@ -25,6 +38,35 @@ import { maskEmail } from "../observability/redact";
 
 function adminAction(summary: string, doctorId: string | null, details: Record<string, unknown>): void {
   recordEvent({ type: "admin.action", summary, doctorId, details });
+}
+
+const log = moduleLogger("admin");
+
+/**
+ * Verification decisions go to the append-only access log FIRST (actor admin);
+ * if that row can't be written nothing changes (503).
+ */
+async function auditVerification(req: Request, res: Response, action: AccessLogAction, entity: string): Promise<boolean> {
+  try {
+    const ua = req.headers["user-agent"];
+    await getAccessLog().append({
+      actorType: "admin",
+      actorId: req.auth?.sub ?? "admin",
+      patientId: null,
+      action,
+      entity,
+      ipHash: hashClientIp(getClientIp(req)),
+      userAgent: typeof ua === "string" ? ua : null,
+    });
+    return true;
+  } catch (err) {
+    log.error({ err: { message: (err as Error)?.message }, action, entity }, "verification audit write failed; refused");
+    res.status(503).json({
+      error: "No pudimos registrar la decisión. Intenta de nuevo en unos segundos.",
+      code: "ACCESS_LOG_FAILED",
+    });
+    return false;
+  }
 }
 
 export const adminRouter = Router();
@@ -156,13 +198,21 @@ adminRouter.get("/verifications", (req, res) => {
   res.json(sortDoctorsForAdmin(list));
 });
 
-adminRouter.patch("/verifications/:doctorId", (req, res) => {
+adminRouter.patch("/verifications/:doctorId", (req, res, next) => {
+  (async () => {
   const action = req.body?.action;
   if (action !== "approve" && action !== "reject") {
     res.status(400).json({
       error: 'action must be "approve" or "reject"',
       code: "INVALID_ACTION",
     });
+    return;
+  }
+  if (!getDoctor(req.params.doctorId)) {
+    res.status(404).json({ error: "Doctor not found", code: "DOCTOR_NOT_FOUND" });
+    return;
+  }
+  if (!(await auditVerification(req, res, action === "approve" ? "doctor.verify" : "doctor.reject", `doctor:${req.params.doctorId}`))) {
     return;
   }
   try {
@@ -180,6 +230,70 @@ adminRouter.patch("/verifications/:doctorId", (req, res) => {
       .status(code === "DOCTOR_NOT_FOUND" ? 404 : 400)
       .json({ error: message, code: code ?? "VERIFICATION_ERROR" });
   }
+  })().catch(next);
+});
+
+/* ------------------------------------------------------------------ */
+/* Pharmacies / laboratories: RNC + habilitación review                */
+/* ------------------------------------------------------------------ */
+
+const FACILITY_ORDER = { pending: 0, rejected: 1, verified: 2, none: 3 } as const;
+
+/** ?status=pending (default) | verified | rejected | all — pending first, then newest. */
+adminRouter.get("/facilities", (req, res) => {
+  const status = String(req.query.status ?? "pending").toLowerCase();
+  const rows = listFacilities()
+    .filter((f) => status === "all" || f.verificationStatus === status)
+    .map(toAdminFacilityRow)
+    .sort((a, b) => {
+      const oa = FACILITY_ORDER[a.verificationStatus as keyof typeof FACILITY_ORDER] ?? 9;
+      const ob = FACILITY_ORDER[b.verificationStatus as keyof typeof FACILITY_ORDER] ?? 9;
+      return oa !== ob ? oa - ob : b.createdAt.localeCompare(a.createdAt);
+    });
+  res.setHeader("Cache-Control", "no-store");
+  res.json(rows);
+});
+
+/** body { action: "approve" | "reject", note? } — reject needs a reason (shown to the facility) and also revokes. */
+adminRouter.patch("/facilities/:id/verification", (req, res, next) => {
+  (async () => {
+    const action = req.body?.action;
+    if (action !== "approve" && action !== "reject") {
+      res.status(400).json({ error: 'action must be "approve" or "reject"', code: "INVALID_ACTION" });
+      return;
+    }
+    const rawNote = typeof req.body?.note === "string" ? req.body.note.trim().replace(/\s+/g, " ") : "";
+    if (rawNote.length > 500) {
+      res.status(400).json({ error: "El motivo debe tener hasta 500 caracteres.", code: "INVALID_NOTE" });
+      return;
+    }
+    if (action === "reject" && !rawNote) {
+      res.status(400).json({ error: "Escribe el motivo del rechazo (lo verá el establecimiento).", code: "NOTE_REQUIRED" });
+      return;
+    }
+    const f = getFacility(String(req.params.id).slice(0, 100));
+    if (!f) {
+      res.status(404).json({ error: "Establecimiento no encontrado.", code: "FACILITY_NOT_FOUND" });
+      return;
+    }
+    if (action === "approve" && !canApproveFacility(f)) {
+      res.status(400).json({
+        error: "Falta el RNC o el número de habilitación de Salud Pública: no se puede aprobar.",
+        code: "MISSING_DOCUMENTS",
+      });
+      return;
+    }
+    if (!(await auditVerification(req, res, action === "approve" ? "facility.verify" : "facility.reject", `facility:${f.id}`))) {
+      return;
+    }
+    setFacilityVerification(f, action, req.auth?.sub ?? "admin", action === "reject" ? rawNote : null);
+    adminAction(
+      `Admin ${action === "approve" ? "verificó" : "rechazó"} ${f.kind === "pharmacy" ? "la farmacia" : "el laboratorio"} ${f.name}`,
+      null,
+      { action: `facility_${action}`, facilityId: f.id, rnc: f.rnc ?? null, licenseNumber: f.licenseNumber ?? null }
+    );
+    res.json(toAdminFacilityRow(f));
+  })().catch(next);
 });
 
 /** "Reportar problema" submissions, newest first. */

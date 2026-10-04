@@ -6,7 +6,7 @@ import { StatusMessage } from "../components/StatusMessage";
 import { profilePathFor, setAccountSession, type AccountRole } from "../auth/accountSession";
 import { useI18n } from "../i18n/context";
 import type { DictKey } from "../i18n/dict";
-import { PHARMACY_PLAN_MONTHLY_AMOUNT_DOP, normalizeCedula, type AccountAuthResponse } from "../utils/emr";
+import { PHARMACY_PLAN_MONTHLY_AMOUNT_DOP, normalizeCedula, normalizeRnc, type AccountAuthResponse } from "../utils/emr";
 
 /** URL ?tipo= values (Spanish, shareable) ↔ account roles. */
 const TIPO_TO_ROLE: Record<string, AccountRole> = { paciente: "patient", farmacia: "pharmacy", laboratorio: "laboratory" };
@@ -89,6 +89,7 @@ function AccountForm({ role, titles, onBack }: { role: AccountRole; titles: { lo
     address: "",
     city: "",
     rnc: "",
+    registroMercantil: "",
     licenseNumber: "",
   });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((prev) => ({ ...prev, [k]: e.target.value }));
@@ -107,6 +108,16 @@ function AccountForm({ role, titles, onBack }: { role: AccountRole; titles: { lo
     if (register && isPatient && !normalizeCedula(f.cedula)) {
       setError(t("cedulaInvalid"));
       return;
+    }
+    if (register && !isPatient) {
+      if (!normalizeRnc(f.rnc)) {
+        setError(t("facilityRncInvalid"));
+        return;
+      }
+      if (!f.licenseNumber.trim()) {
+        setError(t("facilityLicenseRequired"));
+        return;
+      }
     }
     setBusy(true);
     try {
@@ -132,8 +143,9 @@ function AccountForm({ role, titles, onBack }: { role: AccountRole; titles: { lo
             address: f.address,
             city: f.city || undefined,
             phone: f.phone,
-            rnc: f.rnc || undefined,
-            licenseNumber: f.licenseNumber || undefined,
+            rnc: f.rnc,
+            registroMercantil: f.registroMercantil.trim() || undefined,
+            licenseNumber: f.licenseNumber.trim(),
           })
         );
       }
@@ -217,12 +229,27 @@ function AccountForm({ role, titles, onBack }: { role: AccountRole; titles: { lo
             </label>
             <label>
               {t("facilityRnc")}
-              <input inputMode="numeric" maxLength={20} value={f.rnc} onChange={set("rnc")} />
+              <input
+                required
+                inputMode="numeric"
+                placeholder="1-01-12345-6"
+                maxLength={20}
+                value={f.rnc}
+                onChange={set("rnc")}
+                aria-describedby="rnc-hint"
+              />
+              <span id="rnc-hint" className="muted small">{t("facilityRncHint")}</span>
             </label>
             <label>
               {t("facilityLicense")}
-              <input maxLength={60} value={f.licenseNumber} onChange={set("licenseNumber")} />
+              <input required maxLength={60} value={f.licenseNumber} onChange={set("licenseNumber")} aria-describedby="hab-hint" />
+              <span id="hab-hint" className="muted small">{t("facilityLicenseHint")}</span>
             </label>
+            <label>
+              {t("facilityRegistroMercantil")}
+              <input maxLength={40} value={f.registroMercantil} onChange={set("registroMercantil")} />
+            </label>
+            <p className="muted small">{t("facilityReviewNote")}</p>
             <p className="muted small">{t("perLocationNote")}</p>
           </>
         )}

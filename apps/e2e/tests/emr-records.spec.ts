@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import type { Page } from "@playwright/test";
 import { DEMO_PASSWORD, DOCTORS } from "../support/env";
-import { expect, loginDoctorUi, test } from "../support/fixtures";
+import { doctorToken, expect, loginDoctorUi, test } from "../support/fixtures";
 
 /**
  * EMR phase 2: the expediente — color-coded expandable entries (newest first),
@@ -107,9 +107,14 @@ test.describe("Expediente: doctor", () => {
     await page.getByRole("button", { name: "Editar datos médicos" }).click();
     const bio = page.getByRole("form", { name: "Editar datos médicos" });
     await bio.getByLabel("Alergias").fill(`Penicilina, ${allergy}`);
+    const contMed = `Losartán 50 mg ${uniq()}`;
+    await bio.getByLabel("Medicamentos continuos").fill(`Metformina 500 mg, ${contMed}`);
     await bio.getByRole("button", { name: "Guardar datos médicos" }).click();
     await expect(page.getByText("Datos médicos actualizados.")).toBeVisible();
-    await expect(page.locator(".emr-chip--allergy", { hasText: allergy })).toBeVisible();
+    // Phase 3: shown as tags in the patient header.
+    const header = page.locator(".emr-profile");
+    await expect(header.locator(".patient-tag--allergy", { hasText: allergy })).toBeVisible();
+    await expect(header.locator(".patient-tag--medication", { hasText: contMed })).toBeVisible();
     await expect(page.getByText(/Actualizado por Dra. María Fernández/)).toBeVisible();
   });
 });
@@ -136,7 +141,7 @@ test.describe("Expediente: laboratorio", () => {
     const entry = page.locator(".record-item", { hasText: test });
     await expect(entry).toHaveAttribute("data-entry-type", "lab_result");
     await entry.locator(".record-item__head").click();
-    await expect(entry.getByText("Firmado por Lic. Pedro Ruiz, Licencia LAB-0001 — Laboratorio Clínico Duarte")).toBeVisible();
+    await expect(entry.getByText("Firmado por Lic. Pedro Ruiz, Habilitación MISPAS LAB-0001 — Laboratorio Clínico Duarte")).toBeVisible();
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       entry.getByRole("button", { name: /lipidos\.pdf/ }).click(),
@@ -160,6 +165,60 @@ test.describe("Expediente: farmacia", () => {
     expect(new Set(types)).toEqual(new Set(["prescription"]));
     await expect(page.getByRole("button", { name: /Agregar/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Editar datos médicos" })).toHaveCount(0);
+    // Phase 3: allergies + continuous medications as tags in the header.
+    await expect(page.locator(".emr-profile .patient-tag--allergy", { hasText: "Penicilina" })).toBeVisible();
+    await expect(page.locator(".emr-profile .patient-tag--medication").first()).toBeVisible();
+  });
+
+  test("marca una receta como despachada una sola vez; todos ven «Despachada por…»", async ({ page, api }) => {
+    // A fresh receta from the doctor (so the test can run again on the same database).
+    const doc = await doctorToken(api, DOCTORS.maria.email);
+    const auth = { Authorization: `Bearer ${doc}` };
+    const found = await api.post("/patients/lookup", { headers: auth, data: { cedula: PATIENT.cedula } });
+    expect(found.ok()).toBeTruthy();
+    const patientId = (await found.json()).id as string;
+    const drug = `Azitromicina ${uniq()}`;
+    const created = await api.post(`/patients/${patientId}/records`, {
+      headers: auth,
+      data: {
+        type: "prescription",
+        locationId: "loc-1",
+        medications: [
+          { name: drug, concentration: "500 mg", form: "Tableta", dose: "1", frequency: "diaria", duration: "3 días", quantity: "3", instructions: "" },
+        ],
+      },
+    });
+    expect(created.status()).toBe(201);
+    const entryId = (await created.json()).id as string;
+
+    await loginAccount(page, "pharmacy", "farmacia@example.com");
+    await expect(page).toHaveURL(/\/farmacia$/);
+    await searchDemoPatient(page);
+    const rx = page.locator(".record-item", { hasText: drug });
+    await rx.locator(".record-item__head").click();
+    await rx.getByRole("button", { name: "Marcar como despachada" }).click();
+    await expect(rx.getByText(/Solo se puede marcar una vez/)).toBeVisible();
+    await rx.getByRole("button", { name: "Sí, despachada" }).click();
+    await expect(page.getByText("Receta marcada como despachada.")).toBeVisible();
+    await expect(rx.locator(".record-badge--dispensed")).toHaveText("Despachada");
+    await expect(rx.getByTestId("dispensed-line")).toContainText("Despachada por Farmacia Central — Naco");
+    await expect(rx.getByRole("button", { name: "Marcar como despachada" })).toHaveCount(0);
+
+    // A second attempt (e.g. another branch / double click) is refused by the API.
+    const pharm = await api.post("/auth/pharmacy/login", { data: { email: "farmacia@example.com", password: DEMO_PASSWORD } });
+    const ptoken = (await pharm.json()).token as string;
+    const again = await api.post(`/records/${entryId}/fulfill`, { headers: { Authorization: `Bearer ${ptoken}` }, data: {} });
+    expect(again.status()).toBe(409);
+    expect((await again.json()).code).toBe("ALREADY_DISPENSED");
+
+    // The patient sees it too.
+    await page.goto("/");
+    await page.evaluate(() => localStorage.clear());
+    await loginAccount(page, "patient", PATIENT.email);
+    const mine = page.locator(".record-item", { hasText: drug });
+    await expect(mine.locator(".record-badge--dispensed")).toBeVisible();
+    await mine.locator(".record-item__head").click();
+    await expect(mine.getByTestId("dispensed-line")).toContainText("Despachada por Farmacia Central — Naco");
   });
 });
 
@@ -177,7 +236,8 @@ test.describe("Expediente: paciente", () => {
     expect([...dates].sort().reverse()).toEqual(dates);
     await expect(page.getByRole("button", { name: /Agregar/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Editar datos médicos" })).toHaveCount(0);
-    await expect(page.locator(".emr-chip--allergy", { hasText: "Penicilina" })).toBeVisible();
+    await expect(page.locator(".emr-profile .patient-tag--allergy", { hasText: "Penicilina" })).toBeVisible();
+    await expect(page.locator(".emr-profile .patient-tag--medication", { hasText: "Metformina 500 mg" })).toBeVisible();
 
     const rx = page.locator('.record-item[data-entry-type="prescription"]').last();
     await rx.locator(".record-item__head").click();
