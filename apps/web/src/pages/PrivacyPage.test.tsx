@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
+import { PrivacyConsentNote } from "../components/PrivacyConsentNote";
+import { I18nProvider } from "../i18n/context";
+import { PRIVACY_CONTACT_EMAIL, PrivacyPage } from "./PrivacyPage";
+
+const html = renderToStaticMarkup(
+  createElement(MemoryRouter, null, createElement(I18nProvider, null, createElement(PrivacyPage)))
+);
+
+describe("Política de Privacidad (/privacidad)", () => {
+  it("renders the title, effective date and contact email", () => {
+    assert.match(html, /<h1>Política de Privacidad<\/h1>/);
+    assert.match(html, /3 de octubre de 2026/);
+    assert.equal(PRIVACY_CONTACT_EMAIL, "privacidad@doctoresrd.com");
+    assert.ok(html.includes(`mailto:${PRIVACY_CONTACT_EMAIL}`));
+  });
+
+  it("covers Ley 172-13, rights, Google Limited Use and the no-medical-care notice", () => {
+    for (const needle of [
+      "Ley núm. 172-13",
+      "No\n          presta servicios médicos".replace(/\s+/g, " "),
+      "Rectificación",
+      "Cancelación o supresión",
+      "Oposición",
+      "habeas data",
+      "Uso Limitado",
+      "https://developers.google.com/terms/api-services-user-data-policy",
+      "calendar.events",
+      "userinfo.email",
+      "Estados Unidos",
+      "Menores de edad",
+      "localStorage",
+    ]) {
+      assert.ok(html.replace(/\s+/g, " ").includes(needle), `missing: ${needle}`);
+    }
+  });
+
+  it("does not invent a legal entity (RNC / address stay TODO)", () => {
+    assert.doesNotMatch(html, /RNC \d/);
+    assert.doesNotMatch(html, /S\.R\.L\./);
+  });
+
+  it("consent note links to /privacidad", () => {
+    const note = renderToStaticMarkup(
+      createElement(MemoryRouter, null, createElement(I18nProvider, null, createElement(PrivacyConsentNote)))
+    );
+    assert.match(note, /Al continuar aceptas la/);
+    assert.match(note, /href="\/privacidad"/);
+  });
+
+  it("is routed in App and served by the Vercel SPA rewrite", () => {
+    const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+    assert.match(app, /path="privacidad" element={<PrivacyPage \/>}/);
+    const vercel = JSON.parse(readFileSync(new URL("../../vercel.json", import.meta.url), "utf8"));
+    assert.ok(
+      vercel.rewrites.some((r: { source: string; destination: string }) => r.source === "/(.*)" && r.destination === "/index.html")
+    );
+  });
+});

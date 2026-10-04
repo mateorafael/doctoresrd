@@ -118,6 +118,7 @@ function scenarios(doctorId) {
     },
     { name: "doctor-profile", run: async (p) => { await p.goto(`${BASE}/doctors/${doctorId}`); await settle(p); } },
     { name: "booking", run: async (p) => { await p.goto(`${BASE}/doctors/${doctorId}/book`); await settle(p); } },
+    { name: "privacy", run: async (p) => { await p.goto(`${BASE}/privacidad`); await settle(p); } },
     {
       name: "booking-form",
       run: async (p) => {

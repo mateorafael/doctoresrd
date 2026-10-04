@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useI18n } from "../i18n/context";
 import { Logo } from "./Logo";
 import { ReportProblemButton } from "./ReportProblem";
@@ -112,6 +112,10 @@ export function Layout() {
         <p>{t("footerCredit")}</p>
         <p className="site-footer__links">
           <ReportProblemButton />
+          <span aria-hidden> · </span>
+          <Link to="/privacidad" className="site-footer__privacy">
+            {t("privacyPolicy")}
+          </Link>
         </p>
       </footer>
     </div>
