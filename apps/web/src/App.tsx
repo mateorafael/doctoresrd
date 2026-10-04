@@ -9,6 +9,7 @@ import { AdminPage } from "./pages/AdminPage";
 import { DoctorAreaPage } from "./pages/DoctorAreaPage";
 import { DoctorProfilePage } from "./pages/DoctorProfilePage";
 import { HomePage } from "./pages/HomePage";
+import { PrivacyPage } from "./pages/PrivacyPage";
 
 export default function App() {
   return (
@@ -26,6 +27,7 @@ export default function App() {
             <Route path="doctors/:id" element={<DoctorProfilePage />} />
             <Route path="doctors/:id/book" element={<BookingPage />} />
             <Route path="doctor" element={<DoctorAreaPage />} />
+            <Route path="privacidad" element={<PrivacyPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>

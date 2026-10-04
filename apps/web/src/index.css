@@ -3432,3 +3432,44 @@ label,
 .error-fallback__ref code {
   user-select: all;
 }
+
+/* Política de Privacidad (/privacidad) */
+.privacy-page {
+  max-width: 820px;
+  margin: 0 auto;
+}
+.privacy-section h2 {
+  font-size: 1.15rem;
+  margin: 0 0 0.6rem;
+}
+.privacy-section h3 {
+  font-size: 1rem;
+  margin: 1rem 0 0.4rem;
+}
+.privacy-section p,
+.privacy-section li {
+  line-height: 1.55;
+}
+.privacy-section ul {
+  padding-left: 1.25rem;
+  margin: 0.4rem 0 0.6rem;
+}
+.privacy-section li + li {
+  margin-top: 0.35rem;
+}
+.privacy-section code {
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+.privacy-section a {
+  overflow-wrap: anywhere;
+}
+.site-footer__privacy {
+  color: inherit;
+}
+.site-footer__privacy:hover {
+  color: var(--primary);
+}
+.privacy-consent-note {
+  margin: 0;
+}
