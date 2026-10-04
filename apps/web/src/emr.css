@@ -467,14 +467,28 @@
   gap: 0.5rem;
   align-items: center;
 }
+.admin-facility {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .admin-facility__ids {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
   gap: 0.25rem 0.75rem;
   margin: 0.5rem 0;
 }
 .admin-facility__ids dt {
   font-weight: 600;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .admin-facility__ids {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0 0;
+  }
+  .admin-facility__ids dd {
+    margin-bottom: 0.35rem;
+  }
 }
 .admin-facility__ids dd {
   margin: 0;

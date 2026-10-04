@@ -475,15 +475,6 @@ export function AdminPage() {
         <button
           type="button"
           role="tab"
-          aria-selected={tab === "facilities"}
-          className={tab === "facilities" ? "admin-tab is-active" : "admin-tab"}
-          onClick={() => selectTab("facilities")}
-        >
-          {t("adminFacilitiesTab")}
-        </button>
-        <button
-          type="button"
-          role="tab"
           aria-selected={tab === "reports"}
           className={tab === "reports" ? "admin-tab is-active" : "admin-tab"}
           onClick={() => selectTab("reports")}
@@ -507,6 +498,15 @@ export function AdminPage() {
               {eventsSummary.errorsLast24h}
             </span>
           )}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "facilities"}
+          className={tab === "facilities" ? "admin-tab is-active" : "admin-tab"}
+          onClick={() => selectTab("facilities")}
+        >
+          {t("adminFacilitiesTab")}
         </button>
       </div>
 
