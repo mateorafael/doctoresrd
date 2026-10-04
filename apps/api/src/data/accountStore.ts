@@ -448,6 +448,34 @@ export function updatePatientBio(
   return p;
 }
 
+/**
+ * Add / remove one header tag (doctor). Returns false when there was nothing to
+ * do (already there / not there), so the caller can answer 409 / 404.
+ */
+export function applyPatientTagChange(
+  p: PatientRecord,
+  field: "allergies" | "continuousMedications" | "medicalConditions",
+  tag: string,
+  action: "add" | "remove",
+  byName: string,
+  now: Date = new Date()
+): boolean {
+  const list = [...(p[field] ?? [])];
+  const key = tag.trim().toLocaleLowerCase("es");
+  const idx = list.findIndex((x) => x.trim().toLocaleLowerCase("es") === key);
+  if (action === "add") {
+    if (idx >= 0) return false;
+    list.push(tag);
+  } else {
+    if (idx < 0) return false;
+    list.splice(idx, 1);
+  }
+  p[field] = list;
+  p.bioUpdatedAt = now.toISOString();
+  p.bioUpdatedByName = byName;
+  return true;
+}
+
 export function patientCedulaMasked(p: PatientRecord): string {
   return maskCedula(p.cedula);
 }

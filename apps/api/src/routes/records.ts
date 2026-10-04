@@ -4,7 +4,9 @@
  *   GET   /patients/me/record                     patient: own full record (read-only)
  *   GET   /patients/:id/record                    doctor | pharmacy | laboratory
  *   POST  /patients/:id/records                   doctor (any type) | laboratory (lab_result only)
- *   PATCH /patients/:id/bio                       doctor: blood type, conditions, allergies, continuous meds
+ *   PATCH /patients/:id/bio                       doctor: blood type (tags go through /tags)
+ *   POST  /patients/:id/tags                      doctor: add a header tag { category, tag }
+ *   POST  /patients/:id/tags/remove               doctor: remove a header tag { category, tag }
  *   GET   /records/:entryId/pdf                   prescription PDF (whoever may view it)
  *   POST  /records/:entryId/fulfill               pharmacy: mark a prescription "Despachada" (once)
  *   GET   /records/:entryId/attachments/:attId    attachment bytes (whoever may view the entry)
@@ -40,7 +42,10 @@ import {
   isDispensable,
   maskCedula,
   isRecordEntryType,
-  normalizeBioList,
+  PATIENT_TAG_FIELD,
+  isPatientTagCategory,
+  normalizePatientTag,
+  sameTag,
   type AccessLogAction,
   type AccountRole,
   type PatientRecordView,
@@ -51,7 +56,15 @@ import {
   type RecordEntryData,
   type RecordEntryType,
 } from "@doctoresrd/shared";
-import { getFacility, getPatient, toPatientLookup, updatePatientBio, type PatientRecord } from "../data/accountStore";
+import {
+  applyPatientTagChange,
+  getFacility,
+  getPatient,
+  toPatientLookup,
+  updatePatientBio,
+  type PatientRecord,
+} from "../data/accountStore";
+import { getPatientTagHistory } from "../data/patientTagHistory";
 import { getAccessLog } from "../data/accessLog";
 import { getDoctor } from "../data/fake";
 import {
@@ -192,6 +205,7 @@ function visibleTypesFor(role: Role): RecordEntryType[] | "all" {
 async function buildView(role: Role, p: PatientRecord): Promise<PatientRecordView> {
   const visible = visibleTypesFor(role);
   const entries = await getRecordStore().listForPatient(p.id, visible);
+  const tagHistory = await getPatientTagHistory().forPatient(p.id, TAG_HISTORY_LIMIT);
   return {
     patient: toPatientLookup(p),
     entries,
@@ -200,8 +214,12 @@ async function buildView(role: Role, p: PatientRecord): Promise<PatientRecordVie
     canEditBio: canEditMedicalBio(role),
     // The gate (verified + paying) already passed to get here.
     canFulfill: role === "pharmacy",
+    canEditTags: role === "doctor",
+    tagHistory,
   };
 }
+
+const TAG_HISTORY_LIMIT = 200;
 
 async function sendRecord(req: Request, res: Response, patientId: string): Promise<void> {
   if (viewLimited(req, res)) return;
@@ -564,16 +582,16 @@ recordsPatientRouter.patch("/:id/bio", requireRoles("doctor"), (req, res, next) 
       else if (typeof v === "string" && (BLOOD_TYPES as readonly string[]).includes(v)) patch.bloodType = v;
       else return fail(res, bad("INVALID_BLOOD_TYPE", "Tipo de sangre no válido."));
     }
-    for (const k of ["medicalConditions", "allergies", "continuousMedications"] as const) {
-      if (!(k in body)) continue;
-      const list = normalizeBioList(body[k]);
-      if (!list) {
-        return fail(
-          res,
-          bad("INVALID_BIO_LIST", `Máximo ${RECORD_LIMITS.bioItems} elementos de hasta ${RECORD_LIMITS.bioItem} caracteres.`, { field: k })
-        );
-      }
-      patch[k] = list;
+    // Allergies / continuous medications / conditions are header tags: one add or
+    // remove at a time through /tags, each logged and kept in the tag history.
+    const listField = (["medicalConditions", "allergies", "continuousMedications"] as const).find((k) => k in body);
+    if (listField) {
+      return fail(
+        res,
+        bad("USE_TAG_ENDPOINTS", "Las alergias, medicamentos continuos y condiciones se editan con «Editar etiquetas».", {
+          field: listField,
+        })
+      );
     }
     if (!Object.keys(patch).length) return fail(res, bad("NOTHING_TO_UPDATE", "No hay cambios."));
     const p = await resolveAccess(req, res, String(req.params.id).slice(0, 100));
@@ -585,6 +603,59 @@ recordsPatientRouter.patch("/:id/bio", requireRoles("doctor"), (req, res, next) 
     res.json(toPatientLookup(p));
   })().catch(next);
 });
+
+/* ------------------------------------------------------------------ */
+/* Header tags (doctors): one add / remove at a time, logged + history  */
+/* ------------------------------------------------------------------ */
+
+function tagRoute(action: "add" | "remove") {
+  return (req: Request, res: Response, next: (err?: unknown) => void) => {
+    (async () => {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      if (!isPatientTagCategory(body.category)) {
+        return fail(res, bad("INVALID_TAG_CATEGORY", "Elige la categoría: alergia, medicamento continuo o condición."));
+      }
+      const tag = normalizePatientTag(body.tag);
+      if (!tag) {
+        return fail(res, bad("INVALID_TAG", `Escribe la etiqueta (máximo ${RECORD_LIMITS.bioItem} caracteres).`));
+      }
+      const category = body.category;
+      const field = PATIENT_TAG_FIELD[category];
+      const p = await resolveAccess(req, res, String(req.params.id).slice(0, 100));
+      if (!p) return;
+      const current = p[field] ?? [];
+      const existing = current.find((x) => sameTag(x, tag));
+      if (action === "add") {
+        if (existing) return fail(res, { status: 409, code: "TAG_EXISTS", error: "Esa etiqueta ya está en el perfil del paciente." });
+        if (current.length >= RECORD_LIMITS.bioItems) {
+          return fail(res, bad("TOO_MANY_TAGS", `Máximo ${RECORD_LIMITS.bioItems} etiquetas por categoría.`));
+        }
+      } else if (!existing) {
+        return fail(res, { status: 404, code: "TAG_NOT_FOUND", error: "Esa etiqueta ya no está en el perfil del paciente." });
+      }
+      const d = getDoctor(req.auth!.sub)!;
+      // The stored spelling for a removal (case may differ from what was sent).
+      const value = action === "add" ? tag : existing!;
+      const auditAction: AccessLogAction = action === "add" ? "patient.tag_add" : "patient.tag_remove";
+      let change;
+      try {
+        change = await getPatientTagHistory().record(
+          { patientId: p.id, category, tag: value, action, doctorId: d.id, doctorName: d.name },
+          auditInput(req, auditAction, p.id, `patient:${p.id}`)
+        );
+      } catch (err) {
+        log.error({ err: { message: (err as Error)?.message }, actor: `doctor:${d.id}`, action: auditAction }, "tag change not logged; refused");
+        return fail(res, LOG_FAILED);
+      }
+      applyPatientTagChange(p, field, value, action, d.name);
+      res.setHeader("Cache-Control", "no-store");
+      res.status(action === "add" ? 201 : 200).json({ patient: toPatientLookup(p), change });
+    })().catch(next);
+  };
+}
+
+recordsPatientRouter.post("/:id/tags", requireRoles("doctor"), tagRoute("add"));
+recordsPatientRouter.post("/:id/tags/remove", requireRoles("doctor"), tagRoute("remove"));
 
 /* ------------------------------------------------------------------ */
 /* PDF + attachments                                                    */

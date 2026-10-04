@@ -355,6 +355,9 @@ export type AccessLogAction =
   | "prescription.void"
   /** Phase 4: the pharmacy acknowledged a voided-receta alert. */
   | "facility.alert_read"
+  /** Patient header tags (allergy / continuous medication / condition), doctors only. */
+  | "patient.tag_add"
+  | "patient.tag_remove"
   /** Admin verification decisions (patientId null). */
   | "facility.verify"
   | "facility.reject"
@@ -597,6 +600,53 @@ export type PatientRecordView = {
   canEditBio: boolean;
   /** Pharmacy (verified + paying) may mark prescriptions dispensed. */
   canFulfill: boolean;
+  /** Doctors (verified + paying) add / remove the header tags; everyone else: read-only. */
+  canEditTags: boolean;
+  /** Who added / removed which tag, newest first (visible to everyone who sees the record). */
+  tagHistory: PatientTagChange[];
+};
+
+/* ------------------------------------------------------------------ */
+/* Patient header tags (allergies, continuous medications, conditions)  */
+/* ------------------------------------------------------------------ */
+
+export type PatientTagCategory = "allergy" | "medication" | "condition";
+export const PATIENT_TAG_CATEGORIES: readonly PatientTagCategory[] = ["allergy", "medication", "condition"];
+
+/** Patient field holding each tag category. */
+export const PATIENT_TAG_FIELD: Record<PatientTagCategory, "allergies" | "continuousMedications" | "medicalConditions"> = {
+  allergy: "allergies",
+  medication: "continuousMedications",
+  condition: "medicalConditions",
+};
+
+export function isPatientTagCategory(v: unknown): v is PatientTagCategory {
+  return typeof v === "string" && (PATIENT_TAG_CATEGORIES as readonly string[]).includes(v);
+}
+
+/** Trimmed, single-spaced tag text, or null when empty / too long (RECORD_LIMITS.bioItem). */
+export function normalizePatientTag(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const t = raw.replace(/\s+/g, " ").trim();
+  if (!t || t.length > RECORD_LIMITS.bioItem) return null;
+  return t;
+}
+
+/** Case-insensitive match (accents kept: "Sulfas" = "sulfas"). */
+export function sameTag(a: string, b: string): boolean {
+  return a.trim().toLocaleLowerCase("es") === b.trim().toLocaleLowerCase("es");
+}
+
+/** One add / remove of a header tag, by a doctor (append-only history). */
+export type PatientTagChange = {
+  id: string;
+  patientId: string;
+  category: PatientTagCategory;
+  tag: string;
+  action: "add" | "remove";
+  doctorId: string;
+  doctorName: string;
+  createdAt: string;
 };
 
 /**

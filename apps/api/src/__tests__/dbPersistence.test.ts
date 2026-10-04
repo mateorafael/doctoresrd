@@ -439,6 +439,41 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
     }
   });
 
+  it("patient tags: history + access log rows are written together and are append-only", async () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { PrismaClient } = require("@prisma/client") as typeof import("@prisma/client");
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { PrismaPatientTagHistoryRepository } = require("../data/patientTagHistory") as typeof import("../data/patientTagHistory");
+    const prisma = new PrismaClient({ datasourceUrl: DB_URL });
+    try {
+      const repo = new PrismaPatientTagHistoryRepository(prisma as never);
+      const patientId = `pat-tags-${Date.now().toString(36)}`;
+      const audit = (action: "patient.tag_add" | "patient.tag_remove") => ({
+        actorType: "doctor" as const,
+        actorId: "doc-db",
+        patientId,
+        action,
+        entity: `patient:${patientId}`,
+      });
+      const base = { patientId, category: "allergy" as const, tag: "Sulfas", doctorId: "doc-db", doctorName: "Dra. DB" };
+      await repo.record({ ...base, action: "add", now: new Date(Date.now() - 1000) }, audit("patient.tag_add"));
+      await repo.record({ ...base, action: "remove" }, audit("patient.tag_remove"));
+      const rows = await repo.forPatient(patientId, 10);
+      assert.deepEqual(rows.map((r) => `${r.action}:${r.tag}:${r.doctorName}`), ["remove:Sulfas:Dra. DB", "add:Sulfas:Dra. DB"]);
+      const logs = await prisma.accessLog.findMany({ where: { patientId }, orderBy: { createdAt: "asc" } });
+      assert.deepEqual(logs.map((l) => l.action), ["patient.tag_add", "patient.tag_remove"]);
+      await assert.rejects(prisma.patientTagChange.deleteMany({ where: { patientId } }), /append-only/);
+      await assert.rejects(prisma.patientTagChange.updateMany({ where: { patientId }, data: { tag: "x" } }), /append-only/);
+      // A failing history insert rolls back the access-log row too (same transaction).
+      await assert.rejects(
+        repo.record({ ...base, action: "add", category: "allergy", tag: "x".repeat(10), doctorName: null as unknown as string }, audit("patient.tag_add"))
+      );
+      assert.equal(await prisma.accessLog.count({ where: { patientId } }), 2);
+    } finally {
+      await prisma.$disconnect();
+    }
+  });
+
   it("answers 503 SERVICE_STARTING until the stores are loaded", async () => {
     // Covered implicitly by startApi() waiting for ok=true; here: /health shape.
     if (!child) await startApi();

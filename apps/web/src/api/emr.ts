@@ -4,6 +4,8 @@ import type {
   AccountAuthResponse,
   AdminFacilityRow,
   FacilityAlert,
+  PatientTagCategory,
+  PatientTagChange,
   FacilityBillingStatus,
   FacilityKind,
   FacilitySelf,
@@ -40,12 +42,12 @@ export type NewRecordEntryBody = {
   attachments?: Array<{ fileName: string; dataBase64: string }>;
 };
 
+/** PATCH /patients/:id/bio — blood type only (tags go through add/removePatientTag). */
 export type MedicalBioPatch = {
   bloodType?: string | null;
-  medicalConditions?: string[];
-  allergies?: string[];
-  continuousMedications?: string[];
 };
+
+export type PatientTagResult = { patient: PatientLookupResult; change: PatientTagChange };
 
 /** PATCH /facilities/me — changing rnc / registroMercantil / licenseNumber sends the account back to review. */
 export type FacilityPatch = {
@@ -140,6 +142,11 @@ export const emrApi = {
       { method: "PATCH", body: JSON.stringify(body) },
       token
     ),
+  /** Doctors: add / remove one header tag (logged; kept in the tag history). */
+  addPatientTag: (token: string, patientId: string, category: PatientTagCategory, tag: string) =>
+    request<PatientTagResult>(`/patients/${encodeURIComponent(patientId)}/tags`, post({ category, tag }), token),
+  removePatientTag: (token: string, patientId: string, category: PatientTagCategory, tag: string) =>
+    request<PatientTagResult>(`/patients/${encodeURIComponent(patientId)}/tags/remove`, post({ category, tag }), token),
   prescriptionPdf: (token: string, entryId: string) => requestBlob(`/records/${encodeURIComponent(entryId)}/pdf`, token),
   /** Phase 3: pharmacy marks a prescription dispensed (once; 409 if already). */
   fulfillPrescription: (token: string, entryId: string) =>

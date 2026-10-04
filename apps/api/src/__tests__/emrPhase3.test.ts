@@ -314,15 +314,12 @@ describe("patient tags: allergies, continuous medications, conditions", () => {
   it("doctor edits continuous meds; pharmacy sees allergies + meds; patient can't edit them", async () => {
     const doc = doctorToken();
     await lookupStatus(doc);
-    let r = await call("/patients/pat-1/bio", {
-      method: "PATCH",
-      token: doc,
-      json: { continuousMedications: ["Metformina 500 mg", " Losartán 50 mg ", "metformina 500 mg"] },
-    });
-    assert.equal(r.status, 200, JSON.stringify(r.body));
-    assert.deepEqual(r.body.continuousMedications, ["Metformina 500 mg", "Losartán 50 mg"]);
-    r = await call("/patients/pat-1/bio", { method: "PATCH", token: doc, json: { continuousMedications: [42] } });
-    assert.equal(r.body.code, "INVALID_BIO_LIST");
+    // Tags are added one at a time through /tags (PATCH /bio no longer edits the lists).
+    let r = await call("/patients/pat-1/tags", { token: doc, json: { category: "medication", tag: " Losartán 50 mg " } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.deepEqual(r.body.patient.continuousMedications, ["Metformina 500 mg", "Losartán 50 mg"]);
+    r = await call("/patients/pat-1/tags", { token: doc, json: { category: "medication", tag: "metformina 500 mg" } });
+    assert.equal(r.body.code, "TAG_EXISTS");
 
     const ph = await login("pharmacy", DEMO_PHARMACY_EMAIL);
     await lookupStatus(ph);

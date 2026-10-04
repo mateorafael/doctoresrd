@@ -567,17 +567,16 @@ describe("doctor: entries, prescriptions, amendments, bio", () => {
     await lookup(token);
     r = await call("/patients/pat-1/bio", { token, method: "PATCH", json: { bloodType: "Z+" } });
     assert.equal(r.body.code, "INVALID_BLOOD_TYPE");
-    r = await call("/patients/pat-1/bio", {
-      token,
-      method: "PATCH",
-      json: { bloodType: "A-", medicalConditions: "Hipertensión, Prediabetes", allergies: ["Penicilina", "Sulfa"] },
-    });
+    r = await call("/patients/pat-1/bio", { token, method: "PATCH", json: { bloodType: "A-" } });
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.equal(r.body.bloodType, "A-");
-    assert.deepEqual(r.body.medicalConditions, ["Hipertensión", "Prediabetes"]);
-    assert.deepEqual(r.body.allergies, ["Penicilina", "Sulfa"]);
     assert.equal(r.body.bioUpdatedByName, "Dra. María Fernández");
     assert.equal(accessLog.all().at(-1)!.action, "patient.bio_update");
+    // Lists are header tags now (one add / remove at a time, see patientTags.test.ts).
+    r = await call("/patients/pat-1/tags", { token, json: { category: "allergy", tag: "Sulfa" } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.deepEqual(r.body.patient.allergies, ["Penicilina", "Sulfa"]);
+    assert.equal(accessLog.all().at(-1)!.action, "patient.tag_add");
     const pt = await login("patient", DEMO_PATIENT_EMAIL);
     const me = await call("/patients/me", { token: pt });
     assert.deepEqual(me.body.allergies, ["Penicilina", "Sulfa"]);
