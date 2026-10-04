@@ -49,12 +49,15 @@ export const passwordResetLimiter = rateLimitByIp({ limit: 10, windowMs: 60 * 60
 const LOCKED_MESSAGE =
   "Demasiados intentos fallidos. Por seguridad, espera unos minutos antes de intentar de nuevo.";
 
-function accountKey(kind: "doctor" | "admin", user: string): string {
+/** Login kinds sharing the lockout (EMR phase 1 adds patient / pharmacy / laboratory). */
+export type LoginKind = "doctor" | "admin" | "patient" | "pharmacy" | "laboratory";
+
+export function accountKey(kind: LoginKind, user: string): string {
   return createHash("sha256").update(`${kind}:${user.trim().toLowerCase()}`).digest("hex");
 }
 
 /** 429 (and true) when this IP or this account is over its failed-login quota. */
-function loginBlocked(req: import("express").Request, res: import("express").Response, acct: string): boolean {
+export function loginBlocked(req: import("express").Request, res: import("express").Response, acct: string): boolean {
   const ip = clientKey(req);
   const wait = Math.max(
     loginIpFailLimiter.isLimited(ip) ? loginIpFailLimiter.retryAfterSeconds(ip) : 0,
@@ -67,7 +70,7 @@ function loginBlocked(req: import("express").Request, res: import("express").Res
   return false;
 }
 
-function noteLoginFailure(req: import("express").Request, acct: string): void {
+export function noteLoginFailure(req: import("express").Request, acct: string): void {
   loginIpFailLimiter.record(clientKey(req));
   loginAccountFailLimiter.record(acct);
 }
@@ -83,12 +86,12 @@ const suppressedNoted = new Set<string>();
 
 export function recordLoginFailed(
   req: import("express").Request,
-  kind: "doctor" | "admin",
+  kind: LoginKind,
   user: string,
   reason: string
 ): void {
   const ipHash = hashClientIp(getClientIp(req));
-  const masked = kind === "doctor" ? maskEmail(user) : `${user.slice(0, 2)}***`;
+  const masked = kind === "admin" ? `${user.slice(0, 2)}***` : maskEmail(user);
   if (loginFailEventLimiter.isLimited(ipHash)) {
     if (!suppressedNoted.has(ipHash)) {
       suppressedNoted.add(ipHash);
@@ -107,10 +110,18 @@ export function recordLoginFailed(
     summary:
       kind === "admin"
         ? `Intento fallido de inicio de sesión de administrador (${masked})`
-        : `Intento fallido de inicio de sesión de médico (${masked})`,
+        : `Intento fallido de inicio de sesión de ${LOGIN_KIND_ES[kind]} (${masked})`,
     details: { kind, user: masked, reason, ipHash: ipHash.slice(0, 12) },
   });
 }
+
+const LOGIN_KIND_ES: Record<LoginKind, string> = {
+  doctor: "médico",
+  admin: "administrador",
+  patient: "paciente",
+  pharmacy: "farmacia",
+  laboratory: "laboratorio",
+};
 
 export function resetLoginFailEventsForTests(): void {
   loginFailEventLimiter.reset();
@@ -119,7 +130,7 @@ export function resetLoginFailEventsForTests(): void {
 
 export const authRouter = Router();
 
-const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,63}$/;
+export const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,63}$/;
 
 authRouter.post("/doctor/register", registerLimiter, async (req, res) => {
   const { email, password, name } = req.body ?? {};

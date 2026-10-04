@@ -23,6 +23,9 @@ import {
   PLAN_STRIPE_LOOKUP_KEYS,
   PLAN_YEARLY_DISCOUNT_PERCENT,
   isPlanInterval,
+  FACILITY_PLAN_STRIPE_LOOKUP_KEYS,
+  LAB_PLAN_MONTHLY_AMOUNT_DOP_DEFAULT,
+  PHARMACY_PLAN_MONTHLY_AMOUNT_DOP,
   type PlanInterval,
 } from "@doctoresrd/shared";
 import { getDoctor, isPubliclyListedAt, specialties } from "../data/fake";
@@ -56,6 +59,7 @@ import {
   type StripeSubscriptionLike,
 } from "./subscriptionLifecycle";
 import { moduleLogger } from "../observability/logger";
+import { applyFacilityStripeEvent, facilityForStripeEvent } from "./facilityBilling";
 
 const log = moduleLogger("billing");
 
@@ -449,7 +453,15 @@ export function buildBoostCheckoutParams(
 }
 
 /** What each Stripe Price must be (see README "Stripe live mode"). */
-export type PriceKind = PlanInterval | "boost";
+export type PriceKind = PlanInterval | "boost" | "pharmacy_monthly" | "lab_monthly";
+
+/** EMR phase 1: facility plan prices (env-overridable; read at startup). */
+function facilityAmountAtStartup(name: string, fallback: number): number {
+  const n = Number(process.env[name]?.trim());
+  return Number.isInteger(n) && n > 0 && n < 1_000_000 ? n : fallback;
+}
+const PHARMACY_AMOUNT_AT_STARTUP = facilityAmountAtStartup("PHARMACY_PLAN_MONTHLY_AMOUNT_DOP", PHARMACY_PLAN_MONTHLY_AMOUNT_DOP);
+const LAB_AMOUNT_AT_STARTUP = facilityAmountAtStartup("LAB_PLAN_MONTHLY_AMOUNT_DOP", LAB_PLAN_MONTHLY_AMOUNT_DOP_DEFAULT);
 
 export const STRIPE_PRICE_SPECS: Record<
   PriceKind,
@@ -481,6 +493,24 @@ export const STRIPE_PRICE_SPECS: Record<
     unitAmountCentavos: BOOST_AMOUNT_DOP * 100,
     interval: null,
     productName: "Impulso DoctoresRD — 3 días (pago único)",
+  },
+  pharmacy_monthly: {
+    envVar: "STRIPE_PRICE_PHARMACY_MONTHLY",
+    // Amount in the key: a price change creates a new Price instead of reusing the old one.
+    lookupKey:
+      PHARMACY_AMOUNT_AT_STARTUP === PHARMACY_PLAN_MONTHLY_AMOUNT_DOP
+        ? FACILITY_PLAN_STRIPE_LOOKUP_KEYS.pharmacy
+        : `pharmacy_plan_monthly_dop_${PHARMACY_AMOUNT_AT_STARTUP}`,
+    unitAmountCentavos: PHARMACY_AMOUNT_AT_STARTUP * 100,
+    interval: "month",
+    productName: "Plan Farmacia DoctoresRD (mensual, por sucursal)",
+  },
+  lab_monthly: {
+    envVar: "STRIPE_PRICE_LAB_MONTHLY",
+    lookupKey: `${FACILITY_PLAN_STRIPE_LOOKUP_KEYS.laboratory}_${LAB_AMOUNT_AT_STARTUP}`,
+    unitAmountCentavos: LAB_AMOUNT_AT_STARTUP * 100,
+    interval: "month",
+    productName: "Plan Laboratorio DoctoresRD (mensual, por sucursal)",
   },
 };
 
@@ -1047,7 +1077,11 @@ export async function handleStripeWebhook(
     payload: { type: event.type },
   });
 
-  if (event.type === "checkout.session.completed") {
+  // EMR phase 1: pharmacy / lab subscriptions have their own (small) handler.
+  const facility = facilityForStripeEvent(event.type, event.data.object);
+  if (facility) {
+    applyFacilityStripeEvent(event.type, event.data.object, facility);
+  } else if (event.type === "checkout.session.completed") {
     await applyCheckoutCompleted(event.data.object as CheckoutSessionLike);
   } else if (event.type === "invoice.paid") {
     applyInvoicePaid(event.data.object as InvoiceLike);

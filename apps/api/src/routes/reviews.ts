@@ -8,7 +8,8 @@ import {
   recountApprovedRatings,
   reviews,
 } from "../data/fake";
-import { tryGetDoctorAuth } from "../middleware/auth";
+import { tryGetAuth } from "../middleware/auth";
+import { getPatient } from "../data/accountStore";
 import {
   getClientIp,
   getOptionalFingerprint,
@@ -30,7 +31,18 @@ export const reviewLimiter = rateLimitByIp({
 });
 
 reviewsRouter.post("/", reviewLimiter, (req, res) => {
-  const doctorAuth = tryGetDoctorAuth(req);
+  // EMR phase 1: a logged-in patient's review is linked to their account
+  // (patientId, never public). Anonymous reviews keep working as before.
+  const auth = tryGetAuth(req);
+  const doctorAuth = auth?.role === "doctor" ? auth : null;
+  const patient = auth?.role === "patient" ? getPatient(auth.sub) : undefined;
+  if (auth && (auth.role === "pharmacy" || auth.role === "laboratory")) {
+    res.status(403).json({
+      error: "Las farmacias y laboratorios no pueden dejar reseñas. Inicia sesión como paciente.",
+      code: "ACCOUNT_CANNOT_REVIEW",
+    });
+    return;
+  }
   if (doctorAuth) {
     res.status(403).json({
       error:
@@ -40,8 +52,10 @@ reviewsRouter.post("/", reviewLimiter, (req, res) => {
     return;
   }
 
-  const { doctorId, stars, comment, patientDisplayName, bookingId, tags } =
-    req.body ?? {};
+  const { doctorId, stars, comment, bookingId, tags } = req.body ?? {};
+  // Logged-in patients may omit the display name: their first name is used.
+  const patientDisplayName =
+    req.body?.patientDisplayName || (patient ? patient.name.trim().split(/\s+/)[0] : undefined);
 
   if (!doctorId || !comment || !patientDisplayName) {
     res.status(400).json({
@@ -99,6 +113,7 @@ reviewsRouter.post("/", reviewLimiter, (req, res) => {
     comment: String(comment),
     patientDisplayName: String(patientDisplayName),
     bookingId: bookingId ? String(bookingId) : undefined,
+    ...(patient ? { patientId: patient.id } : {}),
     createdAt: new Date().toISOString(),
     tags: cleanTags,
     status: "pending",

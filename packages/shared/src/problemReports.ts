@@ -57,7 +57,7 @@ export type ProblemReport = ProblemReportInput & {
   id: string;
   /** Logged-in user at submit time (from the Bearer token, never the body). */
   userId?: string;
-  userRole?: "doctor" | "admin";
+  userRole?: "doctor" | "admin" | "patient" | "pharmacy" | "laboratory";
   resolved: boolean;
   resolvedAt?: string | null;
   createdAt: string;

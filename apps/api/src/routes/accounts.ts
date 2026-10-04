@@ -1,0 +1,466 @@
+/**
+ * EMR phase 1 — patient, pharmacy and laboratory accounts.
+ *
+ *   POST /auth/patient/register | login | password-reset
+ *   POST /auth/:kind/register | login | password-reset      (kind = pharmacy | laboratory)
+ *   GET/PATCH /patients/me, POST /patients/me/photo          (patient only)
+ *   GET/PATCH /facilities/me, POST /facilities/me/photo,
+ *   GET /facilities/me/billing, POST /facilities/me/billing/checkout | cancel
+ *
+ * Doctor auth (routes/auth.ts) is untouched; the same lockout, password policy
+ * and reset-token rules are reused here.
+ */
+import bcrypt from "bcryptjs";
+import { Router, type Request, type Response } from "express";
+import { getPrimaryFrontendUrl } from "../config/origins";
+import {
+  checkPasswordPolicy,
+  isFacilityKind,
+  normalizeCedula,
+  parseBirthDate,
+  type AccountAuthResponse,
+  type FacilityKind,
+} from "@doctoresrd/shared";
+import {
+  consumeAccountPasswordReset,
+  findFacilityByEmail,
+  findPatientByEmail,
+  getFacility,
+  getPatient,
+  registerFacility,
+  registerPatient,
+  toFacilitySelf,
+  toPatientSelf,
+  type FacilityRecord,
+  type PatientRecord,
+} from "../data/accountStore";
+import { verifyPassword } from "../data/authStore";
+import { requireFacilityAuth, requirePatientAuth, signToken } from "../middleware/auth";
+import { recordEvent } from "../observability/events";
+import { maskEmail } from "../observability/redact";
+import { MAX_MEDIA_BYTES, getMediaStore, publicApiBase, sniffImageMime } from "../services/media";
+import {
+  fakeFacilityCancel,
+  getFacilityBillingStatus,
+  startFacilityCheckout,
+} from "../services/facilityBilling";
+import { getBillingMode } from "../services/billing";
+import { safeReturnUrl } from "./billing";
+import {
+  EMAIL_RE,
+  accountKey,
+  loginBlocked,
+  noteLoginFailure,
+  passwordResetLimiter,
+  recordLoginFailed,
+  registerLimiter,
+} from "./auth";
+
+export const accountAuthRouter = Router();
+export const patientsRouter = Router();
+export const facilitiesRouter = Router();
+
+/** Spends the same bcrypt time when the account doesn't exist (no user enumeration by timing). */
+const DUMMY_HASH = bcrypt.hashSync("doctoresrd-no-such-account", 10);
+
+function str(v: unknown, max: number): string | null {
+  if (typeof v !== "string") return null;
+  const t = v.trim();
+  return t && t.length <= max ? t : null;
+}
+
+function optionalStr(v: unknown, max: number): string | null | "invalid" {
+  if (v === undefined || v === null || v === "") return null;
+  if (typeof v !== "string") return "invalid";
+  const t = v.trim();
+  if (!t) return null;
+  return t.length <= max ? t : "invalid";
+}
+
+const PHONE_RE = /^[+\d][\d\s().-]{6,24}$/;
+const RNC_RE = /^\d{9}$|^\d{11}$/;
+
+function bad(res: Response, code: string, error: string): void {
+  res.status(400).json({ error, code });
+}
+
+function validateEmailPassword(res: Response, email: unknown, password: unknown): email is string {
+  if (typeof email !== "string" || typeof password !== "string" || !email || !password) {
+    bad(res, "MISSING_FIELDS", "Correo y contraseña son obligatorios.");
+    return false;
+  }
+  if (email.length > 254 || !EMAIL_RE.test(email.trim())) {
+    bad(res, "INVALID_EMAIL", "El correo no es válido.");
+    return false;
+  }
+  const policy = checkPasswordPolicy(password, email);
+  if (!policy.ok) {
+    res.status(400).json({ error: policy.message, code: "WEAK_PASSWORD", reason: policy.code });
+    return false;
+  }
+  return true;
+}
+
+function patientAuthBody(p: PatientRecord): AccountAuthResponse {
+  return { token: signToken({ sub: p.id, role: "patient", email: p.email }), role: "patient", patient: toPatientSelf(p) };
+}
+
+function facilityAuthBody(f: FacilityRecord): AccountAuthResponse {
+  return { token: signToken({ sub: f.id, role: f.kind, email: f.email }), role: f.kind, facility: toFacilitySelf(f) };
+}
+
+/* ------------------------------------------------------------------ */
+/* Patients: sign-up / login / reset                                    */
+/* ------------------------------------------------------------------ */
+
+accountAuthRouter.post("/patient/register", registerLimiter, async (req, res) => {
+  const b = req.body ?? {};
+  if (!validateEmailPassword(res, b.email, b.password)) return;
+  const name = str(b.name, 120);
+  if (!name) return bad(res, "INVALID_NAME", "Escribe tu nombre completo (máximo 120 caracteres).");
+  const cedula = normalizeCedula(b.cedula);
+  if (!cedula) return bad(res, "INVALID_CEDULA", "La cédula debe tener 11 dígitos (formato ###-#######-#).");
+  const phone = optionalStr(b.phone, 25);
+  if (phone === "invalid" || (phone && !PHONE_RE.test(phone))) return bad(res, "INVALID_PHONE", "El teléfono no es válido.");
+  const birthDate = parseBirthDate(b.birthDate);
+  if (birthDate === "invalid") return bad(res, "INVALID_BIRTH_DATE", "La fecha de nacimiento no es válida.");
+  try {
+    const p = await registerPatient({ email: b.email, cedula, password: b.password, name, phone, birthDate });
+    res.status(201).json(patientAuthBody(p));
+  } catch (err) {
+    const code = (err as { code?: string }).code;
+    if (code === "EMAIL_TAKEN") {
+      res.status(409).json({ error: "Ya existe una cuenta de paciente con ese correo.", code });
+      return;
+    }
+    if (code === "CEDULA_TAKEN") {
+      res.status(409).json({ error: "Ya existe una cuenta con esa cédula. Inicia sesión o pide ayuda en Reportar problema.", code });
+      return;
+    }
+    throw err;
+  }
+});
+
+accountAuthRouter.post("/patient/login", async (req, res) => {
+  const { email, password } = req.body ?? {};
+  if (typeof email !== "string" || typeof password !== "string" || !email || !password) {
+    return bad(res, "MISSING_FIELDS", "Correo y contraseña son obligatorios.");
+  }
+  const acct = accountKey("patient", email);
+  if (loginBlocked(req, res, acct)) return;
+  const p = findPatientByEmail(email);
+  const ok = await verifyPassword(password.slice(0, 256), p?.passwordHash || DUMMY_HASH);
+  if (!p || !ok || !p.active) {
+    noteLoginFailure(req, acct);
+    recordLoginFailed(req, "patient", email, p ? "wrong_password" : "unknown_email");
+    res.status(401).json({ error: "Correo o contraseña incorrectos.", code: "INVALID_CREDENTIALS" });
+    return;
+  }
+  res.json(patientAuthBody(p));
+});
+
+async function handleAccountReset(req: Request, res: Response, accountType: "patient" | "facility"): Promise<void> {
+  const token = typeof req.body?.token === "string" ? req.body.token.trim() : "";
+  const password = req.body?.password;
+  if (!token || token.length > 200 || typeof password !== "string") {
+    return bad(res, "MISSING_FIELDS", "token and password are required");
+  }
+  const policy = checkPasswordPolicy(password);
+  if (!policy.ok) {
+    res.status(400).json({ error: policy.message, code: "WEAK_PASSWORD", reason: policy.code });
+    return;
+  }
+  try {
+    const id = await consumeAccountPasswordReset(accountType, token, password);
+    recordEvent({
+      type: "auth.password_reset",
+      summary: `Una cuenta de ${accountType === "patient" ? "paciente" : "farmacia/laboratorio"} restableció su contraseña`,
+      details: { accountType, accountId: id },
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    if ((err as { code?: string }).code === "INVALID_RESET_TOKEN") {
+      res.status(400).json({
+        error: "El enlace para restablecer la contraseña no es válido o ya expiró. Pide uno nuevo.",
+        code: "INVALID_RESET_TOKEN",
+      });
+      return;
+    }
+    throw err;
+  }
+}
+
+accountAuthRouter.post("/patient/password-reset", passwordResetLimiter, (req, res, next) => {
+  handleAccountReset(req, res, "patient").catch(next);
+});
+
+/* ------------------------------------------------------------------ */
+/* Pharmacies / laboratories: sign-up / login / reset                   */
+/* ------------------------------------------------------------------ */
+
+function kindParam(req: Request, res: Response): FacilityKind | null {
+  const k = req.params.kind;
+  if (!isFacilityKind(k)) {
+    res.status(404).json({ error: "Not found", code: "NOT_FOUND" });
+    return null;
+  }
+  return k;
+}
+
+accountAuthRouter.post("/:kind(pharmacy|laboratory)/register", registerLimiter, async (req, res) => {
+  const kind = kindParam(req, res);
+  if (!kind) return;
+  const b = req.body ?? {};
+  if (!validateEmailPassword(res, b.email, b.password)) return;
+  const name = str(b.name, 120);
+  if (!name) return bad(res, "INVALID_NAME", "Escribe el nombre de la sucursal (máximo 120 caracteres).");
+  const address = str(b.address, 300);
+  if (!address) return bad(res, "INVALID_ADDRESS", "Escribe la dirección de la sucursal.");
+  const phone = str(b.phone, 25);
+  if (!phone || !PHONE_RE.test(phone)) return bad(res, "INVALID_PHONE", "Escribe un teléfono válido.");
+  const city = optionalStr(b.city, 120);
+  if (city === "invalid") return bad(res, "INVALID_CITY", "La ciudad o sector no es válido.");
+  const rncRaw = optionalStr(b.rnc, 20);
+  const rnc = rncRaw && rncRaw !== "invalid" ? rncRaw.replace(/\D/g, "") : rncRaw;
+  if (rnc === "invalid" || (rnc && !RNC_RE.test(rnc))) return bad(res, "INVALID_RNC", "El RNC debe tener 9 dígitos (u 11 si es una cédula).");
+  const licenseNumber = optionalStr(b.licenseNumber, 60);
+  if (licenseNumber === "invalid") return bad(res, "INVALID_LICENSE", "El número de licencia no es válido.");
+  try {
+    const f = await registerFacility({ kind, email: b.email, password: b.password, name, address, city, phone, rnc, licenseNumber });
+    res.status(201).json(facilityAuthBody(f));
+  } catch (err) {
+    if ((err as { code?: string }).code === "EMAIL_TAKEN") {
+      res.status(409).json({
+        error: `Ya existe una cuenta de ${kind === "pharmacy" ? "farmacia" : "laboratorio"} con ese correo. Cada sucursal necesita su propio correo.`,
+        code: "EMAIL_TAKEN",
+      });
+      return;
+    }
+    throw err;
+  }
+});
+
+accountAuthRouter.post("/:kind(pharmacy|laboratory)/login", async (req, res) => {
+  const kind = kindParam(req, res);
+  if (!kind) return;
+  const { email, password } = req.body ?? {};
+  if (typeof email !== "string" || typeof password !== "string" || !email || !password) {
+    return bad(res, "MISSING_FIELDS", "Correo y contraseña son obligatorios.");
+  }
+  const acct = accountKey(kind, email);
+  if (loginBlocked(req, res, acct)) return;
+  const f = findFacilityByEmail(kind, email);
+  const ok = await verifyPassword(password.slice(0, 256), f?.passwordHash || DUMMY_HASH);
+  if (!f || !ok || !f.active) {
+    noteLoginFailure(req, acct);
+    recordLoginFailed(req, kind, email, f ? "wrong_password" : "unknown_email");
+    res.status(401).json({ error: "Correo o contraseña incorrectos.", code: "INVALID_CREDENTIALS" });
+    return;
+  }
+  res.json(facilityAuthBody(f));
+});
+
+accountAuthRouter.post("/:kind(pharmacy|laboratory)/password-reset", passwordResetLimiter, (req, res, next) => {
+  handleAccountReset(req, res, "facility").catch(next);
+});
+
+/* ------------------------------------------------------------------ */
+/* Photo upload (shared)                                                */
+/* ------------------------------------------------------------------ */
+
+async function savePhoto(
+  req: Request,
+  res: Response,
+  ownerType: "patient" | "facility",
+  ownerId: string
+): Promise<string | null> {
+  const { dataBase64 } = req.body ?? {};
+  if (!dataBase64 || typeof dataBase64 !== "string") {
+    bad(res, "PHOTO_REQUIRED", "Debes subir una foto");
+    return null;
+  }
+  const buf = Buffer.from(String(dataBase64).replace(/^data:[^;]+;base64,/, ""), "base64");
+  if (!buf.length || buf.length > MAX_MEDIA_BYTES) {
+    bad(res, "PHOTO_TOO_LARGE", "Foto inválida o mayor de 5 MB");
+    return null;
+  }
+  const sniffed = sniffImageMime(buf);
+  if (!sniffed) {
+    bad(res, "UNSUPPORTED_IMAGE_TYPE", "Formato de imagen no permitido: sube una foto JPG, PNG o WebP.");
+    return null;
+  }
+  const saved = await getMediaStore().save({
+    doctorId: ownerId,
+    ownerType,
+    kind: "photo",
+    mimeType: sniffed,
+    data: buf,
+    baseUrl: publicApiBase(req),
+  });
+  return saved.url;
+}
+
+/* ------------------------------------------------------------------ */
+/* /patients/me                                                         */
+/* ------------------------------------------------------------------ */
+
+function currentPatient(req: Request, res: Response): PatientRecord | null {
+  const p = getPatient(req.auth!.sub);
+  if (!p || !p.active) {
+    res.status(401).json({ error: "Tu sesión ya no es válida. Inicia sesión de nuevo.", code: "UNAUTHORIZED" });
+    return null;
+  }
+  return p;
+}
+
+patientsRouter.get("/me", requirePatientAuth, (req, res) => {
+  const p = currentPatient(req, res);
+  if (p) res.json(toPatientSelf(p));
+});
+
+/**
+ * Patients may change their contact phone (and photo, below). Name, cédula, birth
+ * date and the medical bio are identity / clinical data: support or a doctor
+ * changes those (phase 2).
+ */
+patientsRouter.patch("/me", requirePatientAuth, (req, res) => {
+  const p = currentPatient(req, res);
+  if (!p) return;
+  const b = req.body ?? {};
+  const forbidden = ["name", "cedula", "email", "birthDate", "bloodType", "medicalConditions"].filter((k) => k in b);
+  if (forbidden.length) {
+    res.status(403).json({
+      error: "Solo puedes cambiar tu foto y tu teléfono. Para corregir otros datos, usa Reportar problema.",
+      code: "FIELD_NOT_EDITABLE",
+      fields: forbidden,
+    });
+    return;
+  }
+  if ("phone" in b) {
+    const phone = optionalStr(b.phone, 25);
+    if (phone === "invalid" || (phone && !PHONE_RE.test(phone))) return bad(res, "INVALID_PHONE", "El teléfono no es válido.");
+    p.phone = phone;
+  }
+  res.json(toPatientSelf(p));
+});
+
+patientsRouter.post("/me/photo", requirePatientAuth, (req, res, next) => {
+  (async () => {
+    const p = currentPatient(req, res);
+    if (!p) return;
+    const url = await savePhoto(req, res, "patient", p.id);
+    if (!url) return;
+    p.photoUrl = url;
+    res.json({ photoUrl: url });
+  })().catch(next);
+});
+
+/* ------------------------------------------------------------------ */
+/* /facilities/me                                                       */
+/* ------------------------------------------------------------------ */
+
+function currentFacility(req: Request, res: Response): FacilityRecord | null {
+  const f = getFacility(req.auth!.sub);
+  if (!f || !f.active || f.kind !== req.auth!.role) {
+    res.status(401).json({ error: "Tu sesión ya no es válida. Inicia sesión de nuevo.", code: "UNAUTHORIZED" });
+    return null;
+  }
+  return f;
+}
+
+facilitiesRouter.get("/me", requireFacilityAuth, (req, res) => {
+  const f = currentFacility(req, res);
+  if (f) res.json({ ...toFacilitySelf(f), billing: getFacilityBillingStatus(f) });
+});
+
+facilitiesRouter.patch("/me", requireFacilityAuth, (req, res) => {
+  const f = currentFacility(req, res);
+  if (!f) return;
+  const b = req.body ?? {};
+  if ("name" in b) {
+    const v = str(b.name, 120);
+    if (!v) return bad(res, "INVALID_NAME", "Escribe el nombre de la sucursal (máximo 120 caracteres).");
+    f.name = v;
+  }
+  if ("address" in b) {
+    const v = str(b.address, 300);
+    if (!v) return bad(res, "INVALID_ADDRESS", "Escribe la dirección de la sucursal.");
+    f.address = v;
+  }
+  if ("phone" in b) {
+    const v = str(b.phone, 25);
+    if (!v || !PHONE_RE.test(v)) return bad(res, "INVALID_PHONE", "Escribe un teléfono válido.");
+    f.phone = v;
+  }
+  if ("city" in b) {
+    const v = optionalStr(b.city, 120);
+    if (v === "invalid") return bad(res, "INVALID_CITY", "La ciudad o sector no es válido.");
+    f.city = v;
+  }
+  res.json({ ...toFacilitySelf(f), billing: getFacilityBillingStatus(f) });
+});
+
+facilitiesRouter.post("/me/photo", requireFacilityAuth, (req, res, next) => {
+  (async () => {
+    const f = currentFacility(req, res);
+    if (!f) return;
+    const url = await savePhoto(req, res, "facility", f.id);
+    if (!url) return;
+    f.photoUrl = url;
+    res.json({ photoUrl: url });
+  })().catch(next);
+});
+
+facilitiesRouter.get("/me/billing", requireFacilityAuth, (req, res) => {
+  const f = currentFacility(req, res);
+  if (f) res.json(getFacilityBillingStatus(f));
+});
+
+facilitiesRouter.post("/me/billing/checkout", requireFacilityAuth, (req, res, next) => {
+  (async () => {
+    const f = currentFacility(req, res);
+    if (!f) return;
+    const path = f.kind === "laboratory" ? "/laboratorio" : "/farmacia";
+    const front = getPrimaryFrontendUrl().replace(/\/$/, "");
+    const successUrl = safeReturnUrl(req.body?.successUrl, `${front}${path}?billing=success`);
+    const cancelUrl = safeReturnUrl(req.body?.cancelUrl, `${front}${path}?billing=cancel`);
+    try {
+      res.json(await startFacilityCheckout(f.id, successUrl, cancelUrl));
+    } catch (err) {
+      const e = err as { code?: string; status?: number; message?: string };
+      if (e.status === 409) {
+        res.status(409).json({ error: e.message, code: e.code });
+        return;
+      }
+      if (e.code === "STRIPE_NOT_CONFIGURED") {
+        res.status(503).json({ error: "Los pagos no están disponibles en este momento.", code: e.code });
+        return;
+      }
+      throw err;
+    }
+  })().catch(next);
+});
+
+facilitiesRouter.post("/me/billing/cancel", requireFacilityAuth, (req, res) => {
+  const f = currentFacility(req, res);
+  if (!f) return;
+  if (getBillingMode() !== "fake") {
+    // Stripe: cancel from the Stripe customer portal (phase 2 wires the portal link).
+    res.status(501).json({ error: "Para cancelar, escríbenos desde Reportar problema.", code: "NOT_IMPLEMENTED" });
+    return;
+  }
+  try {
+    res.json(fakeFacilityCancel(f.id));
+  } catch (err) {
+    const e = err as { code?: string; status?: number; message?: string };
+    if (e.status === 409) {
+      res.status(409).json({ error: e.message, code: e.code });
+      return;
+    }
+    throw err;
+  }
+});
+
+export function maskedAccountEmail(email: string): string {
+  return maskEmail(email);
+}

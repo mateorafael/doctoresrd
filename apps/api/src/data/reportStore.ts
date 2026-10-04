@@ -22,7 +22,7 @@ let seq = 0;
 export function addProblemReport(
   input: ProblemReportInput & {
     userId?: string;
-    userRole?: "doctor" | "admin";
+    userRole?: "doctor" | "admin" | "patient" | "pharmacy" | "laboratory";
     submitterIpHash?: string;
   }
 ): StoredProblemReport {

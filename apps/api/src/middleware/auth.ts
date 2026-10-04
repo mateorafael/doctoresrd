@@ -1,7 +1,13 @@
 import type { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 
-export type TokenRole = "doctor" | "admin";
+/** EMR phase 1: patients, pharmacies and laboratories log in too (doctor auth unchanged). */
+export type TokenRole = "doctor" | "admin" | "patient" | "pharmacy" | "laboratory";
+export const TOKEN_ROLES: readonly TokenRole[] = ["doctor", "admin", "patient", "pharmacy", "laboratory"] as const;
+
+export function isTokenRole(v: unknown): v is TokenRole {
+  return typeof v === "string" && (TOKEN_ROLES as readonly string[]).includes(v);
+}
 
 export type AuthPayload = {
   sub: string;
@@ -25,6 +31,10 @@ export const JWT_ISSUER = "doctoresrd-api";
 /** Default lifetimes (override with JWT_DOCTOR_TTL / JWT_ADMIN_TTL, e.g. "12h"). */
 export const DEFAULT_DOCTOR_TOKEN_TTL = "3d";
 export const DEFAULT_ADMIN_TOKEN_TTL = "8h";
+/** Patients (override with JWT_PATIENT_TTL). */
+export const DEFAULT_PATIENT_TOKEN_TTL = "3d";
+/** Pharmacies / labs see clinical data: shorter sessions (override with JWT_FACILITY_TTL). */
+export const DEFAULT_FACILITY_TOKEN_TTL = "12h";
 
 export function getJwtSecret(): string {
   const configured = process.env.JWT_SECRET?.trim();
@@ -38,10 +48,17 @@ export function getJwtSecret(): string {
 }
 
 export function tokenTtl(role: TokenRole): string {
-  const env = role === "admin" ? process.env.JWT_ADMIN_TTL : process.env.JWT_DOCTOR_TTL;
+  const [env, fallback] =
+    role === "admin"
+      ? [process.env.JWT_ADMIN_TTL, DEFAULT_ADMIN_TOKEN_TTL]
+      : role === "patient"
+        ? [process.env.JWT_PATIENT_TTL, DEFAULT_PATIENT_TOKEN_TTL]
+        : role === "pharmacy" || role === "laboratory"
+          ? [process.env.JWT_FACILITY_TTL, DEFAULT_FACILITY_TOKEN_TTL]
+          : [process.env.JWT_DOCTOR_TTL, DEFAULT_DOCTOR_TOKEN_TTL];
   const v = env?.trim();
   if (v && /^\d+[smhd]?$/.test(v)) return v;
-  return role === "admin" ? DEFAULT_ADMIN_TOKEN_TTL : DEFAULT_DOCTOR_TOKEN_TTL;
+  return fallback;
 }
 
 export function signToken(payload: AuthPayload, expiresIn?: string | number): string {
@@ -62,7 +79,7 @@ export function verifyToken(token: string): AuthPayload {
     !decoded ||
     typeof decoded.sub !== "string" ||
     !decoded.sub ||
-    (decoded.role !== "doctor" && decoded.role !== "admin") ||
+    !isTokenRole(decoded.role) ||
     decoded.purpose !== undefined
   ) {
     throw new Error("Invalid token payload");
@@ -131,6 +148,47 @@ export function tryGetDoctorAuth(req: Request): AuthPayload | null {
     const payload = verifyToken(token);
     if (payload.role !== "doctor") return null;
     return payload;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Role-based authorization (EMR phase 1): valid Bearer token whose role is one of
+ * `roles`, else 401 (no/invalid token) or 403 FORBIDDEN (wrong role).
+ */
+export function requireRoles(...roles: TokenRole[]) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const token = extractBearer(req);
+    if (!token) {
+      res.status(401).json({ error: "Missing Bearer token", code: "UNAUTHORIZED" });
+      return;
+    }
+    let payload: AuthPayload;
+    try {
+      payload = verifyToken(token);
+    } catch {
+      res.status(401).json({ error: "Invalid or expired token", code: "UNAUTHORIZED" });
+      return;
+    }
+    if (!roles.includes(payload.role)) {
+      res.status(403).json({ error: "No tienes permiso para esta acción.", code: "FORBIDDEN" });
+      return;
+    }
+    req.auth = payload;
+    next();
+  };
+}
+
+export const requirePatientAuth = requireRoles("patient");
+export const requireFacilityAuth = requireRoles("pharmacy", "laboratory");
+
+/** Any valid token's payload (any role), or null. */
+export function tryGetAuth(req: Request): AuthPayload | null {
+  const token = extractBearer(req);
+  if (!token) return null;
+  try {
+    return verifyToken(token);
   } catch {
     return null;
   }

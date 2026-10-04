@@ -1,4 +1,8 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { FacilityProfilePage } from "./pages/FacilityProfilePage";
+import { LoginPage } from "./pages/LoginPage";
+import { PatientProfilePage } from "./pages/PatientProfilePage";
+import { PatientSearchPage } from "./pages/PatientSearchPage";
 import { AdminShell } from "./components/AdminShell";
 import { RouteErrorBoundary } from "./components/ErrorBoundary";
 import { Layout } from "./components/Layout";
@@ -24,6 +28,11 @@ export default function App() {
           </Route>
           <Route element={<Layout />}>
             <Route index element={<HomePage />} />
+            <Route path="login" element={<LoginPage />} />
+            <Route path="paciente" element={<PatientProfilePage />} />
+            <Route path="farmacia" element={<FacilityProfilePage kind="pharmacy" />} />
+            <Route path="laboratorio" element={<FacilityProfilePage kind="laboratory" />} />
+            <Route path="buscar-paciente" element={<PatientSearchPage />} />
             <Route path="doctors/:id" element={<DoctorProfilePage />} />
             <Route path="doctors/:id/book" element={<BookingPage />} />
             <Route path="doctor" element={<DoctorAreaPage />} />

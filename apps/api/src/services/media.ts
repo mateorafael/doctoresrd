@@ -21,9 +21,22 @@ export const MAX_MEDIA_BYTES = 5 * 1024 * 1024;
 
 export type SavedMedia = { url: string; id: string };
 
+/** Who owns an upload (EMR phase 1: patients and facilities have a photo too). */
+export type MediaOwnerType = "doctor" | "patient" | "facility";
+
+export type MediaSaveInput = {
+  /** Owner id (doctor, patient or facility id; the name predates EMR accounts). */
+  doctorId: string;
+  ownerType?: MediaOwnerType;
+  kind: MediaKind;
+  mimeType: string;
+  data: Buffer;
+  baseUrl: string;
+};
+
 export interface MediaStore {
   readonly storage: "disk" | "database";
-  save(input: { doctorId: string; kind: MediaKind; mimeType: string; data: Buffer; baseUrl: string }): Promise<SavedMedia>;
+  save(input: MediaSaveInput): Promise<SavedMedia>;
   get(id: string): Promise<{ mimeType: string; data: Buffer } | null>;
 }
 
@@ -91,11 +104,14 @@ export function publicApiBase(req: Request): string {
 
 export class DiskMediaStore implements MediaStore {
   readonly storage = "disk" as const;
-  async save(input: { doctorId: string; kind: MediaKind; mimeType: string; data: Buffer; baseUrl: string }): Promise<SavedMedia> {
+  async save(input: MediaSaveInput): Promise<SavedMedia> {
     const dir = path.join(process.cwd(), "uploads");
     fs.mkdirSync(dir, { recursive: true });
     const prefix = input.kind === "cover" ? "cover-" : "";
-    const file = `${prefix}${input.doctorId}-${Date.now()}.${mediaExtension(input.mimeType)}`;
+    // Patient / facility photos get an unguessable name (the URL is the only key).
+    const owner =
+      (input.ownerType ?? "doctor") === "doctor" ? input.doctorId : newEntityId(input.ownerType === "patient" ? "p" : "f");
+    const file = `${prefix}${owner}-${Date.now()}.${mediaExtension(input.mimeType)}`;
     fs.writeFileSync(path.join(dir, file), input.data);
     return { id: file, url: `${input.baseUrl}/uploads/${file}` };
   }
@@ -113,12 +129,17 @@ type MediaDelegate = {
 export class PrismaMediaStore implements MediaStore {
   readonly storage = "database" as const;
   constructor(private readonly table: MediaDelegate) {}
-  async save(input: { doctorId: string; kind: MediaKind; mimeType: string; data: Buffer; baseUrl: string }): Promise<SavedMedia> {
+  async save(input: MediaSaveInput): Promise<SavedMedia> {
     const id = `${newEntityId("img")}.${mediaExtension(input.mimeType)}`;
+    const ownerType = input.ownerType ?? "doctor";
+    const owner =
+      ownerType === "doctor"
+        ? { doctorId: input.doctorId, ownerType, ownerId: input.doctorId }
+        : { doctorId: null, ownerType, ownerId: input.doctorId };
     await this.table.create({
       data: {
         id,
-        doctorId: input.doctorId,
+        ...owner,
         kind: input.kind,
         mimeType: normalizedImageMime(input.mimeType),
         byteSize: input.data.length,
@@ -126,7 +147,12 @@ export class PrismaMediaStore implements MediaStore {
       },
     });
     // One current image per doctor and kind: drop the older ones.
-    await this.table.deleteMany({ where: { doctorId: input.doctorId, kind: input.kind, id: { not: id } } });
+    await this.table.deleteMany({
+      where:
+        ownerType === "doctor"
+          ? { doctorId: input.doctorId, kind: input.kind, id: { not: id } }
+          : { ownerType, ownerId: input.doctorId, kind: input.kind, id: { not: id } },
+    });
     return { id, url: `${input.baseUrl}/media/${id}` };
   }
   async get(id: string): Promise<{ mimeType: string; data: Buffer } | null> {

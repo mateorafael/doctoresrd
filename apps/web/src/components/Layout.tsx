@@ -7,10 +7,12 @@ import {
   DOCTOR_AUTH_EVENT,
   isDoctorLoggedIn,
 } from "../auth/doctorSession";
+import { clearAccountSession, getAccountRole, getSessionRole, navItemsFor, subscribeSession } from "../auth/accountSession";
 
 export function Layout() {
   const { t, toggleLang, lang } = useI18n();
-  const [loggedIn, setLoggedIn] = useState(() => isDoctorLoggedIn());
+  // EMR phase 1: menus depend on who is logged in (doctor / patient / pharmacy / lab).
+  const [role, setRole] = useState(() => getSessionRole());
   // Phones: the nav collapses behind a menu button (see .nav-toggle in index.css).
   const [menuOpen, setMenuOpen] = useState(false);
   const { pathname } = useLocation();
@@ -37,12 +39,15 @@ export function Layout() {
   }, [menuOpen]);
 
   useEffect(() => {
-    const sync = () => setLoggedIn(isDoctorLoggedIn());
-    window.addEventListener(DOCTOR_AUTH_EVENT, sync);
-    window.addEventListener("storage", sync);
+    // A doctor login (/doctor) ends any patient / pharmacy / lab session: one identity at a time.
+    const onDoctor = () => {
+      if (isDoctorLoggedIn() && getAccountRole()) clearAccountSession();
+    };
+    window.addEventListener(DOCTOR_AUTH_EVENT, onDoctor);
+    const unsubscribe = subscribeSession(() => setRole(getSessionRole()));
     return () => {
-      window.removeEventListener(DOCTOR_AUTH_EVENT, sync);
-      window.removeEventListener("storage", sync);
+      window.removeEventListener(DOCTOR_AUTH_EVENT, onDoctor);
+      unsubscribe();
     };
   }, []);
 
@@ -68,15 +73,16 @@ export function Layout() {
               className={`nav site-nav${menuOpen ? " is-open" : ""}`}
               aria-label="Main"
             >
-              <NavLink to="/" end className={({ isActive }) => (isActive ? "active" : "")}>
-                {t("navSearch")}
-              </NavLink>
-              <NavLink
-                to="/doctor"
-                className={({ isActive }) => (isActive ? "active" : "")}
-              >
-                {loggedIn ? t("navProfile") : t("navDoctor")}
-              </NavLink>
+              {navItemsFor(role).map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) => (isActive ? "active" : "")}
+                >
+                  {t(item.labelKey)}
+                </NavLink>
+              ))}
             </nav>
             <button
               type="button"

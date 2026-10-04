@@ -46,11 +46,21 @@ import { availabilityExceptions, listAllSlots, replaceAllSlots } from "../slotSt
 import { scheduleBlocks } from "../blockStore";
 import { problemReports, type StoredProblemReport } from "../reportStore";
 import { doctorLoginIpHashes } from "../../services/reviewSecurity";
+import {
+  accountResetTokens,
+  facilities,
+  patients,
+  type AccountResetToken,
+  type FacilityRecord,
+  type PatientRecord,
+} from "../accountStore";
 
 export type Row = Record<string, unknown>;
 
 export type TableName =
   | "doctor"
+  | "patient"
+  | "facility"
   | "practiceLocation"
   | "weeklyHours"
   | "slot"
@@ -82,6 +92,7 @@ export type TableSpec = {
 export type CollectContext = {
   doctorIds: Set<string>;
   locationIds: Set<string>;
+  patientIds: Set<string>;
   /** Called once per skipped row (orphan / invalid), for a warning log. */
   skip(table: TableName, id: string, reason: string): void;
 };
@@ -113,7 +124,8 @@ export function buildCollectContext(skip: CollectContext["skip"]): CollectContex
     doctorIds.add(d.id);
     for (const l of d.locations) locationIds.add(l.id);
   }
-  return { doctorIds, locationIds, skip };
+  const patientIds = new Set(patients.map((p) => p.id));
+  return { doctorIds, locationIds, patientIds, skip };
 }
 
 // ---------------------------------------------------------------- doctors ----
@@ -323,6 +335,7 @@ function reviewRows(ctx: CollectContext): Row[] {
       id: r.id,
       doctorId: r.doctorId,
       bookingId: orNull(r.bookingId),
+      patientId: r.patientId && ctx.patientIds.has(r.patientId) ? r.patientId : null,
       stars: Number.isInteger(r.stars) ? r.stars : 0,
       comment: r.comment,
       patientDisplayName: r.patientDisplayName,
@@ -375,9 +388,58 @@ function resetTokenRows(ctx: CollectContext): Row[] {
   const rows: Row[] = [];
   for (const t of passwordResetTokens) {
     if (!ctx.doctorIds.has(t.doctorId)) continue;
-    rows.push({ token: t.token, doctorId: t.doctorId, expiresAt: new Date(t.expiresAt).toISOString() });
+    rows.push({ token: t.token, accountType: "doctor", doctorId: t.doctorId, accountId: null, expiresAt: new Date(t.expiresAt).toISOString() });
+  }
+  for (const t of accountResetTokens) {
+    rows.push({ token: t.token, accountType: t.accountType, doctorId: null, accountId: t.accountId, expiresAt: new Date(t.expiresAt).toISOString() });
   }
   return rows;
+}
+
+// ------------------------------------------------- patients / facilities ----
+
+function patientRows(): Row[] {
+  return patients.map((p) => ({
+    id: p.id,
+    email: p.email.toLowerCase(),
+    cedula: p.cedula,
+    passwordHash: p.passwordHash,
+    name: p.name,
+    phone: orNull(p.phone),
+    birthDate: orNull(p.birthDate),
+    photoUrl: orNull(p.photoUrl),
+    bloodType: orNull(p.bloodType),
+    medicalConditions: p.medicalConditions ?? [],
+    active: p.active !== false,
+    createdAt: isoOrNull(p.createdAt) ?? new Date(0).toISOString(),
+  }));
+}
+
+function facilityRows(): Row[] {
+  return facilities.map((f) => ({
+    id: f.id,
+    kind: f.kind,
+    email: f.email.toLowerCase(),
+    passwordHash: f.passwordHash,
+    name: f.name,
+    rnc: orNull(f.rnc),
+    address: f.address ?? "",
+    city: orNull(f.city),
+    lat: orNull(f.lat),
+    lng: orNull(f.lng),
+    phone: f.phone ?? "",
+    licenseNumber: orNull(f.licenseNumber),
+    verificationStatus: f.verificationStatus ?? "none",
+    photoUrl: orNull(f.photoUrl),
+    active: f.active !== false,
+    subscriptionStatus: f.subscriptionStatus ?? "none",
+    subscriptionRenewsAt: isoOrNull(f.subscriptionRenewsAt),
+    subscriptionCancelAtPeriodEnd: Boolean(f.subscriptionCancelAtPeriodEnd),
+    paymentGraceUntil: isoOrNull(f.paymentGraceUntil),
+    stripeCustomerId: orNull(f.stripeCustomerId),
+    stripeSubscriptionId: orNull(f.stripeSubscriptionId),
+    createdAt: isoOrNull(f.createdAt) ?? new Date(0).toISOString(),
+  }));
 }
 
 /** Write order (parents first). Deletes run in reverse order. */
@@ -395,6 +457,13 @@ export const TABLES: TableSpec[] = [
       "googleCalendarConnectedAt",
     ],
     collect: doctorRows,
+  },
+  { name: "patient", key: "id", dateFields: ["createdAt"], dateOnlyFields: ["birthDate"], collect: () => patientRows() },
+  {
+    name: "facility",
+    key: "id",
+    dateFields: ["subscriptionRenewsAt", "paymentGraceUntil", "createdAt"],
+    collect: () => facilityRows(),
   },
   { name: "practiceLocation", key: "id", collect: () => locationRows() },
   { name: "weeklyHours", key: "id", collect: weeklyHoursRows },
@@ -425,7 +494,8 @@ export function takeRowsNeedingRewrite(): string[] {
 }
 
 /** Raw rows as returned by prisma.<table>.findMany() (Dates are Date objects). */
-export type DbSnapshot = Record<TableName, Row[]>;
+export type DbSnapshot = Record<Exclude<TableName, "patient" | "facility">, Row[]> &
+  Partial<Record<"patient" | "facility", Row[]>>;
 
 function iso(v: unknown): string | undefined {
   if (v instanceof Date) return v.toISOString();
@@ -646,6 +716,7 @@ export function applySnapshot(db: DbSnapshot): void {
     };
     if (r.stars) out.stars = Number(r.stars);
     if (r.bookingId) out.bookingId = String(r.bookingId);
+    if (r.patientId) out.patientId = String(r.patientId);
     if (r.submitterIpHash) out.submitterIpHash = String(r.submitterIpHash);
     if (r.submitterFingerprint) out.submitterFingerprint = String(r.submitterFingerprint);
     return out;
@@ -679,16 +750,65 @@ export function applySnapshot(db: DbSnapshot): void {
     return out;
   });
 
-  const nextTokens: PasswordResetToken[] = db.passwordResetToken.map((t) => ({
-    token: String(t.token),
-    doctorId: String(t.doctorId),
-    expiresAt: (t.expiresAt as Date).getTime(),
+  const nextTokens: PasswordResetToken[] = [];
+  const nextAccountTokens: AccountResetToken[] = [];
+  for (const t of db.passwordResetToken) {
+    const expiresAt = (t.expiresAt as Date).getTime();
+    const type = String(t.accountType ?? "doctor");
+    if (type === "patient" || type === "facility") {
+      if (t.accountId) nextAccountTokens.push({ token: String(t.token), accountType: type, accountId: String(t.accountId), expiresAt });
+    } else if (t.doctorId) {
+      nextTokens.push({ token: String(t.token), doctorId: String(t.doctorId), expiresAt });
+    }
+  }
+
+  const nextPatients: PatientRecord[] = (db.patient ?? []).map((p) => ({
+    id: String(p.id),
+    email: String(p.email).toLowerCase(),
+    cedula: String(p.cedula),
+    passwordHash: String(p.passwordHash),
+    name: String(p.name),
+    phone: str(p.phone) ?? null,
+    birthDate: p.birthDate ? dateOnly(p.birthDate) : null,
+    photoUrl: str(p.photoUrl) ?? null,
+    bloodType: str(p.bloodType) ?? null,
+    medicalConditions: Array.isArray(p.medicalConditions) ? (p.medicalConditions as string[]) : [],
+    active: p.active !== false,
+    createdAt: iso(p.createdAt) ?? new Date(0).toISOString(),
+  }));
+
+  const nextFacilities: FacilityRecord[] = (db.facility ?? []).map((f) => ({
+    id: String(f.id),
+    kind: f.kind === "laboratory" ? "laboratory" : "pharmacy",
+    email: String(f.email).toLowerCase(),
+    passwordHash: String(f.passwordHash),
+    name: String(f.name),
+    rnc: str(f.rnc) ?? null,
+    address: String(f.address ?? ""),
+    city: str(f.city) ?? null,
+    lat: num(f.lat) ?? null,
+    lng: num(f.lng) ?? null,
+    phone: String(f.phone ?? ""),
+    licenseNumber: str(f.licenseNumber) ?? null,
+    verificationStatus: String(f.verificationStatus ?? "none"),
+    photoUrl: str(f.photoUrl) ?? null,
+    active: f.active !== false,
+    subscriptionStatus: String(f.subscriptionStatus ?? "none") as FacilityRecord["subscriptionStatus"],
+    subscriptionRenewsAt: iso(f.subscriptionRenewsAt) ?? null,
+    subscriptionCancelAtPeriodEnd: Boolean(f.subscriptionCancelAtPeriodEnd),
+    paymentGraceUntil: iso(f.paymentGraceUntil) ?? null,
+    stripeCustomerId: str(f.stripeCustomerId) ?? null,
+    stripeSubscriptionId: str(f.stripeSubscriptionId) ?? null,
+    createdAt: iso(f.createdAt) ?? new Date(0).toISOString(),
   }));
 
   // ---- swap, synchronously ----
   doctors.splice(0, doctors.length, ...nextDoctors);
   doctorCredentials.splice(0, doctorCredentials.length, ...nextCreds);
   passwordResetTokens.splice(0, passwordResetTokens.length, ...nextTokens);
+  accountResetTokens.splice(0, accountResetTokens.length, ...nextAccountTokens);
+  patients.splice(0, patients.length, ...nextPatients);
+  facilities.splice(0, facilities.length, ...nextFacilities);
   bookings.splice(0, bookings.length, ...nextBookings);
   reviews.splice(0, reviews.length, ...nextReviews);
   availabilityExceptions.splice(0, availabilityExceptions.length, ...nextExceptions);
@@ -710,6 +830,8 @@ export function applySnapshot(db: DbSnapshot): void {
 /** findMany ordering per table, so arrays come back in a stable, natural order. */
 export const LOAD_ORDER: Partial<Record<TableName, Record<string, "asc" | "desc">[]>> = {
   doctor: [{ createdAt: "asc" }, { id: "asc" }],
+  patient: [{ createdAt: "asc" }, { id: "asc" }],
+  facility: [{ createdAt: "asc" }, { id: "asc" }],
   practiceLocation: [{ sortOrder: "asc" }, { id: "asc" }],
   weeklyHours: [{ sortOrder: "asc" }],
   slot: [{ start: "asc" }],

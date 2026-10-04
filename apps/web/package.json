@@ -10,7 +10,8 @@
     "test": "node --import tsx --test src/utils/searchPolicy.test.ts src/utils/locationLabels.test.ts src/utils/queryString.test.ts src/utils/calendarReason.test.ts src/utils/bookingCancel.test.ts src/utils/scheduleBlocks.test.ts src/utils/languagesCatalog.test.ts src/utils/billingState.test.ts src/components/BillingNotices.test.tsx src/components/VerifiedSeal.test.tsx src/utils/educationDraft.test.ts src/components/Education.test.tsx src/components/ProfileUrlInput.test.tsx src/utils/locationDraft.test.ts src/components/LocationsEditorView.test.tsx src/components/ReportProblem.test.tsx src/utils/dayWindow.test.ts src/components/Logo.test.tsx src/utils/drTimeViews.test.tsx src/pages/HomePage.test.tsx src/pages/PrivacyPage.test.tsx src/utils/locationPin.test.ts src/utils/favicon.test.ts src/components/ReviewTag.test.tsx src/components/Observability.test.tsx src/utils/security.test.tsx && npm run test:tz",
     "test:tz": "TZ=Asia/Tokyo node --import tsx --test src/utils/drTimeViews.test.tsx src/utils/scheduleBlocks.test.ts src/utils/billingState.test.ts && TZ=America/Los_Angeles node --import tsx --test src/utils/drTimeViews.test.tsx src/utils/scheduleBlocks.test.ts src/utils/billingState.test.ts",
     "check:mobile": "node scripts/mobile-overflow-check.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "posttest": "node --import tsx --test src/utils/emr.test.ts src/auth/accountSession.test.ts"
   },
   "dependencies": {
     "leaflet": "^1.9.4",

@@ -6,6 +6,8 @@ import { getAllowedCorsOrigins } from "./config/origins";
 import { trustProxyHops } from "./config/security";
 import { adminRouter } from "./routes/admin";
 import { authRouter } from "./routes/auth";
+import { accountAuthRouter, facilitiesRouter, patientsRouter } from "./routes/accounts";
+import { patientLookupRouter } from "./routes/patientLookup";
 import { googleCalendarCallbackHandler } from "./routes/calendar";
 import { bookingsRouter } from "./routes/bookings";
 import { billingRouter, billingWebhookHandler } from "./routes/billing";
@@ -138,7 +140,10 @@ export function createApp(): Express {
   app.use("/client-errors", clientErrorsRouter);
 
   // Only the photo/cover uploads may send big bodies; everything else ≤ 200 KB.
-  app.use(["/doctors/me/photo", "/doctors/me/cover"], express.json({ limit: UPLOAD_BODY_LIMIT }));
+  app.use(
+    ["/doctors/me/photo", "/doctors/me/cover", "/patients/me/photo", "/facilities/me/photo"],
+    express.json({ limit: UPLOAD_BODY_LIMIT })
+  );
   app.use(express.json({ limit: JSON_BODY_LIMIT }));
   app.use(
     "/uploads",
@@ -170,6 +175,11 @@ export function createApp(): Express {
   });
 
   app.use("/auth", authRouter);
+  // EMR phase 1: patient / pharmacy / laboratory accounts + Buscar Paciente.
+  app.use("/auth", accountAuthRouter);
+  app.use("/patients", patientLookupRouter);
+  app.use("/patients", patientsRouter);
+  app.use("/facilities", facilitiesRouter);
   app.get("/auth/google/callback", (req, res, next) => {
     googleCalendarCallbackHandler(req, res).catch(next);
   });

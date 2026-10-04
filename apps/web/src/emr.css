@@ -1,0 +1,206 @@
+/* EMR phase 1 (login type cards, patient / facility profiles, Buscar Paciente). */
+.role-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+.role-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  align-items: flex-start;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  text-decoration: none;
+  border: 1px solid var(--border);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.role-card:hover,
+.role-card:focus-visible {
+  border-color: var(--primary);
+  box-shadow: var(--shadow-lg);
+}
+.role-card strong {
+  font-size: 1.15rem;
+}
+.role-card__icon {
+  font-size: 1.8rem;
+}
+.role-back {
+  margin-bottom: 0.75rem;
+}
+.emr-page section.card {
+  margin-bottom: 1rem;
+}
+.emr-profile {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1rem 1.5rem;
+  align-items: start;
+}
+.emr-profile > p,
+.emr-profile > form,
+.emr-profile > .emr-records-placeholder {
+  grid-column: 1 / -1;
+}
+.emr-profile__photo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+.emr-profile__photo img,
+.emr-profile__photo > span {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--primary-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2.2rem;
+  color: var(--primary);
+}
+.emr-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0;
+}
+.emr-facts dt {
+  color: var(--muted);
+}
+.emr-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.emr-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+}
+.emr-inline-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  flex: 1 1 200px;
+}
+.emr-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.emr-chip {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.2rem 0.75rem;
+  background: var(--surface);
+}
+.emr-badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: var(--primary-soft);
+  color: var(--primary-hover);
+  border-radius: 999px;
+  padding: 0.1rem 0.6rem;
+  vertical-align: middle;
+}
+.record-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+.record-legend__item {
+  border-left: 6px solid var(--border);
+  background: var(--surface);
+  border-radius: 6px;
+  padding: 0.2rem 0.6rem;
+  font-size: 0.85rem;
+  box-shadow: var(--shadow);
+}
+.emr-tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0.75rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.emr-tabs button {
+  font: inherit;
+  background: none;
+  border: none;
+  border-bottom: 3px solid transparent;
+  padding: 0.5rem 1rem;
+  cursor: pointer;
+  color: var(--muted);
+}
+.emr-tabs button.is-active {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+  font-weight: 600;
+}
+.emr-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.emr-history li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.emr-history li:last-child {
+  border-bottom: none;
+}
+.emr-history__main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.emr-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--primary-soft);
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex: none;
+}
+.emr-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.emr-status {
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 0.1rem 0.6rem;
+  background: var(--border);
+}
+.emr-status--active {
+  background: #dcfce7;
+  color: var(--success);
+}
+.emr-status--past_due {
+  background: #fef3c7;
+  color: #92400e;
+}
+@media (max-width: 520px) {
+  .emr-profile {
+    grid-template-columns: 1fr;
+  }
+  .emr-facts {
+    grid-template-columns: 1fr;
+  }
+}

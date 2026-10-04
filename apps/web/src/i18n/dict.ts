@@ -1,3 +1,5 @@
+import { emrDictEn, emrDictEs } from "./emrDict";
+
 export type Lang = "es" | "en";
 
 export const dict = {
@@ -601,6 +603,7 @@ export const dict = {
     billingStripeReturnOk: "Pago recibido. Tu plan (o impulso) se activa en unos segundos.",
     perMonth: "mes",
     perYear: "año",
+    ...emrDictEs,
   },
   en: {
     appName: "DoctoresRD",
@@ -1201,6 +1204,7 @@ export const dict = {
     billingStripeReturnOk: "Payment received. Your plan (or boost) activates in a few seconds.",
     perMonth: "month",
     perYear: "year",
+    ...emrDictEn,
   },
 } as const;
 
