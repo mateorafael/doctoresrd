@@ -6,7 +6,7 @@ import { StatusMessage } from "../components/StatusMessage";
 import { profilePathFor, setAccountSession, type AccountRole } from "../auth/accountSession";
 import { useI18n } from "../i18n/context";
 import type { DictKey } from "../i18n/dict";
-import { PHARMACY_PLAN_MONTHLY_AMOUNT_DOP, normalizeCedula, normalizeRnc, type AccountAuthResponse } from "../utils/emr";
+import { normalizeCedula, normalizeRnc, type AccountAuthResponse } from "../utils/emr";
 
 /** URL ?tipo= values (Spanish, shareable) ↔ account roles. */
 const TIPO_TO_ROLE: Record<string, AccountRole> = { paciente: "patient", farmacia: "pharmacy", laboratorio: "laboratory" };
@@ -35,7 +35,6 @@ export function LoginPage() {
   };
 
   if (!role) {
-    const amount = PHARMACY_PLAN_MONTHLY_AMOUNT_DOP.toLocaleString("en-US");
     return (
       <div className="page">
         <h1>{t("loginPageTitle")}</h1>
@@ -54,7 +53,7 @@ export function LoginPage() {
           <button type="button" className="card role-card role-card--pharmacy" onClick={() => pick("farmacia")}>
             <span className="role-card__icon" aria-hidden>💊</span>
             <strong>{t("roleCardPharmacy")}</strong>
-            <span className="muted small">{t("roleCardPharmacyDesc").replace("{amount}", amount)}</span>
+            <span className="muted small">{t("roleCardPharmacyDesc")}</span>
           </button>
           <button type="button" className="card role-card role-card--lab" onClick={() => pick("laboratorio")}>
             <span className="role-card__icon" aria-hidden>🧪</span>
@@ -186,7 +185,7 @@ function AccountForm({ role, titles, onBack }: { role: AccountRole; titles: { lo
         )}
         <label>
           {t("email")}
-          <input type="email" required value={f.email} onChange={set("email")} autoComplete="username" />
+          <input type="email" required value={f.email} onChange={set("email")} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
         </label>
         <label>
           {t("password")}

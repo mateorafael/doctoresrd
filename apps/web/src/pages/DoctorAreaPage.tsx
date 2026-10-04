@@ -68,6 +68,7 @@ import {
   verificationUiState,
 } from "../utils/billingState";
 import { sanitizeLanguageList } from "../utils/languagesCatalog";
+import { adminLoginErrorMessage } from "../utils/adminLoginError";
 import {
   PLAN_AMOUNT_DOP,
   formatDop,
@@ -519,7 +520,13 @@ export function DoctorAreaPage() {
         setAdminToken(adminRes.token);
         navigate("/admin", { replace: true });
         return;
-      } catch {
+      } catch (adminErr) {
+        // No "@": it can only be the admin username — show the admin error (incl.
+        // a lockout) instead of a confusing doctor "wrong email" message.
+        if (!email.includes("@")) {
+          setLoginError(adminErr instanceof ApiError ? adminLoginErrorMessage(adminErr, t) : t("errorGeneric"));
+          return;
+        }
         /* not admin — continue as doctor login */
       }
 
@@ -839,6 +846,9 @@ export function DoctorAreaPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
             />
           </label>
           <label>
