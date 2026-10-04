@@ -38,6 +38,7 @@ import {
   formatDrDateTime,
   formatRnc,
   isDispensable,
+  maskCedula,
   isRecordEntryType,
   normalizeBioList,
   type AccessLogAction,
@@ -54,12 +55,14 @@ import { getFacility, getPatient, toPatientLookup, updatePatientBio, type Patien
 import { getAccessLog } from "../data/accessLog";
 import { getDoctor } from "../data/fake";
 import {
-  AmendDispensedError,
   FulfillError,
+  VoidContextRequiredError,
   getRecordStore,
   newRecordEntryId,
+  type CreateResult,
   type NewAttachment,
 } from "../data/recordStore";
+import { buildPrescriptionVoidedEmail, sendFacilityEmail } from "../services/facilityEmails";
 import { requirePatientAuth, requireRoles } from "../middleware/auth";
 import { moduleLogger } from "../observability/logger";
 import { sniffImageMime } from "../services/media";
@@ -93,13 +96,6 @@ const NOT_LOOKED_UP: Fail = {
   code: "LOOKUP_REQUIRED",
   error: "Busca al paciente por su cédula antes de abrir su expediente.",
 };
-function dispensedFail(orig: RecordEntry | null): Fail {
-  return {
-    status: 409,
-    code: "PRESCRIPTION_DISPENSED",
-    error: `Esta receta ya fue despachada${orig?.fulfilledByName ? ` por ${orig.fulfilledByName}` : ""} y no se puede corregir. Escribe una receta nueva.`,
-  };
-}
 
 const LOG_FAILED: Fail = {
   status: 503,
@@ -434,7 +430,8 @@ recordsPatientRouter.post("/:id/records", requireRoles("doctor", "laboratory"), 
           error: "Solo quien firmó la entrada puede corregirla. Puedes agregar una entrada nueva.",
         });
       }
-      if (orig.fulfilledAt) return fail(res, dispensedFail(orig));
+      // Phase 4: a dispensed receta may be corrected too — the correction voids it
+      // ("Anulada") and the dispensing pharmacy is alerted (see below).
       amendsEntryId = orig.id;
     }
 
@@ -492,9 +489,9 @@ recordsPatientRouter.post("/:id/records", requireRoles("doctor", "laboratory"), 
 
     const id = newRecordEntryId();
     recordAddLimiter.record(key);
-    let entry: RecordEntry;
+    let result: CreateResult;
     try {
-      entry = await getRecordStore().create(
+      result = await getRecordStore().create(
         {
           id,
           patientId: p.id,
@@ -511,20 +508,37 @@ recordsPatientRouter.post("/:id/records", requireRoles("doctor", "laboratory"), 
           amendsEntryId,
         },
         attachments,
-        auditInput(req, "record.add", p.id, `record:${id}`)
+        auditInput(req, "record.add", p.id, `record:${id}`),
+        amendsEntryId
+          ? {
+              patientName: p.name,
+              patientCedulaMasked: maskCedula(p.cedula),
+              doctorName: author.signedByName,
+              voidAudit: auditInput(req, "prescription.void", p.id, `record:${amendsEntryId}`),
+            }
+          : undefined
       );
     } catch (err) {
-      // A pharmacy dispensed the original while this correction was being saved.
-      if (amendsEntryId && (err instanceof AmendDispensedError || (await getRecordStore().get(amendsEntryId).catch(() => null))?.fulfilledAt)) {
-        const orig = await getRecordStore().get(amendsEntryId).catch(() => null);
-        return fail(res, dispensedFail(orig));
-      }
-      log.error({ err: { message: (err as Error)?.message }, actor: key }, "record add failed (entry + audit not written)");
+      log.error(
+        { err: { message: (err as Error)?.message, code: err instanceof VoidContextRequiredError ? err.code : undefined }, actor: key },
+        "record add failed (entry + audit not written)"
+      );
       return fail(res, {
         status: 503,
         code: "RECORD_WRITE_FAILED",
         error: "No pudimos guardar la entrada. Intenta de nuevo en unos segundos.",
       });
+    }
+    const entry = result.entry;
+    if (result.voidAlert) {
+      const alert = result.voidAlert;
+      log.info({ actor: key, patientId: p.id, voidedEntryId: alert.entryId, facilityId: alert.facilityId }, "dispensed prescription voided; pharmacy alerted");
+      const pharmacy = getFacility(alert.facilityId);
+      if (pharmacy) {
+        void sendFacilityEmail(() =>
+          buildPrescriptionVoidedEmail({ facility: { email: pharmacy.email, name: pharmacy.name, kind: pharmacy.kind } })
+        );
+      }
     }
     log.info({ actor: key, patientId: p.id, type, entryId: entry.id, amends: amendsEntryId, files: attachments.length }, "record entry added");
     res.status(201).json(entry);

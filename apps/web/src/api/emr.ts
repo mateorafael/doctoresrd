@@ -3,6 +3,7 @@ import { request, requestBlob } from "./client";
 import type {
   AccountAuthResponse,
   AdminFacilityRow,
+  FacilityAlert,
   FacilityBillingStatus,
   FacilityKind,
   FacilitySelf,
@@ -57,7 +58,7 @@ export type FacilityPatch = {
   licenseNumber?: string;
 };
 
-export type AdminFacilityStatusFilter = "pending" | "verified" | "rejected" | "all";
+export type AdminFacilityStatusFilter = "pending" | "verified" | "expired" | "rejected" | "all";
 
 const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 
@@ -147,12 +148,23 @@ export const emrApi = {
   /* Phase 3: admin review of pharmacies / labs (admin token). */
   adminFacilities: (token: string, status: AdminFacilityStatusFilter = "pending") =>
     request<AdminFacilityRow[]>(`/admin/facilities?status=${status}`, {}, token),
-  adminFacilityVerification: (token: string, facilityId: string, action: "approve" | "reject", note?: string) =>
+  /** Approve (or renew) needs `licenseVerifiedUntil` = "YYYY-MM-DD"; reject needs `note`. */
+  adminFacilityVerification: (
+    token: string,
+    facilityId: string,
+    action: "approve" | "reject",
+    opts: { note?: string; licenseVerifiedUntil?: string } = {}
+  ) =>
     request<AdminFacilityRow>(
       `/admin/facilities/${encodeURIComponent(facilityId)}/verification`,
-      { method: "PATCH", body: JSON.stringify({ action, note }) },
+      { method: "PATCH", body: JSON.stringify({ action, ...opts }) },
       token
     ),
+
+  /* Phase 4: pharmacy / lab alerts (e.g. a dispensed receta was voided). */
+  facilityAlerts: (token: string) => request<FacilityAlert[]>("/facilities/me/alerts", {}, token),
+  markFacilityAlertRead: (token: string, alertId: string) =>
+    request<FacilityAlert>(`/facilities/me/alerts/${encodeURIComponent(alertId)}/read`, post({}), token),
 
   attachment: (token: string, entryId: string, attachmentId: string) =>
     requestBlob(`/records/${encodeURIComponent(entryId)}/attachments/${encodeURIComponent(attachmentId)}`, token),

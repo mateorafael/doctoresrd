@@ -25,8 +25,10 @@ let child: ChildProcess | null = null;
 async function approveFacility(api: Api, facilityId: string): Promise<void> {
   const login = await api.ok("POST", "/auth/admin/login", { username: ADMIN_USER, password: ADMIN_PASS });
   const admin = api.withToken(String(login.token));
-  const row = await admin.ok("PATCH", `/admin/facilities/${facilityId}/verification`, { action: "approve" });
+  const licenseVerifiedUntil = new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10);
+  const row = await admin.ok("PATCH", `/admin/facilities/${facilityId}/verification`, { action: "approve", licenseVerifiedUntil });
   assert.equal(row.verificationStatus, "verified");
+  assert.ok(row.licenseVerifiedUntil, "expiry stored");
 }
 
 async function startApi(): Promise<string> {
@@ -347,12 +349,91 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
         prisma.medicalRecordEntry.update({ where: { id: oldId }, data: { fulfilledAt: new Date(), fulfilledByFacilityId: "x", fulfilledByName: "x" } }),
         /corrected/
       );
-      await assert.rejects(mk(`rec-db-fix2-${stamp}`, rxId), /dispensed prescription cannot be corrected/);
       const logs = await prisma.accessLog.findMany({ where: { OR: [{ actorId: facilityId }, { entity: `facility:${facilityId}` }] }, orderBy: { createdAt: "asc" } });
       assert.deepEqual(
         logs.map((l) => `${l.actorType}:${l.action}`),
         ["admin:facility.verify", "pharmacy:patient.lookup", "pharmacy:prescription.fulfill"]
       );
+
+      // Phase 4: correcting the dispensed receta voids it. Through the repository:
+      // entry + record.add + prescription.void + pharmacy alert in ONE transaction.
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const { PrismaRecordRepository, VoidContextRequiredError } = require("../data/recordStore") as typeof import("../data/recordStore");
+      const repo = new PrismaRecordRepository(prisma as never);
+      const fixInput = (id: string) => ({
+        id,
+        patientId,
+        type: "prescription" as const,
+        title: "Losartán 100 mg",
+        body: "",
+        occurredAt: new Date().toISOString(),
+        authorType: "doctor" as const,
+        authorId: "doc-db",
+        signedByName: "Dra. DB",
+        signedByCredential: "Exequátur 999",
+        institution: "Centro DB",
+        data: rxData as never,
+        amendsEntryId: rxId,
+      });
+      const audit = (action: "record.add" | "prescription.void", entity: string) => ({
+        actorType: "doctor" as const,
+        actorId: "doc-db",
+        patientId,
+        action,
+        entity,
+      });
+      // Without the void context: refused, nothing written (fail closed).
+      await assert.rejects(
+        repo.create(fixInput(`rec-db-fixx-${stamp}`), [], audit("record.add", `record:rec-db-fixx-${stamp}`)),
+        (e: unknown) => e instanceof VoidContextRequiredError
+      );
+      assert.equal(await prisma.medicalRecordEntry.count({ where: { id: `rec-db-fixx-${stamp}` } }), 0);
+      assert.equal(await prisma.accessLog.count({ where: { entity: `record:rec-db-fixx-${stamp}` } }), 0);
+
+      const fixId = `rec-db-fix2-${stamp}`;
+      const created = await repo.create(fixInput(fixId), [], audit("record.add", `record:${fixId}`), {
+        patientName: "Paciente Receta",
+        patientCedulaMasked: "***-****567-8",
+        doctorName: "Dra. DB",
+        voidAudit: audit("prescription.void", `record:${rxId}`),
+      });
+      assert.equal(created.entry.id, fixId);
+      assert.ok(created.voidAlert);
+      assert.equal(created.voidAlert!.facilityId, facilityId);
+      assert.equal(created.voidAlert!.entryId, rxId);
+      assert.equal(created.voidAlert!.correctionEntryId, fixId);
+      assert.equal(await prisma.accessLog.count({ where: { action: "prescription.void", entity: `record:${rxId}` } }), 1);
+      const voided = await repo.get(rxId);
+      assert.ok(voided!.fulfilledAt);
+      assert.deepEqual(voided!.amendedByEntryIds, [fixId]);
+      const alerts = await repo.listAlerts(facilityId, 10);
+      assert.equal(alerts.length, 1);
+      // facility_alerts: only readAt, once; no deletes.
+      await assert.rejects(
+        prisma.facilityAlert.update({ where: { id: alerts[0]!.id }, data: { patientName: "x" } }),
+        /only readAt/
+      );
+      await assert.rejects(prisma.facilityAlert.delete({ where: { id: alerts[0]!.id } }), /cannot be deleted/);
+      const read = await repo.markAlertRead(alerts[0]!.id, facilityId, {
+        actorType: "pharmacy",
+        actorId: facilityId,
+        patientId,
+        action: "facility.alert_read",
+        entity: `alert:${alerts[0]!.id}`,
+      });
+      assert.ok(read!.readAt);
+      await assert.rejects(
+        prisma.facilityAlert.update({ where: { id: alerts[0]!.id }, data: { readAt: new Date() } }),
+        /only readAt/
+      );
+      assert.equal(await prisma.accessLog.count({ where: { action: "facility.alert_read", actorId: facilityId } }), 1);
+      // The correction is dispensable through the API.
+      const fixDispense = await fetch(`${BASE}/records/${fixId}/fulfill`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${farReg.token}` },
+        body: "{}",
+      });
+      assert.equal(fixDispense.status, 200);
     } finally {
       await prisma.$disconnect();
     }

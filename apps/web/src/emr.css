@@ -530,3 +530,65 @@
     padding: 0.5rem 0.6rem;
   }
 }
+
+/* EMR phase 4: voided (corrected after dispensing) recetas, verification expiry, facility alerts. */
+.record-badge--voided {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+.record-note--voided {
+  background: #fef2f2;
+  border-left: 3px solid #dc2626;
+  color: #991b1b;
+  font-style: normal;
+  font-weight: 600;
+  padding: 0.35rem 0.6rem;
+}
+.record-item--voided .record-item__text {
+  text-decoration: line-through;
+  text-decoration-color: #dc2626;
+}
+.emr-status--expired {
+  background: #fee2e2;
+  color: #991b1b;
+}
+.text-danger {
+  color: #b91c1c;
+  font-weight: 600;
+}
+.admin-facility__approve {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+  width: 100%;
+}
+.admin-facility__approve label {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.85rem;
+  gap: 0.2rem;
+}
+.facility-alerts {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.facility-alert {
+  border: 1px solid #fca5a5;
+  background: #fef2f2;
+  border-radius: 8px;
+  padding: 0.6rem 0.8rem;
+}
+.facility-alert--read {
+  border-color: var(--border);
+  background: transparent;
+  opacity: 0.8;
+}
+.facility-alert p {
+  margin: 0.15rem 0;
+}

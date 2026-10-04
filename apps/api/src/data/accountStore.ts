@@ -9,6 +9,8 @@
 import bcrypt from "bcryptjs";
 import {
   ageFromBirthDate,
+  isFacilityLicenseExpired,
+  isFacilityVerificationCurrent,
   formatCedula,
   formatRnc,
   normalizeRnc,
@@ -66,6 +68,8 @@ export type FacilityRecord = {
   verificationNote: string | null;
   verifiedAt: string | null;
   verifiedBy: string | null;
+  /** Phase 4: admin verification valid until (end of the chosen day, DR). Null = legacy, no expiry. */
+  licenseVerifiedUntil: string | null;
   photoUrl: string | null;
   active: boolean;
   subscriptionStatus: FacilitySubscriptionStatus;
@@ -156,6 +160,7 @@ export function ensureAccountsSeeded(): void {
     verificationNote: null,
     photoUrl: null,
     active: true,
+    licenseVerifiedUntil: null as string | null,
     subscriptionCancelAtPeriodEnd: false,
     paymentGraceUntil: null,
     stripeCustomerId: null,
@@ -176,6 +181,7 @@ export function ensureAccountsSeeded(): void {
       verificationStatus: "verified",
       verifiedAt: created,
       verifiedBy: "demo-admin",
+      licenseVerifiedUntil: "2027-09-22T03:59:59.999Z",
       subscriptionStatus: "active",
       subscriptionRenewsAt: renews,
     },
@@ -193,6 +199,7 @@ export function ensureAccountsSeeded(): void {
       verificationStatus: "verified",
       verifiedAt: created,
       verifiedBy: "demo-admin",
+      licenseVerifiedUntil: "2027-09-22T03:59:59.999Z",
       subscriptionStatus: "active",
       subscriptionRenewsAt: renews,
     },
@@ -323,6 +330,7 @@ export async function registerFacility(input: {
     verificationNote: null,
     verifiedAt: null,
     verifiedBy: null,
+    licenseVerifiedUntil: null,
     photoUrl: null,
     active: true,
     subscriptionStatus: "none",
@@ -460,6 +468,8 @@ export function toFacilitySelf(f: FacilityRecord): FacilitySelf {
     verificationStatus: f.verificationStatus,
     verificationNote: f.verificationNote ?? null,
     verifiedAt: f.verifiedAt ?? null,
+    licenseVerifiedUntil: f.licenseVerifiedUntil ?? null,
+    licenseExpired: isFacilityLicenseExpired(f),
     photoUrl: f.photoUrl,
     subscriptionStatus: f.subscriptionStatus,
     subscriptionRenewsAt: f.subscriptionRenewsAt,
@@ -468,23 +478,29 @@ export function toFacilitySelf(f: FacilityRecord): FacilitySelf {
   };
 }
 
-export function isFacilityVerified(f: Pick<FacilityRecord, "verificationStatus">): boolean {
-  return f.verificationStatus === "verified";
+/** Approved AND not past licenseVerifiedUntil (phase 4). */
+export function isFacilityVerified(f: Pick<FacilityRecord, "verificationStatus" | "licenseVerifiedUntil">, now: Date = new Date()): boolean {
+  return isFacilityVerificationCurrent(f, now);
 }
 
-/** Admin decision (logged by the caller). Reject = also revoke a verified facility. */
+/**
+ * Admin decision (logged by the caller). Reject = also revoke a verified facility.
+ * Approve (or renew) needs the expiry instant (`licenseVerifiedUntil`).
+ */
 export function setFacilityVerification(
   f: FacilityRecord,
   action: "approve" | "reject",
   admin: string,
   note: string | null,
-  now: Date = new Date()
+  now: Date = new Date(),
+  licenseVerifiedUntil: string | null = null
 ): FacilityRecord {
   if (action === "approve" && !canApproveFacility(f)) throw Object.assign(new Error("MISSING_DOCUMENTS"), { code: "MISSING_DOCUMENTS" });
   f.verificationStatus = action === "approve" ? "verified" : "rejected";
   f.verificationNote = action === "approve" ? null : note;
   f.verifiedAt = now.toISOString();
   f.verifiedBy = admin;
+  f.licenseVerifiedUntil = action === "approve" ? licenseVerifiedUntil : null;
   return f;
 }
 
@@ -503,6 +519,7 @@ export function markFacilityForReview(f: FacilityRecord): void {
   f.verificationNote = null;
   f.verifiedAt = null;
   f.verifiedBy = null;
+  f.licenseVerifiedUntil = null;
 }
 
 export function toAdminFacilityRow(f: FacilityRecord): AdminFacilityRow {
@@ -523,6 +540,8 @@ export function toAdminFacilityRow(f: FacilityRecord): AdminFacilityRow {
     verificationNote: f.verificationNote ?? null,
     verifiedAt: f.verifiedAt ?? null,
     verifiedBy: f.verifiedBy ?? null,
+    licenseVerifiedUntil: f.licenseVerifiedUntil ?? null,
+    licenseExpired: isFacilityLicenseExpired(f),
     subscriptionStatus: f.subscriptionStatus,
     canApprove: canApproveFacility(f),
     createdAt: f.createdAt,

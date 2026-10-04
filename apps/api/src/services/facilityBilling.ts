@@ -14,6 +14,8 @@ import {
   LAB_PLAN_MONTHLY_AMOUNT_DOP_DEFAULT,
   PHARMACY_PLAN_MONTHLY_AMOUNT_DOP,
   PLAN_PAYMENT_GRACE_DAYS,
+  isFacilityLicenseExpired,
+  isFacilityVerificationCurrent,
   type FacilityBillingStatus,
   type FacilityKind,
 } from "@doctoresrd/shared";
@@ -70,8 +72,10 @@ export function getFacilityBillingStatus(f: FacilityRecord, now: Date = new Date
     subscriptionRenewsAt: f.subscriptionRenewsAt,
     planAmountDop: facilityPlanAmountDop(f.kind),
     hasActivePlan: facilityHasActivePlan(f, now),
-    canLookupPatients: facilityHasActivePlan(f, now) && f.verificationStatus === "verified",
-    verified: f.verificationStatus === "verified",
+    canLookupPatients: facilityHasActivePlan(f, now) && isFacilityVerificationCurrent(f, now),
+    verified: isFacilityVerificationCurrent(f, now),
+    licenseVerifiedUntil: f.licenseVerifiedUntil ?? null,
+    licenseExpired: isFacilityLicenseExpired(f, now),
   };
 }
 

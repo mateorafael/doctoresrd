@@ -136,6 +136,10 @@ export type AdminFacilityRow = {
   verificationNote: string | null;
   verifiedAt: string | null;
   verifiedBy: string | null;
+  /** Phase 4: the habilitación verification is valid until this instant (end of the chosen day, DR time). */
+  licenseVerifiedUntil: string | null;
+  /** Verified but past licenseVerifiedUntil: no access until the admin renews it. */
+  licenseExpired: boolean;
   subscriptionStatus: FacilitySubscriptionStatus;
   /** RNC + habilitación MISPAS on file (both required to approve). */
   canApprove: boolean;
@@ -224,6 +228,10 @@ export type FacilitySelf = {
   /** Reason shown to the facility when rejected / revoked. */
   verificationNote: string | null;
   verifiedAt: string | null;
+  /** Phase 4: the admin's verification is valid until this instant (null = legacy, no expiry). */
+  licenseVerifiedUntil: string | null;
+  /** Verified but past licenseVerifiedUntil: Buscar Paciente is blocked until the admin renews it. */
+  licenseExpired: boolean;
   photoUrl: string | null;
   subscriptionStatus: FacilitySubscriptionStatus;
   subscriptionRenewsAt: string | null;
@@ -242,8 +250,70 @@ export type FacilityBillingStatus = {
   canLookupPatients: boolean;
   /** Paying (active, or past_due within the grace period). */
   hasActivePlan: boolean;
-  /** Admin-approved (RNC checked on DGII + habilitación MISPAS). */
+  /** Admin-approved (RNC checked on DGII + habilitación MISPAS) and not expired. */
   verified: boolean;
+  /** Phase 4: end of the verified period (null = legacy, no expiry). */
+  licenseVerifiedUntil: string | null;
+  /** Approved once, but the verification expired: renew it with the admin. */
+  licenseExpired: boolean;
+};
+
+/**
+ * Phase 4: the facility's admin verification is current — approved and, when an
+ * expiry date was set, not past it. (A null expiry = legacy row, no expiry.)
+ */
+export function isFacilityVerificationCurrent(
+  f: { verificationStatus: string; licenseVerifiedUntil?: string | null },
+  now: Date = new Date()
+): boolean {
+  if (f.verificationStatus !== "verified") return false;
+  if (!f.licenseVerifiedUntil) return true;
+  const until = Date.parse(f.licenseVerifiedUntil);
+  return Number.isFinite(until) && until > now.getTime();
+}
+
+/** Approved once but past the expiry date. */
+export function isFacilityLicenseExpired(
+  f: { verificationStatus: string; licenseVerifiedUntil?: string | null },
+  now: Date = new Date()
+): boolean {
+  return f.verificationStatus === "verified" && !isFacilityVerificationCurrent(f, now);
+}
+
+/**
+ * Admin picks the expiry as a calendar day (YYYY-MM-DD, Dominican time): valid
+ * through the END of that day (23:59:59.999 at UTC-4 = next day 03:59:59.999Z).
+ * Returns the ISO instant, or null when the value is not a valid date.
+ */
+export function facilityLicenseUntilFromDay(day: unknown): string | null {
+  if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
+  const check = new Date(Date.UTC(y, m - 1, d));
+  if (check.getUTCFullYear() !== y || check.getUTCMonth() !== m - 1 || check.getUTCDate() !== d) return null;
+  return new Date(Date.UTC(y, m - 1, d + 1, 3, 59, 59, 999)).toISOString();
+}
+
+/** Phase 4: in-app alerts for pharmacies / labs (e.g. a dispensed receta was voided). */
+export type FacilityAlertKind = "prescription_voided";
+
+export type FacilityAlert = {
+  id: string;
+  facilityId: string;
+  kind: FacilityAlertKind;
+  /** Patient to contact (name + masked cédula only; open the record with a logged lookup). */
+  patientId: string;
+  patientName: string;
+  patientCedulaMasked: string;
+  /** The dispensed (now voided) prescription and the correction that replaces it. */
+  entryId: string;
+  correctionEntryId: string;
+  /** e.g. "Amoxicilina 500 mg" (original) → correction title. */
+  originalTitle: string;
+  correctionTitle: string;
+  doctorName: string;
+  dispensedAt: string | null;
+  createdAt: string;
+  readAt: string | null;
 };
 
 export type AccountAuthResponse =
@@ -281,6 +351,10 @@ export type AccessLogAction =
   | "patient.bio_update"
   /** Phase 3: */
   | "prescription.fulfill"
+  /** Phase 4: a correction voided a dispensed receta (the pharmacy was alerted). */
+  | "prescription.void"
+  /** Phase 4: the pharmacy acknowledged a voided-receta alert. */
+  | "facility.alert_read"
   /** Admin verification decisions (patientId null). */
   | "facility.verify"
   | "facility.reject"
@@ -524,6 +598,14 @@ export type PatientRecordView = {
   /** Pharmacy (verified + paying) may mark prescriptions dispensed. */
   canFulfill: boolean;
 };
+
+/**
+ * Phase 4: a prescription corrected AFTER it was dispensed is "Anulada" (voided):
+ * the correction replaces it and is the one to dispense.
+ */
+export function isVoidedPrescription(e: Pick<RecordEntry, "type" | "fulfilledAt" | "amendedByEntryIds">): boolean {
+  return e.type === "prescription" && Boolean(e.fulfilledAt) && e.amendedByEntryIds.length > 0;
+}
 
 /** May this prescription still be dispensed? (not yet dispensed, never corrected) */
 export function isDispensable(e: Pick<RecordEntry, "type" | "fulfilledAt" | "amendedByEntryIds">): boolean {

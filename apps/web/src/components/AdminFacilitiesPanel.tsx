@@ -3,13 +3,16 @@
  * /admin?tab=establecimientos). The admin checks the RNC on DGII's public lookup
  * (link + copy button) and the habilitación de Salud Pública, then approves or
  * rejects with a reason. Every decision is written to the access log by the API.
+ * Phase 4: approving sets until when the verification is valid (default: one
+ * year); expired ones show "Vencida" and can be renewed. The facility is emailed
+ * the decision (when mail is configured on the API).
  */
 import { useCallback, useEffect, useState } from "react";
 import { ApiError } from "../api/client";
 import { emrApi, type AdminFacilityStatusFilter } from "../api/emr";
 import { useI18n } from "../i18n/context";
 import type { DictKey } from "../i18n/dict";
-import { formatDrDateTime } from "../utils/drTime";
+import { formatDrDate, formatDrDateTime } from "../utils/drTime";
 import { DGII_RNC_LOOKUP_URL, type AdminFacilityRow } from "../utils/emr";
 import { StatusMessage } from "./StatusMessage";
 
@@ -28,14 +31,23 @@ const SUB_LABEL: Record<string, DictKey> = {
 const FILTERS: Array<{ id: AdminFacilityStatusFilter; label: DictKey }> = [
   { id: "pending", label: "adminFilterPending" },
   { id: "verified", label: "adminFilterVerified" },
+  { id: "expired", label: "adminFilterExpired" },
   { id: "rejected", label: "adminFilterRejected" },
   { id: "all", label: "adminFilterAll" },
 ];
 
+/** Default expiry offered when approving: same day next year (YYYY-MM-DD, local calendar). */
+export function defaultLicenseUntilDay(now: Date = new Date()): string {
+  const d = new Date(now.getFullYear() + 1, now.getMonth(), now.getDate());
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
 type ListProps = {
   rows: AdminFacilityRow[];
   busyId: string | null;
-  onApprove: (row: AdminFacilityRow) => void;
+  /** `until` = "YYYY-MM-DD" (valid through the end of that day, DR time). */
+  onApprove: (row: AdminFacilityRow, until: string) => void;
   onReject: (row: AdminFacilityRow, note: string) => void;
 };
 
@@ -44,6 +56,8 @@ export function AdminFacilitiesList({ rows, busyId, onApprove, onReject }: ListP
   const { t, lang } = useI18n();
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [note, setNote] = useState("");
+  const [approving, setApproving] = useState<string | null>(null);
+  const [until, setUntil] = useState(defaultLicenseUntilDay);
   const [copied, setCopied] = useState<string | null>(null);
 
   if (rows.length === 0) return <p className="muted">{t("adminFacilitiesEmpty")}</p>;
@@ -62,14 +76,16 @@ export function AdminFacilitiesList({ rows, busyId, onApprove, onReject }: ListP
     <ul className="admin-facilities">
       {rows.map((f) => {
         const busy = busyId === f.id;
+        const statusKey: DictKey = f.licenseExpired
+          ? "licenseVerificationExpired"
+          : STATUS_LABEL[f.verificationStatus] ?? "licenseVerificationNone";
+        const canApproveNow = f.verificationStatus !== "verified" || f.licenseExpired;
         return (
           <li key={f.id} className={`card admin-facility facility-verification--${f.verificationStatus}`} data-facility-id={f.id}>
             <div className="admin-facility__head">
               <strong>{f.name}</strong>
               <span className="badge">{t(f.kind === "pharmacy" ? "adminKindPharmacy" : "adminKindLab")}</span>
-              <span className={`emr-status emr-status--${f.verificationStatus}`}>
-                {t(STATUS_LABEL[f.verificationStatus] ?? "licenseVerificationNone")}
-              </span>
+              <span className={`emr-status emr-status--${f.licenseExpired ? "expired" : f.verificationStatus}`}>{t(statusKey)}</span>
             </div>
             <dl className="admin-facility__ids small">
               <dt>RNC</dt>
@@ -91,6 +107,14 @@ export function AdminFacilitiesList({ rows, busyId, onApprove, onReject }: ListP
               </dd>
               <dt>{t("adminFacilityPlan")}</dt>
               <dd>{t(SUB_LABEL[f.subscriptionStatus] ?? "subNone")}</dd>
+              {f.verificationStatus === "verified" && (
+                <>
+                  <dt>{t("adminLicenseUntil")}</dt>
+                  <dd className={f.licenseExpired ? "text-danger" : undefined} data-testid="license-until">
+                    {f.licenseVerifiedUntil ? formatDrDate(f.licenseVerifiedUntil, lang, "medium") : "—"}
+                  </dd>
+                </>
+              )}
             </dl>
             <p className="muted small">
               {t("adminRegistered").replace("{date}", formatDrDateTime(f.createdAt, lang))}
@@ -109,15 +133,19 @@ export function AdminFacilitiesList({ rows, busyId, onApprove, onReject }: ListP
                   {copied === f.id ? t("adminCopied") : t("adminCopyRnc")}
                 </button>
               )}
-              {f.verificationStatus !== "verified" && (
+              {canApproveNow && approving !== f.id && (
                 <button
                   type="button"
                   className="btn btn-primary btn-small"
                   disabled={busy || !f.canApprove}
                   title={f.canApprove ? undefined : t("adminMissingDocs")}
-                  onClick={() => onApprove(f)}
+                  onClick={() => {
+                    setUntil(defaultLicenseUntilDay());
+                    setRejecting(null);
+                    setApproving(f.id);
+                  }}
                 >
-                  {t("adminApprove")}
+                  {t(f.licenseExpired ? "adminRenew" : "adminApprove")}
                 </button>
               )}
               {f.verificationStatus !== "rejected" && rejecting !== f.id && (
@@ -127,6 +155,7 @@ export function AdminFacilitiesList({ rows, busyId, onApprove, onReject }: ListP
                   disabled={busy}
                   onClick={() => {
                     setNote("");
+                    setApproving(null);
                     setRejecting(f.id);
                   }}
                 >
@@ -134,6 +163,29 @@ export function AdminFacilitiesList({ rows, busyId, onApprove, onReject }: ListP
                 </button>
               )}
               {!f.canApprove && <span className="small muted">{t("adminMissingDocs")}</span>}
+              {approving === f.id && (
+                <form
+                  className="admin-facility__approve"
+                  aria-label={t("adminApproveConfirm")}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!until) return;
+                    onApprove(f, until);
+                    setApproving(null);
+                  }}
+                >
+                  <label>
+                    {t("adminApproveUntil")}
+                    <input type="date" required value={until} onChange={(e) => setUntil(e.target.value)} />
+                  </label>
+                  <button type="submit" className="btn btn-primary btn-small" disabled={busy || !until}>
+                    {t("adminApproveConfirm")}
+                  </button>
+                  <button type="button" className="btn btn-secondary btn-small" onClick={() => setApproving(null)}>
+                    {t("entryCancel")}
+                  </button>
+                </form>
+              )}
               {rejecting === f.id && (
                 <form
                   className="admin-facility__reject"
@@ -185,11 +237,11 @@ export function AdminFacilitiesPanel({ token, onAuthError }: { token: string; on
     void load();
   }, [load]);
 
-  async function decide(row: AdminFacilityRow, action: "approve" | "reject", note?: string) {
+  async function decide(row: AdminFacilityRow, action: "approve" | "reject", opts: { note?: string; licenseVerifiedUntil?: string }) {
     setBusyId(row.id);
     setError(null);
     try {
-      await emrApi.adminFacilityVerification(token, row.id, action, note);
+      await emrApi.adminFacilityVerification(token, row.id, action, opts);
       await load();
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) return onAuthError();
@@ -224,8 +276,8 @@ export function AdminFacilitiesPanel({ token, onAuthError }: { token: string; on
         <AdminFacilitiesList
           rows={rows}
           busyId={busyId}
-          onApprove={(r) => void decide(r, "approve")}
-          onReject={(r, note) => void decide(r, "reject", note)}
+          onApprove={(r, until) => void decide(r, "approve", { licenseVerifiedUntil: until })}
+          onReject={(r, note) => void decide(r, "reject", { note })}
         />
       )}
     </section>

@@ -3,10 +3,12 @@ import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { emrApi, fileToBase64, type FacilityMe } from "../api/emr";
 import { StatusMessage } from "../components/StatusMessage";
+import { FacilityAlertsSection } from "../components/FacilityAlerts";
 import { clearAccountSession, getAccountToken, profilePathFor } from "../auth/accountSession";
 import { useI18n } from "../i18n/context";
 import type { DictKey } from "../i18n/dict";
 import { formatDate } from "../utils/formatTime";
+import { formatDrDate } from "../utils/drTime";
 import { formatRnc, normalizeRnc, type FacilityKind } from "../utils/emr";
 
 const SUB_LABEL: Record<string, DictKey> = {
@@ -196,12 +198,30 @@ export function FacilityProfilePage({ kind }: { kind: FacilityKind }) {
             </div>
             <p>
               <strong>{t("facilityVerification")}:</strong>{" "}
-              <span className={`emr-status emr-status--${me.verificationStatus}`}>
-                {t(VERIFICATION_LABEL[me.verificationStatus] ?? "licenseVerificationNone")}
+              <span className={`emr-status emr-status--${me.licenseExpired ? "expired" : me.verificationStatus}`}>
+                {me.licenseExpired
+                  ? t("licenseVerificationExpired")
+                  : t(VERIFICATION_LABEL[me.verificationStatus] ?? "licenseVerificationNone")}
               </span>
             </p>
-            {me.verificationStatus === "verified" ? (
-              <p className="muted small">{t("facilityVerificationVerifiedNote")}</p>
+            {me.verificationStatus === "verified" && me.licenseExpired ? (
+              <StatusMessage kind="error">
+                <span data-testid="license-expired">
+                  {t("facilityLicenseExpired").replace(
+                    "{date}",
+                    me.licenseVerifiedUntil ? formatDrDate(me.licenseVerifiedUntil, lang, "medium") : "—"
+                  )}
+                </span>
+              </StatusMessage>
+            ) : me.verificationStatus === "verified" ? (
+              <>
+                <p className="muted small">{t("facilityVerificationVerifiedNote")}</p>
+                {me.licenseVerifiedUntil && (
+                  <p className="small" data-testid="license-until">
+                    {t("facilityLicenseUntil").replace("{date}", formatDrDate(me.licenseVerifiedUntil, lang, "medium"))}
+                  </p>
+                )}
+              </>
             ) : me.verificationStatus === "rejected" ? (
               <StatusMessage kind="error">
                 {t("facilityVerificationRejectedNote").replace("{note}", me.verificationNote ?? "—")}
@@ -262,6 +282,8 @@ export function FacilityProfilePage({ kind }: { kind: FacilityKind }) {
               </form>
             )}
           </section>
+
+          {kind === "pharmacy" && token && <FacilityAlertsSection token={token} />}
 
           <section className="card" aria-labelledby="suscripcion">
             <h2 id="suscripcion" className="section-title">
