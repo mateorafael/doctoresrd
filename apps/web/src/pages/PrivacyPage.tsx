@@ -19,7 +19,7 @@ import { Link } from "react-router-dom";
  * TODO(privacy/legal): have a Dominican lawyer review before relying on it.
  */
 
-export const PRIVACY_EFFECTIVE_DATE = "3 de octubre de 2026";
+export const PRIVACY_EFFECTIVE_DATE = "4 de octubre de 2026";
 export const PRIVACY_CONTACT_EMAIL = "privacidad@doctoresrd.com";
 
 // TODO(privacy/legal): legal entity name (razón social) — e.g. the S.R.L. or
@@ -105,6 +105,15 @@ export function PrivacyPage() {
             y, de forma opcional, el número de reserva. Para evitar abusos guardamos una huella
             cifrada (hash) de tu dirección IP; nunca la publicamos. Las reseñas enviadas antes de
             este requisito, sin cuenta, se siguen mostrando.
+          </li>
+          <li>
+            <strong>Perfil creado por tu médico</strong>: un médico verificado puede crear tu
+            perfil de paciente en tu nombre (cédula, nombre, fecha de nacimiento y, si lo das,
+            teléfono) para registrar tu historial; confirma esos datos contigo antes de guardarlo
+            y queda registrado quién lo creó. Ese perfil no tiene correo ni contraseña y nadie
+            puede entrar a él hasta que lo reclames con un código de un solo uso que te entrega
+            tu médico; el mismo tipo de código sirve para recuperar tu cuenta. Guardamos solo una
+            huella cifrada (hash) del código.
           </li>
           <li>
             <strong>Reportes de problemas</strong>: la descripción que escribas, tu correo si

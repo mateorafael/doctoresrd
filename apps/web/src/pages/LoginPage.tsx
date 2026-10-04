@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { emrApi } from "../api/emr";
+import { ClaimProfileForm } from "../components/ClaimProfileForm";
 import { StatusMessage } from "../components/StatusMessage";
 import { profilePathFor, setAccountSession, type AccountRole } from "../auth/accountSession";
 import { useI18n } from "../i18n/context";
@@ -78,6 +79,8 @@ function AccountForm({ role, titles, onBack }: { role: AccountRole; titles: { lo
   const [mode, setMode] = useState<"login" | "register">("login");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Patients: the cédula already has a profile (sign-up) / lost access (login). */
+  const [claim, setClaim] = useState<"signup" | "recovery" | null>(null);
   const [f, setF] = useState({
     email: "",
     password: "",
@@ -149,10 +152,32 @@ function AccountForm({ role, titles, onBack }: { role: AccountRole; titles: { lo
         );
       }
     } catch (err) {
+      if (register && isPatient && err instanceof ApiError && err.code === "CEDULA_TAKEN") {
+        setClaim("signup");
+        return;
+      }
       setError(err instanceof ApiError ? err.message : t("errorGeneric"));
     } finally {
       setBusy(false);
     }
+  }
+
+  if (isPatient && claim) {
+    return (
+      <div className="page">
+        <h1>{t(claim === "signup" ? titles.register : "recoverTitle")}</h1>
+        <ClaimProfileForm
+          mode={claim}
+          initialCedula={claim === "signup" ? f.cedula : ""}
+          initialEmail={f.email}
+          onDone={done}
+          onCancel={() => {
+            setClaim(null);
+            setError(null);
+          }}
+        />
+      </div>
+    );
   }
 
   return (
@@ -266,6 +291,11 @@ function AccountForm({ role, titles, onBack }: { role: AccountRole; titles: { lo
         >
           {register ? t("haveAccount") : t("needAccount")}
         </button>
+        {isPatient && !register && (
+          <button type="button" className="link-button small" onClick={() => setClaim("recovery")}>
+            {t("recoverLink")}
+          </button>
+        )}
       </form>
     </div>
   );

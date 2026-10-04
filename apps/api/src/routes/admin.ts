@@ -434,7 +434,7 @@ adminRouter.post("/accounts/password-reset", (req, res) => {
     return;
   }
   const result = createAccountPasswordReset(accountType === "patient" ? "patient" : "facility", acct.id);
-  adminAction(`Admin generó un enlace para restablecer la contraseña de una cuenta de ${accountType} (${maskEmail(acct.email)})`, null, {
+  adminAction(`Admin generó un enlace para restablecer la contraseña de una cuenta de ${accountType} (${maskEmail(acct.email ?? "")})`, null, {
     action: "account_password_reset",
     accountType,
     accountId: acct.id,

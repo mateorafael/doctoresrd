@@ -450,10 +450,12 @@ enum FacilityKind {
 /// find one, by cédula, and every lookup is written to access_logs.
 model Patient {
   id                    String    @id @default(cuid())
-  email                 String    @unique
+  /// Null while the profile is "no reclamado" (created by a doctor; can't log in).
+  email                 String?   @unique
   /// Dominican cédula, normalized to 11 digits (shown as ###-#######-#). Sensitive.
   cedula                String    @unique
-  passwordHash          String
+  /// Null while the profile is "no reclamado".
+  passwordHash          String?
   name                  String
   phone                 String?
   birthDate             DateTime? @db.Date
@@ -468,6 +470,18 @@ model Patient {
   bioUpdatedAt          DateTime?
   bioUpdatedByName      String?
   active                Boolean   @default(true)
+  /// Doctor who created this profile on the patient's behalf (null = self sign-up).
+  createdByDoctorId     String?
+  /// When the patient took over a doctor-created profile with a claim code.
+  claimedAt             DateTime?
+  /// Bumped on recovery: tokens carrying an older version are rejected.
+  sessionVersion        Int       @default(0)
+  /// Claim / recovery code: bcrypt hash only (single use; a new one replaces it).
+  recoveryCodeHash      String?
+  recoveryCodeExpiresAt DateTime?
+  recoveryCodeCreatedAt DateTime?
+  /// Doctor id that generated the current code.
+  recoveryCodeCreatedBy String?
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
@@ -536,7 +550,7 @@ model AccessLog {
   actorId   String
   /// Null for a lookup that found nobody.
   patientId String?
-  /// patient.lookup | patient.lookup_miss | record.view | record.add | record.print | prescription.fulfill | facility.verify | facility.reject | doctor.verify | doctor.reject
+  /// patient.lookup | patient.lookup_miss | patient.create | patient.recovery_code | patient.claim | patient.recover | record.view | record.add | record.print | prescription.fulfill | facility.verify | facility.reject | doctor.verify | doctor.reject
   action    String
   /// e.g. "patient:<id>", "record:<id>"
   entity    String?

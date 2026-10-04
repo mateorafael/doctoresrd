@@ -13,7 +13,18 @@ export type AuthPayload = {
   sub: string;
   role: TokenRole;
   email: string;
+  /** Patients: session version at sign-in (recovery bumps it → older tokens rejected). */
+  sv?: number;
 };
+
+/**
+ * Registered by data/accountStore (avoids an import cycle): false when a patient
+ * token's session version is older than the account's (sessions revoked).
+ */
+let patientSessionCheck: ((sub: string, sv: number) => boolean) | null = null;
+export function setPatientSessionCheck(fn: ((sub: string, sv: number) => boolean) | null): void {
+  patientSessionCheck = fn;
+}
 
 declare global {
   namespace Express {
@@ -62,8 +73,10 @@ export function tokenTtl(role: TokenRole): string {
 }
 
 export function signToken(payload: AuthPayload, expiresIn?: string | number): string {
-  const { sub, role, email } = payload;
-  return jwt.sign({ sub, role, email }, getJwtSecret(), {
+  const { sub, role, email, sv } = payload;
+  const claims: Record<string, unknown> = { sub, role, email };
+  if (role === "patient" && typeof sv === "number" && sv > 0) claims.sv = sv;
+  return jwt.sign(claims, getJwtSecret(), {
     algorithm: JWT_ALGORITHM,
     issuer: JWT_ISSUER,
     expiresIn: expiresIn ?? tokenTtl(role),
@@ -74,7 +87,7 @@ export function verifyToken(token: string): AuthPayload {
   const decoded = jwt.verify(token, getJwtSecret(), {
     algorithms: [JWT_ALGORITHM],
     issuer: JWT_ISSUER,
-  }) as Partial<AuthPayload> & { purpose?: unknown };
+  }) as Omit<Partial<AuthPayload>, "sv"> & { purpose?: unknown; sv?: unknown };
   if (
     !decoded ||
     typeof decoded.sub !== "string" ||
@@ -84,7 +97,11 @@ export function verifyToken(token: string): AuthPayload {
   ) {
     throw new Error("Invalid token payload");
   }
-  return { sub: decoded.sub, role: decoded.role, email: String(decoded.email ?? "") };
+  const sv = typeof decoded.sv === "number" && Number.isInteger(decoded.sv) ? decoded.sv : 0;
+  if (decoded.role === "patient" && patientSessionCheck && !patientSessionCheck(decoded.sub, sv)) {
+    throw new Error("Session revoked");
+  }
+  return { sub: decoded.sub, role: decoded.role, email: String(decoded.email ?? ""), ...(decoded.role === "patient" ? { sv } : {}) };
 }
 
 export function extractBearer(req: Request): string | null {

@@ -8,6 +8,9 @@
  */
 import bcrypt from "bcryptjs";
 import {
+  RECOVERY_CODE_ALPHABET,
+  RECOVERY_CODE_LENGTH,
+  RECOVERY_CODE_TTL_DAYS,
   ageFromBirthDate,
   isFacilityLicenseExpired,
   isFacilityVerificationCurrent,
@@ -27,13 +30,25 @@ import { seedDemoInMemory } from "../config/dataMode";
 import { nextId } from "./fake";
 import { DEMO_DOCTOR_PASSWORD, constantTimeEqual, hashPassword, hashResetToken } from "./authStore";
 import { randomBytes } from "crypto";
+import { setPatientSessionCheck } from "../middleware/auth";
+
+export type RecoveryCodeState = {
+  /** bcrypt hash of the normalized code (never the code itself). */
+  hash: string;
+  expiresAt: string;
+  createdAt: string;
+  /** Doctor id. */
+  createdBy: string;
+};
 
 export type PatientRecord = {
   id: string;
-  email: string;
+  /** Null while the profile is "no reclamado" (doctor-created; can't log in). */
+  email: string | null;
   /** 11 digits, normalized. */
   cedula: string;
-  passwordHash: string;
+  /** Null while the profile is "no reclamado". */
+  passwordHash: string | null;
   name: string;
   phone: string | null;
   /** YYYY-MM-DD */
@@ -47,6 +62,14 @@ export type PatientRecord = {
   bioUpdatedByName: string | null;
   active: boolean;
   createdAt: string;
+  /** Doctor who created the profile on the patient's behalf (absent = self sign-up). */
+  createdByDoctorId?: string | null;
+  /** When a doctor-created profile was claimed with a code. */
+  claimedAt?: string | null;
+  /** Bumped on recovery; patient tokens carry it (`sv`) and older ones are rejected. */
+  sessionVersion?: number;
+  /** Current single-use claim / recovery code, if any. */
+  recoveryCode?: RecoveryCodeState | null;
 };
 
 export type FacilityRecord = {
@@ -229,7 +252,13 @@ ensureAccountsSeeded();
 
 export function findPatientByEmail(email: string): PatientRecord | undefined {
   const key = email.trim().toLowerCase();
-  return patients.find((p) => p.email === key);
+  if (!key) return undefined;
+  return patients.find((p) => p.email !== null && p.email === key);
+}
+
+/** "No reclamado": created by a doctor, no login yet. */
+export function isPatientClaimed(p: Pick<PatientRecord, "email" | "passwordHash">): boolean {
+  return Boolean(p.email && p.passwordHash);
 }
 
 export function findPatientByCedula(cedulaDigits: string): PatientRecord | undefined {
@@ -292,6 +321,137 @@ export async function registerPatient(input: {
   };
   patients.push(rec);
   return rec;
+}
+
+/**
+ * Doctor creates a "no reclamado" profile (no email / password: can't log in
+ * until the patient claims it with a code). Caller validated the input and
+ * wrote the access-log row. Throws CEDULA_TAKEN when the cédula exists.
+ */
+export function createUnclaimedPatient(input: {
+  id?: string;
+  cedula: string;
+  name: string;
+  birthDate: string;
+  phone: string | null;
+  doctorId: string;
+  now?: Date;
+}): PatientRecord {
+  if (findPatientByCedula(input.cedula)) throw taken("CEDULA_TAKEN");
+  const rec: PatientRecord = {
+    id: input.id ?? newPatientId(),
+    email: null,
+    cedula: input.cedula,
+    passwordHash: null,
+    name: input.name.trim(),
+    phone: input.phone,
+    birthDate: input.birthDate,
+    photoUrl: null,
+    bloodType: null,
+    medicalConditions: [],
+    allergies: [],
+    continuousMedications: [],
+    bioUpdatedAt: null,
+    bioUpdatedByName: null,
+    active: true,
+    createdAt: (input.now ?? new Date()).toISOString(),
+    createdByDoctorId: input.doctorId,
+    claimedAt: null,
+    sessionVersion: 0,
+    recoveryCode: null,
+  };
+  patients.push(rec);
+  return rec;
+}
+
+/** Reserve an id before the audit row is written (the row names the new patient). */
+export function newPatientId(): string {
+  return nextId("pat");
+}
+
+/* ------------------------------------------------------------------ */
+/* Claim / recovery codes                                              */
+/* ------------------------------------------------------------------ */
+
+export const RECOVERY_CODE_BCRYPT_ROUNDS = 10;
+
+/** 10 chars from a 30-symbol alphabet (~49 bits), uniform (rejection sampling). */
+export function generateRecoveryCode(): string {
+  let out = "";
+  while (out.length < RECOVERY_CODE_LENGTH) {
+    for (const b of randomBytes(16)) {
+      if (b >= 240) continue; // 240 = 8 × 30: keeps the distribution uniform
+      out += RECOVERY_CODE_ALPHABET[b % RECOVERY_CODE_ALPHABET.length];
+      if (out.length === RECOVERY_CODE_LENGTH) break;
+    }
+  }
+  return out;
+}
+
+export async function hashRecoveryCode(code: string): Promise<string> {
+  return bcrypt.hash(code, RECOVERY_CODE_BCRYPT_ROUNDS);
+}
+
+/** Replace any previous code (the old one stops working at once). */
+export function setRecoveryCode(p: PatientRecord, hash: string, doctorId: string, now: Date = new Date()): RecoveryCodeState {
+  const state: RecoveryCodeState = {
+    hash,
+    createdAt: now.toISOString(),
+    expiresAt: new Date(now.getTime() + RECOVERY_CODE_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString(),
+    createdBy: doctorId,
+  };
+  p.recoveryCode = state;
+  return state;
+}
+
+const DUMMY_CODE_HASH = bcrypt.hashSync("NOCODE0000", RECOVERY_CODE_BCRYPT_ROUNDS);
+
+/**
+ * Does `code` match the patient's current, unexpired code? Always spends one
+ * bcrypt compare (also when there's no patient / no code) so timing reveals nothing.
+ * Returns the state that matched (so the caller can check it wasn't replaced
+ * while awaiting), or null.
+ */
+export async function checkRecoveryCode(
+  p: PatientRecord | undefined,
+  code: string,
+  now: Date = new Date()
+): Promise<RecoveryCodeState | null> {
+  const state = p && p.active ? p.recoveryCode ?? null : null;
+  const live = state && Date.parse(state.expiresAt) > now.getTime() ? state : null;
+  const ok = await bcrypt.compare(code, live?.hash ?? DUMMY_CODE_HASH);
+  return ok && live ? live : null;
+}
+
+/**
+ * Code accepted: attach the new email + password to the existing profile (all
+ * records stay). Claim (first time) or recovery (claimed): either way the code is
+ * spent, pending reset links die and older sessions are revoked.
+ */
+export function applyPatientClaim(p: PatientRecord, email: string, passwordHash: string, now: Date = new Date()): "claim" | "recovery" {
+  const purpose = isPatientClaimed(p) ? "recovery" : "claim";
+  p.email = email.trim().toLowerCase();
+  p.passwordHash = passwordHash;
+  if (purpose === "claim") p.claimedAt = now.toISOString();
+  p.sessionVersion = patientSessionVersion(p) + 1;
+  p.recoveryCode = null;
+  for (let i = accountResetTokens.length - 1; i >= 0; i--) {
+    const t = accountResetTokens[i];
+    if (t.accountType === "patient" && t.accountId === p.id) accountResetTokens.splice(i, 1);
+  }
+  return purpose;
+}
+
+// Older patient tokens (before a recovery) stop working everywhere at once.
+setPatientSessionCheck((sub, sv) => {
+  const p = patients.find((x) => x.id === sub);
+  if (!p) return true; // unknown ids are handled by each route (401 / 404)
+  return isPatientClaimed(p) && sv >= patientSessionVersion(p);
+});
+
+/** Patient tokens carry this; recovery bumps it so older tokens stop working. */
+export function patientSessionVersion(p: PatientRecord): number {
+  return p.sessionVersion ?? 0;
 }
 
 export async function registerFacility(input: {
@@ -400,7 +560,7 @@ export function toPatientSelf(p: PatientRecord): PatientSelf {
   return {
     id: p.id,
     role: "patient",
-    email: p.email,
+    email: p.email ?? "",
     cedula: formatCedula(p.cedula),
     name: p.name,
     phone: p.phone,
@@ -429,6 +589,7 @@ export function toPatientLookup(p: PatientRecord, now: Date = new Date()): Patie
     continuousMedications: [...(p.continuousMedications ?? [])],
     bioUpdatedAt: p.bioUpdatedAt ?? null,
     bioUpdatedByName: p.bioUpdatedByName ?? null,
+    claimed: isPatientClaimed(p),
   };
 }
 

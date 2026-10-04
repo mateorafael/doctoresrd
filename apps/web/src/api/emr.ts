@@ -3,6 +3,9 @@ import { request, requestBlob } from "./client";
 import type {
   AccountAuthResponse,
   AdminFacilityRow,
+  ClaimCodeCheck,
+  CreateUnclaimedPatientInput,
+  RecoveryCodeResult,
   FacilityAlert,
   PatientTagCategory,
   PatientTagChange,
@@ -79,6 +82,13 @@ export const emrApi = {
     birthDate?: string;
   }) => request<AccountAuthResponse>("/auth/patient/register", post(body)),
 
+  /** Sign-up with a cédula that already has a profile: is the code right? (changes nothing) */
+  patientClaimVerify: (cedula: string, code: string) =>
+    request<ClaimCodeCheck>("/auth/patient/claim/verify", post({ cedula, code })),
+  /** Claim a doctor-created profile, or recover a claimed one (new email + password). */
+  patientClaim: (body: { cedula: string; code: string; email: string; password: string }) =>
+    request<AccountAuthResponse & { purpose: "claim" | "recovery" }>("/auth/patient/claim", post(body)),
+
   patientLogin: (email: string, password: string) =>
     request<AccountAuthResponse>("/auth/patient/login", post({ email, password })),
 
@@ -128,6 +138,12 @@ export const emrApi = {
 
   lookupPatient: (token: string, query: { cedula: string } | { patientId: string }) =>
     request<PatientLookupResult>("/patients/lookup", post(query), token),
+  /** Doctors: create a "no reclamado" profile when the cédula isn't found (logged). */
+  createUnclaimedPatient: (token: string, body: CreateUnclaimedPatientInput) =>
+    request<PatientLookupResult>("/patients/unclaimed", post(body), token),
+  /** Doctors: single-use claim / recovery code, shown once (replaces the previous one). */
+  generateRecoveryCode: (token: string, patientId: string) =>
+    request<RecoveryCodeResult>(`/patients/${encodeURIComponent(patientId)}/recovery-code`, post({}), token),
   lookupHistory: (token: string) => request<PatientLookupHistoryItem[]>("/patients/lookup/history", {}, token),
 
   /* Phase 2: expediente. Every call below is written to the access log by the API. */

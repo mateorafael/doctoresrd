@@ -401,9 +401,9 @@ function resetTokenRows(ctx: CollectContext): Row[] {
 function patientRows(): Row[] {
   return patients.map((p) => ({
     id: p.id,
-    email: p.email.toLowerCase(),
+    email: p.email ? p.email.toLowerCase() : null,
     cedula: p.cedula,
-    passwordHash: p.passwordHash,
+    passwordHash: orNull(p.passwordHash),
     name: p.name,
     phone: orNull(p.phone),
     birthDate: orNull(p.birthDate),
@@ -415,6 +415,13 @@ function patientRows(): Row[] {
     bioUpdatedAt: isoOrNull(p.bioUpdatedAt),
     bioUpdatedByName: orNull(p.bioUpdatedByName),
     active: p.active !== false,
+    createdByDoctorId: orNull(p.createdByDoctorId),
+    claimedAt: isoOrNull(p.claimedAt),
+    sessionVersion: p.sessionVersion ?? 0,
+    recoveryCodeHash: p.recoveryCode?.hash ?? null,
+    recoveryCodeExpiresAt: isoOrNull(p.recoveryCode?.expiresAt),
+    recoveryCodeCreatedAt: isoOrNull(p.recoveryCode?.createdAt),
+    recoveryCodeCreatedBy: p.recoveryCode?.createdBy ?? null,
     createdAt: isoOrNull(p.createdAt) ?? new Date(0).toISOString(),
   }));
 }
@@ -467,7 +474,7 @@ export const TABLES: TableSpec[] = [
     ],
     collect: doctorRows,
   },
-  { name: "patient", key: "id", dateFields: ["createdAt", "bioUpdatedAt"], dateOnlyFields: ["birthDate"], collect: () => patientRows() },
+  { name: "patient", key: "id", dateFields: ["createdAt", "bioUpdatedAt", "claimedAt", "recoveryCodeExpiresAt", "recoveryCodeCreatedAt"], dateOnlyFields: ["birthDate"], collect: () => patientRows() },
   {
     name: "facility",
     key: "id",
@@ -773,9 +780,9 @@ export function applySnapshot(db: DbSnapshot): void {
 
   const nextPatients: PatientRecord[] = (db.patient ?? []).map((p) => ({
     id: String(p.id),
-    email: String(p.email).toLowerCase(),
+    email: p.email ? String(p.email).toLowerCase() : null,
     cedula: String(p.cedula),
-    passwordHash: String(p.passwordHash),
+    passwordHash: str(p.passwordHash) ?? null,
     name: String(p.name),
     phone: str(p.phone) ?? null,
     birthDate: p.birthDate ? dateOnly(p.birthDate) : null,
@@ -787,6 +794,18 @@ export function applySnapshot(db: DbSnapshot): void {
     bioUpdatedAt: iso(p.bioUpdatedAt) ?? null,
     bioUpdatedByName: str(p.bioUpdatedByName) ?? null,
     active: p.active !== false,
+    createdByDoctorId: str(p.createdByDoctorId) ?? null,
+    claimedAt: iso(p.claimedAt) ?? null,
+    sessionVersion: num(p.sessionVersion) ?? 0,
+    recoveryCode:
+      p.recoveryCodeHash && p.recoveryCodeExpiresAt
+        ? {
+            hash: String(p.recoveryCodeHash),
+            expiresAt: iso(p.recoveryCodeExpiresAt)!,
+            createdAt: iso(p.recoveryCodeCreatedAt) ?? iso(p.recoveryCodeExpiresAt)!,
+            createdBy: str(p.recoveryCodeCreatedBy) ?? "",
+          }
+        : null,
     createdAt: iso(p.createdAt) ?? new Date(0).toISOString(),
   }));
 
