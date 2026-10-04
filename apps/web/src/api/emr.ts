@@ -1,5 +1,5 @@
 /** EMR phase 1 API calls (patients, pharmacies, laboratories, Buscar Paciente). */
-import { request } from "./client";
+import { request, requestBlob } from "./client";
 import type {
   AccountAuthResponse,
   FacilityBillingStatus,
@@ -8,7 +8,37 @@ import type {
   PatientLookupHistoryItem,
   PatientLookupResult,
   PatientSelf,
+  PatientRecordView,
+  PrescriptionMedication,
+  RecordEntry,
+  RecordEntryType,
 } from "../utils/emr";
+
+/** POST /patients/:id/records body (the API validates everything again). */
+export type NewRecordEntryBody = {
+  type: RecordEntryType;
+  title?: string;
+  body?: string;
+  occurredAt?: string;
+  amendsEntryId?: string;
+  /** Doctors: consultorio for the "Firmado por" line / receta header… */
+  locationId?: string;
+  /** …or a custom institution. */
+  institutionName?: string;
+  institutionAddress?: string;
+  institutionPhone?: string;
+  /** Prescription. */
+  diagnosis?: string;
+  medications?: PrescriptionMedication[];
+  /** Vaccination. */
+  doseLabel?: string;
+  lot?: string;
+  /** Labs: who signs (bioanalista). */
+  signerName?: string;
+  attachments?: Array<{ fileName: string; dataBase64: string }>;
+};
+
+export type MedicalBioPatch = { bloodType?: string | null; medicalConditions?: string[]; allergies?: string[] };
 
 const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 
@@ -63,7 +93,48 @@ export const emrApi = {
   lookupPatient: (token: string, query: { cedula: string } | { patientId: string }) =>
     request<PatientLookupResult>("/patients/lookup", post(query), token),
   lookupHistory: (token: string) => request<PatientLookupHistoryItem[]>("/patients/lookup/history", {}, token),
+
+  /* Phase 2: expediente. Every call below is written to the access log by the API. */
+  myRecord: (token: string) => request<PatientRecordView>("/patients/me/record", {}, token),
+  patientRecord: (token: string, patientId: string) =>
+    request<PatientRecordView>(`/patients/${encodeURIComponent(patientId)}/record`, {}, token),
+  addRecordEntry: (token: string, patientId: string, body: NewRecordEntryBody) =>
+    request<RecordEntry>(`/patients/${encodeURIComponent(patientId)}/records`, post(body), token),
+  updateMedicalBio: (token: string, patientId: string, body: MedicalBioPatch) =>
+    request<PatientLookupResult>(
+      `/patients/${encodeURIComponent(patientId)}/bio`,
+      { method: "PATCH", body: JSON.stringify(body) },
+      token
+    ),
+  prescriptionPdf: (token: string, entryId: string) => requestBlob(`/records/${encodeURIComponent(entryId)}/pdf`, token),
+  attachment: (token: string, entryId: string, attachmentId: string) =>
+    requestBlob(`/records/${encodeURIComponent(entryId)}/attachments/${encodeURIComponent(attachmentId)}`, token),
 };
+
+/** Save a downloaded blob under `fileName` (PDF recetas, lab attachments). */
+export function saveBlob(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** `sub` of a JWT (UI only: e.g. show "Corregir" on your own entries; the API decides). */
+export function tokenSubject(token: string | null): string | null {
+  if (!token) return null;
+  try {
+    const part = token.split(".")[1] ?? "";
+    const json = JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/")));
+    return typeof json.sub === "string" ? json.sub : null;
+  } catch {
+    return null;
+  }
+}
 
 /** File → base64 (no data: prefix), for photo uploads. */
 export function fileToBase64(file: File): Promise<string> {

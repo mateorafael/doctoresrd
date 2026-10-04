@@ -1,0 +1,315 @@
+/**
+ * EMR phase 2 — add an entry to a patient's record (doctor: any type; lab: lab
+ * results only). The API re-validates everything, stamps the "Firmado por" line
+ * from the signer's profile and writes the access log. A correction is the same
+ * form with `amending` set (the original entry is kept).
+ */
+import { useMemo, useState, type ChangeEvent, type FormEvent } from "react";
+import { ApiError } from "../api/client";
+import { emrApi, fileToBase64, type NewRecordEntryBody } from "../api/emr";
+import { useI18n } from "../i18n/context";
+import type { DictKey } from "../i18n/dict";
+import type { PracticeLocation } from "../types";
+import { drWallClockToIso, toDrWallClock } from "../utils/drTime";
+import { formatDateTime } from "../utils/formatTime";
+import {
+  PRESCRIPTION_MEDICATION_FIELDS,
+  PRESCRIPTION_MEDICATION_REQUIRED,
+  RECORD_LIMITS,
+  type PrescriptionMedication,
+  type RecordEntry,
+  type RecordEntryType,
+} from "../utils/emr";
+import { entryTypeLabel } from "./MedicalRecord";
+import { StatusMessage } from "./StatusMessage";
+
+const EMPTY_MED: PrescriptionMedication = {
+  name: "",
+  concentration: "",
+  form: "",
+  dose: "",
+  frequency: "",
+  duration: "",
+  quantity: "",
+  instructions: "",
+};
+
+const MED_LABEL: Record<keyof PrescriptionMedication, DictKey> = {
+  name: "medName",
+  concentration: "medConcentration",
+  form: "medForm",
+  dose: "medDose",
+  frequency: "medFrequency",
+  duration: "medDuration",
+  quantity: "medQuantity",
+  instructions: "medInstructionsOptional",
+};
+
+const MED_PLACEHOLDER: Record<keyof PrescriptionMedication, string> = {
+  name: "Amoxicilina",
+  concentration: "500 mg",
+  form: "Cápsula",
+  dose: "1 cápsula",
+  frequency: "cada 8 horas",
+  duration: "7 días",
+  quantity: "21 cápsulas",
+  instructions: "Tomar con alimentos",
+};
+
+type Props = {
+  token: string;
+  patientId: string;
+  allowedTypes: RecordEntryType[];
+  /** Laboratory form (signer name field). */
+  isLab?: boolean;
+  /** Doctor's consultorios (receta header + "Firmado por … — Centro"). */
+  locations?: PracticeLocation[];
+  amending?: RecordEntry | null;
+  onSaved: (entry: RecordEntry) => void;
+  onCancel: () => void;
+};
+
+function nowDr(): { date: string; time: string } {
+  const w = toDrWallClock(new Date());
+  return { date: w.date, time: w.time };
+}
+
+export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, locations = [], amending, onSaved, onCancel }: Props) {
+  const { t, lang } = useI18n();
+  const [type, setType] = useState<RecordEntryType>(amending?.type ?? allowedTypes[0]!);
+  const [title, setTitle] = useState(amending?.type === "prescription" ? "" : (amending?.title ?? ""));
+  const [body, setBody] = useState(amending?.body ?? "");
+  const start = useMemo(nowDr, []);
+  const [date, setDate] = useState(start.date);
+  const [time, setTime] = useState(start.time);
+  const [locationId, setLocationId] = useState<string>(locations[0]?.id ?? "other");
+  const [instName, setInstName] = useState("");
+  const [instAddress, setInstAddress] = useState("");
+  const [instPhone, setInstPhone] = useState("");
+  const amendRx = amending?.data.kind === "prescription" ? amending.data : null;
+  const [diagnosis, setDiagnosis] = useState(amendRx?.diagnosis ?? "");
+  const [meds, setMeds] = useState<PrescriptionMedication[]>(amendRx ? amendRx.medications.map((m) => ({ ...m })) : [{ ...EMPTY_MED }]);
+  const amendVac = amending?.data.kind === "vaccination" ? amending.data : null;
+  const [doseLabel, setDoseLabel] = useState(amendVac?.doseLabel ?? "");
+  const [lot, setLot] = useState(amendVac?.lot ?? "");
+  const [signer, setSigner] = useState(amending && isLab ? amending.signedByName : "");
+  const [files, setFiles] = useState<File[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const isRx = type === "prescription";
+
+  function onFiles(e: ChangeEvent<HTMLInputElement>) {
+    const list = Array.from(e.target.files ?? []);
+    if (list.length > RECORD_LIMITS.attachments || list.some((f) => f.size > RECORD_LIMITS.attachmentBytes)) {
+      setError(t("attachmentTooBig"));
+      e.target.value = "";
+      setFiles([]);
+      return;
+    }
+    setError(null);
+    setFiles(list);
+  }
+
+  function setMed(i: number, k: keyof PrescriptionMedication, v: string) {
+    setMeds((prev) => prev.map((m, j) => (j === i ? { ...m, [k]: v } : m)));
+  }
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const req: NewRecordEntryBody = { type, ...(amending ? { amendsEntryId: amending.id } : {}) };
+      if (title.trim()) req.title = title.trim();
+      if (body.trim()) req.body = body.trim();
+      if (!isLab) {
+        if (locationId !== "other") req.locationId = locationId;
+        else {
+          if (instName.trim()) req.institutionName = instName.trim();
+          if (instAddress.trim()) req.institutionAddress = instAddress.trim();
+          if (instPhone.trim()) req.institutionPhone = instPhone.trim();
+        }
+      }
+      if (isRx) {
+        req.medications = meds;
+        if (diagnosis.trim()) req.diagnosis = diagnosis.trim();
+      } else {
+        req.occurredAt = drWallClockToIso(date, time);
+        if (files.length) {
+          req.attachments = await Promise.all(files.map(async (f) => ({ fileName: f.name, dataBase64: await fileToBase64(f) })));
+        }
+      }
+      if (type === "vaccination") {
+        if (doseLabel.trim()) req.doseLabel = doseLabel.trim();
+        if (lot.trim()) req.lot = lot.trim();
+      }
+      if (isLab && signer.trim()) req.signerName = signer.trim();
+      onSaved(await emrApi.addRecordEntry(token, patientId, req));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t("errorGeneric"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="card record-form" onSubmit={onSubmit} aria-label={amending ? t("entryAmend") : t("recordAddEntry")}>
+      <h3 className="section-title">{amending ? t("entryAmend") : isLab ? t("recordAddLabResult") : t("recordAddEntry")}</h3>
+      {amending && (
+        <p className="record-note">{t("entryAmending").replace("{date}", formatDateTime(amending.occurredAt, lang))}</p>
+      )}
+      {error && <StatusMessage kind="error">{error}</StatusMessage>}
+
+      {allowedTypes.length > 1 && !amending && (
+        <label>
+          {t("entryType")}
+          <select value={type} onChange={(e) => setType(e.target.value as RecordEntryType)}>
+            {allowedTypes.map((k) => (
+              <option key={k} value={k}>
+                {entryTypeLabel(k, lang)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
+      {!isRx && (
+        <div className="record-form__row">
+          <label>
+            {t("entryTitle")}
+            <input required maxLength={RECORD_LIMITS.title} value={title} onChange={(e) => setTitle(e.target.value)} />
+          </label>
+          <label className="record-form__date">
+            {t("entryOccurredAt")}
+            <span className="record-form__datetime">
+              <input type="date" required value={date} max={start.date} onChange={(e) => setDate(e.target.value)} />
+              <input type="time" required value={time} onChange={(e) => setTime(e.target.value)} />
+            </span>
+          </label>
+        </div>
+      )}
+
+      {isRx && (
+        <>
+          <p className="muted small">{t("rxDatedNow")}</p>
+          <label>
+            {t("rxDiagnosisOptional")}
+            <input maxLength={RECORD_LIMITS.diagnosis} value={diagnosis} onChange={(e) => setDiagnosis(e.target.value)} />
+          </label>
+          <fieldset className="record-meds">
+            <legend>{t("rxMedications")}</legend>
+            {meds.map((m, i) => (
+              <div key={i} className="record-med" data-med-index={i}>
+                <div className="record-med__grid">
+                  {PRESCRIPTION_MEDICATION_FIELDS.map((k) => (
+                    <label key={k} className={k === "instructions" || k === "name" ? "record-med__wide" : undefined}>
+                      {t(MED_LABEL[k])}
+                      <input
+                        name={`med-${i}-${k}`}
+                        required={PRESCRIPTION_MEDICATION_REQUIRED.includes(k)}
+                        maxLength={k === "instructions" ? RECORD_LIMITS.instructions : RECORD_LIMITS.field}
+                        placeholder={MED_PLACEHOLDER[k]}
+                        value={m[k]}
+                        onChange={(e) => setMed(i, k, e.target.value)}
+                      />
+                    </label>
+                  ))}
+                </div>
+                {meds.length > 1 && (
+                  <button type="button" className="btn btn-secondary btn-small" onClick={() => setMeds((p) => p.filter((_, j) => j !== i))}>
+                    {t("rxRemoveMedication")}
+                  </button>
+                )}
+              </div>
+            ))}
+            {meds.length < RECORD_LIMITS.medications && (
+              <button type="button" className="btn btn-secondary btn-small" onClick={() => setMeds((p) => [...p, { ...EMPTY_MED }])}>
+                + {t("rxAddMedication")}
+              </button>
+            )}
+          </fieldset>
+        </>
+      )}
+
+      {type === "vaccination" && (
+        <div className="record-form__row">
+          <label>
+            {t("vacDose")}
+            <input maxLength={RECORD_LIMITS.field} value={doseLabel} onChange={(e) => setDoseLabel(e.target.value)} />
+          </label>
+          <label>
+            {t("vacLot")}
+            <input maxLength={RECORD_LIMITS.field} value={lot} onChange={(e) => setLot(e.target.value)} />
+          </label>
+        </div>
+      )}
+
+      <label>
+        {isRx ? t("rxExtraInstructions") : type === "lab_result" ? t("entryResult") : t("entryBody")}
+        <textarea
+          rows={isRx ? 2 : 4}
+          maxLength={RECORD_LIMITS.body}
+          required={type === "note"}
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+        />
+      </label>
+
+      {!isRx && (
+        <label>
+          {t("attachments")}
+          <input type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" onChange={onFiles} />
+          <span className="muted small">{t("attachmentsHint")}</span>
+        </label>
+      )}
+
+      {isLab ? (
+        <label>
+          {t("labSigner")}
+          <input maxLength={120} value={signer} onChange={(e) => setSigner(e.target.value)} placeholder="Lic. Rosa Almonte, bioanalista" />
+        </label>
+      ) : (
+        <>
+          <label>
+            {t("rxInstitution")}
+            <select value={locationId} onChange={(e) => setLocationId(e.target.value)}>
+              {locations.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name} — {l.address}
+                </option>
+              ))}
+              <option value="other">{t("rxOtherInstitution")}</option>
+            </select>
+          </label>
+          {locationId === "other" && (
+            <div className="record-form__row">
+              <label>
+                {t("institutionName")}
+                <input required={isRx} maxLength={160} value={instName} onChange={(e) => setInstName(e.target.value)} />
+              </label>
+              <label>
+                {t("institutionAddress")}
+                <input required={isRx} maxLength={300} value={instAddress} onChange={(e) => setInstAddress(e.target.value)} />
+              </label>
+              <label>
+                {t("institutionPhone")}
+                <input type="tel" maxLength={25} value={instPhone} onChange={(e) => setInstPhone(e.target.value)} />
+              </label>
+            </div>
+          )}
+        </>
+      )}
+
+      <p className="muted small">{t("entryAppendOnlyNote")}</p>
+      <div className="record-actions">
+        <button type="submit" className="btn btn-primary" disabled={busy}>
+          {busy ? t("loading") : t("entrySave")}
+        </button>
+        <button type="button" className="btn btn-secondary" onClick={onCancel} disabled={busy}>
+          {t("entryCancel")}
+        </button>
+      </div>
+    </form>
+  );
+}

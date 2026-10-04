@@ -11,7 +11,7 @@
     "test:tz": "TZ=Asia/Tokyo node --import tsx --test src/utils/drTimeViews.test.tsx src/utils/scheduleBlocks.test.ts src/utils/billingState.test.ts && TZ=America/Los_Angeles node --import tsx --test src/utils/drTimeViews.test.tsx src/utils/scheduleBlocks.test.ts src/utils/billingState.test.ts",
     "check:mobile": "node scripts/mobile-overflow-check.mjs",
     "typecheck": "tsc --noEmit",
-    "posttest": "node --import tsx --test src/utils/emr.test.ts src/auth/accountSession.test.ts"
+    "posttest": "node --import tsx --test src/utils/emr.test.ts src/auth/accountSession.test.ts src/components/MedicalRecord.test.tsx"
   },
   "dependencies": {
     "leaflet": "^1.9.4",

@@ -627,3 +627,32 @@ export const api = {
   getAdminEventsSummary: (token: string) =>
     request<AdminEventsSummary>("/admin/events/summary", {}, token),
 };
+
+/**
+ * Authenticated binary download (EMR PDFs / attachments): the bytes and the file
+ * name from Content-Disposition. Errors are thrown as ApiError like `request`.
+ */
+export async function requestBlob(path: string, token: string): Promise<{ blob: Blob; fileName: string | null }> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+  } catch {
+    throw new ApiError(0, {
+      error: { code: "NETWORK_ERROR", message: "No pudimos conectar con el servidor. Revisa tu conexión e intenta de nuevo." },
+      code: "NETWORK_ERROR",
+    });
+  }
+  if (!res.ok) {
+    const text = await res.text();
+    let data: unknown = {};
+    try {
+      data = text ? JSON.parse(text) : {};
+    } catch {
+      data = { error: text };
+    }
+    throw new ApiError(res.status, data as ApiErrorBody, res.headers.get("X-Request-Id"));
+  }
+  const cd = res.headers.get("Content-Disposition") ?? "";
+  const m = /filename="([^"]+)"/.exec(cd);
+  return { blob: await res.blob(), fileName: m ? m[1]! : null };
+}

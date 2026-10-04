@@ -1,0 +1,191 @@
+import fs from "node:fs";
+import type { Page } from "@playwright/test";
+import { DEMO_PASSWORD, DOCTORS } from "../support/env";
+import { expect, loginDoctorUi, test } from "../support/fixtures";
+
+/**
+ * EMR phase 2: the expediente — color-coded expandable entries (newest first),
+ * doctor adds a receta (PDF) and edits the medical bio, lab adds a result with a
+ * PDF attachment, pharmacy sees only recetas, patient sees own record read-only.
+ */
+const PATIENT = { email: "paciente@example.com", name: "Juan Pérez", cedula: "001-1234567-8" };
+
+function uniq(): string {
+  return `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
+}
+
+/** Minimal valid PDF bytes (magic bytes are what the API checks). */
+function tinyPdf(text: string): Buffer {
+  return Buffer.from(
+    `%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj\n% ${text}\ntrailer << /Root 1 0 R >>\n%%EOF\n`,
+    "latin1"
+  );
+}
+
+async function loginAccount(page: Page, cls: "patient" | "pharmacy" | "lab", email: string): Promise<void> {
+  await page.goto("/login");
+  await page.locator(`.role-card--${cls}`).click();
+  await page.getByLabel("Correo electrónico").fill(email);
+  await page.getByLabel("Contraseña").fill(DEMO_PASSWORD);
+  await page.getByRole("button", { name: "Iniciar sesión" }).click();
+}
+
+async function searchDemoPatient(page: Page): Promise<void> {
+  await page.locator("#site-nav").getByRole("link", { name: "Buscar Paciente" }).click();
+  await page.getByLabel("Cédula").fill(PATIENT.cedula);
+  await page.getByRole("button", { name: "Buscar", exact: true }).click();
+  await expect(page.getByRole("heading", { name: PATIENT.name })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Expediente médico" })).toBeVisible();
+  await expect(page.locator(".record-item").first()).toBeVisible();
+}
+
+test.describe("Expediente: doctor", () => {
+  test("ve el expediente, expande/colapsa, firma una receta, descarga el PDF y edita datos médicos", async ({ page }) => {
+    await loginDoctorUi(page, DOCTORS.maria.email);
+    await searchDemoPatient(page);
+
+    // Expand / collapse (click, click again).
+    const rx = page.locator('.record-item[data-entry-type="prescription"]').first();
+    const head = rx.locator(".record-item__head");
+    await expect(head).toHaveAttribute("aria-expanded", "false");
+    await head.click();
+    await expect(head).toHaveAttribute("aria-expanded", "true");
+    await expect(rx.getByText(/Firmado por .+, Exequátur/)).toBeVisible();
+    await head.click();
+    await expect(head).toHaveAttribute("aria-expanded", "false");
+    await expect(rx.getByText(/Firmado por/)).toHaveCount(0);
+
+    // New prescription.
+    const drug = `Amoxicilina ${uniq()}`;
+    await page.getByRole("button", { name: "+ Agregar entrada" }).click();
+    const form = page.getByRole("form", { name: "Agregar entrada" });
+    await form.getByLabel("Tipo de entrada").selectOption("prescription");
+    await form.getByLabel("Diagnóstico (opcional)").fill("Faringitis aguda");
+    const med = form.locator('[data-med-index="0"]');
+    await med.getByLabel("Medicamento").fill(drug);
+    await med.getByLabel("Concentración").fill("500 mg");
+    await med.getByLabel("Forma").fill("Cápsula");
+    await med.getByLabel("Dosis").fill("1 cápsula");
+    await med.getByLabel("Frecuencia").fill("cada 8 horas");
+    await med.getByLabel("Duración").fill("7 días");
+    await med.getByLabel("Cantidad").fill("21 cápsulas");
+    await med.getByLabel("Indicaciones (opcional)").fill("Tomar con alimentos");
+    await form.getByRole("button", { name: "Firmar y guardar" }).click();
+    await expect(page.getByText("Entrada guardada en el expediente.")).toBeVisible();
+
+    // Newest first, orange, signed.
+    const first = page.locator(".record-item").first();
+    await expect(first).toHaveAttribute("data-entry-type", "prescription");
+    await expect(first).toContainText(drug);
+    await expect(first).toHaveCSS("border-left-color", "rgb(251, 146, 60)");
+    await first.locator(".record-item__head").click();
+    await expect(first.getByText("Firmado por Dra. María Fernández, Exequátur 12345 — Clínica del Corazón")).toBeVisible();
+    await expect(first.getByText("21 cápsulas", { exact: false })).toBeVisible();
+
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      first.getByRole("button", { name: "Descargar receta (PDF)" }).click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/^receta-\d{4}-\d{2}-\d{2}-rec-.+\.pdf$/);
+    const file = await download.path();
+    expect(fs.readFileSync(file!).subarray(0, 5).toString()).toBe("%PDF-");
+
+    // Correction (no edit/delete): a new linked entry; the original stays, marked "Corregida".
+    await first.getByRole("button", { name: "Corregir" }).click();
+    const fix = page.getByRole("form", { name: "Corregir" });
+    await expect(fix.getByText(/La original se conserva/)).toBeVisible();
+    await fix.locator('[data-med-index="0"]').getByLabel("Cantidad").fill("30 cápsulas");
+    await fix.getByRole("button", { name: "Firmar y guardar" }).click();
+    await expect(page.getByText("Entrada guardada en el expediente.")).toBeVisible();
+    const corrected = page.locator(".record-item", { hasText: drug });
+    await expect(corrected).toHaveCount(2);
+    await expect(corrected.nth(0).locator(".record-badge", { hasText: "Corrección" })).toBeVisible();
+    await expect(corrected.nth(1).locator(".record-badge", { hasText: "Corregida" })).toBeVisible();
+
+    // Medical bio (doctor only).
+    const allergy = `Sulfa ${uniq()}`;
+    await page.getByRole("button", { name: "Editar datos médicos" }).click();
+    const bio = page.getByRole("form", { name: "Editar datos médicos" });
+    await bio.getByLabel("Alergias").fill(`Penicilina, ${allergy}`);
+    await bio.getByRole("button", { name: "Guardar datos médicos" }).click();
+    await expect(page.getByText("Datos médicos actualizados.")).toBeVisible();
+    await expect(page.locator(".emr-chip--allergy", { hasText: allergy })).toBeVisible();
+    await expect(page.getByText(/Actualizado por Dra. María Fernández/)).toBeVisible();
+  });
+});
+
+test.describe("Expediente: laboratorio", () => {
+  test("solo agrega resultados de laboratorio, con PDF adjunto", async ({ page }) => {
+    await loginAccount(page, "lab", "laboratorio@example.com");
+    await expect(page).toHaveURL(/\/laboratorio$/);
+    await searchDemoPatient(page);
+    // Lab sees the whole record but can't edit the bio.
+    await expect(page.getByRole("button", { name: "Editar datos médicos" })).toHaveCount(0);
+
+    const test = `Perfil lipídico ${uniq()}`;
+    await page.getByRole("button", { name: "+ Agregar resultado de laboratorio" }).click();
+    const form = page.getByRole("form", { name: "Agregar entrada" });
+    await expect(form.getByLabel("Tipo de entrada")).toHaveCount(0);
+    await form.getByLabel("Título").fill(test);
+    await form.getByLabel("Resultado").fill("LDL 120 mg/dL");
+    await form.getByLabel("Firmado por (bioanalista, opcional)").fill("Lic. Pedro Ruiz");
+    await form.getByLabel("Adjuntos").setInputFiles({ name: "lipidos.pdf", mimeType: "application/pdf", buffer: tinyPdf(test) });
+    await form.getByRole("button", { name: "Firmar y guardar" }).click();
+    await expect(page.getByText("Entrada guardada en el expediente.")).toBeVisible();
+
+    const entry = page.locator(".record-item", { hasText: test });
+    await expect(entry).toHaveAttribute("data-entry-type", "lab_result");
+    await entry.locator(".record-item__head").click();
+    await expect(entry.getByText("Firmado por Lic. Pedro Ruiz, Licencia LAB-0001 — Laboratorio Clínico Duarte")).toBeVisible();
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      entry.getByRole("button", { name: /lipidos\.pdf/ }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe("lipidos.pdf");
+    // No "Corregir" on entries signed by others.
+    const doctorEntry = page.locator('.record-item[data-entry-type="note"]').first();
+    await doctorEntry.locator(".record-item__head").click();
+    await expect(doctorEntry.getByRole("button", { name: "Corregir" })).toHaveCount(0);
+  });
+});
+
+test.describe("Expediente: farmacia", () => {
+  test("ve solo recetas y datos básicos; no puede agregar", async ({ page }) => {
+    await loginAccount(page, "pharmacy", "farmacia@example.com");
+    await expect(page).toHaveURL(/\/farmacia$/);
+    await searchDemoPatient(page);
+    await expect(page.getByText(/solo ves las recetas/)).toBeVisible();
+    const types = await page.locator(".record-item").evaluateAll((els) => els.map((e) => e.getAttribute("data-entry-type")));
+    expect(types.length).toBeGreaterThan(0);
+    expect(new Set(types)).toEqual(new Set(["prescription"]));
+    await expect(page.getByRole("button", { name: /Agregar/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Editar datos médicos" })).toHaveCount(0);
+  });
+});
+
+test.describe("Expediente: paciente", () => {
+  test("ve su historial completo, solo lectura, y descarga su receta", async ({ page }) => {
+    await loginAccount(page, "patient", PATIENT.email);
+    await expect(page).toHaveURL(/\/paciente$/);
+    await expect(page.getByRole("heading", { name: "Mi historial médico" })).toBeVisible();
+    const items = page.locator(".record-item");
+    await expect(items.first()).toBeVisible();
+    const types = new Set(await items.evaluateAll((els) => els.map((e) => e.getAttribute("data-entry-type"))));
+    for (const t of ["prescription", "note", "lab_result", "vaccination"]) expect(types.has(t)).toBe(true);
+    // Newest first.
+    const dates = await page.locator(".record-item time").evaluateAll((els) => els.map((e) => e.getAttribute("datetime") ?? ""));
+    expect([...dates].sort().reverse()).toEqual(dates);
+    await expect(page.getByRole("button", { name: /Agregar/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Editar datos médicos" })).toHaveCount(0);
+    await expect(page.locator(".emr-chip--allergy", { hasText: "Penicilina" })).toBeVisible();
+
+    const rx = page.locator('.record-item[data-entry-type="prescription"]').last();
+    await rx.locator(".record-item__head").click();
+    await expect(rx.getByRole("button", { name: "Corregir" })).toHaveCount(0);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      rx.getByRole("button", { name: "Descargar receta (PDF)" }).click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/\.pdf$/);
+  });
+});

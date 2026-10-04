@@ -129,7 +129,8 @@ test.describe("Farmacia", () => {
     await page.getByLabel("Cédula").fill(DEMO_PATIENT.cedula);
     await page.getByRole("button", { name: "Buscar", exact: true }).click();
     await expect(page.getByRole("heading", { name: DEMO_PATIENT.name })).toBeVisible();
-    await expect(page.getByText("El historial médico del paciente estará disponible pronto.")).toBeVisible();
+    // Phase 2: the expediente opens (pharmacy: prescriptions only).
+    await expect(page.getByText(/solo ves las recetas/)).toBeVisible();
 
     await page.getByRole("tab", { name: "Historial" }).click();
     const item = page.locator(".emr-history li", { hasText: DEMO_PATIENT.name });

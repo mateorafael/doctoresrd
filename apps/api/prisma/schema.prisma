@@ -461,6 +461,10 @@ model Patient {
   /// View-only medical bio for the patient; edited by doctors (phase 2).
   bloodType         String?
   medicalConditions String[]  @default([])
+  allergies         String[]  @default([])
+  /// Last medical-bio edit (doctor), shown as "Actualizado por …"
+  bioUpdatedAt      DateTime?
+  bioUpdatedByName  String?
   active            Boolean   @default(true)
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
@@ -549,9 +553,9 @@ enum RecordEntryType {
 }
 
 model MedicalRecordEntry {
-  id                    String          @id @default(cuid())
+  id                    String               @id @default(cuid())
   patientId             String
-  patient               Patient         @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  patient               Patient              @relation(fields: [patientId], references: [id], onDelete: Restrict)
   type                  RecordEntryType
   title                 String
   body                  String
@@ -566,20 +570,23 @@ model MedicalRecordEntry {
   signedByCredential    String?
   institution           String?
   /// Type-specific structured data (e.g. medications, doses, vaccine lot)
-  data                  Json            @default("{}")
+  data                  Json                 @default("{}")
   /// Correction of an earlier entry (that entry stays, marked as amended in UI)
   amendsEntryId         String?
+  amends                MedicalRecordEntry?  @relation("EntryAmendments", fields: [amendsEntryId], references: [id], onDelete: Restrict)
+  amendments            MedicalRecordEntry[] @relation("EntryAmendments")
   /// Prescriptions: dispensed once ("Despachada por X")
   fulfilledAt           DateTime?
   fulfilledByFacilityId String?
   fulfilledByName       String?
-  createdAt             DateTime        @default(now())
+  createdAt             DateTime             @default(now())
 
   attachments RecordAttachment[]
 
   @@index([patientId, occurredAt])
   @@index([patientId, type])
   @@index([authorType, authorId])
+  @@index([amendsEntryId])
   @@map("medical_record_entries")
 }
 

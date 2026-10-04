@@ -2,12 +2,14 @@ import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } fr
 import { Navigate, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { emrApi, fileToBase64 } from "../api/emr";
+import { MedicalBioCard } from "../components/MedicalBioCard";
+import { RecordEntryList } from "../components/MedicalRecord";
 import { RecordTypeLegend } from "../components/RecordTypeLegend";
 import { StatusMessage } from "../components/StatusMessage";
 import { clearAccountSession, getAccountToken } from "../auth/accountSession";
 import { useI18n } from "../i18n/context";
 import { formatDate } from "../utils/formatTime";
-import type { PatientSelf } from "../utils/emr";
+import type { PatientRecordView, PatientSelf } from "../utils/emr";
 
 /** /paciente — the patient's private profile (photo + phone editable) and "Mi historial médico". */
 export function PatientProfilePage() {
@@ -19,6 +21,8 @@ export function PatientProfilePage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [record, setRecord] = useState<PatientRecordView | null>(null);
+  const [recordError, setRecordError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -39,6 +43,15 @@ export function PatientProfilePage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Own expediente, read-only (the API logs this view too).
+  useEffect(() => {
+    if (!token) return;
+    emrApi
+      .myRecord(token)
+      .then(setRecord)
+      .catch((err) => setRecordError(err instanceof ApiError ? err.message : t("errorGeneric")));
+  }, [token, t]);
 
   if (!token) return <Navigate to="/login?tipo=paciente" replace />;
 
@@ -123,25 +136,15 @@ export function PatientProfilePage() {
             <p className="muted small">{t("identityLockedNote")}</p>
           </section>
 
-          <section className="card" aria-label={t("medicalBio")}>
-            <h2 className="section-title">{t("medicalBio")}</h2>
-            <div className="emr-chips">
-              <span className="emr-chip">
-                {t("bloodType")}: {me.bloodType ?? t("notSpecified")}
-              </span>
-              {me.medicalConditions.map((c) => (
-                <span key={c} className="emr-chip">
-                  {c}
-                </span>
-              ))}
-            </div>
-          </section>
+          <MedicalBioCard bio={record?.patient ?? { ...me, bioUpdatedAt: null, bioUpdatedByName: null }} />
 
           <section className="card" aria-labelledby="mi-historial">
             <h2 id="mi-historial" className="section-title">
-              {t("myMedicalHistory")} <span className="emr-badge">{t("medicalHistoryComing")}</span>
+              {t("myMedicalHistory")}
             </h2>
-            <StatusMessage kind="empty">{t("medicalHistoryEmpty")}</StatusMessage>
+            {recordError && <StatusMessage kind="error">{recordError}</StatusMessage>}
+            {!record && !recordError && <StatusMessage kind="loading">{t("loading")}</StatusMessage>}
+            {record && token && <RecordEntryList entries={record.entries} token={token} />}
             <RecordTypeLegend />
           </section>
         </>

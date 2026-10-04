@@ -410,6 +410,9 @@ function patientRows(): Row[] {
     photoUrl: orNull(p.photoUrl),
     bloodType: orNull(p.bloodType),
     medicalConditions: p.medicalConditions ?? [],
+    allergies: p.allergies ?? [],
+    bioUpdatedAt: isoOrNull(p.bioUpdatedAt),
+    bioUpdatedByName: orNull(p.bioUpdatedByName),
     active: p.active !== false,
     createdAt: isoOrNull(p.createdAt) ?? new Date(0).toISOString(),
   }));
@@ -458,7 +461,7 @@ export const TABLES: TableSpec[] = [
     ],
     collect: doctorRows,
   },
-  { name: "patient", key: "id", dateFields: ["createdAt"], dateOnlyFields: ["birthDate"], collect: () => patientRows() },
+  { name: "patient", key: "id", dateFields: ["createdAt", "bioUpdatedAt"], dateOnlyFields: ["birthDate"], collect: () => patientRows() },
   {
     name: "facility",
     key: "id",
@@ -773,6 +776,9 @@ export function applySnapshot(db: DbSnapshot): void {
     photoUrl: str(p.photoUrl) ?? null,
     bloodType: str(p.bloodType) ?? null,
     medicalConditions: Array.isArray(p.medicalConditions) ? (p.medicalConditions as string[]) : [],
+    allergies: Array.isArray(p.allergies) ? (p.allergies as string[]) : [],
+    bioUpdatedAt: iso(p.bioUpdatedAt) ?? null,
+    bioUpdatedByName: str(p.bioUpdatedByName) ?? null,
     active: p.active !== false,
     createdAt: iso(p.createdAt) ?? new Date(0).toISOString(),
   }));

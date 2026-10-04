@@ -32,11 +32,16 @@ export interface AccessLogRepository {
   lookupHistory(actorType: AccountRole, actorId: string, limit: number): Promise<LookupHistoryRow[]>;
   /** Newest first (admin / patient "who saw my record", phase 2+). */
   forPatient(patientId: string, limit: number): Promise<AccessLogEntry[]>;
+  /**
+   * Phase 2: did this actor ever find this patient with a (logged) cédula lookup?
+   * Opening a record requires it: knowing the cédula is the patient's consent.
+   */
+  hasLookedUp(actorType: AccountRole, actorId: string, patientId: string): Promise<boolean>;
 }
 
 const USER_AGENT_MAX = 300;
 
-function toEntry(input: AccessLogInput): AccessLogEntry {
+export function toAccessLogEntry(input: AccessLogInput): AccessLogEntry {
   return {
     id: newEntityId("acc"),
     actorType: input.actorType,
@@ -55,7 +60,7 @@ export class MemoryAccessLogRepository implements AccessLogRepository {
   private rows: AccessLogEntry[] = [];
 
   async append(input: AccessLogInput): Promise<AccessLogEntry> {
-    const e = toEntry(input);
+    const e = toAccessLogEntry(input);
     this.rows.push(Object.freeze(e) as AccessLogEntry);
     return e;
   }
@@ -76,6 +81,12 @@ export class MemoryAccessLogRepository implements AccessLogRepository {
 
   async forPatient(patientId: string, limit: number): Promise<AccessLogEntry[]> {
     return this.rows.filter((r) => r.patientId === patientId).reverse().slice(0, limit);
+  }
+
+  async hasLookedUp(actorType: AccountRole, actorId: string, patientId: string): Promise<boolean> {
+    return this.rows.some(
+      (r) => r.actorType === actorType && r.actorId === actorId && r.patientId === patientId && r.action === "patient.lookup"
+    );
   }
 
   /** Tests: every row, oldest first (read-only copies). */
@@ -110,7 +121,7 @@ export class PrismaAccessLogRepository implements AccessLogRepository {
   constructor(private readonly table: AccessLogDelegate) {}
 
   async append(input: AccessLogInput): Promise<AccessLogEntry> {
-    const e = toEntry(input);
+    const e = toAccessLogEntry(input);
     // Throws on failure: callers must not return clinical data without the audit row.
     await this.table.create({ data: { ...e, createdAt: new Date(e.createdAt) } });
     return e;
@@ -133,6 +144,15 @@ export class PrismaAccessLogRepository implements AccessLogRepository {
         views: Number((r._count as { _all: number })._all),
       };
     });
+  }
+
+  async hasLookedUp(actorType: AccountRole, actorId: string, patientId: string): Promise<boolean> {
+    const rows = await this.table.findMany({
+      where: { actorType, actorId, patientId, action: "patient.lookup" },
+      select: { id: true },
+      take: 1,
+    });
+    return rows.length > 0;
   }
 
   async forPatient(patientId: string, limit: number): Promise<AccessLogEntry[]> {

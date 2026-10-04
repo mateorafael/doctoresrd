@@ -1,14 +1,24 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ApiError } from "../api/client";
-import { emrApi } from "../api/emr";
+import { ApiError, api } from "../api/client";
+import { emrApi, tokenSubject } from "../api/emr";
+import { AddRecordEntryForm } from "../components/AddRecordEntryForm";
+import { MedicalBioCard } from "../components/MedicalBioCard";
+import { RecordEntryList } from "../components/MedicalRecord";
 import { RecordTypeLegend } from "../components/RecordTypeLegend";
 import { StatusMessage } from "../components/StatusMessage";
 import { getAccountToken, getSessionRole } from "../auth/accountSession";
 import { getDoctorToken } from "../auth/doctorSession";
 import { useI18n } from "../i18n/context";
 import { formatDateTime } from "../utils/formatTime";
-import { normalizeCedula, type PatientLookupHistoryItem, type PatientLookupResult } from "../utils/emr";
+import type { PracticeLocation } from "../types";
+import {
+  normalizeCedula,
+  type PatientLookupHistoryItem,
+  type PatientLookupResult,
+  type PatientRecordView,
+  type RecordEntry,
+} from "../utils/emr";
 
 /** Doctor, pharmacy or laboratory token (the only roles allowed to search patients). */
 function lookupToken(): string | null {
@@ -29,6 +39,46 @@ export function PatientSearchPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState<PatientLookupHistoryItem[] | null>(null);
+  const role = getSessionRole();
+  const [record, setRecord] = useState<PatientRecordView | null>(null);
+  const [recordError, setRecordError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [amending, setAmending] = useState<RecordEntry | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  const [locations, setLocations] = useState<PracticeLocation[]>([]);
+  const me = tokenSubject(token);
+
+  // Doctors: their consultorios for the receta header / "Firmado por … — Centro".
+  useEffect(() => {
+    if (role !== "doctor" || !token) return;
+    api
+      .getMyProfile(token)
+      .then((d) => setLocations(d.locations ?? []))
+      .catch(() => setLocations([]));
+  }, [role, token]);
+
+  // Open the expediente of the patient just found (each open is logged by the API).
+  const loadRecord = useCallback(
+    async (patientId: string) => {
+      if (!token) return;
+      setRecordError(null);
+      try {
+        setRecord(await emrApi.patientRecord(token, patientId));
+      } catch (err) {
+        setRecord(null);
+        setRecordError(err instanceof ApiError ? err.message : t("errorGeneric"));
+      }
+    },
+    [token, t]
+  );
+
+  useEffect(() => {
+    setRecord(null);
+    setAdding(false);
+    setAmending(null);
+    setSaved(null);
+    if (result) void loadRecord(result.id);
+  }, [result, loadRecord]);
 
   const loadHistory = useCallback(async () => {
     if (!token) return;
@@ -157,32 +207,101 @@ export function PatientSearchPage() {
       {error && <StatusMessage kind="error">{error}</StatusMessage>}
 
       {result && tab === "search" && (
-        <section className="card emr-profile" aria-label={result.name}>
-          <div className="emr-profile__photo">
-            {result.photoUrl ? <img src={result.photoUrl} alt="" /> : <span aria-hidden>{result.name.slice(0, 1)}</span>}
-          </div>
-          <div>
-            <h2 className="section-title">{result.name}</h2>
-            <dl className="emr-facts">
-              <dt>{t("cedula")}</dt>
-              <dd>{result.cedula}</dd>
-              <dt>{t("birthDate")}</dt>
-              <dd>
-                {result.birthDate ?? t("notSpecified")}
-                {result.age !== null ? ` (${t("ageYears").replace("{n}", String(result.age))})` : ""}
-              </dd>
-              <dt>{t("bloodType")}</dt>
-              <dd>{result.bloodType ?? t("notSpecified")}</dd>
-              <dt>{t("conditions")}</dt>
-              <dd>{result.medicalConditions.length ? result.medicalConditions.join(", ") : t("notSpecified")}</dd>
-            </dl>
-          </div>
-          <div className="emr-records-placeholder">
-            <h3>{t("myMedicalHistory").replace(/^Mi /, "").replace(/^My /, "")}</h3>
-            <StatusMessage kind="empty">{t("recordsPlaceholder")}</StatusMessage>
-            <RecordTypeLegend />
-          </div>
-        </section>
+        <>
+          <section className="card emr-profile" aria-label={result.name}>
+            <div className="emr-profile__photo">
+              {result.photoUrl ? <img src={result.photoUrl} alt="" /> : <span aria-hidden>{result.name.slice(0, 1)}</span>}
+            </div>
+            <div>
+              <h2 className="section-title">{result.name}</h2>
+              <dl className="emr-facts">
+                <dt>{t("cedula")}</dt>
+                <dd>{result.cedula}</dd>
+                <dt>{t("birthDate")}</dt>
+                <dd>
+                  {result.birthDate ?? t("notSpecified")}
+                  {result.age !== null ? ` (${t("ageYears").replace("{n}", String(result.age))})` : ""}
+                </dd>
+              </dl>
+            </div>
+          </section>
+
+          <MedicalBioCard
+            key={result.id}
+            bio={record?.patient ?? result}
+            edit={
+              record?.canEditBio && token
+                ? {
+                    token,
+                    patientId: result.id,
+                    onSaved: (p) => setRecord((prev) => (prev ? { ...prev, patient: p } : prev)),
+                  }
+                : undefined
+            }
+          />
+
+          <section className="card" aria-labelledby="expediente">
+            <div className="page-head">
+              <h2 id="expediente" className="section-title">
+                {t("recordTitle")}
+              </h2>
+              {record && record.canAddTypes.length > 0 && !adding && !amending && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-small"
+                  onClick={() => {
+                    setSaved(null);
+                    setAdding(true);
+                  }}
+                >
+                  + {role === "laboratory" ? t("recordAddLabResult") : t("recordAddEntry")}
+                </button>
+              )}
+            </div>
+            <p className="muted small">
+              {record?.visibleTypes !== "all" && record ? `${t("recordPharmacyOnly")} ` : ""}
+              {t("recordLoggedNote")}
+            </p>
+            {saved && <StatusMessage kind="success">{saved}</StatusMessage>}
+            {recordError && <StatusMessage kind="error">{recordError}</StatusMessage>}
+            {!record && !recordError && <StatusMessage kind="loading">{t("loading")}</StatusMessage>}
+            {record && token && (adding || amending) && (
+              <AddRecordEntryForm
+                key={amending?.id ?? "new"}
+                token={token}
+                patientId={result.id}
+                allowedTypes={record.canAddTypes}
+                isLab={role === "laboratory"}
+                locations={locations}
+                amending={amending}
+                onCancel={() => {
+                  setAdding(false);
+                  setAmending(null);
+                }}
+                onSaved={() => {
+                  setAdding(false);
+                  setAmending(null);
+                  setSaved(t("entrySaved"));
+                  void loadRecord(result.id);
+                }}
+              />
+            )}
+            {record && token && (
+              <RecordEntryList
+                entries={record.entries}
+                token={token}
+                canAmend={(e) =>
+                  record.canAddTypes.includes(e.type) && e.authorType === role && e.authorId === me && !adding && !amending
+                }
+                onAmend={(e) => {
+                  setSaved(null);
+                  setAmending(e);
+                }}
+              />
+            )}
+            {record && <RecordTypeLegend />}
+          </section>
+        </>
       )}
     </div>
   );
