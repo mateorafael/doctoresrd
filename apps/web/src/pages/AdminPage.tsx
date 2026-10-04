@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
+import { adminLoginErrorMessage } from "../utils/adminLoginError";
 import {
   clearAdminSession,
   getAdminToken,
@@ -198,7 +199,7 @@ export function AdminPage() {
       setPassword("");
       setToken(res.token);
     } catch (err) {
-      setLoginErr(err instanceof ApiError ? err.message : t("errorGeneric"));
+      setLoginErr(err instanceof ApiError ? adminLoginErrorMessage(err, t) : t("errorGeneric"));
     } finally {
       setLoginBusy(false);
     }
@@ -279,6 +280,9 @@ export function AdminPage() {
             <input
               type="text"
               autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               required

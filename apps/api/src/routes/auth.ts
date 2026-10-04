@@ -242,14 +242,15 @@ authRouter.post("/admin/login", (req, res) => {
   // The /doctor portal tries admin login first with whatever was typed: an email
   // there is almost always a doctor (whose own login is checked next), so only
   // attempts that look like the admin account count toward the lockout.
-  const looksLikeAdmin = username === getAdminUsername() || !username.includes("@");
+  const isAdminName = username.toLowerCase() === getAdminUsername().trim().toLowerCase();
+  const looksLikeAdmin = isAdminName || !username.includes("@");
   const acct = accountKey("admin", username);
   if (looksLikeAdmin && loginBlocked(req, res, acct)) return;
   if (!validateAdminLogin(username, password)) {
     if (looksLikeAdmin) noteLoginFailure(req, acct);
     // The /doctor portal tries admin login first with whatever was typed; an email
     // there is almost always a doctor, whose own login attempt is recorded next.
-    if (username === getAdminUsername() || !username.includes("@")) {
+    if (looksLikeAdmin) {
       recordLoginFailed(req, "admin", username, "invalid_credentials");
     }
     res.status(401).json({

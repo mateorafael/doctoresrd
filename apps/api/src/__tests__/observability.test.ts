@@ -2,6 +2,7 @@
  * Step 14 — Observability: request ids, error shape, redaction, event log
  * (Registro), admin events API, client error reporter, /health version.
  */
+import { getAdminPassword, getAdminUsername } from "../data/authStore";
 import assert from "node:assert/strict";
 import { Writable } from "node:stream";
 import { after, before, beforeEach, describe, it } from "node:test";
@@ -640,5 +641,14 @@ describe("combined /doctor login portal", () => {
     const a = await call("/auth/admin/login", { method: "POST", body: JSON.stringify({ username: "admin", password: "wrong" }) });
     assert.equal(a.status, 401);
     assert.equal(events.all().filter((e) => e.type === "auth.login_failed").length, 1);
+  });
+
+  it("admin login accepts the username with any capitalization ('Admin' from a phone keyboard)", async () => {
+    const r = await call("/auth/admin/login", {
+      method: "POST",
+      body: JSON.stringify({ username: getAdminUsername().toUpperCase().slice(0, 1) + getAdminUsername().slice(1), password: getAdminPassword() }),
+    });
+    assert.equal(r.status, 200);
+    assert.ok(r.json.token);
   });
 });
