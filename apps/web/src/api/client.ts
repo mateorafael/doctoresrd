@@ -221,11 +221,16 @@ export const api = {
     patientName: string;
     phone: string;
     email: string;
-  }) =>
-    request<Booking>("/bookings", {
-      method: "POST",
-      body: JSON.stringify(body),
-    }),
+  }, patientToken?: string | null) =>
+    request<Booking>(
+      "/bookings",
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+      // A logged-in patient's booking shows up in "Mis citas".
+      patientToken ?? undefined
+    ),
 
   createReview: (body: {
     doctorId: string;

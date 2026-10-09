@@ -214,6 +214,10 @@ export type Booking = {
   cancelledAt?: string;
   /** Optional message the doctor sent to the patient when cancelling. */
   cancellationReason?: string;
+  /** Who cancelled (absent on older rows = the doctor). */
+  cancelledBy?: "doctor" | "patient";
+  /** Patient account that made the booking while logged in (never matched by email). */
+  patientId?: string;
 };
 
 /** Moderation lifecycle for patient reviews. */

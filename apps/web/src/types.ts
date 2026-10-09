@@ -126,6 +126,10 @@ export type Booking = {
   cancelledAt?: string;
   /** Optional message the doctor sent to the patient when cancelling. */
   cancellationReason?: string;
+  /** Who cancelled (absent on older rows = the doctor). */
+  cancelledBy?: "doctor" | "patient";
+  /** Patient account that booked while logged in. */
+  patientId?: string;
 };
 
 export type ReviewStatus = "pending" | "approved" | "rejected";

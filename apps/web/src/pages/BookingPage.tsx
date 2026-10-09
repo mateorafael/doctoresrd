@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
+import { getAccountToken } from "../auth/accountSession";
 import { ScheduleWeekGrid } from "../components/ScheduleWeekGrid";
 import { StatusMessage } from "../components/StatusMessage";
 import { PrivacyConsentNote } from "../components/PrivacyConsentNote";
@@ -109,7 +110,7 @@ export function BookingPage() {
         patientName,
         phone,
         email,
-      });
+      }, getAccountToken("patient"));
       setBooking(result);
     } catch (err) {
       if (err instanceof ApiError) {

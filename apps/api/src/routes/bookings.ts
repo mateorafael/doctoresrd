@@ -8,6 +8,8 @@ import { notifyBookingCreated } from "../services/bookingCreatedNotify";
 import { formatDrDateTime } from "@doctoresrd/shared";
 
 import { rateLimitByIp } from "../services/rateLimit";
+import { tryGetAuth } from "../middleware/auth";
+import { getPatient } from "../data/accountStore";
 
 export const bookingsRouter = Router();
 
@@ -68,12 +70,18 @@ bookingsRouter.post("/", bookingLimiter, (req, res) => {
     }
   }
 
+  // "Mis citas": a logged-in patient's booking is linked to their account. Only a
+  // valid patient token links; bookings are never matched by email.
+  const auth = tryGetAuth(req);
+  const patientId = auth?.role === "patient" && getPatient(auth.sub) ? auth.sub : undefined;
+
   const result = createBooking(fakeBookingStore, {
     doctorId: doctorId !== undefined ? String(doctorId) : "",
     slotId: slotId !== undefined ? String(slotId) : "",
     patientName,
     phone,
     email,
+    patientId,
   });
 
   if (!result.ok) {
@@ -94,6 +102,7 @@ bookingsRouter.post("/", bookingLimiter, (req, res) => {
       slotId: result.booking.slotId,
       locationId: result.booking.locationId,
       start: result.booking.start,
+      linkedToPatient: Boolean(patientId),
     },
   });
 
