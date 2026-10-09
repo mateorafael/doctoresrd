@@ -28,7 +28,7 @@ describe("Política de Privacidad (/privacidad)", () => {
 
   it("renders the title, effective date and contact email", () => {
     assert.match(html, /<h1>Política de Privacidad<\/h1>/);
-    assert.match(html, /4 de octubre de 2026/);
+    assert.match(html, /9 de octubre de 2026/);
     assert.equal(PRIVACY_CONTACT_EMAIL, "privacidad@doctoresrd.com");
     assert.ok(html.includes(`mailto:${PRIVACY_CONTACT_EMAIL}`));
   });
@@ -51,6 +51,41 @@ describe("Política de Privacidad (/privacidad)", () => {
     ]) {
       assert.ok(html.replace(/\s+/g, " ").includes(needle), `missing: ${needle}`);
     }
+  });
+
+  it("covers the EMR: roles, records, visibility, access log, verification, emails, retention, consent", () => {
+    const text = html.replace(/\s+/g, " ");
+    for (const needle of [
+      "Farmacia",
+      "Laboratorio",
+      "Administrador",
+      "notas de consulta, procedimientos médicos, procedimientos dentales, recetas, resultados de laboratorio y vacunas",
+      "alergias, medicamentos continuos y condiciones",
+      "solo las recetas",
+      "solo pueden agregar resultados de laboratorio",
+      "solo lectura",
+      "registro de accesos",
+      "marcar una receta como despachada",
+      "habilitación de Salud Pública (MISPAS)",
+      "Registro Mercantil",
+      "RNC",
+      "no se borran ni se editan",
+      "normativa de salud dominicana",
+      "datos sensibles",
+      "Códigos de reclamo y recuperación",
+      "receta que despachó es anulada",
+    ]) {
+      assert.ok(text.includes(needle), `missing: ${needle}`);
+    }
+  });
+
+  it("never names the payment processor (Stripe): card data is handled by the processor, never stored", () => {
+    const src = readFileSync(new URL("./PrivacyPage.tsx", import.meta.url), "utf8");
+    assert.doesNotMatch(src, /stripe/i);
+    assert.doesNotMatch(html, /stripe/i);
+    const text = html.replace(/\s+/g, " ");
+    assert.ok(text.includes("procesador de pagos"));
+    assert.ok(text.includes("nunca recibe ni guarda los datos de tu tarjeta"));
   });
 
   it("does not invent a legal entity (RNC / address stay TODO)", () => {
