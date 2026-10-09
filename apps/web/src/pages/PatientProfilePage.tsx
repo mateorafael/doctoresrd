@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { emrApi, fileToBase64 } from "../api/emr";
 import { MedicalBioCard } from "../components/MedicalBioCard";
@@ -98,9 +98,14 @@ export function PatientProfilePage() {
     <div className="page emr-page">
       <div className="page-head">
         <h1>{t("myProfile")}</h1>
-        <button type="button" className="btn btn-secondary" onClick={logout}>
-          {t("logout")}
-        </button>
+        <div className="page-head__actions">
+          <Link className="btn btn-secondary" to="/paciente/citas" data-testid="my-bookings-link">
+            {t("myBookingsLink")}
+          </Link>{" "}
+          <button type="button" className="btn btn-secondary" onClick={logout}>
+            {t("logout")}
+          </button>
+        </div>
       </div>
       {error && <StatusMessage kind="error">{error}</StatusMessage>}
       {notice && <StatusMessage kind="success">{notice}</StatusMessage>}

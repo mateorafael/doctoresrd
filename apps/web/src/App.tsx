@@ -18,6 +18,9 @@ const PatientProfilePage = lazy(() =>
 const FacilityProfilePage = lazy(() =>
   import("./pages/FacilityProfilePage").then((m) => ({ default: m.FacilityProfilePage }))
 );
+const PatientBookingsPage = lazy(() =>
+  import("./pages/PatientBookingsPage").then((m) => ({ default: m.PatientBookingsPage }))
+);
 const PatientSearchPage = lazy(() =>
   import("./pages/PatientSearchPage").then((m) => ({ default: m.PatientSearchPage }))
 );
@@ -49,6 +52,7 @@ export default function App() {
             {publicRoutes()}
             <Route path="login" element={s(<LoginPage />)} />
             <Route path="paciente" element={s(<PatientProfilePage />)} />
+            <Route path="paciente/citas" element={s(<PatientBookingsPage />)} />
             <Route path="farmacia" element={s(<FacilityProfilePage kind="pharmacy" />)} />
             <Route path="laboratorio" element={s(<FacilityProfilePage kind="laboratory" />)} />
             <Route path="buscar-paciente" element={s(<PatientSearchPage />)} />

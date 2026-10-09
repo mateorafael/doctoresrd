@@ -65,6 +65,23 @@ export type FacilityPatch = {
 
 export type AdminFacilityStatusFilter = "pending" | "verified" | "expired" | "rejected" | "all";
 
+export type PatientBookingView = {
+  id: string;
+  doctorId: string;
+  doctorName: string;
+  specialty: string | null;
+  locationName: string | null;
+  address: string | null;
+  locationPhone: string | null;
+  start: string;
+  end: string;
+  status: "pending" | "confirmed" | "cancelled" | "completed";
+  cancelledAt: string | null;
+  cancelledBy: "doctor" | "patient" | null;
+  cancellationReason: string | null;
+  canCancel: boolean;
+};
+
 const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 
 export type FacilityMe = FacilitySelf & { billing: FacilityBillingStatus };
@@ -128,6 +145,14 @@ export const emrApi = {
     ),
 
   patientMe: (token: string) => request<PatientSelf>("/patients/me", {}, token),
+  patientBookings: (token: string) =>
+    request<{ upcoming: PatientBookingView[]; past: PatientBookingView[] }>("/patients/me/bookings", {}, token),
+  patientCancelBooking: (token: string, id: string) =>
+    request<{ booking: PatientBookingView; doctorNotified: boolean }>(
+      `/patients/me/bookings/${encodeURIComponent(id)}/cancel`,
+      post({}),
+      token
+    ),
   patientUpdate: (token: string, body: { phone: string | null }) =>
     request<PatientSelf>("/patients/me", { method: "PATCH", body: JSON.stringify(body) }, token),
   patientPhoto: (token: string, dataBase64: string) =>

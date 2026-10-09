@@ -272,6 +272,10 @@ model Booking {
   cancelledAt        DateTime?
   /// Optional message from the doctor, included in the patient email.
   cancellationReason String?
+  /// "doctor" | "patient" (null on older rows = doctor)
+  cancelledBy        String?
+  /// Patient account that booked while logged in ("Mis citas"); never matched by email.
+  patientId          String?
   /// Google Calendar event created for this booking (deleted on cancellation)
   googleEventId      String?
   googleEventFake    Boolean       @default(false)
@@ -282,6 +286,7 @@ model Booking {
   @@index([slotId])
   @@index([status])
   @@index([email])
+  @@index([patientId])
   @@map("bookings")
 }
 

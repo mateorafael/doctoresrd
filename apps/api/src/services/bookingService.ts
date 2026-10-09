@@ -10,6 +10,8 @@ export type CreateBookingInput = {
   patientName?: string;
   phone?: string;
   email?: string;
+  /** Logged-in patient account making the booking ("Mis citas"). */
+  patientId?: string;
 };
 
 export type BookingSuccess = {
@@ -151,6 +153,7 @@ export function createBooking(
     start: marked.start,
     end: marked.end,
     createdAt: now,
+    ...(input.patientId ? { patientId: input.patientId } : {}),
   };
 
   store.createBooking(booking);

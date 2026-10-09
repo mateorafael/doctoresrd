@@ -72,6 +72,9 @@ export function BookingsTable({
               <span className={`badge ${isCancelled ? "badge-cancelled" : "badge-booking"}`}>
                 {statusKey ? t(statusKey) : b.status}
               </span>
+              {isCancelled && b.cancelledBy === "patient" ? (
+                <div className="muted small" data-testid="cancelled-by-patient">{t("cancelledByPatient")}</div>
+              ) : null}
               {isCancelled && b.cancellationReason ? (
                 <div className="muted small">
                   {t("cancellationReasonPrefix")} {b.cancellationReason}

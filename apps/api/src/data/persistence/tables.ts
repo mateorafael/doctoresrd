@@ -318,6 +318,8 @@ function bookingRows(ctx: CollectContext): Row[] {
       status: b.status,
       cancelledAt: isoOrNull(b.cancelledAt),
       cancellationReason: orNull(b.cancellationReason),
+      cancelledBy: orNull(b.cancelledBy),
+      patientId: orNull(b.patientId),
       googleEventId: ev ? ev.eventId : null,
       googleEventFake: Boolean(ev?.fake),
       createdAt: isoOrNull(b.createdAt) ?? new Date(0).toISOString(),
@@ -721,6 +723,8 @@ export function applySnapshot(db: DbSnapshot): void {
     };
     if (b.cancelledAt) out.cancelledAt = iso(b.cancelledAt);
     if (b.cancellationReason) out.cancellationReason = String(b.cancellationReason);
+    if (b.cancelledBy === "doctor" || b.cancelledBy === "patient") out.cancelledBy = b.cancelledBy;
+    if (b.patientId) out.patientId = String(b.patientId);
     return out;
   });
 

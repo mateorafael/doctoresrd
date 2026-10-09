@@ -164,7 +164,9 @@ export function PrivacyPage() {
             <strong>Reserva de citas</strong> (no necesitas una cuenta): nombre, teléfono y correo,
             junto con el médico, la especialidad, el consultorio, la fecha y la hora. Que hayas
             reservado con cierta especialidad puede revelar información de salud, por lo que la
-            tratamos como dato sensible.
+            tratamos como dato sensible. Si reservas con tu sesión de paciente iniciada, la cita
+            queda vinculada a tu cuenta para que la veas (y la canceles) en «Mis citas»; las citas
+            reservadas sin sesión no se vinculan a ninguna cuenta (tampoco por el correo).
           </li>
           <li>
             <strong>Reseñas</strong>: para dejar una reseña debes iniciar sesión con tu cuenta de
@@ -318,16 +320,19 @@ export function PrivacyPage() {
             por tus profesionales).
           </li>
           <li>
-            Gestionar reservas: crear la cita, mostrarla al médico, añadirla a su Google Calendar si
-            lo conectó y avisarte por correo si el médico la cancela.
+            Gestionar reservas: crear la cita, mostrarla al médico (y a ti en «Mis citas» si
+            reservaste con tu sesión), añadirla a su Google Calendar si lo conectó, enviarte la
+            confirmación por correo, avisar al médico por correo de la nueva cita (con tu nombre,
+            teléfono y correo) y avisar a la otra parte si se cancela.
           </li>
           <li>
             Verificar a médicos, farmacias y laboratorios, publicar el perfil del médico y cobrar
             los planes (relación contractual).
           </li>
           <li>
-            Enviar correos del servicio: aviso de cita cancelada, resultado de la verificación de
-            una farmacia o laboratorio (aprobada o rechazada, con el motivo) y la alerta a una
+            Enviar correos del servicio: confirmación y aviso de cita nueva o cancelada, enlaces para
+            restablecer la contraseña (de un solo uso, válidos 1 hora), resultado de la verificación
+            de un médico, farmacia o laboratorio (aprobada o rechazada, con el motivo) y la alerta a una
             farmacia cuando una receta que despachó es anulada por una corrección del médico (sin
             datos clínicos en el correo).
           </li>

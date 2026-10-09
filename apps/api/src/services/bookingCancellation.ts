@@ -20,7 +20,9 @@ export interface CancellationStore {
 export type CancelBookingInput = {
   bookingId: string;
   /** Authenticated doctor (JWT sub). */
-  doctorId: string;
+  doctorId?: string;
+  /** Or: authenticated patient who made the booking while logged in. */
+  patientId?: string;
   reason?: unknown;
   now?: Date;
 };
@@ -48,11 +50,12 @@ export function cancelBooking(
   if (!booking) {
     return { ok: false, code: "BOOKING_NOT_FOUND", error: "Booking not found", status: 404 };
   }
-  if (booking.doctorId !== input.doctorId) {
+  const byPatient = Boolean(input.patientId) && !input.doctorId;
+  if (byPatient ? booking.patientId !== input.patientId : !input.doctorId || booking.doctorId !== input.doctorId) {
     return {
       ok: false,
       code: "FORBIDDEN",
-      error: "Solo el médico de esta cita puede cancelarla.",
+      error: byPatient ? "Esta cita no es tuya." : "Solo el médico de esta cita puede cancelarla.",
       status: 403,
     };
   }
@@ -79,6 +82,7 @@ export function cancelBooking(
     ...booking,
     status: "cancelled",
     cancelledAt: now.toISOString(),
+    cancelledBy: byPatient ? "patient" : "doctor",
     ...(reason ? { cancellationReason: reason } : {}),
   };
   store.saveBooking(updated);

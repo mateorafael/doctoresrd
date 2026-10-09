@@ -1,3 +1,4 @@
+import { patientBookingsRouter } from "./routes/patientBookings";
 import cors from "cors";
 import { isFreeMode } from "./services/freeMode";
 import express, { type Express } from "express";
@@ -186,6 +187,7 @@ export function createApp(): Express {
   app.use("/auth", passwordForgotRouter);
   // EMR phase 1: patient / pharmacy / laboratory accounts + Buscar Paciente.
   app.use("/auth", accountAuthRouter);
+  app.use("/patients", patientBookingsRouter);
   app.use("/patients", patientLookupRouter);
   // EMR phase 2: expediente (record entries, medical bio, PDF, attachments).
   app.use("/patients", recordsPatientRouter);
