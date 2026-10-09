@@ -156,7 +156,8 @@ adminRouter.patch("/doctors/:id", (req, res) => {
 
 /**
  * Delete a doctor account (clean up test sign-ups). 409 for seeded demo doctors
- * (SEED_DOCTOR) or doctors with bookings (HAS_BOOKINGS).
+ * (SEED_DOCTOR) or doctors with any non-cancelled booking (HAS_BOOKINGS); cancelled
+ * bookings are deleted together with the account.
  */
 adminRouter.delete("/doctors/:id", (req, res) => {
   try {
