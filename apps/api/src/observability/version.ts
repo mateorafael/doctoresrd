@@ -1,26 +1,52 @@
 /** Build/runtime info for /health and the admin "Salud del sistema" card. */
+import { readFileSync } from "fs";
+import { join } from "path";
 import { useFakeData } from "../db/prisma";
 
 const STARTED_AT = new Date();
 
+const SHA_RE = /^[0-9a-f]{7,40}$/i;
+
+/** Commit recorded at image build time (Dockerfile → dist/BUILD_COMMIT), if any. */
+function readBuildCommit(): string | null {
+  for (const p of [join(__dirname, "..", "BUILD_COMMIT"), join(__dirname, "BUILD_COMMIT")]) {
+    try {
+      const v = readFileSync(p, "utf8").trim();
+      if (SHA_RE.test(v)) return v;
+    } catch {
+      /* not a container build */
+    }
+  }
+  return null;
+}
+const BUILD_COMMIT = readBuildCommit();
+
+export type CommitSource = "railway" | "build" | "env" | null;
+
 /**
- * Git commit of the running build. Railway sets RAILWAY_GIT_COMMIT_SHA; on other
- * hosts (InstaCloud, Docker) set GIT_COMMIT_SHA (or SOURCE_COMMIT).
+ * Git commit of the running build, and where it came from. Railway sets
+ * RAILWAY_GIT_COMMIT_SHA; container builds record the commit in dist/BUILD_COMMIT
+ * (preferred over a hand-set GIT_COMMIT_SHA / SOURCE_COMMIT, which can go stale).
  */
+export function getCommitInfo(buildCommit: string | null = BUILD_COMMIT): { sha: string | null; source: CommitSource } {
+  const railway = process.env.RAILWAY_GIT_COMMIT_SHA?.trim();
+  if (railway) return { sha: railway, source: "railway" };
+  if (buildCommit) return { sha: buildCommit, source: "build" };
+  const env = process.env.GIT_COMMIT_SHA?.trim() || process.env.SOURCE_COMMIT?.trim();
+  if (env) return { sha: env, source: "env" };
+  return { sha: null, source: null };
+}
+
 export function getCommitSha(): string | null {
-  const sha =
-    process.env.RAILWAY_GIT_COMMIT_SHA?.trim() ||
-    process.env.GIT_COMMIT_SHA?.trim() ||
-    process.env.SOURCE_COMMIT?.trim() ||
-    "";
-  return sha || null;
+  return getCommitInfo().sha;
 }
 
 export function getVersionInfo(now: Date = new Date()) {
-  const sha = getCommitSha();
+  const { sha, source } = getCommitInfo();
   return {
     version: sha ? sha.slice(0, 7) : "dev",
     commit: sha,
+    commitSource: source,
     branch: process.env.RAILWAY_GIT_BRANCH?.trim() || process.env.GIT_BRANCH?.trim() || null,
     startedAt: STARTED_AT.toISOString(),
     uptimeSeconds: Math.max(0, Math.round((now.getTime() - STARTED_AT.getTime()) / 1000)),

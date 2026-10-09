@@ -27,6 +27,21 @@ COPY packages/shared packages/shared
 COPY apps/api apps/api
 # shared build + prisma generate + api tsc (same as the Railway build)
 RUN npm run build:railway
+# Record the git commit of this build (apps/api/dist/BUILD_COMMIT) so /health is
+# truthful without a manually-set GIT_COMMIT_SHA (which goes stale). Taken from the
+# build arg when the builder passes one, else from .git/HEAD in the build context
+# (.dockerignore keeps only HEAD + refs). Never fails the build: unknown → no file.
+ARG GIT_COMMIT_SHA=
+RUN --mount=type=bind,target=/ctx sh -c '\
+  h="$GIT_COMMIT_SHA"; \
+  if [ -z "$h" ] && [ -f /ctx/.git/HEAD ]; then \
+    h=$(cat /ctx/.git/HEAD); \
+    case "$h" in "ref: "*) r=${h#ref: }; \
+      if [ -f "/ctx/.git/$r" ]; then h=$(cat "/ctx/.git/$r"); \
+      else h=$(grep " $r$" /ctx/.git/packed-refs 2>/dev/null | cut -d" " -f1); fi;; esac; \
+  fi; \
+  if echo "$h" | grep -Eq "^[0-9a-f]{40}$"; then echo "$h" > apps/api/dist/BUILD_COMMIT; echo "[build] commit $h"; \
+  else echo "[build] commit unknown"; fi'
 
 # ---- runtime: production deps only + compiled output ----
 FROM node:${NODE_VERSION}-bookworm-slim AS runtime
