@@ -9,6 +9,7 @@ import bcrypt from "bcryptjs";
 import { bookings, doctors, nextId, reviews } from "./fake";
 import { deleteSubscriptionRecord } from "./billingStore";
 import { setPaymentGraceUntil } from "./planGrace";
+import { clearBookingEventId, clearCalendarConnection } from "./calendarStore";
 import type { DoctorProfile } from "@doctoresrd/shared";
 import { LEGAL_VERSION } from "@doctoresrd/shared";
 import { seedDemoInMemory, useFakeData } from "../config/dataMode";
@@ -304,12 +305,23 @@ export function deleteDoctorAccount(doctorId: string): void {
       code: "SEED_DOCTOR",
     });
   }
-  if (bookings.some((b) => b.doctorId === doctorId)) {
+  // Only cancelled bookings may go with the account (test sign-ups, demo bookings).
+  // Any pending/confirmed/completed booking is real history: deactivate instead.
+  if (bookings.some((b) => b.doctorId === doctorId && b.status !== "cancelled")) {
     throw Object.assign(new Error("Doctor has bookings; deactivate instead"), {
       code: "HAS_BOOKINGS",
     });
   }
   doctors.splice(idx, 1);
+  // Cancelled bookings are deleted with the doctor (the DB FK cascades the same
+  // way); their Google Calendar events were already removed on cancellation.
+  for (let i = bookings.length - 1; i >= 0; i--) {
+    if (bookings[i].doctorId === doctorId) {
+      clearBookingEventId(bookings[i].id);
+      bookings.splice(i, 1);
+    }
+  }
+  clearCalendarConnection(doctorId);
   for (let i = doctorCredentials.length - 1; i >= 0; i--) {
     if (doctorCredentials[i].doctorId === doctorId) doctorCredentials.splice(i, 1);
   }

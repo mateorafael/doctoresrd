@@ -59,7 +59,7 @@ export const SPANISH_MESSAGES: Record<string, string> = {
   INVALID_EMAIL: "El correo no es válido.",
   NO_CREDENTIALS: "Este médico no tiene usuario para iniciar sesión.",
   SEED_DOCTOR: "Los médicos de demostración no se pueden borrar.",
-  HAS_BOOKINGS: "Este médico tiene citas; desactívalo en vez de borrarlo.",
+  HAS_BOOKINGS: "Este médico tiene citas activas o pasadas; desactívalo en vez de borrarlo.",
   INVALID_ACTION: "Acción no válida.",
   INVALID_RESOLVED: "Valor no válido.",
   INVALID_SPECIALTY: "La especialidad no es válida.",
