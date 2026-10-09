@@ -46,7 +46,7 @@ jobs:
               health=$(curl -fsS --max-time 10 "$SMOKE_API_URL/health" || true)
               commit=$(echo "$health" | jq -r '.commit // ""' 2>/dev/null || true)
               src=$(echo "$health" | jq -r '.sourceHash // ""' 2>/dev/null || true)
-              if [ -n "$src" ] && [ "$src" = "$want_hash" ]; then api_ok=1; echo "API runs this source ($src)"; fi
+              if [ -n "$src" ] && [ "$src" = "$want_hash" ]; then api_ok=1; echo "API runs this source ($src; version $(echo "$health" | jq -r '.version // ""'))"; fi
               case "$SHA" in "$commit"*) [ -n "$commit" ] && api_ok=1 && echo "API is on $commit";; esac
             fi
             if [ -z "$web_ok" ]; then

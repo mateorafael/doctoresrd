@@ -25,7 +25,7 @@ import {
   type EventLogDelegate,
 } from "../observability/events";
 import { REDACT_PATHS } from "../observability/logger";
-import { getCommitInfo } from "../observability/version";
+import { getCommitInfo, versionLabel } from "../observability/version";
 import { maskEmail, passesLuhn, redactText, redactValue, REDACTED } from "../observability/redact";
 import { generateRequestId, sanitizeRequestId } from "../observability/requestContext";
 import { mapPaymentEvent } from "../observability/paymentEvents";
@@ -557,6 +557,37 @@ describe("build commit (truthful /health)", () => {
       if (prev.g === undefined) delete process.env.GIT_COMMIT_SHA;
       else process.env.GIT_COMMIT_SHA = prev.g;
     }
+  });
+
+  it("version is never a bare 'dev' when the image recorded a source hash (QA: /health showed 'dev' in prod)", () => {
+    const hash = "7c58d81cbad7738e0ba648d2567be59d4c45929ba8c56346131993809174c361";
+    assert.equal(versionLabel(null, hash), "src-7c58d81cbad7");
+    assert.equal(versionLabel("1263c82067c35eb1c90a9fb7332b1f2309c34dda", hash), "1263c82");
+    assert.equal(versionLabel(null, null), "dev");
+  });
+
+  it("source-hash.cjs --find maps a /health sourceHash back to git commits", async () => {
+    const { join } = await import("node:path");
+    const { execFileSync } = await import("node:child_process");
+    const root = join(__dirname, "..", "..", "..", "..");
+    let head: string;
+    try {
+      head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root }).toString().trim();
+    } catch {
+      return; // not a git checkout (e.g. Docker build context)
+    }
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const mod = require(join(root, "apps/api/source-hash.cjs")) as {
+      sourceHash: (r?: string) => string;
+      sourceHashAtCommit: (c: string, r?: string) => string;
+      findCommits: (h: string, ref?: string, max?: number, r?: string) => string[];
+    };
+    const atHead = mod.sourceHashAtCommit(head, root);
+    assert.match(atHead, /^[0-9a-f]{64}$/);
+    const dirty = execFileSync("git", ["status", "--porcelain", "--", "apps/api/src", "apps/api/prisma", "packages/shared/src", "apps/api/package.json", "packages/shared/package.json", "package-lock.json"], { cwd: root }).toString().trim();
+    if (!dirty) assert.equal(atHead, mod.sourceHash(root), "git-object hash equals the working-tree hash");
+    const found = mod.findCommits(atHead, head, 50, root);
+    assert.equal(found[0], head);
   });
 
   it("Dockerfiles record the source hash (+ commit build arg); the hash is deterministic and ignores tests", async () => {

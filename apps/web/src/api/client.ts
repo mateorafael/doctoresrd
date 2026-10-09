@@ -37,6 +37,8 @@ export type SystemHealth = {
   ok: boolean;
   version: string;
   commit: string | null;
+  /** sha256 fingerprint of the API source the image was built from. */
+  sourceHash?: string | null;
   startedAt?: string;
   uptimeSeconds: number;
   dataMode: "fake" | "database";

@@ -52,10 +52,22 @@ export function getCommitSha(): string | null {
   return getCommitInfo().sha;
 }
 
+/**
+ * Human-readable version: the short commit when known; otherwise the short source
+ * fingerprint ("src-<12 hex>", resolve it to commits with
+ * `node apps/api/source-hash.cjs --find <sourceHash>`); "dev" only for local runs
+ * that were not built from a Docker image.
+ */
+export function versionLabel(sha: string | null, sourceHash: string | null): string {
+  if (sha) return sha.slice(0, 7);
+  if (sourceHash) return `src-${sourceHash.slice(0, 12)}`;
+  return "dev";
+}
+
 export function getVersionInfo(now: Date = new Date()) {
   const { sha, source } = getCommitInfo();
   return {
-    version: sha ? sha.slice(0, 7) : "dev",
+    version: versionLabel(sha, BUILD_SOURCE_HASH),
     commit: sha,
     commitSource: source,
     /** Compare with `node apps/api/source-hash.cjs` in a checkout. */
