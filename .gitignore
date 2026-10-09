@@ -49,3 +49,6 @@ apps/e2e/playwright-report-smoke/
 .agents/skills/
 .github/skills/
 skills-lock.json
+
+# web: build-time prerender (apps/web/scripts/prerender.mjs)
+.prerender-ssr/

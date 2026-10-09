@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./index.css";
 import "./emr.css";
+import "./seo/seo.css";
 import { installClientErrorReporter } from "./utils/clientErrors";
 
 // Browser errors → POST /client-errors → /admin → Registro (no personal data).

@@ -101,12 +101,13 @@ describe("Política de Privacidad (/privacidad)", () => {
     assert.match(note, /href="\/privacidad"/);
   });
 
-  it("is routed in App and served by the Vercel SPA rewrite", () => {
-    const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-    assert.match(app, /path="privacidad" element={<PrivacyPage \/>}/);
+  it("is routed (prerendered public route) and served by Vercel", () => {
+    const routes = readFileSync(new URL("../seo/routes.tsx", import.meta.url), "utf8");
+    assert.match(routes, /path="privacidad" element={<PrivacyRoute \/>}/);
+    assert.match(routes, /return <PrivacyPage \/>;/);
     const vercel = JSON.parse(readFileSync(new URL("../../vercel.json", import.meta.url), "utf8"));
-    assert.ok(
-      vercel.rewrites.some((r: { source: string; destination: string }) => r.source === "/(.*)" && r.destination === "/index.html")
-    );
+    const rewrites = vercel.rewrites as { source: string; destination: string }[];
+    assert.ok(rewrites.some((r) => r.source === "/privacidad" && r.destination === "/privacidad/index.html"));
+    assert.ok(rewrites.some((r) => r.source === "/((?!api/).*)" && r.destination === "/app.html"));
   });
 });
