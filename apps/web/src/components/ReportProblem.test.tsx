@@ -47,14 +47,15 @@ describe("web problemReports mirror", () => {
 });
 
 describe("Reportar problema form", () => {
-  it("renders the fields, 5 problem types, limits, and a hidden honeypot", () => {
+  it("renders the fields, the problem types (no «Pago» in free mode), limits, and a hidden honeypot", () => {
     const html = render(createElement(ReportProblemFormView, formProps()));
     assert.match(html, /role="dialog"/);
     assert.match(html, /aria-modal="true"/);
     assert.match(html, /Reportar un problema/);
-    for (const label of ["Error en la página", "Problema con una cita", "Pago", "Perfil de un médico", "Otro"]) {
+    for (const label of ["Error en la página", "Problema con una cita", "Perfil de un médico", "Otro"]) {
       assert.ok(html.includes(`>${label}</option>`), label);
     }
+    assert.ok(!html.includes(">Pago</option>"), "free mode: no Pago type (QA I-09)");
     assert.match(html, /<select[^>]*name="type"[^>]*required/);
     assert.match(html, /<textarea[^>]*name="description"[^>]*required[^>]*minLength="10"[^>]*maxLength="2000"/i);
     assert.match(html, /<input[^>]*type="email"[^>]*name="contactEmail"/);

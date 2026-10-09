@@ -153,5 +153,5 @@ export async function loginUi(page: Page, user: string, password = DEMO_PASSWORD
 
 export async function loginDoctorUi(page: Page, email: string): Promise<void> {
   await loginUi(page, email);
-  await expect(page.getByRole("heading", { name: "Mis reservas" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Mis citas" })).toBeVisible();
 }

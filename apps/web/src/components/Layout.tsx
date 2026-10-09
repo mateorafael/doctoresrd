@@ -8,6 +8,7 @@ import {
   DOCTOR_AUTH_EVENT,
   isDoctorLoggedIn,
 } from "../auth/doctorSession";
+import { HERO_POSTER, shouldLoadHeroVideo } from "../utils/heroVideo";
 import { clearAccountSession, getAccountRole, getSessionRole, navItemsFor, subscribeSession } from "../auth/accountSession";
 
 export function Layout() {
@@ -17,6 +18,11 @@ export function Layout() {
   // Phones: the nav collapses behind a menu button (see .nav-toggle in index.css).
   const [menuOpen, setMenuOpen] = useState(false);
   const { pathname } = useLocation();
+  // Hero video only after mount on wide screens without Save-Data: prerendered HTML and phones get the poster (QA I-13).
+  const [heroVideo, setHeroVideo] = useState(false);
+  useEffect(() => {
+    setHeroVideo(shouldLoadHeroVideo(window as unknown as Parameters<typeof shouldLoadHeroVideo>[0]));
+  }, []);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -61,9 +67,9 @@ export function Layout() {
         loop
         playsInline
         aria-hidden
-      >
-        <source src="/bg-hero.mp4" type="video/mp4" />
-      </video>
+        poster={HERO_POSTER}
+        src={heroVideo ? "/bg-hero.mp4" : undefined}
+      />
       <div className="site-bg-scrim" aria-hidden />
       <header className="site-header">
         <div className="header-inner">

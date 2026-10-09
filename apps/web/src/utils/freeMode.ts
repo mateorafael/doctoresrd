@@ -17,3 +17,8 @@ export const FREE_MODE: boolean = readFreeMode(
 
 /** Exact copy requested by Rafael (Spanish). */
 export const FREE_PLAN_NOTICE_ES = "Gratis para Doctores, Laboratorios y Farmacias hasta previo aviso.";
+
+/** Admin verification queue title: no paid-plan wording while the site is free (QA I-09). */
+export function adminQueueTitleKey(freeMode: boolean): "adminPendingQueue" | "adminUrgentQueue" {
+  return freeMode ? "adminPendingQueue" : "adminUrgentQueue";
+}
