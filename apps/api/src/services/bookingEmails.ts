@@ -37,7 +37,7 @@ export function buildCancellationEmail(input: CancellationEmailInput): MailMessa
   const subject = `Tu cita con ${input.doctorName} fue cancelada`;
 
   const lines = [
-    `Hola ${input.patientName}:`,
+    `Hola, ${input.patientName}:`,
     "",
     `${input.doctorName} canceló tu cita en DoctoresRD.`,
     "",
@@ -63,7 +63,7 @@ export function buildCancellationEmail(input: CancellationEmailInput): MailMessa
 <html lang="es"><body style="margin:0;padding:24px;background:#f9fafb;font-family:Arial,Helvetica,sans-serif;color:#111827">
 <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:12px;padding:24px;border-top:4px solid #f97316">
 <h1 style="font-size:20px;margin:0 0 16px">Tu cita fue cancelada</h1>
-<p>Hola ${e(input.patientName)}:</p>
+<p>Hola, ${e(input.patientName)}:</p>
 <p>${e(input.doctorName)} canceló tu cita en DoctoresRD.</p>
 <table style="border-collapse:collapse;margin:12px 0">
 ${row("Médico", input.doctorName)}
@@ -133,7 +133,7 @@ export function buildBookingConfirmationEmail(input: BookingCreatedEmailInput & 
     ...(input.address ? ([["Dirección", input.address]] as Array<[string, string]>) : []),
     ...(input.locationPhone ? ([["Teléfono del consultorio", input.locationPhone]] as Array<[string, string]>) : []),
   ];
-  const intro = [`Hola ${input.patientName}:`, `Tu cita con ${input.doctorName} quedó reservada en DoctoresRD.`];
+  const intro = [`Hola, ${input.patientName}:`, `Tu cita con ${input.doctorName} quedó reservada en DoctoresRD.`];
   const outro = [
     "Llega unos minutos antes. Si no puedes asistir, avisa al consultorio para liberar el horario.",
   ];
@@ -170,8 +170,8 @@ export function buildDoctorNewBookingEmail(
     ...(input.locationName ? ([["Consultorio", input.locationName]] as Array<[string, string]>) : []),
     ...(input.address ? ([["Dirección", input.address]] as Array<[string, string]>) : []),
   ];
-  const intro = [`Hola ${input.doctorName}:`, "Tienes una nueva cita reservada en DoctoresRD."];
-  const outro = ["Puedes ver o cancelar la cita en tu área de doctor."];
+  const intro = [`Hola, ${input.doctorName}:`, "Tienes una nueva cita reservada en DoctoresRD."];
+  const outro = ["Puedes ver o cancelar la cita en tu portal médico."];
   return {
     to: input.to,
     subject: `Nueva cita: ${input.patientName} — ${date}, ${formatAppointmentTimeEs(input.start)}`,

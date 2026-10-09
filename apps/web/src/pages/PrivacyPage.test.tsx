@@ -27,7 +27,7 @@ describe("Política de Privacidad (/privacidad)", () => {
   });
 
   it("renders the title, effective date and contact email", () => {
-    assert.match(html, /<h1>Política de Privacidad<\/h1>/);
+    assert.match(html, /<h1>Política de privacidad<\/h1>/);
     assert.match(html, /9 de octubre de 2026/);
     assert.equal(PRIVACY_CONTACT_EMAIL, "privacidad@doctoresrd.com");
     assert.ok(html.includes(`mailto:${PRIVACY_CONTACT_EMAIL}`));

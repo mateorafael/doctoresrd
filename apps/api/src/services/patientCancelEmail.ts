@@ -13,7 +13,7 @@ export function buildPatientCancelledEmail(input: {
   const date = formatDrDate(input.start, "es", "long");
   const time = `${formatDrTime(input.start, "es")} (hora de República Dominicana)`;
   const lines = [
-    `Hola ${input.doctorName}:`,
+    `Hola, ${input.doctorName}:`,
     `${input.patientName} canceló su cita en DoctoresRD. El horario quedó libre de nuevo.`,
     "",
     `Fecha: ${date}`,

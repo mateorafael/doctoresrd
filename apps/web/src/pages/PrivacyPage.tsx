@@ -47,7 +47,7 @@ export function PrivacyPage() {
   useEffect(() => {
     if (typeof document === "undefined") return;
     const prev = document.title;
-    document.title = "Política de Privacidad · DoctoresRD";
+    document.title = "Política de privacidad · DoctoresRD";
     return () => {
       document.title = prev;
     };
@@ -55,7 +55,7 @@ export function PrivacyPage() {
 
   return (
     <div className="page privacy-page" lang="es">
-      <h1>Política de Privacidad</h1>
+      <h1>Política de privacidad</h1>
       <p className="muted">
         Fecha de entrada en vigor: <strong>{PRIVACY_EFFECTIVE_DATE}</strong> · Versión{" "}
         <span data-testid="legal-version">{LEGAL_VERSION}</span>
@@ -149,7 +149,7 @@ export function PrivacyPage() {
             volver a entrar.
           </li>
           <li>
-            <strong>Restablecer la contraseña</strong>: si usas «Olvidé mi contraseña» (o un
+            <strong>Restablecer la contraseña</strong>: si usas «¿Olvidaste tu contraseña?» (o un
             administrador te envía el enlace a petición tuya), te enviamos por correo un enlace de un
             solo uso que vence en 1 hora; guardamos solo un hash del enlace. Al cambiar la contraseña
             se cierran tus otras sesiones. Las solicitudes se limitan por correo y por IP y quedan

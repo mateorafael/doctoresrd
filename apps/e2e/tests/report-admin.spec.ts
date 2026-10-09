@@ -15,7 +15,7 @@ test("reportar problema llega a Admin → Reportes; admin entra a /admin; Regist
   await expect(dialog).toBeVisible();
   await dialog.getByRole("combobox", { name: /Tipo de problema/ }).selectOption("appointment");
   await dialog.getByLabel("Descripción").fill(`${marker}: no pude ver los horarios del jueves.`);
-  await dialog.getByLabel(/Email de contacto/).fill("reporte.e2e@example.com");
+  await dialog.getByLabel(/Correo de contacto/).fill("reporte.e2e@example.com");
   await dialog.getByRole("button", { name: "Enviar reporte" }).click();
   await expect(dialog.getByText("Gracias, recibimos tu reporte.")).toBeVisible();
   await dialog.getByRole("button", { name: "Cerrar" }).first().click();

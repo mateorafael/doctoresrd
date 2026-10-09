@@ -8,6 +8,7 @@ import { ForgotPasswordForm } from "../components/ForgotPasswordForm";
 import { StatusMessage } from "../components/StatusMessage";
 import { profilePathFor, setAccountSession, type AccountRole } from "../auth/accountSession";
 import { useI18n } from "../i18n/context";
+import { FREE_MODE } from "../utils/freeMode";
 import type { DictKey } from "../i18n/dict";
 import { normalizeCedula, normalizeRnc, type AccountAuthResponse } from "../utils/emr";
 
@@ -293,7 +294,7 @@ function AccountForm({ role, titles, onBack }: { role: AccountRole; titles: { lo
               <input maxLength={40} value={f.registroMercantil} onChange={set("registroMercantil")} />
             </label>
             <p className="muted small">{t("facilityReviewNote")}</p>
-            <p className="muted small">{t("perLocationNote")}</p>
+            <p className="muted small">{t(FREE_MODE ? "perLocationNoteFree" : "perLocationNote")}</p>
           </>
         )}
         {register && <TermsCheckbox checked={acceptTerms} onChange={setAcceptTerms} />}
