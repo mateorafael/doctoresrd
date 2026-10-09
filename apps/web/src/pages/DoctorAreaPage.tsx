@@ -1218,7 +1218,7 @@ export function DoctorAreaPage() {
           </div>
         </div>
         )}
-        {billing?.mode === "fake" ? (
+        {billing?.mode === "fake" && !FREE_MODE && billing?.freeMode !== true ? (
           <p className="muted small">{t("billingTestModeNote")}</p>
         ) : null}
         {billingErr && <StatusMessage kind="error">{billingErr}</StatusMessage>}

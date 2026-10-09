@@ -238,8 +238,12 @@ export function AdminPage() {
     setResetUrl(null);
     try {
       const res = await api.adminPasswordReset(token, selected.id);
-      setResetUrl(res.resetUrl);
-      setMsg(t("adminResetSent"));
+      if (res.emailed) {
+        setMsg(t("adminResetEmailed").replace("{email}", res.emailTo ?? ""));
+      } else {
+        setResetUrl(res.resetUrl ?? null);
+        setMsg(t("adminResetSent"));
+      }
     } catch (e) {
       setActionErr(e instanceof ApiError ? e.message : t("errorGeneric"));
     } finally {
@@ -468,7 +472,7 @@ export function AdminPage() {
           </button>
           {resetUrl && (
             <p className="small" style={{ wordBreak: "break-all" }}>
-              <strong>resetUrl:</strong>{" "}
+              <strong>{t("adminResetLinkLabel")}</strong>{" "}
               <a href={resetUrl} target="_blank" rel="noreferrer">
                 {resetUrl}
               </a>
