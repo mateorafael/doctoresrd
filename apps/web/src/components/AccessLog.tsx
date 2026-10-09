@@ -1,0 +1,250 @@
+/**
+ * Access-log viewers: the admin audit screen (/admin?tab=auditoria) and the
+ * patient's "Quién vio mi historial" (/paciente/accesos). Times in DR time.
+ */
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { ApiError } from "../api/client";
+import { emrApi, type AccessLogQuery } from "../api/emr";
+import { useI18n } from "../i18n/context";
+import { formatDrDateTime } from "../utils/drTime";
+import type { AccessLogAction, AccessLogPage, AccessLogView, AccountRole } from "../utils/emr";
+import { StatusMessage } from "./StatusMessage";
+
+type Lang = "es" | "en";
+
+export const ACCESS_ACTION_LABELS: Record<AccessLogAction, { es: string; en: string }> = {
+  "patient.lookup": { es: "Buscó por cédula", en: "Looked up by cédula" },
+  "patient.lookup_miss": { es: "Búsqueda sin resultado", en: "Lookup with no match" },
+  "record.view": { es: "Vio el historial", en: "Viewed the record" },
+  "record.add": { es: "Agregó al historial", en: "Added to the record" },
+  "record.print": { es: "Imprimió / descargó", en: "Printed / downloaded" },
+  "record.attachment_view": { es: "Abrió un archivo adjunto", en: "Opened an attachment" },
+  "patient.bio_update": { es: "Actualizó la ficha médica", en: "Updated the medical summary" },
+  "prescription.fulfill": { es: "Despachó una receta", en: "Dispensed a prescription" },
+  "prescription.void": { es: "Anuló una receta despachada", en: "Voided a dispensed prescription" },
+  "facility.alert_read": { es: "Leyó una alerta de receta", en: "Read a prescription alert" },
+  "patient.tag_add": { es: "Agregó una etiqueta", en: "Added a tag" },
+  "patient.tag_remove": { es: "Quitó una etiqueta", en: "Removed a tag" },
+  "patient.create": { es: "Creó el perfil", en: "Created the profile" },
+  "patient.recovery_code": { es: "Generó un código de acceso", en: "Generated an access code" },
+  "patient.claim": { es: "Reclamó el perfil", en: "Claimed the profile" },
+  "patient.recover": { es: "Recuperó el acceso", en: "Recovered access" },
+  "facility.verify": { es: "Verificó un establecimiento", en: "Verified a facility" },
+  "facility.reject": { es: "Rechazó un establecimiento", en: "Rejected a facility" },
+  "doctor.verify": { es: "Verificó un exequátur", en: "Verified an exequátur" },
+  "doctor.reject": { es: "Rechazó un exequátur", en: "Rejected an exequátur" },
+  "admin.audit_view": { es: "Consultó el registro de accesos", en: "Viewed the access log" },
+};
+
+export const ACTOR_TYPE_LABELS: Record<AccountRole, { es: string; en: string }> = {
+  doctor: { es: "Médico", en: "Doctor" },
+  pharmacy: { es: "Farmacia", en: "Pharmacy" },
+  laboratory: { es: "Laboratorio", en: "Laboratory" },
+  patient: { es: "Paciente", en: "Patient" },
+  admin: { es: "Administración", en: "Admin" },
+};
+
+export function actionLabel(a: string, lang: Lang): string {
+  return ACCESS_ACTION_LABELS[a as AccessLogAction]?.[lang] ?? a;
+}
+
+/** Presentational table (also rendered in tests). */
+export function AccessLogTable({ items, showPatient }: { items: AccessLogView[]; showPatient: boolean }) {
+  const { t, lang } = useI18n();
+  const l = (lang === "en" ? "en" : "es") as Lang;
+  return (
+    <div className="table-scroll">
+      <table className="data-table access-log-table">
+        <thead>
+          <tr>
+            <th scope="col">{t("accessLogWhen")}</th>
+            <th scope="col">{t("accessLogWho")}</th>
+            <th scope="col">{t("accessLogAction")}</th>
+            {showPatient && <th scope="col">{t("accessLogPatient")}</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((r) => (
+            <tr key={r.id} data-testid="access-log-row">
+              <td data-label={t("accessLogWhen")}>
+                {formatDrDateTime(r.createdAt, l, "medium")} <span className="muted small">({t("drTimeShort")})</span>
+              </td>
+              <td data-label={t("accessLogWho")}>
+                <strong>{r.actorName}</strong>
+                <div className="muted small">
+                  {ACTOR_TYPE_LABELS[r.actorType]?.[l] ?? r.actorType}
+                  {r.actorInstitution && r.actorInstitution !== r.actorName ? ` · ${r.actorInstitution}` : ""}
+                  {showPatient ? ` · ${r.actorId}` : ""}
+                </div>
+              </td>
+              <td data-label={t("accessLogAction")}>{actionLabel(r.action, l)}</td>
+              {showPatient && (
+                <td data-label={t("accessLogPatient")}>
+                  {r.patientName ? (
+                    <>
+                      {r.patientName}
+                      {r.patientCedula && <div className="muted small">{r.patientCedula}</div>}
+                    </>
+                  ) : (
+                    <span className="muted">—</span>
+                  )}
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Pager({ page, pageSize, total, onPage }: { page: number; pageSize: number; total: number; onPage: (p: number) => void }) {
+  const { t } = useI18n();
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  return (
+    <div className="admin-filter" role="group" aria-label={t("accessLogPages")}>
+      <button type="button" className="btn btn-secondary btn-small" disabled={page <= 1} onClick={() => onPage(page - 1)}>
+        ← {t("accessLogPrev")}
+      </button>
+      <span className="small">{t("accessLogPageOf").replace("{page}", String(page)).replace("{pages}", String(pages)).replace("{total}", String(total))}</span>
+      <button type="button" className="btn btn-secondary btn-small" disabled={page >= pages} onClick={() => onPage(page + 1)}>
+        {t("accessLogNext")} →
+      </button>
+    </div>
+  );
+}
+
+const EMPTY_FILTERS: AccessLogQuery = { cedula: "", actorType: "", actorId: "", action: "", from: "", to: "" };
+
+/** Admin "Auditoría" tab. */
+export function AdminAuditPanel({ token, onAuthError }: { token: string; onAuthError: () => void }) {
+  const { t, lang } = useI18n();
+  const l = (lang === "en" ? "en" : "es") as Lang;
+  const [draft, setDraft] = useState<AccessLogQuery>(EMPTY_FILTERS);
+  const [query, setQuery] = useState<AccessLogQuery>({ ...EMPTY_FILTERS, page: 1 });
+  const [data, setData] = useState<AccessLogPage | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      setData(await emrApi.adminAccessLog(token, { ...query, pageSize: 50 }));
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) return onAuthError();
+      setError(err instanceof ApiError ? err.message : t("errorGeneric"));
+    }
+  }, [token, query, onAuthError, t]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const set = (k: keyof AccessLogQuery) => (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [k]: e.target.value }));
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setQuery({ ...draft, page: 1 });
+  }
+
+  return (
+    <section aria-labelledby="admin-audit-title">
+      <h2 id="admin-audit-title" className="section-title">{t("adminAuditTitle")}</h2>
+      <p className="muted small">{t("adminAuditHelp")}</p>
+      <form className="card admin-audit-filters" onSubmit={onSubmit} aria-label={t("adminAuditFilters")}>
+        <label>
+          {t("cedula")}
+          <input inputMode="numeric" maxLength={13} value={draft.cedula} onChange={set("cedula")} placeholder="00100000001" />
+        </label>
+        <label>
+          {t("accessLogActorType")}
+          <select value={draft.actorType} onChange={set("actorType")}>
+            <option value="">{t("accessLogAny")}</option>
+            {(Object.keys(ACTOR_TYPE_LABELS) as AccountRole[]).map((k) => (
+              <option key={k} value={k}>
+                {ACTOR_TYPE_LABELS[k][l]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t("accessLogActorId")}
+          <input maxLength={100} value={draft.actorId} onChange={set("actorId")} placeholder="doc-… / fac-…" />
+        </label>
+        <label>
+          {t("accessLogAction")}
+          <select value={draft.action} onChange={set("action")}>
+            <option value="">{t("accessLogAny")}</option>
+            {(Object.keys(ACCESS_ACTION_LABELS) as AccessLogAction[]).map((k) => (
+              <option key={k} value={k}>
+                {ACCESS_ACTION_LABELS[k][l]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t("accessLogFrom")}
+          <input type="date" value={draft.from} onChange={set("from")} />
+        </label>
+        <label>
+          {t("accessLogTo")}
+          <input type="date" value={draft.to} onChange={set("to")} />
+        </label>
+        <div className="admin-audit-filters__actions">
+          <button type="submit" className="btn btn-primary btn-small">
+            {t("accessLogApply")}
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-small"
+            onClick={() => {
+              setDraft(EMPTY_FILTERS);
+              setQuery({ ...EMPTY_FILTERS, page: 1 });
+            }}
+          >
+            {t("accessLogClear")}
+          </button>
+        </div>
+      </form>
+      {error && <StatusMessage kind="error">{error}</StatusMessage>}
+      {!data && !error && <StatusMessage kind="loading">{t("loading")}</StatusMessage>}
+      {data && (
+        <>
+          {data.items.length === 0 ? <p className="muted">{t("accessLogEmpty")}</p> : <AccessLogTable items={data.items} showPatient />}
+          <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={(p) => setQuery((q) => ({ ...q, page: p }))} />
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Patient "Quién vio mi historial". */
+export function MyAccessLog({ token, onAuthError }: { token: string; onAuthError: () => void }) {
+  const { t } = useI18n();
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState<AccessLogPage | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    emrApi
+      .myAccessLog(token, page)
+      .then((d) => live && setData(d))
+      .catch((err) => {
+        if (!live) return;
+        if (err instanceof ApiError && err.status === 401) return onAuthError();
+        setError(err instanceof ApiError ? err.message : t("errorGeneric"));
+      });
+    return () => {
+      live = false;
+    };
+  }, [token, page, onAuthError, t]);
+
+  if (error) return <StatusMessage kind="error">{error}</StatusMessage>;
+  if (!data) return <StatusMessage kind="loading">{t("loading")}</StatusMessage>;
+  return (
+    <>
+      {data.items.length === 0 ? <p className="muted">{t("myAccessLogEmpty")}</p> : <AccessLogTable items={data.items} showPatient={false} />}
+      {data.total > data.pageSize && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
+    </>
+  );
+}

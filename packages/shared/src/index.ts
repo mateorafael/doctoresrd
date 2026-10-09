@@ -583,6 +583,8 @@ export type {
   AccountAuthResponse,
   AccessLogAction,
   AccessLogEntry,
+  AccessLogView,
+  AccessLogPage,
   RecordEntryType,
   RecordEntry,
   RecordAttachmentMime,

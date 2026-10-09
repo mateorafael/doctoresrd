@@ -23,6 +23,29 @@ export type AccessLogInput = {
   now?: Date;
 };
 
+export type AccessLogFilters = {
+  patientId?: string;
+  /** Patient view: hide this actor's own rows. */
+  excludeActor?: { actorType: AccountRole; actorId: string };
+  actorType?: AccountRole;
+  actorId?: string;
+  action?: AccessLogAction;
+  /** Inclusive / exclusive instants. */
+  from?: Date;
+  to?: Date;
+};
+
+export function matchesAccessFilters(r: AccessLogEntry, f: AccessLogFilters): boolean {
+  if (f.patientId !== undefined && r.patientId !== f.patientId) return false;
+  if (f.excludeActor && r.actorType === f.excludeActor.actorType && r.actorId === f.excludeActor.actorId) return false;
+  if (f.actorType && r.actorType !== f.actorType) return false;
+  if (f.actorId && r.actorId !== f.actorId) return false;
+  if (f.action && r.action !== f.action) return false;
+  if (f.from && r.createdAt < f.from.toISOString()) return false;
+  if (f.to && r.createdAt >= f.to.toISOString()) return false;
+  return true;
+}
+
 export type LookupHistoryRow = { patientId: string; lastViewedAt: string; views: number };
 
 export interface AccessLogRepository {
@@ -37,6 +60,8 @@ export interface AccessLogRepository {
    * Opening a record requires it: knowing the cédula is the patient's consent.
    */
   hasLookedUp(actorType: AccountRole, actorId: string, patientId: string): Promise<boolean>;
+  /** Filtered page, newest first, plus the total count. */
+  search(filters: AccessLogFilters, offset: number, limit: number): Promise<{ items: AccessLogEntry[]; total: number }>;
 }
 
 const USER_AGENT_MAX = 300;
@@ -89,6 +114,11 @@ export class MemoryAccessLogRepository implements AccessLogRepository {
     );
   }
 
+  async search(filters: AccessLogFilters, offset: number, limit: number): Promise<{ items: AccessLogEntry[]; total: number }> {
+    const all = this.rows.filter((r) => matchesAccessFilters(r, filters)).reverse();
+    return { items: all.slice(offset, offset + limit).map((r) => ({ ...r })), total: all.length };
+  }
+
   /** Tests: every row, oldest first (read-only copies). */
   all(): AccessLogEntry[] {
     return this.rows.map((r) => ({ ...r }));
@@ -100,7 +130,19 @@ export type AccessLogDelegate = {
   create(args: { data: Record<string, unknown> }): Promise<unknown>;
   findMany(args: Record<string, unknown>): Promise<Array<Record<string, unknown>>>;
   groupBy(args: Record<string, unknown>): Promise<Array<Record<string, unknown>>>;
+  count?(args: Record<string, unknown>): Promise<number>;
 };
+
+function prismaWhere(f: AccessLogFilters): Record<string, unknown> {
+  const and: Array<Record<string, unknown>> = [];
+  if (f.patientId !== undefined) and.push({ patientId: f.patientId });
+  if (f.excludeActor) and.push({ NOT: { actorType: f.excludeActor.actorType, actorId: f.excludeActor.actorId } });
+  if (f.actorType) and.push({ actorType: f.actorType });
+  if (f.actorId) and.push({ actorId: f.actorId });
+  if (f.action) and.push({ action: f.action });
+  if (f.from || f.to) and.push({ createdAt: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lt: f.to } : {}) } });
+  return and.length ? { AND: and } : {};
+}
 
 function rowToEntry(r: Record<string, unknown>): AccessLogEntry {
   return {
@@ -158,6 +200,15 @@ export class PrismaAccessLogRepository implements AccessLogRepository {
   async forPatient(patientId: string, limit: number): Promise<AccessLogEntry[]> {
     const rows = await this.table.findMany({ where: { patientId }, orderBy: { createdAt: "desc" }, take: limit });
     return rows.map(rowToEntry);
+  }
+
+  async search(filters: AccessLogFilters, offset: number, limit: number): Promise<{ items: AccessLogEntry[]; total: number }> {
+    const where = prismaWhere(filters);
+    const [rows, total] = await Promise.all([
+      this.table.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: offset, take: limit }),
+      this.table.count ? this.table.count({ where }) : Promise.resolve(0),
+    ]);
+    return { items: rows.map(rowToEntry), total };
   }
 }
 

@@ -428,7 +428,28 @@ export type AccessLogAction =
   | "facility.verify"
   | "facility.reject"
   | "doctor.verify"
-  | "doctor.reject";
+  | "doctor.reject"
+  /** The admin opened the access-log (audit) screen; patientId set when filtered by a patient's cédula. */
+  | "admin.audit_view";
+
+/** Access-log row with names resolved (admin audit screen / patient "Quién vio mi historial"). */
+export type AccessLogView = {
+  id: string;
+  actorType: AccountRole;
+  actorId: string;
+  actorName: string;
+  /** Consultorio / farmacia / laboratorio name when known. */
+  actorInstitution: string | null;
+  action: AccessLogAction;
+  entity: string | null;
+  createdAt: string;
+  /** Admin screen only. */
+  patientId?: string | null;
+  patientName?: string | null;
+  patientCedula?: string | null;
+};
+
+export type AccessLogPage = { items: AccessLogView[]; total: number; page: number; pageSize: number };
 
 export type AccessLogEntry = {
   id: string;
