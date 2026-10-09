@@ -33,6 +33,7 @@ import { resetRecordStoreForTests } from "../data/recordStore";
 import { resetPatientTagHistoryForTests } from "../data/patientTagHistory";
 import { getDoctor } from "../data/fake";
 import { resetAllRateLimitsForTests } from "../services/rateLimit";
+import { setMediaStore, type MediaStore } from "../services/media";
 import { resetLoginFailEventsForTests } from "../routes/auth";
 import { CLAIM_FAILS_PER_CEDULA } from "../routes/accounts";
 
@@ -45,6 +46,21 @@ class FlakyAccessLog extends MemoryAccessLogRepository {
     return super.append(input);
   }
 }
+
+/** In-memory media store so photo uploads don't touch the disk. */
+const savedMedia: Array<{ ownerType?: string; doctorId: string; kind: string; mimeType: string; bytes: number }> = [];
+const memoryMedia = {
+  storage: "database",
+  async save(input: { ownerType?: string; doctorId: string; kind: string; mimeType: string; data: Buffer; baseUrl: string }) {
+    savedMedia.push({ ownerType: input.ownerType, doctorId: input.doctorId, kind: input.kind, mimeType: input.mimeType, bytes: input.data.length });
+    return { id: `img-${savedMedia.length}`, url: `${input.baseUrl}/media/img-${savedMedia.length}` };
+  },
+  async get() {
+    return null;
+  },
+} as unknown as MediaStore;
+/** 1×1 PNG. */
+const PNG_1PX = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 
 let server: Server;
 let base = "";
@@ -96,6 +112,7 @@ async function newCode(patientId: string, token = doctorToken()): Promise<string
 const PW = "Clave-segura-2026";
 
 before(async () => {
+  setMediaStore(memoryMedia);
   const app = createApp();
   server = await new Promise((resolve) => {
     const s = app.listen(0, "127.0.0.1", () => resolve(s));
@@ -106,6 +123,7 @@ before(async () => {
 });
 
 after(async () => {
+  setMediaStore(null);
   await new Promise<void>((resolve) => server.close(() => resolve()));
 });
 
@@ -116,6 +134,7 @@ beforeEach(() => {
   accessLog = resetAccessLogForTests(new FlakyAccessLog()) as FlakyAccessLog;
   resetRecordStoreForTests();
   resetPatientTagHistoryForTests();
+  savedMedia.length = 0;
 });
 
 describe("codes", () => {
@@ -180,6 +199,9 @@ describe("doctor creates a 'no reclamado' profile", () => {
       [{ birthDate: "" }, "INVALID_BIRTH_DATE"],
       [{ birthDate: "2999-01-01" }, "INVALID_BIRTH_DATE"],
       [{ phone: "abc" }, "INVALID_PHONE"],
+      [{ phone: "" }, "PHONE_REQUIRED"],
+      [{ phone: "   " }, "PHONE_REQUIRED"],
+      [{ phone: undefined }, "PHONE_REQUIRED"],
       [{ confirmed: false }, "CONFIRMATION_REQUIRED"],
       [{ confirmed: "true" }, "CONFIRMATION_REQUIRED"],
     ];
@@ -188,9 +210,35 @@ describe("doctor creates a 'no reclamado' profile", () => {
       assert.equal(r.status, 400, `${JSON.stringify(extra)} → ${JSON.stringify(r.body)}`);
       assert.equal(r.body.code, code);
     }
-    const ok = await createProfile(doc, { phone: "" });
+    assert.equal(accessLog.all().length, 0, "nothing logged for a rejected create");
+    const ok = await createProfile(doc);
     assert.equal(ok.status, 201);
-    assert.equal(getPatient(ok.body.id)!.phone, null);
+    assert.equal(getPatient(ok.body.id)!.phone, "809-555-0199");
+    assert.equal(getPatient(ok.body.id)!.photoUrl, null, "photo is optional");
+    assert.equal(savedMedia.length, 0);
+  });
+
+  it("optional photo: stored as the patient's photo; type checked by magic bytes, ≤ 5 MB", async () => {
+    const doc = doctorToken();
+    // Bad photos are refused before anything is logged or created.
+    const html = Buffer.from("<html><script>alert(1)</script></html>").toString("base64");
+    const bad = await createProfile(doc, { photoBase64: html });
+    assert.equal(bad.status, 400);
+    assert.equal(bad.body.code, "UNSUPPORTED_IMAGE_TYPE");
+    const disguised = await createProfile(doc, { photoBase64: `data:image/png;base64,${html}` });
+    assert.equal(disguised.body.code, "UNSUPPORTED_IMAGE_TYPE", "the declared type is ignored");
+    const huge = await createProfile(doc, { photoBase64: Buffer.alloc(5 * 1024 * 1024 + 1, 0xff).toString("base64") });
+    assert.equal(huge.status, 400);
+    assert.equal(huge.body.code, "PHOTO_TOO_LARGE");
+    assert.equal(accessLog.all().length, 0);
+    assert.equal(savedMedia.length, 0);
+
+    const ok = await createProfile(doc, { photoBase64: PNG_1PX });
+    assert.equal(ok.status, 201, JSON.stringify(ok.body));
+    const p = getPatient(ok.body.id)!;
+    assert.match(p.photoUrl ?? "", /\/media\/img-1$/);
+    assert.equal(ok.body.photoUrl, p.photoUrl);
+    assert.deepEqual(savedMedia, [{ ownerType: "patient", doctorId: p.id, kind: "photo", mimeType: "image/png", bytes: Buffer.from(PNG_1PX, "base64").length }]);
   });
 
   it("only verified + paying doctors; never pharmacies, labs or patients", async () => {
@@ -207,7 +255,10 @@ describe("doctor creates a 'no reclamado' profile", () => {
     for (const role of ["pharmacy", "laboratory", "patient"] as const) {
       const r = await createProfile(signToken({ sub: "x", role, email: "x@example.com" }));
       assert.equal(r.status, 403, role);
+      const withPhoto = await createProfile(signToken({ sub: "x", role, email: "x@example.com" }), { photoBase64: PNG_1PX });
+      assert.equal(withPhoto.status, 403, `${role} (with photo)`);
     }
+    assert.equal(savedMedia.length, 0);
     assert.equal((await call("/patients/unclaimed", { json: {} })).status, 401);
     assert.equal(accessLog.all().filter((x) => x.action === "patient.create").length, 0);
   });

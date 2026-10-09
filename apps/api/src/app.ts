@@ -144,7 +144,7 @@ export function createApp(): Express {
 
   // Only the photo/cover uploads may send big bodies; everything else ≤ 200 KB.
   app.use(
-    ["/doctors/me/photo", "/doctors/me/cover", "/patients/me/photo", "/facilities/me/photo"],
+    ["/doctors/me/photo", "/doctors/me/cover", "/patients/me/photo", "/facilities/me/photo", "/patients/unclaimed"],
     express.json({ limit: UPLOAD_BODY_LIMIT })
   );
   app.use("/patients/:id/records", express.json({ limit: RECORD_BODY_LIMIT }));

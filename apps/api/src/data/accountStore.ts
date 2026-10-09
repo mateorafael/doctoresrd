@@ -334,6 +334,7 @@ export function createUnclaimedPatient(input: {
   name: string;
   birthDate: string;
   phone: string | null;
+  photoUrl?: string | null;
   doctorId: string;
   now?: Date;
 }): PatientRecord {
@@ -346,7 +347,7 @@ export function createUnclaimedPatient(input: {
     name: input.name.trim(),
     phone: input.phone,
     birthDate: input.birthDate,
-    photoUrl: null,
+    photoUrl: input.photoUrl ?? null,
     bloodType: null,
     medicalConditions: [],
     allergies: [],

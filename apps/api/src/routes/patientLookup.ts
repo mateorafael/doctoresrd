@@ -41,6 +41,7 @@ import { moduleLogger } from "../observability/logger";
 import { facilityHasActivePlan } from "../services/facilityBilling";
 import { isVerificationCurrent } from "../services/billingGuards";
 import { clientKey, createLimiter, sendRateLimited } from "../services/rateLimit";
+import { MAX_MEDIA_BYTES, getMediaStore, publicApiBase, sniffImageMime } from "../services/media";
 import { getClientIp, hashClientIp } from "../services/reviewSecurity";
 
 const log = moduleLogger("patient-lookup");
@@ -209,7 +210,7 @@ export const CREATES_PER_DOCTOR = 20;
 export const createPatientLimiter = createLimiter(CREATES_PER_DOCTOR, 24 * 60 * 60 * 1000);
 
 /**
- * POST /patients/unclaimed { cedula, name, birthDate, phone?, confirmed: true }
+ * POST /patients/unclaimed { cedula, name, birthDate, phone, photoBase64?, confirmed: true }
  * Doctors only (verified + paying, same gate as Buscar Paciente). The cédula must
  * pass the JCE check digit and not exist yet (unique). Writes TWO access-log rows
  * before creating anything (fail-closed): patient.create (who created it) and
@@ -242,14 +243,32 @@ patientLookupRouter.post("/unclaimed", requireRoles("doctor"), (req, res, next) 
       res.status(400).json({ error: "Escribe la fecha de nacimiento del paciente.", code: "INVALID_BIRTH_DATE" });
       return;
     }
-    let phone: string | null = null;
-    if (b.phone !== undefined && b.phone !== null && b.phone !== "") {
-      const t = typeof b.phone === "string" ? b.phone.trim() : "";
-      if (t && (t.length > 25 || !PHONE_RE.test(t))) {
-        res.status(400).json({ error: "El teléfono no es válido.", code: "INVALID_PHONE" });
+    // Phone is one of the basics (required): it's how the practice reaches the patient
+    // before they claim the profile. It plays no part in the claim itself.
+    const phone = typeof b.phone === "string" ? b.phone.trim() : "";
+    if (!phone) {
+      res.status(400).json({ error: "Escribe el teléfono del paciente.", code: "PHONE_REQUIRED" });
+      return;
+    }
+    if (phone.length > 25 || !PHONE_RE.test(phone)) {
+      res.status(400).json({ error: "El teléfono no es válido.", code: "INVALID_PHONE" });
+      return;
+    }
+    // Optional photo: same rules as every other upload (≤ 5 MB, JPG / PNG / WebP by
+    // magic bytes — the declared type is ignored). Checked before anything is written.
+    let photo: { buf: Buffer; mime: string } | null = null;
+    if (b.photoBase64 !== undefined && b.photoBase64 !== null && b.photoBase64 !== "") {
+      const buf = typeof b.photoBase64 === "string" ? Buffer.from(b.photoBase64.replace(/^data:[^;]+;base64,/, ""), "base64") : Buffer.alloc(0);
+      if (!buf.length || buf.length > MAX_MEDIA_BYTES) {
+        res.status(400).json({ error: "Foto inválida o mayor de 5 MB.", code: "PHOTO_TOO_LARGE" });
         return;
       }
-      phone = t || null;
+      const mime = sniffImageMime(buf);
+      if (!mime) {
+        res.status(400).json({ error: "Formato de imagen no permitido: sube una foto JPG, PNG o WebP.", code: "UNSUPPORTED_IMAGE_TYPE" });
+        return;
+      }
+      photo = { buf, mime };
     }
     if (b.confirmed !== true) {
       res.status(400).json({ error: "Confirma el nombre y la fecha de nacimiento con el paciente antes de guardar.", code: "CONFIRMATION_REQUIRED" });
@@ -273,9 +292,21 @@ patientLookupRouter.post("/unclaimed", requireRoles("doctor"), (req, res, next) 
       res.status(503).json({ error: "No pudimos registrar la creación. Intenta de nuevo en unos segundos.", code: "ACCESS_LOG_FAILED" });
       return;
     }
+    let photoUrl: string | null = null;
+    if (photo) {
+      const saved = await getMediaStore().save({
+        doctorId: id,
+        ownerType: "patient",
+        kind: "photo",
+        mimeType: photo.mime,
+        data: photo.buf,
+        baseUrl: publicApiBase(req),
+      });
+      photoUrl = saved.url;
+    }
     let p;
     try {
-      p = createUnclaimedPatient({ id, cedula, name, birthDate, phone, doctorId });
+      p = createUnclaimedPatient({ id, cedula, name, birthDate, phone, photoUrl, doctorId });
     } catch (err) {
       if ((err as { code?: string }).code === "CEDULA_TAKEN") {
         res.status(409).json({ error: "Ya existe un perfil con esa cédula. Búscalo en Buscar Paciente.", code: "CEDULA_TAKEN" });

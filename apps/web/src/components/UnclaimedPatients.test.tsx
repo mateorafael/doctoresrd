@@ -12,14 +12,17 @@ import { RecoveryCodePanel } from "./RecoveryCodePanel";
 const wrap = (el: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(I18nProvider, null, el));
 
 describe("CreatePatientForm (doctor, cédula not found)", () => {
-  it("cédula prefilled, name, date of birth, optional phone, then Revisar (no email / password)", () => {
+  it("cédula prefilled, name, date of birth, required phone, optional photo, then Revisar (no email / password)", () => {
     const html = wrap(createElement(CreatePatientForm, { token: "t", initialCedula: "402-1111111-1", onCreated: () => {}, onCancel: () => {} }));
     assert.ok(html.includes("Crear perfil del paciente"));
     assert.ok(html.includes('value="402-1111111-1"'));
     assert.ok(html.includes("Nombre completo del paciente"));
     assert.ok(html.includes("Fecha de nacimiento"));
     assert.ok(html.includes('type="date"'));
-    assert.ok(html.includes("Teléfono (opcional)"));
+    assert.ok(!html.includes("Teléfono (opcional)"), "phone is one of the basics (required)");
+    assert.match(html, /Teléfono<input type="tel"[^>]*required/);
+    assert.ok(html.includes("Foto (opcional)"));
+    assert.match(html, /<input type="file" accept="image\/jpeg,image\/png,image\/webp"/);
     assert.ok(html.includes(">Revisar<"));
     assert.ok(!/type="email"|type="password"/.test(html), "no email / password for the doctor to fill in");
   });
