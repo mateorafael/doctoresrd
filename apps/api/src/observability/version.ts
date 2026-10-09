@@ -21,6 +21,17 @@ function readBuildCommit(): string | null {
 }
 const BUILD_COMMIT = readBuildCommit();
 
+/** Source fingerprint recorded at image build time (apps/api/source-hash.cjs). */
+function readBuildSourceHash(): string | null {
+  try {
+    const v = readFileSync(join(__dirname, "..", "BUILD_SOURCE_HASH"), "utf8").trim();
+    return /^[0-9a-f]{64}$/.test(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+const BUILD_SOURCE_HASH = readBuildSourceHash();
+
 export type CommitSource = "railway" | "build" | "env" | null;
 
 /**
@@ -47,6 +58,8 @@ export function getVersionInfo(now: Date = new Date()) {
     version: sha ? sha.slice(0, 7) : "dev",
     commit: sha,
     commitSource: source,
+    /** Compare with `node apps/api/source-hash.cjs` in a checkout. */
+    sourceHash: BUILD_SOURCE_HASH,
     branch: process.env.RAILWAY_GIT_BRANCH?.trim() || process.env.GIT_BRANCH?.trim() || null,
     startedAt: STARTED_AT.toISOString(),
     uptimeSeconds: Math.max(0, Math.round((now.getTime() - STARTED_AT.getTime()) / 1000)),

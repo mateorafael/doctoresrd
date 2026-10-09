@@ -559,21 +559,30 @@ describe("build commit (truthful /health)", () => {
     }
   });
 
-  it("Dockerfiles record the commit and .dockerignore keeps only HEAD + refs of .git", async () => {
-    const { readFileSync } = await import("node:fs");
+  it("Dockerfiles record the source hash (+ commit build arg); the hash is deterministic and ignores tests", async () => {
+    const { readFileSync, writeFileSync, mkdtempSync, mkdirSync } = await import("node:fs");
     const { join } = await import("node:path");
+    const { tmpdir } = await import("node:os");
     const root = join(__dirname, "..", "..", "..", "..");
     for (const f of ["Dockerfile", "deploy/instacloud/Dockerfile"]) {
       const d = readFileSync(join(root, f), "utf8");
+      assert.match(d, /node apps\/api\/source-hash\.cjs > apps\/api\/dist\/BUILD_SOURCE_HASH/, f);
       assert.match(d, /apps\/api\/dist\/BUILD_COMMIT/, f);
-      assert.match(d, /--mount=type=bind,target=\/ctx/, f);
     }
-    for (const f of [".dockerignore", "deploy/instacloud/Dockerfile.dockerignore"]) {
-      const d = readFileSync(join(root, f), "utf8");
-      assert.match(d, /^\.git$/m, f);
-      assert.match(d, /^!\.git\/HEAD$/m, f);
-      assert.doesNotMatch(d, /^!\.git$/m, f);
-    }
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { sourceHash } = require(join(root, "apps/api/source-hash.cjs")) as { sourceHash: (r?: string) => string };
+    const tmp = mkdtempSync(join(tmpdir(), "srchash-"));
+    mkdirSync(join(tmp, "apps/api/src/__tests__"), { recursive: true });
+    mkdirSync(join(tmp, "packages/shared/src"), { recursive: true });
+    writeFileSync(join(tmp, "apps/api/src/a.ts"), "export const a = 1;\n");
+    writeFileSync(join(tmp, "packages/shared/src/b.ts"), "export const b = 2;\n");
+    writeFileSync(join(tmp, "package-lock.json"), "{}");
+    const h1 = sourceHash(tmp);
+    assert.match(h1, /^[0-9a-f]{64}$/);
+    writeFileSync(join(tmp, "apps/api/src/__tests__/x.test.ts"), "test");
+    assert.equal(sourceHash(tmp), h1, "tests are not part of the image");
+    writeFileSync(join(tmp, "apps/api/src/a.ts"), "export const a = 2;\n");
+    assert.notEqual(sourceHash(tmp), h1);
   });
 });
 
