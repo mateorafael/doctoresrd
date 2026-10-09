@@ -91,8 +91,8 @@ export function subscribeSession(cb: () => void): () => void {
 export type NavItem = { to: string; labelKey: "navSearchDoctor" | "navSearchPatient" | "navProfile" | "navDoctor"; end?: boolean };
 
 /**
- * Menus per role (spec): Doctor / Farmacia / Laboratorio: Buscar Doctor · Buscar
- * Paciente · Perfil. Paciente: Buscar Doctor · Perfil. Logged out: Buscar Doctor · Login.
+ * Menus per role (spec): Doctor / Farmacia / Laboratorio: Buscar Médico · Buscar
+ * Paciente · Perfil. Paciente: Buscar Médico · Perfil. Logged out: Buscar Médico · Login.
  */
 export function navItemsFor(role: SessionRole | null): NavItem[] {
   const search: NavItem = { to: "/", labelKey: "navSearchDoctor", end: true };

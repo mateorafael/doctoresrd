@@ -58,7 +58,7 @@ async function loginAccount(page: Page, role: "Paciente" | "Farmacia" | "Laborat
 test.describe("Login: cuatro tipos de cuenta", () => {
   test("la página de login muestra Paciente, Doctor, Farmacia y Laboratorio; menú sin sesión", async ({ page }) => {
     await page.goto("/");
-    await expectNav(page, ["Buscar Doctor", "Iniciar sesión"]);
+    await expectNav(page, ["Buscar Médico", "Iniciar sesión"]);
     await page.locator("#site-nav").getByRole("link", { name: "Iniciar sesión" }).click();
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.getByRole("heading", { name: "Iniciar sesión" })).toBeVisible();
@@ -72,7 +72,7 @@ test.describe("Login: cuatro tipos de cuenta", () => {
 });
 
 test.describe("Paciente", () => {
-  test("registro con correo y cédula, perfil privado y menú Buscar Doctor · Perfil", async ({ page }) => {
+  test("registro con correo y cédula, perfil privado y menú Buscar Médico · Perfil", async ({ page }) => {
     const email = `pac-${uniq()}@example.com`;
     await pickRole(page, "Paciente");
     await page.getByRole("button", { name: "¿Nuevo? Regístrate" }).click();
@@ -92,7 +92,7 @@ test.describe("Paciente", () => {
     await expect(page.getByRole("heading", { name: "Mi perfil" })).toBeVisible();
     await expect(page.getByText(email)).toBeVisible();
     await expect(page.getByRole("heading", { name: /Mi historial médico/ })).toBeVisible();
-    await expectNav(page, ["Buscar Doctor", "Perfil"]);
+    await expectNav(page, ["Buscar Médico", "Perfil"]);
 
     // Patients can't open Buscar Paciente.
     await page.goto("/buscar-paciente");
@@ -100,14 +100,14 @@ test.describe("Paciente", () => {
 
     await page.goto("/paciente");
     await page.getByRole("button", { name: "Cerrar sesión" }).click();
-    await expectNav(page, ["Buscar Doctor", "Iniciar sesión"]);
+    await expectNav(page, ["Buscar Médico", "Iniciar sesión"]);
   });
 
   test("login de paciente (demo) y cambio de teléfono", async ({ page }) => {
     await loginAccount(page, "Paciente", DEMO_PATIENT.email);
     await expect(page).toHaveURL(/\/paciente$/);
     await expect(page.getByText(DEMO_PATIENT.cedula)).toBeVisible();
-    await expectNav(page, ["Buscar Doctor", "Perfil"]);
+    await expectNav(page, ["Buscar Médico", "Perfil"]);
     await page.getByLabel("Teléfono").fill("809-555-7777");
     await page.getByRole("button", { name: "Guardar teléfono" }).click();
     await expect(page.getByText("Teléfono guardado.")).toBeVisible();
@@ -135,7 +135,7 @@ test.describe("Farmacia", () => {
 
     await expect(page).toHaveURL(/\/farmacia$/);
     await expect(page.getByRole("heading", { name: "Perfil de farmacia" })).toBeVisible();
-    await expectNav(page, ["Buscar Doctor", "Buscar Paciente", "Perfil"]);
+    await expectNav(page, ["Buscar Médico", "Buscar Paciente", "Perfil"]);
     await expect(page.getByText("Sin plan")).toBeVisible();
     await expect(page.getByText("RD$2,000 al mes por sucursal")).toBeVisible();
 
@@ -177,12 +177,12 @@ test.describe("Farmacia", () => {
     await loginAccount(page, "Farmacia", DEMO_PHARMACY);
     await expect(page).toHaveURL(/\/farmacia$/);
     await expect(page.locator(".emr-status--active")).toHaveText("Activa");
-    await expectNav(page, ["Buscar Doctor", "Buscar Paciente", "Perfil"]);
+    await expectNav(page, ["Buscar Médico", "Buscar Paciente", "Perfil"]);
   });
 });
 
 test.describe("Laboratorio", () => {
-  test("registro y menú Buscar Doctor · Buscar Paciente · Perfil", async ({ page }) => {
+  test("registro y menú Buscar Médico · Buscar Paciente · Perfil", async ({ page }) => {
     await pickRole(page, "Laboratorio");
     await page.getByRole("button", { name: "¿Nuevo? Regístrate" }).click();
     await expect(page.getByRole("heading", { name: "Registrar laboratorio (sucursal)" })).toBeVisible();
@@ -205,7 +205,7 @@ test.describe("Laboratorio", () => {
     await expect(page.getByRole("heading", { name: "Perfil de laboratorio" })).toBeVisible();
     await expect(page.locator(".emr-status--pending")).toHaveText("En verificación");
     await expect(page.getByText("001-1234567-8")).toBeVisible();
-    await expectNav(page, ["Buscar Doctor", "Buscar Paciente", "Perfil"]);
+    await expectNav(page, ["Buscar Médico", "Buscar Paciente", "Perfil"]);
   });
 
   test("login de laboratorio (demo) y búsqueda por cédula", async ({ page }) => {
@@ -219,9 +219,9 @@ test.describe("Laboratorio", () => {
 });
 
 test.describe("Doctor", () => {
-  test("el login de doctor no cambia; menú Buscar Doctor · Buscar Paciente · Perfil", async ({ page }) => {
+  test("el login de doctor no cambia; menú Buscar Médico · Buscar Paciente · Perfil", async ({ page }) => {
     await loginDoctorUi(page, DOCTORS.maria.email);
-    await expectNav(page, ["Buscar Doctor", "Buscar Paciente", "Perfil"]);
+    await expectNav(page, ["Buscar Médico", "Buscar Paciente", "Perfil"]);
     await page.locator("#site-nav").getByRole("link", { name: "Buscar Paciente" }).click();
     await page.getByLabel("Cédula").fill(DEMO_PATIENT.cedula);
     await page.getByRole("button", { name: "Buscar", exact: true }).click();
