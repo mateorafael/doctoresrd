@@ -15,8 +15,8 @@ import { getAdminToken } from "../auth/adminSession";
 import { getDoctorToken } from "../auth/doctorSession";
 import { useI18n } from "../i18n/context";
 import { fillTemplate } from "../utils/bookingCancel";
+import { FREE_MODE } from "../utils/freeMode";
 import {
-  PROBLEM_REPORT_TYPES,
   PROBLEM_REPORT_TYPE_LABELS,
   REPORT_DESCRIPTION_MAX_LENGTH,
   REPORT_DESCRIPTION_MIN_LENGTH,
@@ -28,6 +28,7 @@ import {
   emptyReportDraft,
   readLoggedInContactEmail,
   reportErrorMessage,
+  reportTypeOptions,
   type ReportDraft,
 } from "../utils/reportProblem";
 import { StatusMessage } from "./StatusMessage";
@@ -154,7 +155,7 @@ export function ReportProblemFormView({
                 <option value="" disabled>
                   {t("genderSelect")}
                 </option>
-                {PROBLEM_REPORT_TYPES.map((type) => (
+                {reportTypeOptions(FREE_MODE).map((type) => (
                   <option key={type} value={type}>
                     {labels[type]}
                   </option>

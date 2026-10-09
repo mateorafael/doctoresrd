@@ -118,7 +118,7 @@ test.describe("Área del médico: horario, bloqueos y reservas", () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test("Mis reservas muestra «Próximas» primero y luego «Pasadas»", async ({ page, api, pageErrors }) => {
+  test("Mis citas (médico) muestra «Próximas» primero y luego «Pasadas»", async ({ page, api, pageErrors }) => {
     const tuesday = addDays(nextWeekMonday(), 1);
     await bookSlot(api, { doctorId: MARIA.id, locationId: LOC, date: tuesday, hm: "15:00", patientName: `Orden ${Date.now().toString(36)}` });
 

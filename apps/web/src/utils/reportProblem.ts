@@ -3,6 +3,7 @@ import { DOCTOR_SUMMARY_KEY } from "../auth/doctorSession";
 import type { DictKey } from "../i18n/dict";
 import { dict } from "../i18n/dict";
 import {
+  PROBLEM_REPORT_TYPES,
   validateProblemReport,
   type ProblemReportInput,
   type ProblemReportType,
@@ -16,6 +17,11 @@ export type ReportDraft = {
   /** Honeypot: hidden from people, bots fill it. */
   website: string;
 };
+
+/** Report types offered in the form: no "Pago" while the site is free (QA I-09). */
+export function reportTypeOptions(freeMode: boolean): ProblemReportType[] {
+  return PROBLEM_REPORT_TYPES.filter((type) => !(freeMode && type === "payment"));
+}
 
 export function emptyReportDraft(contactEmail = ""): ReportDraft {
   return { type: "", description: "", contactEmail, website: "" };

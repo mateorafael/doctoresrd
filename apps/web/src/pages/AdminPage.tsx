@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { FREE_MODE } from "../utils/freeMode";
+import { FREE_MODE, adminQueueTitleKey } from "../utils/freeMode";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import { adminLoginErrorMessage } from "../utils/adminLoginError";
@@ -640,7 +640,7 @@ export function AdminPage() {
       <section className="admin-urgent card" style={{ marginBottom: "1.25rem" }}>
         <div className="page-head" style={{ marginBottom: "0.5rem" }}>
           <h2 style={{ margin: 0, fontSize: "1.1rem" }}>
-            {t("adminUrgentQueue")}{" "}
+            {t(adminQueueTitleKey(FREE_MODE))}{" "}
             <span className="badge badge-urgent">{pending.length}</span>
           </h2>
         </div>
@@ -656,7 +656,7 @@ export function AdminPage() {
                   onClick={() => setSelectedId(d.id)}
                 >
                   <strong>{d.name}</strong>
-                  <span className="badge badge-urgent">{t("adminUrgent")}</span>
+                  {!FREE_MODE && <span className="badge badge-urgent">{t("adminUrgent")}</span>}
                 </button>
                 <p className="muted small">
                   {t("exequaturNumber")}: {d.exequaturNumber ?? "—"} ·{" "}
@@ -731,7 +731,7 @@ export function AdminPage() {
                 </td>
                 <td data-label={t("adminRenewal")}>{renewalLabel(d, lang)}</td>
                 <td data-label={t("adminVerification")}>
-                  {d.verificationStatus === "pending" ? (
+                  {d.verificationStatus === "pending" && !FREE_MODE ? (
                     <span className="badge badge-urgent">{t("adminUrgent")}</span>
                   ) : (
                     <span className="badge">

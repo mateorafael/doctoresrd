@@ -14,6 +14,13 @@
   </head>
   <body>
     <div id="root"></div>
+    <div id="boot-loading" role="status" aria-live="polite">Cargando…</div>
+    <style>
+      /* Static placeholder until the app renders into #root (SPA routes on slow connections, QA I-14).
+         Prerendered pages already have content in #root, so it never shows there. */
+      #boot-loading { font: 1rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #444; text-align: center; padding: 4rem 1rem; }
+      #root:not(:empty) + #boot-loading { display: none; }
+    </style>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

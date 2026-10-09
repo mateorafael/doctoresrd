@@ -13,6 +13,8 @@ import { BookingConfirmation, BookingWhenLine } from "../components/BookingSumma
 import { doctorSpecialtyLabel } from "../utils/specialtyLabels";
 import { locationOptionLabel } from "../utils/locationLabels";
 import { PHONE_QUERY } from "../utils/useMediaQuery";
+import { emrApi } from "../api/emr";
+import { bookingPrefill } from "../utils/bookingPrefill";
 
 
 function bookingErrorKey(code?: string): DictKey | null {
@@ -52,6 +54,28 @@ export function BookingPage() {
       })
       .catch(() => {
         /* catalog fallback optional */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Logged-in patient: prefill name / phone / email from their account (QA I-11), never over typed text.
+  useEffect(() => {
+    const token = getAccountToken("patient");
+    if (!token) return;
+    let cancelled = false;
+    emrApi
+      .patientMe(token)
+      .then((me) => {
+        if (cancelled) return;
+        const p = bookingPrefill(me);
+        setPatientName((v) => v || p.patientName);
+        setPhone((v) => v || p.phone);
+        setEmail((v) => v || p.email);
+      })
+      .catch(() => {
+        /* prefill is optional */
       });
     return () => {
       cancelled = true;
