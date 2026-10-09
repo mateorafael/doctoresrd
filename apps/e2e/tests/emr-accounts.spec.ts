@@ -58,8 +58,8 @@ async function loginAccount(page: Page, role: "Paciente" | "Farmacia" | "Laborat
 test.describe("Login: cuatro tipos de cuenta", () => {
   test("la página de login muestra Paciente, Doctor, Farmacia y Laboratorio; menú sin sesión", async ({ page }) => {
     await page.goto("/");
-    await expectNav(page, ["Buscar Doctor", "Login"]);
-    await page.locator("#site-nav").getByRole("link", { name: "Login" }).click();
+    await expectNav(page, ["Buscar Doctor", "Iniciar sesión"]);
+    await page.locator("#site-nav").getByRole("link", { name: "Iniciar sesión" }).click();
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.getByRole("heading", { name: "Iniciar sesión" })).toBeVisible();
     for (const name of ["Paciente", "Farmacia", "Laboratorio"]) {
@@ -100,7 +100,7 @@ test.describe("Paciente", () => {
 
     await page.goto("/paciente");
     await page.getByRole("button", { name: "Cerrar sesión" }).click();
-    await expectNav(page, ["Buscar Doctor", "Login"]);
+    await expectNav(page, ["Buscar Doctor", "Iniciar sesión"]);
   });
 
   test("login de paciente (demo) y cambio de teléfono", async ({ page }) => {

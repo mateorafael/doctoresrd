@@ -78,7 +78,7 @@ export function buildProblemReportEmail(
     "",
     report.contactEmail
       ? "Responde a este correo para contestarle directamente a quien reportó."
-      : "Quien reportó no dejó email de contacto.",
+      : "Quien reportó no dejó correo de contacto.",
     `Ver y marcar como resuelto: ${adminUrl}`,
   ].join("\n");
 
@@ -94,7 +94,7 @@ export function buildProblemReportEmail(
 ${fields.map(row).join("\n")}
 </table>
 <p><a href="${e(adminUrl)}" style="display:inline-block;background:#EA580C;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:8px">Abrir Reportes en el admin</a></p>
-<p style="color:#6b7280;font-size:13px">${report.contactEmail ? "Responde a este correo para contestarle directamente a quien reportó." : "Quien reportó no dejó email de contacto."}</p>
+<p style="color:#6b7280;font-size:13px">${report.contactEmail ? "Responde a este correo para contestarle directamente a quien reportó." : "Quien reportó no dejó correo de contacto."}</p>
 </div></body></html>`;
 
   return {
