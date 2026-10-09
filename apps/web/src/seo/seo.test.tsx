@@ -185,14 +185,19 @@ describe("sitemaps", () => {
 });
 
 describe("prerender (server entry)", () => {
-  it("home: visible copy, links to every specialty, Organization + WebSite SearchAction", () => {
+  it("home: only the search card (no visible SEO block), Organization + WebSite SearchAction", () => {
     const { html, state } = render("/");
     assert.ok(state.meta);
-    for (const s of SPECIALTIES_SEO) assert.ok(html.includes(`href="/especialidades/${s.slug}"`), s.slug);
-    assert.match(html, /Busca doctor en República Dominicana/);
+    // No specialty/city link lists, intro copy or FAQ below the search box.
+    assert.doesNotMatch(html, /href="\/especialidades\/[a-z-]+/);
+    assert.doesNotMatch(html, /Busca doctor en República Dominicana y agenda/);
+    assert.doesNotMatch(html, /Preguntas frecuentes|Cómo funciona|Médicos por ciudad|Especialidades más buscadas/);
+    assert.doesNotMatch(html, /seo-home/);
+    // A single discreet footer link keeps the landing pages one click away.
+    assert.equal((html.match(/href="\/especialidades"/g) ?? []).length, 1);
     const doc = injectHead(TEMPLATE, state.meta!);
     const types = jsonLdBlocks(doc).map((b) => b["@type"]);
-    assert.deepEqual(types, ["Organization", "WebSite", "FAQPage"]);
+    assert.deepEqual(types, ["Organization", "WebSite"]);
     const site = jsonLdBlocks(doc)[1] as { potentialAction: { target: { urlTemplate: string } } };
     assert.equal(site.potentialAction.target.urlTemplate, "https://www.doctoresrd.com/?q={search_term_string}");
   });

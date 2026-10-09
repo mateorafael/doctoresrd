@@ -1,6 +1,6 @@
 /**
  * Public, indexable SEO pages: /especialidades, /especialidades/:slug and
- * /especialidades/:slug/:city, plus the homepage SEO block. Prerendered at build
+ * /especialidades/:slug/:city. Prerendered at build
  * (scripts/prerender.mjs) and hydrated with live data in the browser.
  */
 import { useEffect, useState } from "react";
@@ -8,10 +8,8 @@ import { Link, Navigate, useParams } from "react-router-dom";
 import { api } from "../api/client";
 import { FREE_MODE } from "../utils/freeMode";
 import { SPECIALTY_CATALOG } from "../../../../packages/shared/src/specialtiesCatalog";
-import { CITIES_SEO, CITY_BY_SLUG, cityRadiusMiles, type CitySeo } from "./cities";
+import { CITY_BY_SLUG, cityRadiusMiles, type CitySeo } from "./cities";
 import {
-  HOME_FAQS,
-  homeMeta,
   otherCities,
   relatedSpecialties,
   specialtiesIndexMeta,
@@ -69,81 +67,6 @@ function SpecialtyLinks({ items, city }: { items: SpecialtySeo[]; city?: CitySeo
         </li>
       ))}
     </ul>
-  );
-}
-
-/* ----------------------------------------------------------------- Home */
-
-export function HomeSeoContent() {
-  useSeo(homeMeta());
-  const featured = ["spec-pediatrics", "spec-obgyn", "spec-cardiology", "spec-dermatology", "spec-neurology", "spec-psychiatry"];
-  return (
-    <div className="seo-home">
-      <section className="seo-section seo-home__intro">
-        <h2>Busca doctor en República Dominicana y agenda tu cita en línea</h2>
-        <p>
-          DoctoresRD te ayuda a encontrar médicos y especialistas en todo el país y a reservar citas médicas en
-          línea, sin llamadas ni filas. Busca por especialidad, por nombre o por cercanía a tu ubicación, revisa
-          el perfil de cada médico —formación, consultorios, idiomas y horarios— y elige el horario que mejor te
-          convenga.
-        </p>
-        <p>
-          ¿Necesitas un <Link to="/especialidades/pediatria">pediatra</Link>, un{" "}
-          <Link to="/especialidades/ginecologia-obstetricia">ginecólogo</Link> o un{" "}
-          <Link to="/especialidades/cardiologia/santo-domingo">cardiólogo en Santo Domingo</Link>? ¿Un{" "}
-          <Link to="/especialidades/neurologia">neurólogo cerca de ti</Link> o un{" "}
-          <Link to="/especialidades/odontologia/santiago">dentista en Santiago</Link>? Encuentra especialistas en Santo
-          Domingo, Santiago, Punta Cana, La Romana, Puerto Plata y más ciudades de la República Dominicana.
-        </p>
-      </section>
-
-      <section className="seo-section" aria-labelledby="como-funciona">
-        <h2 id="como-funciona">Cómo funciona</h2>
-        <ol className="seo-steps">
-          <li>
-            <strong>Busca</strong> por especialidad, nombre o cercanía.
-          </li>
-          <li>
-            <strong>Compara</strong> perfiles, consultorios, idiomas y horarios disponibles.
-          </li>
-          <li>
-            <strong>Reserva</strong> tu cita médica en línea y recibe la confirmación.
-          </li>
-        </ol>
-      </section>
-
-      <section className="seo-section" aria-labelledby="especialidades-populares">
-        <h2 id="especialidades-populares">Especialidades más buscadas</h2>
-        <SpecialtyLinks items={featured.map((id) => SPECIALTIES_SEO.find((s) => s.id === id)!).filter(Boolean)} />
-      </section>
-
-      <section className="seo-section" aria-labelledby="todas-especialidades">
-        <h2 id="todas-especialidades">Todas las especialidades médicas</h2>
-        <ul className="seo-chips">
-          {SPECIALTIES_SEO.map((s) => (
-            <li key={s.slug}>
-              <Link to={specialtyPath(s)}>{s.name}</Link>
-            </li>
-          ))}
-        </ul>
-        <p>
-          <Link to="/especialidades">Ver todas las especialidades y lo que trata cada una</Link>
-        </p>
-      </section>
-
-      <section className="seo-section" aria-labelledby="ciudades">
-        <h2 id="ciudades">Médicos por ciudad</h2>
-        <ul className="seo-chips">
-          {CITIES_SEO.map((c) => (
-            <li key={c.slug}>
-              <Link to={specialtyPath(SPECIALTY_BY_SLUG["medicina-general"], c.slug)}>Médicos en {c.name}</Link>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <FaqList faqs={HOME_FAQS} />
-    </div>
   );
 }
 

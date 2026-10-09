@@ -7,17 +7,18 @@ import { Route } from "react-router-dom";
 import { HomePage } from "../pages/HomePage";
 import { PrivacyPage } from "../pages/PrivacyPage";
 import { TermsPage } from "../pages/TermsPage";
-import { privacyMeta, termsMeta } from "./content";
-import { HomeSeoContent, SpecialtiesIndexPage, SpecialtyPage } from "./pages";
+import { homeMeta, privacyMeta, termsMeta } from "./content";
+import { SpecialtiesIndexPage, SpecialtyPage } from "./pages";
 import { useSeo } from "./useSeo";
 
+/**
+ * Home is just the search card (no visible SEO block below it, by the owner's
+ * decision). Only invisible-by-nature SEO stays: meta tags + Organization/WebSite
+ * JSON-LD. Landing pages are reached via the sitemap and the footer link.
+ */
 function HomeRoute() {
-  return (
-    <>
-      <HomePage />
-      <HomeSeoContent />
-    </>
-  );
+  useSeo(homeMeta());
+  return <HomePage />;
 }
 
 function PrivacyRoute() {

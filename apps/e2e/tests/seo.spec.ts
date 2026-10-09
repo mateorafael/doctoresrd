@@ -29,12 +29,14 @@ test.describe("SEO", () => {
     expect(types).toEqual(expect.arrayContaining(["MedicalWebPage", "BreadcrumbList", "FAQPage"]));
   });
 
-  test("home HTML links to every specialty and carries WebSite + Organization", async ({ request }) => {
+  test("home HTML is just the search card (no SEO block) and carries WebSite + Organization", async ({ request }) => {
     const html = await (await request.get("/")).text();
-    expect(html).toContain("Busca doctor en República Dominicana y agenda tu cita en línea");
-    expect((html.match(/href="\/especialidades\/[a-z-]+"/g) ?? []).length).toBeGreaterThanOrEqual(38);
+    expect(html).not.toContain("Busca doctor en República Dominicana y agenda tu cita en línea");
+    expect(html).not.toContain("Preguntas frecuentes");
+    expect(html.match(/href="\/especialidades\/[a-z-]+"/g) ?? []).toHaveLength(0);
+    expect(html).toContain('href="/especialidades"');
     const types = jsonLd(html).map((b) => b["@type"]);
-    expect(types).toEqual(expect.arrayContaining(["Organization", "WebSite"]));
+    expect(types).toEqual(["Organization", "WebSite"]);
   });
 
   test("sitemap index, pages sitemap and robots.txt", async ({ request }) => {

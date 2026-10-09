@@ -128,35 +128,12 @@ export function specialistLabel(d: Pick<SeoDoctor, "gender" | "specialtyId" | "s
 
 /* ------------------------------------------------------------------ Home */
 
-export const HOME_FAQS: Faq[] = [
-  {
-    q: "¿Cómo busco un doctor en República Dominicana con DoctoresRD?",
-    a: "Escribe el nombre del médico o elige la especialidad, y permite el uso de tu ubicación para ver primero los consultorios más cercanos. Puedes filtrar por distancia, subespecialidad, género e idioma.",
-  },
-  {
-    q: "¿Puedo hacer citas médicas en línea?",
-    a: "Sí. En el perfil de cada médico verás sus consultorios y horarios disponibles, y puedes reservar tu cita en línea en pocos pasos.",
-  },
-  {
-    q: "¿Cómo encuentro un especialista cerca de mí?",
-    a: "Usa el buscador con tu ubicación activada o entra en la página de la especialidad que necesitas (por ejemplo, pediatría o cardiología) y elige tu ciudad.",
-  },
-  {
-    q: "¿Los médicos de DoctoresRD están verificados?",
-    a: "Cada perfil es revisado por nuestro equipo antes de publicarse. Los médicos con el sello de exequátur verificado han validado su número de exequátur ante DoctoresRD.",
-  },
-  {
-    q: "¿Qué hago en una emergencia?",
-    a: "DoctoresRD es para consultas programadas. Ante una emergencia, llama al 9-1-1 o acude al centro de emergencias más cercano.",
-  },
-];
-
 export function homeMeta(): SeoMeta {
   return {
     title: "DoctoresRD – Busca doctor y haz tu cita médica en línea en RD",
     description: DEFAULT_DESCRIPTION,
     canonical: "/",
-    jsonLd: [organizationLd(), websiteLd(), faqLd(HOME_FAQS)],
+    jsonLd: [organizationLd(), websiteLd()],
   };
 }
 
