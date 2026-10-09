@@ -4,7 +4,8 @@
  * since they last accepted (or they never did, e.g. accounts created before the
  * checkbox existed). Blocks the app behind a modal until accepted or signed out.
  */
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useDialogFocus } from "./useDialogFocus";
 import { useLocation } from "react-router-dom";
 import { emrApi } from "../api/emr";
 import { clearDoctorSession, getDoctorToken } from "../auth/doctorSession";
@@ -28,12 +29,14 @@ export function TermsGateView({
 }) {
   const { t } = useI18n();
   const [checked, setChecked] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(dialogRef);
   function submit(e: FormEvent) {
     e.preventDefault();
     if (checked) onAccept();
   }
   return (
-    <div className="terms-gate" role="dialog" aria-modal="true" aria-labelledby="terms-gate-title" data-testid="terms-gate">
+    <div ref={dialogRef} className="terms-gate" role="dialog" aria-modal="true" aria-labelledby="terms-gate-title" data-testid="terms-gate">
       <form className="card terms-gate__card stack-form" onSubmit={submit}>
         <h2 id="terms-gate-title">{t("termsGateTitle")}</h2>
         <p>{t("termsGateBody")}</p>
