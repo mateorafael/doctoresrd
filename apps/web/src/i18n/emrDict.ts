@@ -1,6 +1,6 @@
 /** EMR phase 1 strings (kept apart from dict.ts so other branches don't conflict). */
 export const emrDictEs = {
-  navSearchDoctor: "Buscar Doctor",
+  navSearchDoctor: "Buscar Médico",
   navSearchPatient: "Buscar Paciente",
   loginPageTitle: "Iniciar sesión",
   loginPageSub: "Elige tu tipo de cuenta",

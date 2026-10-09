@@ -64,3 +64,12 @@ describe("I-14 static «Cargando…» in index.html", () => {
     assert.match(html, /#root:not\(:empty\) \+ #boot-loading \{ display: none; \}/);
   });
 });
+
+describe("I-10 nav says «Buscar Médico» (Rafael, Oct 9)", () => {
+  it("Spanish label uses «Médico», English unchanged", async () => {
+    const src = readFileSync(new URL("../i18n/emrDict.ts", import.meta.url), "utf8");
+    assert.match(src, /navSearchDoctor: "Buscar Médico"/);
+    assert.match(src, /navSearchDoctor: "Find a Doctor"/);
+    assert.ok(!src.includes("Buscar Doctor"));
+  });
+});
