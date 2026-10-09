@@ -4,6 +4,7 @@ import { fakeBookingStore } from "../data/slotStore";
 import { createBooking } from "../services/bookingService";
 import { syncBookingToCalendar } from "../services/googleCalendar";
 import { recordEvent } from "../observability/events";
+import { notifyBookingCreated } from "../services/bookingCreatedNotify";
 import { formatDrDateTime } from "@doctoresrd/shared";
 
 import { rateLimitByIp } from "../services/rateLimit";
@@ -98,6 +99,8 @@ bookingsRouter.post("/", bookingLimiter, (req, res) => {
 
   // Best-effort Google Calendar event; booking succeeds even if this fails.
   void syncBookingToCalendar(result.booking).catch(() => undefined);
+  // Confirmation email to the patient (if they gave one) + notice to the doctor. Never blocks the booking.
+  void notifyBookingCreated(result.booking);
 
   res.status(201).json(result.booking);
 });
