@@ -39,6 +39,7 @@ import { getEventsSummary, queryEvents, recordEvent, type EventQuery } from "../
 import { maskEmail } from "../observability/redact";
 import { facilityLicenseUntilFromDay, isFacilityLicenseExpired } from "@doctoresrd/shared";
 import { buildFacilityVerificationEmail, sendFacilityEmail } from "../services/facilityEmails";
+import { buildDoctorVerificationEmail } from "../services/doctorVerificationEmails";
 
 function adminAction(summary: string, doctorId: string | null, details: Record<string, unknown>): void {
   recordEvent({ type: "admin.action", summary, doctorId, details });
@@ -230,6 +231,15 @@ adminRouter.patch("/verifications/:doctorId", (req, res, next) => {
     });
     return;
   }
+  const note = typeof req.body?.note === "string" ? req.body.note.trim().replace(/\s+/g, " ") : "";
+  if (note.length > 500) {
+    res.status(400).json({ error: "El motivo debe tener hasta 500 caracteres.", code: "INVALID_NOTE" });
+    return;
+  }
+  if (action === "reject" && !note) {
+    res.status(400).json({ error: "Escribe el motivo del rechazo (se le enviará al médico).", code: "NOTE_REQUIRED" });
+    return;
+  }
   if (!getDoctor(req.params.doctorId)) {
     res.status(404).json({ error: "Doctor not found", code: "DOCTOR_NOT_FOUND" });
     return;
@@ -242,8 +252,22 @@ adminRouter.patch("/verifications/:doctorId", (req, res, next) => {
     adminAction(
       `Admin ${action === "approve" ? "aprobó" : "rechazó"} el exequátur de ${doc.name}`,
       doc.id,
-      { action: `verification_${action}`, exequaturNumber: doc.exequaturNumber ?? null }
+      { action: `verification_${action}`, exequaturNumber: doc.exequaturNumber ?? null, ...(action === "reject" ? { note } : {}) }
     );
+    // Email the decision (with the reason). Never blocks or fails the request.
+    const to = doctorCredentials.find((c) => c.doctorId === doc.id)?.email ?? doc.email ?? null;
+    if (to) {
+      void sendFacilityEmail(() =>
+        buildDoctorVerificationEmail({
+          to,
+          name: doc.name,
+          action,
+          exequaturNumber: doc.exequaturNumber ?? null,
+          note: action === "reject" ? note : null,
+          licenseVerifiedUntil: doc.licenseVerifiedUntil ?? null,
+        })
+      );
+    }
     res.json(adminDoctorRow(doc));
   } catch (err) {
     const code = (err as { code?: string }).code;

@@ -291,6 +291,7 @@ export const emrDictEs = {
   adminAccountEmail: "Correo de la cuenta",
   adminAccountNotFound: "No hay una cuenta de ese tipo con ese correo.",
   adminFacilitySendReset: "Enviar enlace de contraseña",
+  adminDoctorRejectReason: "Motivo del rechazo (se le enviará al médico por correo)",
 };
 
 export const emrDictEn: Record<keyof typeof emrDictEs, string> = {
@@ -585,4 +586,5 @@ export const emrDictEn: Record<keyof typeof emrDictEs, string> = {
   adminAccountEmail: "Account email",
   adminAccountNotFound: "There is no account of that type with that email.",
   adminFacilitySendReset: "Send password link",
+  adminDoctorRejectReason: "Reason for rejection (emailed to the doctor)",
 };

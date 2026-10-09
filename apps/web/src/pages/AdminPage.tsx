@@ -88,6 +88,9 @@ export function AdminPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [emailDraft, setEmailDraft] = useState("");
   const [resetUrl, setResetUrl] = useState<string | null>(null);
+  /** Doctor rejection: null = closed, string = reason being typed. */
+  const [rejectNote, setRejectNote] = useState<string | null>(null);
+  useEffect(() => setRejectNote(null), [selectedId]);
   const [detailBusy, setDetailBusy] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get("tab");
@@ -219,13 +222,14 @@ export function AdminPage() {
     clearAdminSession();
   }, []);
 
-  async function resolve(doctorId: string, action: "approve" | "reject") {
+  async function resolve(doctorId: string, action: "approve" | "reject", note?: string) {
     if (!token) return;
     setDetailBusy(true);
     setActionErr(null);
     setMsg(null);
     try {
-      await api.resolveVerification(token, doctorId, action);
+      await api.resolveVerification(token, doctorId, action, note);
+      setRejectNote(null);
       setMsg(action === "approve" ? t("adminApproved") : t("adminRejected"));
       await load(token);
     } catch (e) {
@@ -423,10 +427,31 @@ export function AdminPage() {
                 type="button"
                 className="btn btn-secondary"
                 disabled={detailBusy}
-                onClick={() => void resolve(selected.id, "reject")}
+                onClick={() => setRejectNote("")}
               >
                 {t("reject")}
               </button>
+            )}
+            {rejectNote !== null && (
+              <form
+                className="admin-facility__reject"
+                data-testid="doctor-reject-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (rejectNote.trim()) void resolve(selected.id, "reject", rejectNote.trim());
+                }}
+              >
+                <label>
+                  {t("adminDoctorRejectReason")}
+                  <input required maxLength={500} value={rejectNote} onChange={(e) => setRejectNote(e.target.value)} />
+                </label>
+                <button type="submit" className="btn btn-primary btn-small" disabled={detailBusy || !rejectNote.trim()}>
+                  {t("adminRejectConfirm")}
+                </button>
+                <button type="button" className="btn btn-secondary btn-small" onClick={() => setRejectNote(null)}>
+                  {t("entryCancel")}
+                </button>
+              </form>
             )}
             <button
               type="button"

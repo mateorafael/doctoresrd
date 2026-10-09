@@ -464,11 +464,12 @@ export const api = {
   resolveVerification: (
     token: string,
     doctorId: string,
-    action: "approve" | "reject"
+    action: "approve" | "reject",
+    note?: string
   ) =>
     request<DoctorSummary>(
       `/admin/verifications/${doctorId}`,
-      { method: "PATCH", body: JSON.stringify({ action }) },
+      { method: "PATCH", body: JSON.stringify(note ? { action, note } : { action }) },
       token
     ),
 
