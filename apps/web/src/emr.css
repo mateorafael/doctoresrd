@@ -722,3 +722,10 @@
     border-color: #000;
   }
 }
+
+.create-patient__photo {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: 12px;
+}

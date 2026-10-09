@@ -240,7 +240,10 @@ export type CreateUnclaimedPatientInput = {
   name: string;
   /** YYYY-MM-DD */
   birthDate: string;
-  phone?: string | null;
+  /** Required (one of the basics). */
+  phone: string;
+  /** Optional photo (base64, no data: prefix). JPG / PNG / WebP ≤ 5 MB, checked by magic bytes. */
+  photoBase64?: string | null;
   /** The doctor confirmed name + date of birth with the patient. Must be true. */
   confirmed: true;
 };

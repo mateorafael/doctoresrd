@@ -1,10 +1,15 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { ApiError } from "../api/client";
-import { emrApi } from "../api/emr";
+import { emrApi, fileToBase64 } from "../api/emr";
 import { useI18n } from "../i18n/context";
 import { formatDate } from "../utils/formatTime";
 import { cedulaCheckDigitOk, formatCedula, normalizeCedula, type PatientLookupResult } from "../utils/emr";
 import { StatusMessage } from "./StatusMessage";
+
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
+/** Same shape the API accepts (it re-validates). */
+const PHONE_RE = /^[+\d][\d\s().-]{6,24}$/;
 
 /**
  * Buscar Paciente, cédula not found (doctors): create a "no reclamado" profile.
@@ -28,6 +33,30 @@ export function CreatePatientForm({
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Optional photo, checked again by the API (magic bytes, ≤ 5 MB). */
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  useEffect(() => {
+    if (!photo || typeof URL === "undefined" || !URL.createObjectURL) return setPhotoPreview(null);
+    const url = URL.createObjectURL(photo);
+    setPhotoPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [photo]);
+  function onPhoto(e: ChangeEvent<HTMLInputElement>) {
+    setError(null);
+    const file = e.target.files?.[0] ?? null;
+    if (file && file.size > MAX_PHOTO_BYTES) {
+      e.target.value = "";
+      setPhoto(null);
+      return setError(t("createPatientPhotoTooLarge"));
+    }
+    if (file && !PHOTO_TYPES.includes(file.type)) {
+      e.target.value = "";
+      setPhoto(null);
+      return setError(t("createPatientPhotoType"));
+    }
+    setPhoto(file);
+  }
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((prev) => ({ ...prev, [k]: e.target.value }));
   const today = new Date().toISOString().slice(0, 10);
 
@@ -39,6 +68,9 @@ export function CreatePatientForm({
     if (!cedulaCheckDigitOk(digits)) return setError(t("createPatientCheckDigit"));
     if (f.name.trim().replace(/\s+/g, " ").length < 3) return setError(t("createPatientNameInvalid"));
     if (!f.birthDate) return setError(t("createPatientBirthRequired"));
+    const phone = f.phone.trim();
+    if (!phone) return setError(t("createPatientPhoneRequired"));
+    if (!PHONE_RE.test(phone)) return setError(t("createPatientPhoneInvalid"));
     setConfirmed(false);
     setStep("confirm");
   }
@@ -52,7 +84,8 @@ export function CreatePatientForm({
         cedula: f.cedula,
         name: f.name.trim(),
         birthDate: f.birthDate,
-        phone: f.phone.trim() || null,
+        phone: f.phone.trim(),
+        photoBase64: photo ? await fileToBase64(photo) : null,
         confirmed: true,
       });
       onCreated(p);
@@ -85,7 +118,11 @@ export function CreatePatientForm({
           </label>
           <label>
             {t("createPatientPhone")}
-            <input type="tel" maxLength={25} autoComplete="off" value={f.phone} onChange={set("phone")} />
+            <input type="tel" maxLength={25} autoComplete="off" value={f.phone} onChange={set("phone")} required />
+          </label>
+          <label>
+            {t("createPatientPhoto")}
+            <input type="file" accept={PHOTO_TYPES.join(",")} onChange={onPhoto} data-testid="create-patient-photo" />
           </label>
           {error && <StatusMessage kind="error">{error}</StatusMessage>}
           <div className="form-actions">
@@ -111,10 +148,18 @@ export function CreatePatientForm({
             <dd>
               <strong>{formatDate(f.birthDate, lang)}</strong>
             </dd>
-            {f.phone.trim() && (
+            <dt>{t("phone")}</dt>
+            <dd>{f.phone.trim()}</dd>
+            {photo && (
               <>
-                <dt>{t("phone")}</dt>
-                <dd>{f.phone.trim()}</dd>
+                <dt>{t("createPatientPhotoShort")}</dt>
+                <dd>
+                  {photoPreview ? (
+                    <img className="create-patient__photo" src={photoPreview} alt={t("createPatientPhotoAlt")} width={96} height={96} />
+                  ) : (
+                    photo.name
+                  )}
+                </dd>
               </>
             )}
           </dl>

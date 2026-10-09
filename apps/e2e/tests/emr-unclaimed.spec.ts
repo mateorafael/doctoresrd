@@ -11,6 +11,8 @@ import { expect, loginDoctorUi, test } from "../support/fixtures";
  * (new email/password) and signs out the old session.
  */
 const PASSWORD = "Clave-E2E-segura-2026";
+/** 1×1 PNG. */
+const PNG_1PX = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 
 function uniq(): string {
   return `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
@@ -60,10 +62,17 @@ test.describe("Perfil no reclamado + código de recuperación", () => {
     await expect(form.locator('input[type="email"], input[type="password"]')).toHaveCount(0);
     await form.getByLabel("Nombre completo del paciente").fill(name);
     await form.getByLabel("Fecha de nacimiento").fill("1979-11-23");
-    await form.getByLabel("Teléfono (opcional)").fill("809-555-0142");
+    // Phone is required: Revisar refuses without it.
+    await form.getByRole("button", { name: "Revisar" }).click();
+    await expect(form.getByText("Escribe el teléfono del paciente.")).toBeVisible();
+    await form.getByLabel("Teléfono", { exact: true }).fill("809-555-0142");
+    // Optional photo (the API checks the bytes, not the name / declared type).
+    await form.getByLabel("Foto (opcional)").setInputFiles({ name: "paciente.png", mimeType: "image/png", buffer: Buffer.from(PNG_1PX, "base64") });
     await form.getByRole("button", { name: "Revisar" }).click();
     const confirm = page.getByTestId("create-patient-confirm");
     await expect(confirm).toContainText(name);
+    await expect(confirm).toContainText("809-555-0142");
+    await expect(confirm.getByRole("img", { name: "Foto del paciente" })).toBeVisible();
     await expect(confirm).toContainText("1979");
     const save = confirm.getByRole("button", { name: "Guardar perfil" });
     await expect(save).toBeDisabled();
@@ -72,6 +81,7 @@ test.describe("Perfil no reclamado + código de recuperación", () => {
 
     await expect(page.getByRole("heading", { name })).toBeVisible();
     await expect(page.getByText("Perfil creado.", { exact: false })).toBeVisible();
+    await expect(page.locator(`img[src*="/media/"], img[src*="/uploads/"]`).first()).toBeAttached();
     await expect(page.getByTestId("recovery-code").getByText("No reclamado")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Expediente médico" })).toBeVisible();
 
