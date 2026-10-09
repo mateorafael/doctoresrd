@@ -7,7 +7,7 @@
  * 1. Builds src/entry-server.tsx for Node (Vite SSR build into .prerender-ssr/).
  * 2. Loads public doctors from the API (VITE_API_URL / SEO_API_URL) — best effort:
  *    when the API is unreachable the pages are still written, with an empty list.
- * 3. Renders /, /privacidad, /especialidades, /especialidades/{slug} and
+ * 3. Renders /, /privacidad, /terminos, /especialidades, /especialidades/{slug} and
  *    /especialidades/{slug}/{city} to static HTML with title, meta, canonical,
  *    Open Graph and JSON-LD, plus the page data the client starts from.
  * 4. Writes app.html / 404.html (SPA shell, noindex) for every other route,
@@ -108,6 +108,7 @@ async function main() {
   addPage("/", undefined, 1.0, "daily");
   addPage("/especialidades", undefined, 0.9, "weekly");
   addPage("/privacidad", undefined, 0.2, "yearly");
+  addPage("/terminos", undefined, 0.2, "yearly");
   for (const s of SPECIALTIES_SEO) {
     const doctors = allDoctors.filter((d) => d.specialtyId === s.id).map(toSeoDoctor);
     addPage(`/especialidades/${s.slug}`, { doctors }, 0.8, "daily");
