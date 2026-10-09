@@ -10,6 +10,8 @@ import type {
 import { SPECIALTY_CATALOG, doctorLocationLabel } from "@doctoresrd/shared";
 import { isBoostActive } from "../services/boostFairness";
 import { isInPaymentGrace } from "./planGrace";
+import { isVerificationCurrent } from "../services/billingGuards";
+import { isFreeMode } from "../services/freeMode";
 import { seedDemoInMemory } from "../config/dataMode";
 import { newEntityId } from "./ids";
 
@@ -574,19 +576,23 @@ export function toSummary(d: DoctorProfile, preferredLocationId?: string): Docto
  * grace period (see planGrace.ts); after that, or once canceled/lapsed, or before
  * the first payment ("none"), the profile is inactive.
  */
-export function isPubliclyListed(d: {
+type ListingInput = {
   id?: string;
   subscriptionStatus: string;
   active?: boolean;
-}): boolean {
+  verificationStatus?: string;
+  licenseVerifiedUntil?: string | null;
+};
+
+export function isPubliclyListed(d: ListingInput): boolean {
   return isPubliclyListedAt(d, new Date());
 }
 
 /** isPubliclyListed at a given instant (single-arg version above is safe for .filter). */
-export function isPubliclyListedAt(
-  d: { id?: string; subscriptionStatus: string; active?: boolean },
-  now: Date
-): boolean {
+export function isPubliclyListedAt(d: ListingInput, now: Date): boolean {
+  // Free plan (services/freeMode.ts): everyone has a plan; public once an admin
+  // approved the exequátur (and it hasn't lapsed).
+  if (isFreeMode()) return isVerificationCurrent(d, now);
   if (d.subscriptionStatus === "active") return true;
   if (d.subscriptionStatus === "past_due" && d.id) return isInPaymentGrace(d.id, now);
   return false;

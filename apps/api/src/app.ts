@@ -1,4 +1,5 @@
 import cors from "cors";
+import { isFreeMode } from "./services/freeMode";
 import express, { type Express } from "express";
 import helmet from "helmet";
 import path from "path";
@@ -47,6 +48,7 @@ export function healthBody() {
     ok: getDataBackend().ready,
     ...version,
     billingMode: getBillingMode(),
+    freeMode: isFreeMode(),
     stripeWebhookConfigured: Boolean(process.env.STRIPE_WEBHOOK_SECRET?.trim()),
     googleCalendar: getGoogleCalendarMode(),
     googleCalendarMissingEnv: getMissingGoogleEnv(),

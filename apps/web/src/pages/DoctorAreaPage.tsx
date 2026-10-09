@@ -1,4 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
+import { FREE_MODE } from "../utils/freeMode";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api/client";
 import { setAdminToken } from "../auth/adminSession";
@@ -976,23 +977,33 @@ export function DoctorAreaPage() {
       {!publiclyVisible && (
         <div className="plan-inactive-banner" role="alert" data-testid="plan-inactive-banner">
           <p className="plan-inactive-title">
-            <strong>{t("inactiveBannerTitle")}</strong>
+            <strong>{t(FREE_MODE ? "freeBannerTitle" : "inactiveBannerTitle")}</strong>
           </p>
-          {justRegistered ? <p>{t("onboardingWelcome")}</p> : null}
-          <p className="small">{t("inactiveBannerBody")}</p>
-          <a className="btn btn-primary" href="#plan">
-            {t("inactiveBannerCta")}
+          {justRegistered ? <p>{t(FREE_MODE ? "freeOnboardingWelcome" : "onboardingWelcome")}</p> : null}
+          <p className="small">{t(FREE_MODE ? "freeBannerBody" : "inactiveBannerBody")}</p>
+          <a className="btn btn-primary" href={FREE_MODE ? "#verification" : "#plan"}>
+            {t(FREE_MODE ? "freeBannerCta" : "inactiveBannerCta")}
           </a>
         </div>
       )}
 
       <section className="card" id="plan">
         <div className="billing-head">
-          <h2>{t("billing")}</h2>
+          <h2>{t(FREE_MODE ? "freePlanTitle" : "billing")}</h2>
           <Link to={`/doctors/${doctor.id}`} className="btn btn-secondary btn-small">
             {t("viewMyProfile")}
           </Link>
         </div>
+        {FREE_MODE ? (
+          <div className="billing-free" data-testid="free-plan-notice">
+            <p>
+              <strong>{t("freePlanNotice")}</strong>
+            </p>
+            <p className={publiclyVisible ? "billing-state-on" : "muted small"}>
+              {publiclyVisible ? `✓ ${t("freePublicYes")}` : t("freePublicNo")}
+            </p>
+          </div>
+        ) : (
         <div className="billing-states">
           <div className="billing-state billing-plan">
             <h3>{t("subscription")}</h3>
@@ -1206,6 +1217,7 @@ export function DoctorAreaPage() {
             )}
           </div>
         </div>
+        )}
         {billing?.mode === "fake" ? (
           <p className="muted small">{t("billingTestModeNote")}</p>
         ) : null}
@@ -1474,7 +1486,7 @@ export function DoctorAreaPage() {
       
       <section className="card" id="verification">
         <h2>{t("verifyLicense")}</h2>
-        <p className="muted small">{t("exequaturFee")}</p>
+        <p className="muted small">{t(FREE_MODE ? "freeExequaturFee" : "exequaturFee")}</p>
         {verifyState.kind === "verified" ? (
           <>
             <p className="billing-state-on">
@@ -1485,7 +1497,7 @@ export function DoctorAreaPage() {
                 </span>
               ) : null}
             </p>
-            <VerificationPaymentNotice state={verifyState} t={t} />
+            {!FREE_MODE && <VerificationPaymentNotice state={verifyState} t={t} />}
           </>
         ) : verifyState.kind === "pending" ? (
           <div className="billing-state-review">
@@ -1502,7 +1514,7 @@ export function DoctorAreaPage() {
             {verifyState.kind === "expired" && (
               <StatusMessage kind="error">{t("verificationExpired")}</StatusMessage>
             )}
-            {planActive ? (
+            {planActive || FREE_MODE ? (
               <form
                 className="stack-form"
                 onSubmit={async (e) => {
@@ -1512,10 +1524,34 @@ export function DoctorAreaPage() {
                   setVerifyErr(null);
                   setVerifyMsg(null);
                   try {
-                    const res = await api.resubmitVerification(token, {
+                    const body = {
                       exequaturNumber: exequaturNumber.trim(),
                       specialtyId: exequaturSpecialtyId || doctor.specialtyId,
-                    });
+                    };
+                    // Free plan on an API that predates FREE_MODE (no `freeMode` in its
+                    // billing status): it only accepts the exequátur with a plan, and in
+                    // fake billing the plan costs nothing — so send it that way.
+                    if (FREE_MODE && !planActive && billing?.freeMode !== true && billing?.mode === "fake") {
+                      const sub = await api.subscribe(token, { plan: "monthly", ...body });
+                      if (sub.mode === "fake") {
+                        setBilling(sub.status);
+                        setDoctor((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                subscriptionStatus: sub.status.subscriptionStatus as DoctorSummary["subscriptionStatus"],
+                                verificationStatus: (sub.status.verificationStatus ?? "pending") as DoctorSummary["verificationStatus"],
+                                exequaturNumber: body.exequaturNumber,
+                                exequaturSpecialtyId: body.specialtyId ?? undefined,
+                              }
+                            : prev
+                        );
+                        setJustRegistered(false);
+                        setVerifyMsg(t("verifyLicenseOk"));
+                        return;
+                      }
+                    }
+                    const res = await api.resubmitVerification(token, body);
                     setDoctor((prev) =>
                       prev
                         ? {
@@ -1536,7 +1572,7 @@ export function DoctorAreaPage() {
               >
                 {exequaturFields("verify")}
                 <p className="muted small exequatur-disclaimer">{t("exequaturDisclaimer")}</p>
-                <VerificationPaymentNotice state={verifyState} t={t} />
+                {!FREE_MODE && <VerificationPaymentNotice state={verifyState} t={t} />}
                 <button type="submit" className="btn btn-primary" disabled={verifyBusy}>
                   {verifyBusy ? t("loading") : t("submitVerification")}
                 </button>

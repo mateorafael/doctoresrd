@@ -226,6 +226,8 @@ export type BillingStatus = {
   boostExpiresAt: string | null;
   verificationStatus?: DoctorSummary["verificationStatus"];
   licenseVerifiedUntil?: string | null;
+  /** Free plan for now (API with FREE_MODE); absent on older APIs. */
+  freeMode?: boolean;
 };
 
 export type SubscriptionChangeResult = {

@@ -44,6 +44,7 @@ export function safeReturnUrl(raw: unknown, fallback: string): string {
   }
 }
 import { recordEvent } from "../observability/events";
+import { isFreeMode } from "../services/freeMode";
 
 export const billingRouter = Router();
 
@@ -56,6 +57,10 @@ function sendBillingError(
 ): void {
   if (isBillingConflictError(err)) {
     res.status(409).json({ error: err.message, code: err.code, ...err.details });
+    return;
+  }
+  if ((err as { code?: string }).code === "FREE_MODE") {
+    res.status(409).json({ error: (err as Error).message, code: "FREE_MODE" });
     return;
   }
   const code = (err as { code?: string }).code;
@@ -112,6 +117,7 @@ billingRouter.post("/subscribe", requireDoctorAuth, async (req, res) => {
 billingRouter.get("/plans", (_req, res) => {
   res.json({
     currency: "DOP",
+    freeMode: isFreeMode(),
     plans: {
       monthly: { amount: PLAN_AMOUNT_DOP.monthly, interval: "month" },
       yearly: {

@@ -39,6 +39,7 @@ import { getDoctor, isPubliclyListed } from "../data/fake";
 import { requireRoles } from "../middleware/auth";
 import { moduleLogger } from "../observability/logger";
 import { facilityHasActivePlan } from "../services/facilityBilling";
+import { isFreeMode } from "../services/freeMode";
 import { isVerificationCurrent } from "../services/billingGuards";
 import { clientKey, createLimiter, sendRateLimited } from "../services/rateLimit";
 import { getClientIp, hashClientIp } from "../services/reviewSecurity";
@@ -66,7 +67,8 @@ export function lookupGate(role: string, actorId: string, now: Date = new Date()
     if (!doc || doc.active === false) {
       return { ok: false, status: 401, code: "UNAUTHORIZED", error: "Tu sesión ya no es válida. Inicia sesión de nuevo." };
     }
-    if (!isPubliclyListed(doc)) {
+    // Free plan: no plan check (isPubliclyListed would only mirror the verification).
+    if (!isFreeMode() && !isPubliclyListed(doc)) {
       return {
         ok: false,
         status: 403,

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { FREE_MODE } from "../utils/freeMode";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { emrApi, fileToBase64, type FacilityMe } from "../api/emr";
@@ -289,27 +290,44 @@ export function FacilityProfilePage({ kind }: { kind: FacilityKind }) {
             <h2 id="suscripcion" className="section-title">
               {t("facilitySubscription")}
             </h2>
-            <p>
-              <span className={`emr-status emr-status--${status}`}>{t(SUB_LABEL[status] ?? "subNone")}</span>{" "}
-              <span className="muted">
-                {t("subPrice").replace("{amount}", billing.planAmountDop.toLocaleString("en-US"))}
-              </span>
-            </p>
-            {billing.subscriptionRenewsAt && status === "active" && (
-              <p className="muted small">
-                {t(me.subscriptionCancelAtPeriodEnd ? "subEnds" : "subRenews").replace(
-                  "{date}",
-                  formatDate(billing.subscriptionRenewsAt, lang)
-                )}
-              </p>
-            )}
-            <p className="muted small">{t("perLocationNote")}</p>
-            {!billing.hasActivePlan && (
+            {FREE_MODE ? (
               <>
-                <StatusMessage kind="empty">{t("planRequiredForSearch")}</StatusMessage>
-                <button type="button" className="btn btn-primary" onClick={onActivate} disabled={busy}>
-                  {busy ? t("loading") : t("activatePlan")}
-                </button>
+                <p data-testid="free-plan-notice">
+                  <strong>{t("freePlanNotice")}</strong>
+                </p>
+                {/* Older API (before FREE_MODE): access still needs a plan there, and in
+                    fake billing activating it is free — keep the button until it's deployed. */}
+                {!billing.hasActivePlan && billing.freeMode !== true && billing.mode === "fake" && (
+                  <button type="button" className="btn btn-primary" onClick={onActivate} disabled={busy}>
+                    {busy ? t("loading") : t("freeActivateAccess")}
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                <p>
+                  <span className={`emr-status emr-status--${status}`}>{t(SUB_LABEL[status] ?? "subNone")}</span>{" "}
+                  <span className="muted">
+                    {t("subPrice").replace("{amount}", billing.planAmountDop.toLocaleString("en-US"))}
+                  </span>
+                </p>
+                {billing.subscriptionRenewsAt && status === "active" && (
+                  <p className="muted small">
+                    {t(me.subscriptionCancelAtPeriodEnd ? "subEnds" : "subRenews").replace(
+                      "{date}",
+                      formatDate(billing.subscriptionRenewsAt, lang)
+                    )}
+                  </p>
+                )}
+                <p className="muted small">{t("perLocationNote")}</p>
+                {!billing.hasActivePlan && (
+                  <>
+                    <StatusMessage kind="empty">{t("planRequiredForSearch")}</StatusMessage>
+                    <button type="button" className="btn btn-primary" onClick={onActivate} disabled={busy}>
+                      {busy ? t("loading") : t("activatePlan")}
+                    </button>
+                  </>
+                )}
               </>
             )}
             {!billing.verified && <p className="muted small">{t("verificationRequiredForSearch")}</p>}
