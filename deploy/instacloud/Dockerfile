@@ -7,9 +7,9 @@
 # railway.toml), and Railway must keep its current Nixpacks build until cutover.
 # Deploy to InstaCloud with deploy/instacloud/deploy.sh, which stages a clean
 # export with this Dockerfile + .dockerignore copied to the root.
-# Migrations are NOT run at startup; run them as a separate step, e.g.
-#   npx prisma migrate deploy --schema apps/api/prisma/schema.prisma
-# then the seed (specialties catalog only; demo doctors need SEED_DEMO=true and
+# Migrations run at container start (apps/api/docker-start.sh: `prisma migrate deploy`,
+# then the server), so new code never runs against an old schema. SKIP_MIGRATIONS=1
+# skips it. The seed is still a separate, manual step (specialties catalog only; demo doctors need SEED_DEMO=true and
 # are refused in production): node apps/api/dist/scripts/seed.js
 # Remove old demo rows: node apps/api/dist/scripts/removeDemoData.js [--apply]
 
@@ -47,10 +47,12 @@ RUN npm ci -w @doctoresrd/shared -w @doctoresrd/api --include-workspace-root --o
 COPY --from=build /app/packages/shared/dist packages/shared/dist
 COPY --from=build /app/apps/api/dist apps/api/dist
 COPY apps/api/prisma apps/api/prisma
+COPY apps/api/docker-start.sh apps/api/docker-start.sh
 # Generate the Prisma client for this image's platform (prisma CLI is a prod dep).
 RUN npm run db:generate -w @doctoresrd/api \
+  && chmod 755 apps/api/docker-start.sh \
   && chown -R node:node /app
 USER node
 EXPOSE 3001
 ENTRYPOINT ["/usr/bin/tini", "--"]
-CMD ["node", "apps/api/dist/index.js"]
+CMD ["/app/apps/api/docker-start.sh"]

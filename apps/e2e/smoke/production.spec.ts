@@ -58,24 +58,55 @@ test("los errores de la API traen requestId", async ({ request }) => {
   expect(res.headers()["x-request-id"]).toBe(body.error.requestId);
 });
 
-test("la API devuelve al menos un médico", async ({ request }) => {
+/**
+ * Zero public doctors is a valid state (e.g. right after launch, or while every
+ * profile is pending exequátur review / hidden): the list must still answer 200 with
+ * an array, and the doctor-dependent checks below are skipped instead of failing.
+ * Set SMOKE_REQUIRE_DOCTORS=1 to make an empty list fail again.
+ */
+const REQUIRE_DOCTORS = process.env.SMOKE_REQUIRE_DOCTORS === "1";
+
+test("la API lista médicos públicos (puede estar vacía)", async ({ request }) => {
   const doctors = await listDoctors(request);
-  expect(doctors.length).toBeGreaterThanOrEqual(1);
+  expect(Array.isArray(doctors)).toBe(true);
+  test.info().annotations.push({ type: "public doctors", description: String(doctors.length) });
+  if (REQUIRE_DOCTORS) expect(doctors.length).toBeGreaterThanOrEqual(1);
 });
 
-test("el inicio carga y la búsqueda muestra al menos un médico, sin errores JS", async ({ page }) => {
+test("el inicio carga y la búsqueda responde, sin errores JS", async ({ page, request }) => {
+  const count = (await listDoctors(request)).length;
   const errors = watchErrors(page);
   await page.goto("/");
   await expect(page.locator("form.filters")).toBeVisible();
   await page.getByRole("button", { name: "Buscar", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Resultados" })).toBeVisible();
-  await expect(page.locator(".doctor-card").first()).toBeVisible({ timeout: 20_000 });
-  expect(await page.locator(".doctor-card").count()).toBeGreaterThanOrEqual(1);
+  if (count > 0 || REQUIRE_DOCTORS) {
+    await expect(page.locator(".doctor-card").first()).toBeVisible({ timeout: 20_000 });
+    expect(await page.locator(".doctor-card").count()).toBeGreaterThanOrEqual(1);
+  } else {
+    // Empty directory: the results area renders (empty state), no cards, no crash.
+    await page.waitForLoadState("networkidle");
+    expect(await page.locator(".doctor-card").count()).toBe(0);
+  }
+  expect(errors).toEqual([]);
+});
+
+test("las páginas públicas cargan, sin errores JS", async ({ page }) => {
+  const errors = watchErrors(page);
+  for (const [path, heading] of [
+    ["/login", /Iniciar sesión/i],
+    ["/privacidad", /privacidad/i],
+    ["/doctor", /./],
+  ] as const) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 }).first()).toContainText(heading);
+  }
   expect(errors).toEqual([]);
 });
 
 test("un perfil público carga, sin errores JS", async ({ page, request }) => {
   const [doctor] = await listDoctors(request);
+  test.skip(!doctor && !REQUIRE_DOCTORS, "no hay médicos públicos ahora mismo");
   expect(doctor, "no hay médicos públicos").toBeTruthy();
   const errors = watchErrors(page);
   await page.goto(`/doctors/${encodeURIComponent(doctor.id)}`);
