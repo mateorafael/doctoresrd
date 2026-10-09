@@ -7,6 +7,16 @@ export const LEGAL_VERSION = "2026-10-09";
 
 export const LEGAL_OPERATOR_NAME = "Mateo & Co., S.R.L.";
 
+/** Domicilio of the operator, shown on /privacidad and /terminos. */
+export const LEGAL_OPERATOR_ADDRESS =
+  "Los Jardines Metropolitanos, Callejón 10, Casa 9, Santiago, República Dominicana";
+
+/**
+ * The operator's RNC is intentionally NOT published (owner's decision). Never put
+ * the number in the code or on the site; the pages only say it is given on request.
+ */
+export const LEGAL_OPERATOR_RNC_NOTE = "disponible a solicitud";
+
 /** True when the account must (re)accept the current terms. */
 export function needsTermsAcceptance(acceptedVersion: string | null | undefined): boolean {
   return acceptedVersion !== LEGAL_VERSION;
