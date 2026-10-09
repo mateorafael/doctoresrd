@@ -230,6 +230,12 @@ export function PrivacyPage() {
         </ul>
         <h3>Pagos (médicos, farmacias y laboratorios)</h3>
         <p>
+          <strong>Por ahora DoctoresRD es gratis para médicos, laboratorios y farmacias, hasta previo
+          aviso</strong>: no cobramos ni procesamos pagos. Mientras sea gratis, todos cuentan con un
+          plan activo y el acceso depende solo de la verificación hecha por un administrador. Lo
+          siguiente aplica cuando haya planes de pago.
+        </p>
+        <p>
           Guardamos el plan, el estado de la suscripción, las fechas de renovación, las compras de
           &ldquo;impulso&rdquo; y el historial de eventos de pago. Los pagos en línea los procesa
           nuestro <strong>procesador de pagos</strong>: los datos de tu tarjeta los recibe y maneja directamente el procesador.{" "}
@@ -242,7 +248,8 @@ export function PrivacyPage() {
         <h2>4. Quién puede ver qué</h2>
         <ul>
           <li>
-            <strong>Público</strong> (solo médicos con plan activo): nombre, foto, portada,
+            <strong>Público</strong> (solo médicos con plan activo; mientras el servicio es gratis,
+            cuando un administrador aprueba su exequátur): nombre, foto, portada,
             especialidad, biografía, formación, idiomas, enlaces, consultorios con dirección y
             teléfono, horarios disponibles, el sello de &ldquo;exequátur verificado&rdquo; y las
             reseñas aprobadas (con el nombre que el paciente eligió mostrar). Nada del expediente

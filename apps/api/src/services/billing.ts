@@ -60,6 +60,7 @@ import {
 } from "./subscriptionLifecycle";
 import { moduleLogger } from "../observability/logger";
 import { applyFacilityStripeEvent, facilityForStripeEvent } from "./facilityBilling";
+import { freeModeConflict, isFreeMode } from "./freeMode";
 
 const log = moduleLogger("billing");
 
@@ -103,6 +104,8 @@ export type BillingStatus = {
   boostExpiresAt: string | null;
   verificationStatus: string;
   licenseVerifiedUntil: string | null;
+  /** Free plan for now (services/freeMode.ts): no payments; public once verified. */
+  freeMode: boolean;
 };
 
 export function computeBoostExpiry(from: Date = new Date()): Date {
@@ -148,6 +151,7 @@ export function getDoctorBillingStatus(
     boostExpiresAt,
     verificationStatus: doc.verificationStatus ?? "none",
     licenseVerifiedUntil: doc.licenseVerifiedUntil ?? null,
+    freeMode: isFreeMode(),
   };
 }
 
@@ -220,6 +224,7 @@ export function parsePlan(raw: unknown): PlanInterval {
 
 /** Throws BillingConflictError (409) while the plan is active. */
 export function assertCanSubscribe(doctorId: string) {
+  if (isFreeMode()) throw freeModeConflict();
   const doc = requireDoctor(doctorId);
   assertNoConflict(
     subscriptionConflict(doc, getSubscriptionRecord(doctorId).renewsAt ?? null)
@@ -229,6 +234,7 @@ export function assertCanSubscribe(doctorId: string) {
 
 /** Throws BillingConflictError (409) without an active plan or while a boost is active. */
 export function assertCanBoost(doctorId: string, now: Date = new Date()) {
+  if (isFreeMode()) throw freeModeConflict();
   const doc = requireDoctor(doctorId);
   assertNoConflict(planRequiredConflict(doc));
   assertNoConflict(boostConflict(doc, now));
@@ -1283,7 +1289,8 @@ export function resubmitVerification(
   now: Date = new Date()
 ) {
   const doc = requireDoctor(doctorId);
-  assertNoConflict(planRequiredConflict(doc));
+  // Free plan: no plan needed to send the exequátur for admin review.
+  if (!isFreeMode()) assertNoConflict(planRequiredConflict(doc));
   assertNoConflict(verificationConflict(doc, now));
   const exequatur = resolvePlanExequatur(doc, input, now);
   if (exequatur) submitVerification(doc, exequatur, "resubmit");

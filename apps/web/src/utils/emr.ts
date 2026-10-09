@@ -312,6 +312,8 @@ export type FacilityBillingStatus = {
   licenseVerifiedUntil: string | null;
   /** Approved once, but the verification expired: renew it with the admin. */
   licenseExpired: boolean;
+  /** Free plan for now ("hasta previo aviso"): nothing to pay. Absent on older APIs. */
+  freeMode?: boolean;
 };
 
 /**

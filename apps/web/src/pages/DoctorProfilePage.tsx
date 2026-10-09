@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { FREE_MODE } from "../utils/freeMode";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import { ScheduleWeekGrid } from "../components/ScheduleWeekGrid";
@@ -297,11 +298,11 @@ export function DoctorProfilePage() {
       {doctor.inactive ? (
         <div className="plan-inactive-banner" role="status" data-testid="owner-inactive-banner">
           <p className="plan-inactive-title">
-            <strong>{t("inactiveBannerTitle")}</strong>
+            <strong>{t(FREE_MODE ? "freeBannerTitle" : "inactiveBannerTitle")}</strong>
           </p>
-          <p className="small">{t("ownerInactiveBody")}</p>
-          <Link to="/doctor#plan" className="btn btn-primary">
-            {t("ownerInactiveCta")}
+          <p className="small">{t(FREE_MODE ? "freeOwnerInactiveBody" : "ownerInactiveBody")}</p>
+          <Link to={FREE_MODE ? "/doctor#verification" : "/doctor#plan"} className="btn btn-primary">
+            {t(FREE_MODE ? "freeBannerCta" : "ownerInactiveCta")}
           </Link>
         </div>
       ) : null}

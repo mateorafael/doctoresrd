@@ -9,6 +9,7 @@
  * Buscar Paciente needs an active plan (or past_due inside the 7-day grace),
  * mirroring how a doctor's profile is only public with an active plan.
  */
+import { freeModeConflict, isFreeMode } from "./freeMode";
 import Stripe from "stripe";
 import {
   LAB_PLAN_MONTHLY_AMOUNT_DOP_DEFAULT,
@@ -55,6 +56,8 @@ export function refreshFacilitySubscription(f: FacilityRecord, now: Date = new D
 /** Gate for Buscar Paciente (and, in phase 2, record access). */
 export function facilityHasActivePlan(f: FacilityRecord, now: Date = new Date()): boolean {
   if (!f.active) return false;
+  // Free plan: every active pharmacy / lab counts as having a plan (RNC approval still required).
+  if (isFreeMode()) return true;
   refreshFacilitySubscription(f, now);
   if (f.subscriptionStatus === "active") return true;
   if (f.subscriptionStatus === "past_due" && f.paymentGraceUntil) {
@@ -76,6 +79,7 @@ export function getFacilityBillingStatus(f: FacilityRecord, now: Date = new Date
     verified: isFacilityVerificationCurrent(f, now),
     licenseVerifiedUntil: f.licenseVerifiedUntil ?? null,
     licenseExpired: isFacilityLicenseExpired(f, now),
+    freeMode: isFreeMode(),
   };
 }
 
@@ -84,6 +88,7 @@ function conflict(message: string, code: string): Error {
 }
 
 export function assertFacilityCanSubscribe(f: FacilityRecord, now: Date = new Date()): void {
+  if (isFreeMode()) throw freeModeConflict();
   refreshFacilitySubscription(f, now);
   if (f.subscriptionStatus === "active" && !f.subscriptionCancelAtPeriodEnd) {
     throw conflict("Ya tienes un plan activo para esta sucursal.", "ALREADY_SUBSCRIBED");

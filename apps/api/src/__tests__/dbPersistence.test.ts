@@ -41,6 +41,7 @@ async function startApi(): Promise<string> {
       USE_FAKE_DATA: "false",
       DATABASE_URL: DB_URL,
       BILLING_MODE: "fake",
+      FREE_MODE: "0",
       JWT_SECRET: "db-test-only",
       ADMIN_USERNAME: ADMIN_USER,
       ADMIN_PASSWORD: ADMIN_PASS,

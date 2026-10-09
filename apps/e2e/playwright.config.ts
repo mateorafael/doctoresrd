@@ -65,6 +65,8 @@ export default defineConfig({
         NODE_ENV: "test",
         USE_FAKE_DATA: DB_URL ? "false" : "true",
         BILLING_MODE: "fake",
+        // These flows exercise the paid plan (billing code kept behind the free flag).
+        FREE_MODE: "0",
         FRONTEND_URL: WEB_URL,
         CORS_ORIGINS: `${WEB_URL},http://localhost:${WEB_PORT}`,
         JWT_SECRET: "e2e-only-not-a-secret",
@@ -93,7 +95,7 @@ export default defineConfig({
       timeout: 120_000,
       stdout: "ignore",
       stderr: "pipe",
-      env: { VITE_API_URL: API_URL },
+      env: { VITE_API_URL: API_URL, VITE_FREE_MODE: "false" },
     },
   ],
 });

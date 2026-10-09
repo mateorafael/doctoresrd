@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { FREE_MODE } from "../utils/freeMode";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import { adminLoginErrorMessage } from "../utils/adminLoginError";
@@ -23,6 +24,7 @@ import { PLAN_AMOUNT_DOP, formatDop } from "../utils/planPricing";
 
 /** Item 20: plan (mensual/anual) label for admin views. */
 function planLabel(d: AdminDoctorRow, t: (k: DictKey) => string): string {
+  if (FREE_MODE) return t("freePlanShort");
   if (!d.plan) return "—";
   const name = d.plan === "yearly" ? t("planYearlyLabel") : t("planMonthlyLabel");
   return `${name} · ${formatDop(d.planAmountDop ?? PLAN_AMOUNT_DOP[d.plan])}`;
