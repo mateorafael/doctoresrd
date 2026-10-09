@@ -8,6 +8,7 @@ import {
   registerDoctorUser,
   validateAdminLogin,
   verifyPassword,
+  doctorSessionVersion,
 } from "../data/authStore";
 import { getDoctor, toSummary } from "../data/fake";
 import { signToken } from "../middleware/auth";
@@ -165,6 +166,7 @@ authRouter.post("/doctor/register", registerLimiter, async (req, res) => {
       sub: profile.id,
       role: "doctor",
       email: profile.email!,
+      sv: doctorSessionVersion(findDoctorCredByEmail(profile.email!)),
     });
     recordDoctorLoginIp(profile.id, getClientIp(req));
     const body: AuthTokenResponse = {
@@ -218,6 +220,7 @@ authRouter.post("/doctor/login", async (req, res) => {
     sub: doc.id,
     role: "doctor",
     email: cred.email,
+    sv: doctorSessionVersion(cred),
   });
   recordDoctorLoginIp(doc.id, getClientIp(req));
   const body: AuthTokenResponse = {

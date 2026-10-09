@@ -150,6 +150,7 @@ function doctorRows(ctx: CollectContext): Row[] {
       id: d.id,
       email: String(cred?.email ?? d.email ?? `${d.id}@sin-correo.invalid`).toLowerCase(),
       passwordHash: cred?.passwordHash ?? "",
+      sessionVersion: cred?.sessionVersion ?? 0,
       name: d.name,
       gender: orNull(d.gender),
       photoUrl: orNull(d.photoUrl),
@@ -433,6 +434,7 @@ function facilityRows(): Row[] {
     kind: f.kind,
     email: f.email.toLowerCase(),
     passwordHash: f.passwordHash,
+    sessionVersion: f.sessionVersion ?? 0,
     name: f.name,
     rnc: orNull(f.rnc),
     address: f.address ?? "",
@@ -617,7 +619,7 @@ export function applySnapshot(db: DbSnapshot): void {
     nextDoctors.push(profile);
 
     if (r.passwordHash) {
-      nextCreds.push({ doctorId: id, email: String(r.email).toLowerCase(), passwordHash: String(r.passwordHash) });
+      nextCreds.push({ doctorId: id, email: String(r.email).toLowerCase(), passwordHash: String(r.passwordHash), sessionVersion: num(r.sessionVersion) ?? 0 });
     }
     if (r.hasSubscriptionRecord) {
       const rec: SubscriptionRecord = {};
@@ -816,6 +818,7 @@ export function applySnapshot(db: DbSnapshot): void {
     kind: f.kind === "laboratory" ? "laboratory" : "pharmacy",
     email: String(f.email).toLowerCase(),
     passwordHash: String(f.passwordHash),
+    sessionVersion: num(f.sessionVersion) ?? 0,
     name: String(f.name),
     rnc: str(f.rnc) ?? null,
     address: String(f.address ?? ""),

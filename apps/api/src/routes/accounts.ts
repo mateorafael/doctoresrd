@@ -44,6 +44,7 @@ import {
   toPatientSelf,
   type FacilityRecord,
   type PatientRecord,
+  facilitySessionVersion,
 } from "../data/accountStore";
 import { hashPassword, verifyPassword } from "../data/authStore";
 import { getAccessLog } from "../data/accessLog";
@@ -170,7 +171,7 @@ function patientAuthBody(p: PatientRecord): AccountAuthResponse {
 }
 
 function facilityAuthBody(f: FacilityRecord): AccountAuthResponse {
-  return { token: signToken({ sub: f.id, role: f.kind, email: f.email }), role: f.kind, facility: toFacilitySelf(f) };
+  return { token: signToken({ sub: f.id, role: f.kind, email: f.email, sv: facilitySessionVersion(f) }), role: f.kind, facility: toFacilitySelf(f) };
 }
 
 /* ------------------------------------------------------------------ */

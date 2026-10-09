@@ -11,6 +11,7 @@ import { deleteSubscriptionRecord } from "./billingStore";
 import { setPaymentGraceUntil } from "./planGrace";
 import type { DoctorProfile } from "@doctoresrd/shared";
 import { seedDemoInMemory, useFakeData } from "../config/dataMode";
+import { setSessionCheck } from "../middleware/auth";
 
 const BCRYPT_ROUNDS = 10;
 /** Demo password for seeded fake doctors — documented in README. */
@@ -24,6 +25,8 @@ export type DoctorCredential = {
   doctorId: string;
   email: string;
   passwordHash: string;
+  /** Bumped by a password reset: older login tokens are rejected. */
+  sessionVersion?: number;
 };
 
 export type AdminCredential = {
@@ -270,6 +273,7 @@ export async function consumePasswordReset(rawToken: string, newPassword: string
     throw Object.assign(new Error("Invalid or expired reset token"), { code: "INVALID_RESET_TOKEN" });
   }
   cred.passwordHash = await hashPassword(newPassword);
+  cred.sessionVersion = doctorSessionVersion(cred) + 1;
   for (let i = passwordResetTokens.length - 1; i >= 0; i--) {
     if (passwordResetTokens[i].doctorId === entry.doctorId) passwordResetTokens.splice(i, 1);
   }
@@ -311,3 +315,14 @@ export function deleteDoctorAccount(doctorId: string): void {
   deleteSubscriptionRecord(doctorId);
   setPaymentGraceUntil(doctorId, null);
 }
+
+/** Doctor tokens carry this; a password reset bumps it so older tokens stop working. */
+export function doctorSessionVersion(cred: Pick<DoctorCredential, "sessionVersion"> | undefined): number {
+  return cred?.sessionVersion ?? 0;
+}
+
+setSessionCheck("doctor", (sub, sv) => {
+  const cred = doctorCredentials.find((c) => c.doctorId === sub);
+  if (!cred) return true; // unknown / seeded ids are handled by each route
+  return sv >= doctorSessionVersion(cred);
+});

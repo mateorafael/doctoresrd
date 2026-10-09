@@ -6,6 +6,7 @@ import path from "path";
 import { getAllowedCorsOrigins } from "./config/origins";
 import { trustProxyHops } from "./config/security";
 import { adminRouter } from "./routes/admin";
+import { passwordForgotRouter } from "./routes/passwordForgot";
 import { authRouter } from "./routes/auth";
 import { accountAuthRouter, facilitiesRouter, patientsRouter } from "./routes/accounts";
 import { patientLookupRouter } from "./routes/patientLookup";
@@ -181,6 +182,8 @@ export function createApp(): Express {
   });
 
   app.use("/auth", authRouter);
+  // Self-service "Olvidé mi contraseña" (all account types).
+  app.use("/auth", passwordForgotRouter);
   // EMR phase 1: patient / pharmacy / laboratory accounts + Buscar Paciente.
   app.use("/auth", accountAuthRouter);
   app.use("/patients", patientLookupRouter);
