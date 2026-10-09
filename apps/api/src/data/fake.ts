@@ -578,6 +578,8 @@ export function toSummary(d: DoctorProfile, preferredLocationId?: string): Docto
  */
 type ListingInput = {
   id?: string;
+  /** Admin "oculto" flag: never public, whatever the plan / verification. */
+  hidden?: boolean;
   subscriptionStatus: string;
   active?: boolean;
   verificationStatus?: string;
@@ -590,6 +592,7 @@ export function isPubliclyListed(d: ListingInput): boolean {
 
 /** isPubliclyListed at a given instant (single-arg version above is safe for .filter). */
 export function isPubliclyListedAt(d: ListingInput, now: Date): boolean {
+  if (d.hidden) return false;
   // Free plan (services/freeMode.ts): everyone has a plan; public once an admin
   // approved the exequátur (and it hasn't lapsed).
   if (isFreeMode()) return isVerificationCurrent(d, now);

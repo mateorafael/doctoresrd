@@ -59,6 +59,7 @@ describe("persistence mapping", () => {
     logPaymentEvent({ doctorId: null, type: "webhook.unknown" });
     markStripeKeyProcessed("evt_1");
     recordDoctorLoginIp("doc-1", "203.0.113.5");
+    doctors.find((d) => d.id === "doc-3")!.hidden = true; // admin "oculto"
 
     const before = collectAll();
     const doctorsBefore = JSON.parse(JSON.stringify(doctors));
@@ -77,6 +78,8 @@ describe("persistence mapping", () => {
     assert.deepEqual(doctors[0]!.locations, doctorsBefore[0].locations);
     assert.deepEqual(doctors[0]!.education, doctorsBefore[0].education);
     assert.deepEqual(getSubscriptionRecord("doc-2"), subBefore);
+    assert.equal(doctors.find((d) => d.id === "doc-3")!.hidden, true);
+    assert.equal(before.doctor!.find((r) => r.id === "doc-3")!.hiddenFromPublic, true);
     assert.ok(doctorCredentials.some((c) => c.doctorId === "doc-1"));
     assert.ok(reviews.some((r) => r.id === "rev-9" && r.status === "pending"));
     assert.ok(bookings.some((b) => b.id === "book-2"));

@@ -173,3 +173,31 @@ describe("pharmacies / laboratories (free)", () => {
     });
   }
 });
+
+describe('admin "oculto" flag', () => {
+  it("hides a verified doctor from search / profile / booking; admin can show them again", async () => {
+    const admin = signToken({ sub: "admin", role: "admin", email: "admin" });
+    const { doc, token } = await newDoctor();
+    adminResolveVerification(doc.id, "approve");
+    assert.equal((await call(`/doctors/${doc.id}`)).status, 200);
+
+    const hide = await call(`/admin/doctors/${doc.id}`, { method: "PATCH", token: admin, json: { hidden: true } });
+    assert.equal(hide.status, 200, JSON.stringify(hide.body));
+    assert.equal(hide.body.hidden, true);
+    assert.equal(hide.body.publiclyVisible, false);
+    assert.equal((await call(`/doctors/${doc.id}`)).status, 404);
+    assert.ok(!(await call("/doctors")).body.some((d: { id: string }) => d.id === doc.id));
+    assert.equal((await call("/billing/status", { token })).body.publiclyVisible, false);
+    // Paid mode too: an active plan doesn't override the flag.
+    process.env.FREE_MODE = "0";
+    getDoctor(doc.id)!.subscriptionStatus = "active";
+    assert.equal(isPubliclyListed(getDoctor(doc.id)!), false);
+    process.env.FREE_MODE = "1";
+
+    const forbidden = await call(`/admin/doctors/${doc.id}`, { method: "PATCH", token, json: { hidden: false } });
+    assert.ok([401, 403].includes(forbidden.status), "only admins");
+    const show = await call(`/admin/doctors/${doc.id}`, { method: "PATCH", token: admin, json: { hidden: false } });
+    assert.equal(show.body.hidden, false);
+    assert.equal((await call(`/doctors/${doc.id}`)).status, 200);
+  });
+});

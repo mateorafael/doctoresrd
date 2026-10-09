@@ -89,7 +89,7 @@ function sortDoctorsForAdmin<T extends { verificationStatus: string; name: strin
 
 /** Doctor summary + plan info (plan, status, renewal date) for admin views (item 20). */
 function adminDoctorRow(d: Parameters<typeof toSummary>[0]) {
-  return { ...toSummary(d), ...getAdminPlanInfo(d.id) };
+  return { ...toSummary(d), ...getAdminPlanInfo(d.id), hidden: Boolean((d as { hidden?: boolean }).hidden) };
 }
 
 /** List ALL doctor users (pending verification first). */
@@ -120,6 +120,14 @@ adminRouter.patch("/doctors/:id", (req, res) => {
         `Admin ${req.body.active ? "activó" : "desactivó"} a ${doc.name}`,
         doc.id,
         { action: "set_active", active: req.body.active }
+      );
+    }
+    if (typeof req.body?.hidden === "boolean") {
+      doc.hidden = req.body.hidden;
+      adminAction(
+        `Admin ${req.body.hidden ? "ocultó del público" : "volvió a mostrar al público"} a ${doc.name}`,
+        doc.id,
+        { action: "set_hidden", hidden: req.body.hidden }
       );
     }
     if (typeof req.body?.email === "string") {
