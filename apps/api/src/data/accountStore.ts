@@ -68,6 +68,9 @@ export type PatientRecord = {
   claimedAt?: string | null;
   /** Bumped on recovery; patient tokens carry it (`sv`) and older ones are rejected. */
   sessionVersion?: number;
+  /** LEGAL_VERSION accepted (Términos + Privacidad) and when. */
+  termsVersion?: string | null;
+  termsAcceptedAt?: string | null;
   /** Current single-use claim / recovery code, if any. */
   recoveryCode?: RecoveryCodeState | null;
 };
@@ -104,6 +107,9 @@ export type FacilityRecord = {
   createdAt: string;
   /** Bumped by a password reset: older login tokens are rejected. */
   sessionVersion?: number;
+  /** LEGAL_VERSION accepted (Términos + Privacidad) and when. */
+  termsVersion?: string | null;
+  termsAcceptedAt?: string | null;
 };
 
 export type AccountResetToken = {

@@ -1,3 +1,4 @@
+import { checkTermsAccepted, stampTerms } from "../services/terms";
 import { Router } from "express";
 import type { AuthTokenResponse } from "@doctoresrd/shared";
 import { checkPasswordPolicy } from "@doctoresrd/shared";
@@ -155,6 +156,7 @@ authRouter.post("/doctor/register", registerLimiter, async (req, res) => {
     res.status(400).json({ error: policy.message, code: "WEAK_PASSWORD", reason: policy.code });
     return;
   }
+  if (!checkTermsAccepted(req.body, res)) return;
 
   try {
     const profile = await registerDoctorUser({
@@ -162,6 +164,7 @@ authRouter.post("/doctor/register", registerLimiter, async (req, res) => {
       password: String(password),
       name: String(name),
     });
+    stampTerms(findDoctorCredByEmail(profile.email!));
     const token = signToken({
       sub: profile.id,
       role: "doctor",

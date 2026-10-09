@@ -27,6 +27,9 @@ export type DoctorCredential = {
   passwordHash: string;
   /** Bumped by a password reset: older login tokens are rejected. */
   sessionVersion?: number;
+  /** LEGAL_VERSION accepted (Términos + Privacidad) and when. */
+  termsVersion?: string | null;
+  termsAcceptedAt?: string | null;
 };
 
 export type AdminCredential = {

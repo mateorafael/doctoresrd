@@ -10,6 +10,7 @@
  *  - the same code recovers a claimed account (new email/password, old sessions revoked);
  *  - code attempts are locked out per cédula and per IP.
  */
+import { LEGAL_VERSION } from "@doctoresrd/shared";
 import assert from "node:assert/strict";
 import type { Server } from "node:http";
 import { after, before, beforeEach, describe, it } from "node:test";
@@ -328,7 +329,7 @@ describe("patient sign-up with an existing cédula (claim)", () => {
     assert.equal(note.status, 201, JSON.stringify(note.body));
 
     const signup = await call("/auth/patient/register", {
-      json: { email: "maria@example.com", password: PW, name: "Otra Persona", cedula: CED_FMT },
+      json: { acceptTerms: true, email: "maria@example.com", password: PW, name: "Otra Persona", cedula: CED_FMT },
     });
     assert.equal(signup.status, 409);
     const err = signup.body.error;
@@ -337,12 +338,17 @@ describe("patient sign-up with an existing cédula (claim)", () => {
     assert.deepEqual(Object.keys(signup.body).sort(), ["code", "error", "requestId"], "no extra fields");
     assert.deepEqual(Object.keys(err).sort(), ["code", "message", "requestId"], "nothing else (claimed? by whom?) is revealed");
 
-    const noCode = await call("/auth/patient/claim", { json: { cedula: CED, code: "", email: "maria@example.com", password: PW } });
+    const noCode = await call("/auth/patient/claim", { json: { acceptTerms: true, cedula: CED, code: "", email: "maria@example.com", password: PW } });
     assert.equal(noCode.status, 400);
     assert.equal(noCode.body.code, "INVALID_CLAIM_CODE");
 
     const code = await newCode(id, doc);
-    const claim = await call("/auth/patient/claim", { json: { cedula: CED_FMT, code: code.toLowerCase(), email: "Maria@Example.com", password: PW } });
+    // The claim creates the login: the terms checkbox is required here (the doctor never accepts for the patient).
+    assert.equal(getPatient(id)!.termsVersion ?? null, null, "a doctor-created profile has no acceptance");
+    const noTerms = await call("/auth/patient/claim", { json: { cedula: CED_FMT, code: code.toLowerCase(), email: "Maria@Example.com", password: PW } });
+    assert.equal(noTerms.status, 400);
+    assert.equal(noTerms.body.code, "TERMS_REQUIRED");
+    const claim = await call("/auth/patient/claim", { json: { acceptTerms: true, cedula: CED_FMT, code: code.toLowerCase(), email: "Maria@Example.com", password: PW } });
     assert.equal(claim.status, 201, JSON.stringify(claim.body));
     assert.equal(claim.body.purpose, "claim");
     assert.equal(claim.body.patient.id, id);
@@ -351,6 +357,8 @@ describe("patient sign-up with an existing cédula (claim)", () => {
     assert.equal(p.email, "maria@example.com");
     assert.ok(p.claimedAt);
     assert.equal(p.recoveryCode, null, "single use");
+    assert.equal(p.termsVersion, LEGAL_VERSION);
+    assert.ok(p.termsAcceptedAt);
     assert.ok(accessLog.all().some((x) => x.action === "patient.claim" && x.actorType === "patient" && x.actorId === id));
 
     const mine = await call("/patients/me/record", { token: claim.body.token });
@@ -360,7 +368,7 @@ describe("patient sign-up with an existing cédula (claim)", () => {
     const login = await call("/auth/patient/login", { json: { email: "maria@example.com", password: PW } });
     assert.equal(login.status, 200);
 
-    const reuse = await call("/auth/patient/claim", { json: { cedula: CED, code, email: "x@example.com", password: PW } });
+    const reuse = await call("/auth/patient/claim", { json: { acceptTerms: true, cedula: CED, code, email: "x@example.com", password: PW } });
     assert.equal(reuse.status, 400, "the code can't be used twice");
     const rec = await call(`/patients/${id}/record`, { token: doc });
     assert.equal(rec.body.patient.claimed, true);
@@ -370,10 +378,10 @@ describe("patient sign-up with an existing cédula (claim)", () => {
     const doc = doctorToken();
     const id = (await createProfile(doc)).body.id;
     const code = await newCode(id, doc);
-    const r = await call("/auth/patient/claim", { json: { cedula: CED, code, email: "paciente@example.com", password: PW } });
+    const r = await call("/auth/patient/claim", { json: { acceptTerms: true, cedula: CED, code, email: "paciente@example.com", password: PW } });
     assert.equal(r.status, 409);
     assert.equal(r.body.code, "EMAIL_TAKEN");
-    const ok = await call("/auth/patient/claim", { json: { cedula: CED, code, email: "maria2@example.com", password: PW } });
+    const ok = await call("/auth/patient/claim", { json: { acceptTerms: true, cedula: CED, code, email: "maria2@example.com", password: PW } });
     assert.equal(ok.status, 201);
   });
 
@@ -391,11 +399,11 @@ describe("patient sign-up with an existing cédula (claim)", () => {
     const id = (await createProfile(doc)).body.id;
     const code = await newCode(id, doc);
     accessLog.failActions.add("patient.claim");
-    const r = await call("/auth/patient/claim", { json: { cedula: CED, code, email: "maria@example.com", password: PW } });
+    const r = await call("/auth/patient/claim", { json: { acceptTerms: true, cedula: CED, code, email: "maria@example.com", password: PW } });
     assert.equal(r.status, 503);
     assert.equal(getPatient(id)!.email, null);
     accessLog.failActions.clear();
-    const ok = await call("/auth/patient/claim", { json: { cedula: CED, code, email: "maria@example.com", password: PW } });
+    const ok = await call("/auth/patient/claim", { json: { acceptTerms: true, cedula: CED, code, email: "maria@example.com", password: PW } });
     assert.equal(ok.status, 201);
   });
 });
@@ -430,14 +438,14 @@ describe("recovery of a claimed account", () => {
   it("code + new email/password replaces the login, logs it and revokes old sessions", async () => {
     const doc = doctorToken();
     const id = (await createProfile(doc)).body.id;
-    const claim = await call("/auth/patient/claim", { json: { cedula: CED, code: await newCode(id, doc), email: "maria@example.com", password: PW } });
+    const claim = await call("/auth/patient/claim", { json: { acceptTerms: true, cedula: CED, code: await newCode(id, doc), email: "maria@example.com", password: PW } });
     const oldToken = claim.body.token;
     assert.equal((await call("/patients/me", { token: oldToken })).status, 200);
 
     const code = await newCode(id, doc);
     const verify = await call("/auth/patient/claim/verify", { json: { cedula: CED, code } });
     assert.equal(verify.body.purpose, "recovery");
-    const rec = await call("/auth/patient/claim", { json: { cedula: CED, code, email: "maria.nueva@example.com", password: "Otra-clave-2026" } });
+    const rec = await call("/auth/patient/claim", { json: { acceptTerms: true, cedula: CED, code, email: "maria.nueva@example.com", password: "Otra-clave-2026" } });
     assert.equal(rec.status, 200, JSON.stringify(rec.body));
     assert.equal(rec.body.purpose, "recovery");
     assert.ok(accessLog.all().some((x) => x.action === "patient.recover" && x.actorId === id));
@@ -450,13 +458,13 @@ describe("recovery of a claimed account", () => {
 
   it("works for a self-registered patient too (code from their doctor)", async () => {
     const doc = doctorToken();
-    const sign = await call("/auth/patient/register", { json: { email: "pepe@example.com", password: PW, name: "Pepe Pérez", cedula: "40299999999" } });
+    const sign = await call("/auth/patient/register", { json: { acceptTerms: true, email: "pepe@example.com", password: PW, name: "Pepe Pérez", cedula: "40299999999" } });
     assert.equal(sign.status, 201);
     const lk = await call("/patients/lookup", { token: doc, json: { cedula: "40299999999" } });
     assert.equal(lk.status, 200);
     assert.equal(lk.body.claimed, true);
     const code = await newCode(lk.body.id, doc);
-    const r = await call("/auth/patient/claim", { json: { cedula: "402-9999999-9", code, email: "pepe.nuevo@example.com", password: PW } });
+    const r = await call("/auth/patient/claim", { json: { acceptTerms: true, cedula: "402-9999999-9", code, email: "pepe.nuevo@example.com", password: PW } });
     assert.equal(r.status, 200);
     assert.equal((await call("/patients/me", { token: sign.body.token })).status, 401);
   });

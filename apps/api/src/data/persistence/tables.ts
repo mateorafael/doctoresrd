@@ -151,6 +151,8 @@ function doctorRows(ctx: CollectContext): Row[] {
       email: String(cred?.email ?? d.email ?? `${d.id}@sin-correo.invalid`).toLowerCase(),
       passwordHash: cred?.passwordHash ?? "",
       sessionVersion: cred?.sessionVersion ?? 0,
+      termsVersion: cred?.termsVersion ?? null,
+      termsAcceptedAt: isoOrNull(cred?.termsAcceptedAt),
       name: d.name,
       gender: orNull(d.gender),
       photoUrl: orNull(d.photoUrl),
@@ -422,6 +424,8 @@ function patientRows(): Row[] {
     createdByDoctorId: orNull(p.createdByDoctorId),
     claimedAt: isoOrNull(p.claimedAt),
     sessionVersion: p.sessionVersion ?? 0,
+    termsVersion: p.termsVersion ?? null,
+    termsAcceptedAt: isoOrNull(p.termsAcceptedAt),
     recoveryCodeHash: p.recoveryCode?.hash ?? null,
     recoveryCodeExpiresAt: isoOrNull(p.recoveryCode?.expiresAt),
     recoveryCodeCreatedAt: isoOrNull(p.recoveryCode?.createdAt),
@@ -437,6 +441,8 @@ function facilityRows(): Row[] {
     email: f.email.toLowerCase(),
     passwordHash: f.passwordHash,
     sessionVersion: f.sessionVersion ?? 0,
+    termsVersion: f.termsVersion ?? null,
+    termsAcceptedAt: isoOrNull(f.termsAcceptedAt),
     name: f.name,
     rnc: orNull(f.rnc),
     address: f.address ?? "",
@@ -621,7 +627,7 @@ export function applySnapshot(db: DbSnapshot): void {
     nextDoctors.push(profile);
 
     if (r.passwordHash) {
-      nextCreds.push({ doctorId: id, email: String(r.email).toLowerCase(), passwordHash: String(r.passwordHash), sessionVersion: num(r.sessionVersion) ?? 0 });
+      nextCreds.push({ doctorId: id, email: String(r.email).toLowerCase(), passwordHash: String(r.passwordHash), sessionVersion: num(r.sessionVersion) ?? 0, termsVersion: str(r.termsVersion) ?? null, termsAcceptedAt: iso(r.termsAcceptedAt) ?? null });
     }
     if (r.hasSubscriptionRecord) {
       const rec: SubscriptionRecord = {};
@@ -805,6 +811,8 @@ export function applySnapshot(db: DbSnapshot): void {
     createdByDoctorId: str(p.createdByDoctorId) ?? null,
     claimedAt: iso(p.claimedAt) ?? null,
     sessionVersion: num(p.sessionVersion) ?? 0,
+    termsVersion: str(p.termsVersion) ?? null,
+    termsAcceptedAt: iso(p.termsAcceptedAt) ?? null,
     recoveryCode:
       p.recoveryCodeHash && p.recoveryCodeExpiresAt
         ? {
@@ -823,6 +831,8 @@ export function applySnapshot(db: DbSnapshot): void {
     email: String(f.email).toLowerCase(),
     passwordHash: String(f.passwordHash),
     sessionVersion: num(f.sessionVersion) ?? 0,
+    termsVersion: str(f.termsVersion) ?? null,
+    termsAcceptedAt: iso(f.termsAcceptedAt) ?? null,
     name: String(f.name),
     rnc: str(f.rnc) ?? null,
     address: String(f.address ?? ""),

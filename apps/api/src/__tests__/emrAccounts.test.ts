@@ -146,17 +146,17 @@ describe("cédula helpers", () => {
 describe("patient accounts", () => {
   it("sign-up requires email AND a valid cédula; stores it normalized and unique", async () => {
     const base = { email: "nuevo@example.com", password: PASSWORD, name: "Pedro Nuevo" };
-    let r = await call("/auth/patient/register", { json: { ...base }, ip: "192.0.2.1" });
+    let r = await call("/auth/patient/register", { json: { acceptTerms: true, ...base }, ip: "192.0.2.1" });
     assert.equal(r.status, 400);
     assert.equal(r.body.code, "INVALID_CEDULA");
-    r = await call("/auth/patient/register", { json: { ...base, cedula: "123-456" }, ip: "192.0.2.2" });
+    r = await call("/auth/patient/register", { json: { acceptTerms: true, ...base, cedula: "123-456" }, ip: "192.0.2.2" });
     assert.equal(r.body.code, "INVALID_CEDULA");
-    r = await call("/auth/patient/register", { json: { ...base, email: "", cedula: "402-1111111-1" }, ip: "192.0.2.3" });
+    r = await call("/auth/patient/register", { json: { acceptTerms: true, ...base, email: "", cedula: "402-1111111-1" }, ip: "192.0.2.3" });
     assert.equal(r.status, 400);
-    r = await call("/auth/patient/register", { json: { ...base, password: "corta", cedula: "402-1111111-1" }, ip: "192.0.2.4" });
+    r = await call("/auth/patient/register", { json: { acceptTerms: true, ...base, password: "corta", cedula: "402-1111111-1" }, ip: "192.0.2.4" });
     assert.equal(r.body.code, "WEAK_PASSWORD");
 
-    r = await call("/auth/patient/register", { json: { ...base, cedula: "402-1111111-1", birthDate: "1985-01-02" }, ip: "192.0.2.5" });
+    r = await call("/auth/patient/register", { json: { acceptTerms: true, ...base, cedula: "402-1111111-1", birthDate: "1985-01-02" }, ip: "192.0.2.5" });
     assert.equal(r.status, 201, JSON.stringify(r.body));
     assert.equal(r.body.role, "patient");
     assert.equal(r.body.patient.cedula, "402-1111111-1");
@@ -166,10 +166,10 @@ describe("patient accounts", () => {
     assert.equal(stored.cedula, "40211111111");
 
     // Same cédula written differently → taken. Same email → taken.
-    r = await call("/auth/patient/register", { json: { ...base, email: "otro@example.com", cedula: "40211111111" }, ip: "192.0.2.6" });
+    r = await call("/auth/patient/register", { json: { acceptTerms: true, ...base, email: "otro@example.com", cedula: "40211111111" }, ip: "192.0.2.6" });
     assert.equal(r.status, 409);
     assert.equal(r.body.code, "CEDULA_TAKEN");
-    r = await call("/auth/patient/register", { json: { ...base, cedula: "402-2222222-2" }, ip: "192.0.2.7" });
+    r = await call("/auth/patient/register", { json: { acceptTerms: true, ...base, cedula: "402-2222222-2" }, ip: "192.0.2.7" });
     assert.equal(r.body.code, "EMAIL_TAKEN");
   });
 
@@ -215,7 +215,7 @@ describe("patient accounts", () => {
 describe("pharmacy and laboratory accounts", () => {
   it("pharmacy sign-up / login / me (subscription status shown)", async () => {
     let r = await call("/auth/pharmacy/register", {
-      json: { email: "sucursal1@farma.do", password: PASSWORD, name: "Farma Uno — Piantini", address: "Calle 1", phone: "809-555-1000", rnc: "101-12345-6", licenseNumber: "LIC-9" },
+      json: { acceptTerms: true, email: "sucursal1@farma.do", password: PASSWORD, name: "Farma Uno — Piantini", address: "Calle 1", phone: "809-555-1000", rnc: "101-12345-6", licenseNumber: "LIC-9" },
     });
     assert.equal(r.status, 201, JSON.stringify(r.body));
     assert.equal(r.body.role, "pharmacy");
@@ -231,11 +231,11 @@ describe("pharmacy and laboratory accounts", () => {
 
     // Same email may open a lab account (different type), not a 2nd pharmacy.
     r = await call("/auth/pharmacy/register", {
-      json: { email: "sucursal1@farma.do", password: PASSWORD, name: "X", address: "Y", phone: "809-555-1000", rnc: "101123456", licenseNumber: "LIC-9" },
+      json: { acceptTerms: true, email: "sucursal1@farma.do", password: PASSWORD, name: "X", address: "Y", phone: "809-555-1000", rnc: "101123456", licenseNumber: "LIC-9" },
     });
     assert.equal(r.status, 409);
     r = await call("/auth/laboratory/register", {
-      json: { email: "sucursal1@farma.do", password: PASSWORD, name: "Lab", address: "Y", phone: "809-555-1000", rnc: "00112345678", licenseNumber: "LAB-9" },
+      json: { acceptTerms: true, email: "sucursal1@farma.do", password: PASSWORD, name: "Lab", address: "Y", phone: "809-555-1000", rnc: "00112345678", licenseNumber: "LAB-9" },
     });
     assert.equal(r.status, 201);
     assert.equal(r.body.role, "laboratory");

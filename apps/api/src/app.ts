@@ -1,3 +1,4 @@
+import { termsRouter } from "./routes/terms";
 import { patientBookingsRouter } from "./routes/patientBookings";
 import { adminAccessLogRouter, patientAccessLogRouter } from "./routes/accessLogViews";
 import cors from "cors";
@@ -183,6 +184,7 @@ export function createApp(): Express {
     res.json(healthBody());
   });
 
+  app.use("/auth", termsRouter);
   app.use("/auth", authRouter);
   // Self-service "Olvidé mi contraseña" (all account types).
   app.use("/auth", passwordForgotRouter);

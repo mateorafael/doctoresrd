@@ -94,7 +94,7 @@ export async function writePhase(
   const password = `Prueba-${stamp}-1`;
   const name = `Dra. Persistencia ${stamp}`;
 
-  const reg = await api.ok("POST", "/auth/doctor/register", { email, password, name }, DOCTOR_IP);
+  const reg = await api.ok("POST", "/auth/doctor/register", { acceptTerms: true, email, password, name }, DOCTOR_IP);
   const token = String(reg.token);
   const doctorId = String((reg.doctor as Json).id);
   const doc = api.withToken(token);
@@ -167,7 +167,7 @@ export async function writePhase(
 
   // Reviews need a logged-in patient account: register one (unique cédula).
   const cedula = String(Date.now() % 1e11).padStart(11, "9");
-  const patientReg = await api.ok("POST", "/auth/patient/register", {
+  const patientReg = await api.ok("POST", "/auth/patient/register", { acceptTerms: true,
     email: `paciente-${stamp}@example.test`,
     password: `Paciente-${stamp}-Clave`,
     name: "Paciente Prueba",
