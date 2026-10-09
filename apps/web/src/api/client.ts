@@ -430,7 +430,7 @@ export const api = {
   adminUpdateDoctor: (
     token: string,
     doctorId: string,
-    body: { active?: boolean; email?: string }
+    body: { active?: boolean; email?: string; hidden?: boolean }
   ) =>
     request<DoctorSummary>(
       `/admin/doctors/${doctorId}`,

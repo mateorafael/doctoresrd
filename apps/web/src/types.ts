@@ -313,6 +313,8 @@ export type CreateScheduleBlockResult = {
 
 /** Admin doctor row: summary + plan info (item 20). */
 export type AdminDoctorRow = DoctorSummary & {
+  /** Admin "oculto": hidden from the public even when verified. */
+  hidden?: boolean;
   plan?: PlanInterval | null;
   planAmountDop?: number | null;
   subscriptionRenewsAt?: string | null;

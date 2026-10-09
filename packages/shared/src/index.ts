@@ -178,6 +178,8 @@ export const BOOST_DURATION_MS = BOOST_DURATION_HOURS * 60 * 60 * 1000;
 export const BOOST_STRIPE_LOOKUP_KEY = "boost_3d_dop_500";
 
 export type DoctorProfile = DoctorSummary & {
+  /** Admin "oculto": hidden from the public (search, profile, booking); can still log in. */
+  hidden?: boolean;
   bio?: string;
   /** Formación: ordered entries (institution + title + optional years). */
   education: EducationEntry[];

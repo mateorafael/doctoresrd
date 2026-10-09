@@ -83,6 +83,8 @@ model Doctor {
   subspecialty                  Subspecialty? @relation(fields: [subspecialtyId], references: [id])
   languages                     String[]      @default([])
   active                        Boolean       @default(true)
+  /// Admin "oculto": hidden from the public (search, profile, booking, reviews); can still log in
+  hiddenFromPublic              Boolean       @default(false)
   stripeCustomerId              String?       @unique
   stripeSubscriptionId          String?       @unique
   boostEnabled                  Boolean       @default(false)

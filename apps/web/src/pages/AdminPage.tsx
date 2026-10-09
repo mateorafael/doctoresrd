@@ -247,6 +247,23 @@ export function AdminPage() {
     }
   }
 
+  /** Admin "oculto": hide the doctor from the public (search, profile, booking) or show again. */
+  async function setHidden(hidden: boolean) {
+    if (!token || !selected) return;
+    setDetailBusy(true);
+    setActionErr(null);
+    setMsg(null);
+    try {
+      await api.adminUpdateDoctor(token, selected.id, { hidden });
+      setMsg(t(hidden ? "adminHiddenOn" : "adminHiddenOff"));
+      await load(token);
+    } catch (err) {
+      setActionErr(err instanceof ApiError ? err.message : t("errorGeneric"));
+    } finally {
+      setDetailBusy(false);
+    }
+  }
+
   async function saveEmail(e: FormEvent) {
     e.preventDefault();
     if (!token || !selected) return;
@@ -372,6 +389,9 @@ export function AdminPage() {
             <span className={selected.publiclyVisible ? "badge" : "badge badge-inactive"}>
               {selected.publiclyVisible ? t("adminPublic") : t("adminInactive")}
             </span>
+            {selected.hidden ? (
+              <span className="badge badge-inactive" data-testid="admin-hidden-badge">{` ${t("adminHidden")}`}</span>
+            ) : null}
           </p>
           <div
             className="row-actions"
@@ -399,6 +419,14 @@ export function AdminPage() {
                 {t("reject")}
               </button>
             )}
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={detailBusy}
+              onClick={() => void setHidden(!selected.hidden)}
+            >
+              {selected.hidden ? t("adminUnhide") : t("adminHide")}
+            </button>
             <Link className="btn btn-secondary" to={`/doctors/${selected.id}`}>
               {t("viewPublicProfile")}
             </Link>
