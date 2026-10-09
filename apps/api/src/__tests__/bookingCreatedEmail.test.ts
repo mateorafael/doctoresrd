@@ -85,6 +85,10 @@ describe("booking created emails", () => {
     assert.match(m.subject, /^Nueva cita: Ana/);
     assert.match(m.text, /Teléfono: 809-555-0101/);
     assert.match(m.text, /\/doctor/);
+    // QA copy review: same greeting and same name for the doctor area as the web UI ("Portal médico").
+    assert.match(m.text, /^Hola, Dra\. María:/);
+    assert.match(m.text, /portal médico/);
+    assert.doesNotMatch(m.text, /área de doctor/);
   });
 
   it("sends to the patient and to the doctor", async () => {

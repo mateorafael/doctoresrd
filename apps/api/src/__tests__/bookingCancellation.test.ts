@@ -268,7 +268,7 @@ describe("doctor cancels a booking", () => {
     const date = formatAppointmentDateEs(b.start);
     const time = formatAppointmentTimeEs(b.start);
     assert.match(time, /^11:(00|30) a\. m\.$/);
-    assert.ok(body.text.includes("Hola Pedro Paciente"));
+    assert.ok(body.text.includes("Hola, Pedro Paciente:"), "vocative comma, same greeting as the other emails (QA copy review)");
     assert.ok(body.text.includes(`Fecha: ${date}`));
     assert.ok(body.text.includes(`Hora: ${time} (hora de República Dominicana)`));
     assert.ok(body.text.includes("Lugar: Clínica del Corazón, Av. Winston Churchill 1099, Santo Domingo"));

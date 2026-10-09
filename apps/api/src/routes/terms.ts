@@ -26,7 +26,7 @@ function holderFor(req: Request): { holder: TermsHolder | undefined; ok: boolean
 termsRouter.get("/terms", (req, res) => {
   const h = holderFor(req);
   if (!h.ok) {
-    res.status(h.status ?? 401).json({ error: "No autorizado", code: h.status === 403 ? "FORBIDDEN" : "UNAUTHORIZED" });
+    res.status(h.status ?? 401).json({ error: "Tu sesión expiró o no es válida. Inicia sesión de nuevo.", code: h.status === 403 ? "FORBIDDEN" : "UNAUTHORIZED" });
     return;
   }
   if (!h.holder) {
@@ -45,7 +45,7 @@ termsRouter.get("/terms", (req, res) => {
 termsRouter.post("/terms/accept", (req, res) => {
   const h = holderFor(req);
   if (!h.ok) {
-    res.status(h.status ?? 401).json({ error: "No autorizado", code: h.status === 403 ? "FORBIDDEN" : "UNAUTHORIZED" });
+    res.status(h.status ?? 401).json({ error: "Tu sesión expiró o no es válida. Inicia sesión de nuevo.", code: h.status === 403 ? "FORBIDDEN" : "UNAUTHORIZED" });
     return;
   }
   if (!h.holder) {

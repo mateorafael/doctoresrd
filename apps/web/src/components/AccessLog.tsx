@@ -26,7 +26,7 @@ export const ACCESS_ACTION_LABELS: Record<AccessLogAction, { es: string; en: str
   "patient.tag_add": { es: "Agregó una etiqueta", en: "Added a tag" },
   "patient.tag_remove": { es: "Quitó una etiqueta", en: "Removed a tag" },
   "patient.create": { es: "Creó el perfil", en: "Created the profile" },
-  "patient.recovery_code": { es: "Generó un código de acceso", en: "Generated an access code" },
+  "patient.recovery_code": { es: "Generó un código de recuperación", en: "Generated a recovery code" },
   "patient.claim": { es: "Reclamó el perfil", en: "Claimed the profile" },
   "patient.recover": { es: "Recuperó el acceso", en: "Recovered access" },
   "facility.verify": { es: "Verificó un establecimiento", en: "Verified a facility" },

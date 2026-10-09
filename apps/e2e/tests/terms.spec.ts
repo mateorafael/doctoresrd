@@ -7,7 +7,7 @@ import { expect, test } from "../support/fixtures";
 test("footer links /terminos; the page names the operator", async ({ page }) => {
   await page.goto("/");
   const footer = page.locator("footer");
-  await expect(footer.getByRole("link", { name: "Política de Privacidad" })).toBeVisible();
+  await expect(footer.getByRole("link", { name: "Política de privacidad" })).toBeVisible();
   await footer.getByRole("link", { name: "Términos de uso" }).click();
   await expect(page).toHaveURL(/\/terminos$/);
   await expect(page.getByRole("heading", { level: 1, name: "Términos de uso" })).toBeVisible();

@@ -87,7 +87,7 @@ export function TermsPage() {
             Cada cuenta es personal (en farmacias y laboratorios, una por sucursal). Eres responsable
             de mantener tu contraseña en secreto y de toda actividad hecha con tu cuenta. Avísanos
             de inmediato a <Mail /> si sospechas un uso no autorizado; puedes cambiar tu contraseña
-            con «Olvidé mi contraseña».
+            con «¿Olvidaste tu contraseña?».
           </li>
           <li>
             Solo puedes registrarte con tu propia cédula. Reclamar o recuperar el perfil de otra
@@ -173,7 +173,7 @@ export function TermsPage() {
           <li>
             Las reservas se confirman por correo. Cada médico fija su agenda, sus horarios y sus
             condiciones; DoctoresRD no garantiza que la cita se realice. Para cancelar, usa «Mis
-            citas» o el enlace del correo, según las reglas disponibles.
+            citas» (si reservaste con tu sesión de paciente iniciada) o avisa al consultorio.
           </li>
           <li>
             Las reseñas deben reflejar una experiencia real con el médico. Pueden ser revisadas por
@@ -200,7 +200,7 @@ export function TermsPage() {
       <section className="card privacy-section">
         <h2>8. Contenido y propiedad intelectual</h2>
         <p>
-          El software, el diseño y la marca DoctoresRD pertenecen a {LEGAL_OPERATOR_NAME}. Los
+          El software, el diseño y la marca DoctoresRD pertenecen a {LEGAL_OPERATOR_NAME} Los
           médicos conservan los derechos sobre su perfil, fotos y textos, y nos autorizan a
           publicarlos en el directorio mientras su cuenta esté activa. El contenido clínico se trata
           según la <Link to="/privacidad">Política de privacidad</Link>.

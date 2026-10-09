@@ -11,7 +11,7 @@ import {
 import { clearAccountSession, getAccountRole, getSessionRole, navItemsFor, subscribeSession } from "../auth/accountSession";
 
 export function Layout() {
-  const { t, toggleLang, lang } = useI18n();
+  const { t, toggleLang } = useI18n();
   // EMR phase 1: menus depend on who is logged in (doctor / patient / pharmacy / lab).
   const [role, setRole] = useState(() => getSessionRole());
   // Phones: the nav collapses behind a menu button (see .nav-toggle in index.css).
@@ -72,7 +72,7 @@ export function Layout() {
             <nav
               id="site-nav"
               className={`nav site-nav${menuOpen ? " is-open" : ""}`}
-              aria-label="Main"
+              aria-label={t("navMainLabel")}
             >
               {navItemsFor(role).map((item) => (
                 <NavLink
@@ -89,7 +89,7 @@ export function Layout() {
               type="button"
               className="lang-toggle"
               onClick={toggleLang}
-              aria-label={lang === "es" ? "Switch to English" : "Cambiar a español"}
+              aria-label={t("langToggleLabel")}
             >
               {t("langToggle")}
             </button>

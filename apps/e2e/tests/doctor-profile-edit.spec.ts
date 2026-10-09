@@ -49,7 +49,7 @@ test("edita formación, enlace web, idiomas y agrega consultorio con mapa (geoco
   await expect(form.getByRole("button", { name: "Quitar Alemán" })).toBeVisible();
 
   await form.getByRole("button", { name: "Guardar perfil" }).click();
-  await expect(form.getByText("Perfil actualizado")).toBeVisible();
+  await expect(form.getByText("Perfil guardado")).toBeVisible();
 
   // --- Consultorio: name + address → mocked geocode places the pin; a click moves it. ---
   const editor = page.locator(".locations-editor");

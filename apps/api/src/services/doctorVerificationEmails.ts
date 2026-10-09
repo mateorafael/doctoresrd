@@ -54,13 +54,13 @@ export function buildDoctorVerificationEmail(input: {
     `Hola, ${input.name}:`,
     `No pudimos verificar tu exequátur${exq} en DoctoresRD.`,
     `Motivo: ${reason}`,
-    "Revisa tus datos en tu área de doctor (número de exequátur y nombre tal como aparecen en el registro) y vuelve a enviarlos para revisión.",
+    "Revisa tus datos en tu portal médico (número de exequátur y nombre tal como aparecen en el registro) y vuelve a enviarlos para revisión.",
   ];
   return {
     to: input.to,
     subject: "No pudimos verificar tu exequátur en DoctoresRD",
-    text: [...lines, "", `Área de doctor: ${url}`, "", "DoctoresRD"].join("\n"),
-    html: html(lines, { label: "Ir a mi área de doctor", url }),
+    text: [...lines, "", `Portal médico: ${url}`, "", "DoctoresRD"].join("\n"),
+    html: html(lines, { label: "Ir a mi portal médico", url }),
     tag: "doctor_rejected",
   };
 }

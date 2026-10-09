@@ -6,7 +6,8 @@
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { useEffect, useMemo, useRef } from "react";
-import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import { MapContainer, Marker, TileLayer, ZoomControl, useMap, useMapEvents } from "react-leaflet";
+import { useI18n } from "../i18n/context";
 import {
   DR_DEFAULT_VIEW,
   PIN_ZOOM,
@@ -69,6 +70,7 @@ function MapBehavior({ pin, focusKey, onPinChange }: Pick<LocationMapProps, "pin
 }
 
 export default function LocationMap({ pin, focusKey, onPinChange, ariaLabel, pinTitle }: LocationMapProps) {
+  const { t } = useI18n();
   const handlers = useMemo(() => pinMarkerHandlers(onPinChange), [onPinChange]);
   const center: [number, number] = pin ? [pin.lat, pin.lng] : [DR_DEFAULT_VIEW.center.lat, DR_DEFAULT_VIEW.center.lng];
   return (
@@ -77,8 +79,12 @@ export default function LocationMap({ pin, focusKey, onPinChange, ariaLabel, pin
         center={center}
         zoom={pin ? PIN_ZOOM - 1 : DR_DEFAULT_VIEW.zoom}
         scrollWheelZoom={false}
+        zoomControl={false}
         style={{ height: "100%", width: "100%" }}
       >
+        {/* Spanish control titles instead of Leaflet's English "Zoom in/out" (QA copy review). */}
+        <ZoomControl position="topleft" zoomInTitle={t("mapZoomIn")} zoomOutTitle={t("mapZoomOut")} />
+        <AttributionPrefix />
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>'
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -99,4 +105,13 @@ export default function LocationMap({ pin, focusKey, onPinChange, ariaLabel, pin
       </MapContainer>
     </div>
   );
+}
+
+/** Leaflet's default attribution prefix has an English tooltip; keep a plain link instead. */
+function AttributionPrefix() {
+  const map = useMap();
+  useEffect(() => {
+    map.attributionControl?.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noreferrer">Leaflet</a>');
+  }, [map]);
+  return null;
 }
