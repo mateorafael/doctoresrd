@@ -15,6 +15,7 @@ import type { DictKey } from "../i18n/dict";
 import { formatDrDate, formatDrDateTime } from "../utils/drTime";
 import { DGII_RNC_LOOKUP_URL, type AdminFacilityRow } from "../utils/emr";
 import { StatusMessage } from "./StatusMessage";
+import { AdminResetResult, sendAdminAccountReset, type AdminResetOutcome } from "./AdminAccountResetPanel";
 
 const STATUS_LABEL: Record<string, DictKey> = {
   pending: "licenseVerificationPending",
@@ -49,10 +50,12 @@ type ListProps = {
   /** `until` = "YYYY-MM-DD" (valid through the end of that day, DR time). */
   onApprove: (row: AdminFacilityRow, until: string) => void;
   onReject: (row: AdminFacilityRow, note: string) => void;
+  /** Optional: email the facility a password reset link. */
+  onSendReset?: (row: AdminFacilityRow) => void;
 };
 
 /** Presentational list (also rendered in tests). */
-export function AdminFacilitiesList({ rows, busyId, onApprove, onReject }: ListProps) {
+export function AdminFacilitiesList({ rows, busyId, onApprove, onReject, onSendReset }: ListProps) {
   const { t, lang } = useI18n();
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -162,6 +165,11 @@ export function AdminFacilitiesList({ rows, busyId, onApprove, onReject }: ListP
                   {t(f.verificationStatus === "verified" ? "adminRevoke" : "adminReject")}
                 </button>
               )}
+              {onSendReset && (
+                <button type="button" className="btn btn-secondary btn-small" disabled={busy} onClick={() => onSendReset(f)}>
+                  {t("adminFacilitySendReset")}
+                </button>
+              )}
               {!f.canApprove && <span className="small muted">{t("adminMissingDocs")}</span>}
               {approving === f.id && (
                 <form
@@ -222,6 +230,16 @@ export function AdminFacilitiesPanel({ token, onAuthError }: { token: string; on
   const [rows, setRows] = useState<AdminFacilityRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [resetOutcome, setResetOutcome] = useState<{ name: string; outcome: AdminResetOutcome } | null>(null);
+
+  async function sendReset(row: AdminFacilityRow) {
+    setBusyId(row.id);
+    setResetOutcome(null);
+    const r = await sendAdminAccountReset(token, row.kind, row.email, t("adminAccountNotFound"), t("errorGeneric"));
+    setBusyId(null);
+    if (r === "auth") return onAuthError();
+    setResetOutcome({ name: row.name, outcome: r });
+  }
 
   const load = useCallback(async () => {
     setError(null);
@@ -271,6 +289,14 @@ export function AdminFacilitiesPanel({ token, onAuthError }: { token: string; on
         ))}
       </div>
       {error && <StatusMessage kind="error">{error}</StatusMessage>}
+      {resetOutcome && (
+        <div data-testid="facility-reset-result">
+          <p className="small">
+            <strong>{resetOutcome.name}</strong>
+          </p>
+          <AdminResetResult outcome={resetOutcome.outcome} />
+        </div>
+      )}
       {!rows && !error && <StatusMessage kind="loading">{t("loading")}</StatusMessage>}
       {rows && (
         <AdminFacilitiesList
@@ -278,6 +304,7 @@ export function AdminFacilitiesPanel({ token, onAuthError }: { token: string; on
           busyId={busyId}
           onApprove={(r, until) => void decide(r, "approve", { licenseVerifiedUntil: until })}
           onReject={(r, note) => void decide(r, "reject", { note })}
+          onSendReset={(r) => void sendReset(r)}
         />
       )}
     </section>

@@ -115,6 +115,18 @@ export const emrApi = {
   accountPasswordReset: (role: "patient" | FacilityKind, token: string, password: string) =>
     request<{ ok: true }>(`/auth/${role}/password-reset`, post({ token, password })),
 
+  /** "Olvidé mi contraseña": always the same generic answer (no account enumeration). */
+  requestPasswordReset: (accountType: "patient" | "doctor" | FacilityKind, email: string) =>
+    request<{ ok: true; message: string }>("/auth/password-forgot", post({ accountType, email })),
+
+  /** Admin: email a reset link to a patient / pharmacy / laboratory account. */
+  adminAccountPasswordReset: (token: string, accountType: "patient" | FacilityKind, email: string) =>
+    request<{ ok: boolean; emailed?: boolean; emailTo?: string; reason?: string; resetUrl?: string; expiresAt?: string }>(
+      "/admin/accounts/password-reset",
+      post({ accountType, email }),
+      token
+    ),
+
   patientMe: (token: string) => request<PatientSelf>("/patients/me", {}, token),
   patientUpdate: (token: string, body: { phone: string | null }) =>
     request<PatientSelf>("/patients/me", { method: "PATCH", body: JSON.stringify(body) }, token),

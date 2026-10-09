@@ -11,6 +11,7 @@ import {
 } from "../auth/doctorSession";
 import { ReportProblemButton } from "../components/ReportProblem";
 import { StatusMessage } from "../components/StatusMessage";
+import { ForgotPasswordForm } from "../components/ForgotPasswordForm";
 import { PrivacyConsentNote } from "../components/PrivacyConsentNote";
 import { ScheduleWeekGrid } from "../components/ScheduleWeekGrid";
 import { ScheduleBlocksPanel } from "../components/ScheduleBlocksPanel";
@@ -99,6 +100,7 @@ export function DoctorAreaPage() {
   );
 
   const [mode, setMode] = useState<"login" | "register">("login");
+  const [forgot, setForgot] = useState(false);
   // Demo credentials are only pre-filled in local dev builds, never in production.
   const [email, setEmail] = useState(import.meta.env.DEV ? "maria.fernandez@example.com" : "");
   const [password, setPassword] = useState(import.meta.env.DEV ? "password123" : "");
@@ -819,6 +821,15 @@ export function DoctorAreaPage() {
     );
   }
 
+  if ((!token || !doctor) && forgot) {
+    return (
+      <div className="page">
+        <h1>{t("doctorLogin")}</h1>
+        <ForgotPasswordForm accountType="doctor" initialEmail={email.includes("@") ? email : ""} onBack={() => setForgot(false)} />
+      </div>
+    );
+  }
+
   if (!token || !doctor) {
     return (
       <div className="page">
@@ -888,6 +899,18 @@ export function DoctorAreaPage() {
           >
             {mode === "login" ? t("needAccount") : t("haveAccount")}
           </button>
+          {mode === "login" && (
+            <button
+              type="button"
+              className="link-button small"
+              onClick={() => {
+                setLoginError(null);
+                setForgot(true);
+              }}
+            >
+              {t("forgotLink")}
+            </button>
+          )}
           {import.meta.env.DEV && <p className="muted small">{t("demoHint")}</p>}
         </form>
       </div>

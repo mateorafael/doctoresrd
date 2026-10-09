@@ -30,7 +30,7 @@ import { seedDemoInMemory } from "../config/dataMode";
 import { nextId } from "./fake";
 import { DEMO_DOCTOR_PASSWORD, constantTimeEqual, hashPassword, hashResetToken } from "./authStore";
 import { randomBytes } from "crypto";
-import { setPatientSessionCheck } from "../middleware/auth";
+import { setPatientSessionCheck, setSessionCheck } from "../middleware/auth";
 
 export type RecoveryCodeState = {
   /** bcrypt hash of the normalized code (never the code itself). */
@@ -102,6 +102,8 @@ export type FacilityRecord = {
   stripeCustomerId: string | null;
   stripeSubscriptionId: string | null;
   createdAt: string;
+  /** Bumped by a password reset: older login tokens are rejected. */
+  sessionVersion?: number;
 };
 
 export type AccountResetToken = {
@@ -450,6 +452,18 @@ setPatientSessionCheck((sub, sv) => {
   return isPatientClaimed(p) && sv >= patientSessionVersion(p);
 });
 
+for (const kind of ["pharmacy", "laboratory"] as const) {
+  setSessionCheck(kind, (sub, sv) => {
+    const f = facilities.find((x) => x.id === sub);
+    if (!f) return true;
+    return sv >= facilitySessionVersion(f);
+  });
+}
+
+export function facilitySessionVersion(f: Pick<FacilityRecord, "sessionVersion">): number {
+  return f.sessionVersion ?? 0;
+}
+
 /** Patient tokens carry this; recovery bumps it so older tokens stop working. */
 export function patientSessionVersion(p: PatientRecord): number {
   return p.sessionVersion ?? 0;
@@ -545,6 +559,8 @@ export async function consumeAccountPasswordReset(
     throw Object.assign(new Error("Invalid or expired reset token"), { code: "INVALID_RESET_TOKEN" });
   }
   acct.passwordHash = await hashPassword(newPassword);
+  // Every older session of this account stops working.
+  acct.sessionVersion = (acct.sessionVersion ?? 0) + 1;
   for (let i = accountResetTokens.length - 1; i >= 0; i--) {
     const t = accountResetTokens[i];
     if (t.accountType === accountType && t.accountId === entry.accountId) accountResetTokens.splice(i, 1);

@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { emrApi } from "../api/emr";
 import { ClaimProfileForm } from "../components/ClaimProfileForm";
+import { ForgotPasswordForm } from "../components/ForgotPasswordForm";
 import { StatusMessage } from "../components/StatusMessage";
 import { profilePathFor, setAccountSession, type AccountRole } from "../auth/accountSession";
 import { useI18n } from "../i18n/context";
@@ -81,6 +82,7 @@ function AccountForm({ role, titles, onBack }: { role: AccountRole; titles: { lo
   const [error, setError] = useState<string | null>(null);
   /** Patients: the cédula already has a profile (sign-up) / lost access (login). */
   const [claim, setClaim] = useState<"signup" | "recovery" | null>(null);
+  const [forgot, setForgot] = useState(false);
   const [f, setF] = useState({
     email: "",
     password: "",
@@ -160,6 +162,15 @@ function AccountForm({ role, titles, onBack }: { role: AccountRole; titles: { lo
     } finally {
       setBusy(false);
     }
+  }
+
+  if (forgot) {
+    return (
+      <div className="page">
+        <h1>{t(titles.login)}</h1>
+        <ForgotPasswordForm accountType={role} initialEmail={f.email} onBack={() => setForgot(false)} />
+      </div>
+    );
   }
 
   if (isPatient && claim) {
@@ -291,6 +302,18 @@ function AccountForm({ role, titles, onBack }: { role: AccountRole; titles: { lo
         >
           {register ? t("haveAccount") : t("needAccount")}
         </button>
+        {!register && (
+          <button
+            type="button"
+            className="link-button small"
+            onClick={() => {
+              setError(null);
+              setForgot(true);
+            }}
+          >
+            {t("forgotLink")}
+          </button>
+        )}
         {isPatient && !register && (
           <button type="button" className="link-button small" onClick={() => setClaim("recovery")}>
             {t("recoverLink")}

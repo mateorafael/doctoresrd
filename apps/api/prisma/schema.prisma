@@ -66,6 +66,8 @@ model Doctor {
   id                            String        @id @default(cuid())
   email                         String        @unique
   passwordHash                  String
+  /// Bumped by a password reset: login tokens carrying an older version are rejected.
+  sessionVersion                Int           @default(0)
   name                          String
   /// Only female/male; null = not specified.
   gender                        Gender?
@@ -500,6 +502,8 @@ model Facility {
   kind                          FacilityKind
   email                         String
   passwordHash                  String
+  /// Bumped by a password reset: login tokens carrying an older version are rejected.
+  sessionVersion                Int          @default(0)
   name                          String
   /// RNC: 9 digits (company) or 11 (owner's cédula). Required at sign-up since
   /// phase 3 (nullable only for legacy rows); checked by an admin on DGII.

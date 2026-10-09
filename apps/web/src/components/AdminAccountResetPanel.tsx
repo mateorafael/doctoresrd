@@ -1,0 +1,98 @@
+import { useState, type FormEvent } from "react";
+import { emrApi } from "../api/emr";
+import { ApiError } from "../api/client";
+import { useI18n } from "../i18n/context";
+import { StatusMessage } from "./StatusMessage";
+
+export type ResettableAccountType = "patient" | "pharmacy" | "laboratory";
+
+export type AdminResetOutcome = { kind: "emailed"; emailTo: string } | { kind: "link"; resetUrl: string } | { kind: "error"; message: string };
+
+/** Turns the API answer into what the admin sees (emailed vs. a link to share by hand). */
+export function describeAdminReset(res: { emailed?: boolean; emailTo?: string; resetUrl?: string }): AdminResetOutcome {
+  if (res.emailed) return { kind: "emailed", emailTo: res.emailTo ?? "" };
+  return { kind: "link", resetUrl: res.resetUrl ?? "" };
+}
+
+export async function sendAdminAccountReset(
+  token: string,
+  accountType: ResettableAccountType,
+  email: string,
+  notFoundMessage: string,
+  genericError: string
+): Promise<AdminResetOutcome | "auth"> {
+  try {
+    return describeAdminReset(await emrApi.adminAccountPasswordReset(token, accountType, email));
+  } catch (err) {
+    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) return "auth";
+    if (err instanceof ApiError && err.status === 404) return { kind: "error", message: notFoundMessage };
+    return { kind: "error", message: err instanceof ApiError ? err.message : genericError };
+  }
+}
+
+export function AdminResetResult({ outcome }: { outcome: AdminResetOutcome }) {
+  const { t } = useI18n();
+  if (outcome.kind === "error") return <StatusMessage kind="error">{outcome.message}</StatusMessage>;
+  if (outcome.kind === "emailed")
+    return <StatusMessage kind="success">{t("adminResetEmailed").replace("{email}", outcome.emailTo)}</StatusMessage>;
+  return (
+    <StatusMessage kind="success">
+      <strong>{t("adminResetLinkLabel")}</strong> <code style={{ wordBreak: "break-all" }}>{outcome.resetUrl}</code>
+    </StatusMessage>
+  );
+}
+
+/** Admin "Cuentas" tab: send a password reset link to a patient / pharmacy / laboratory by email. */
+export function AdminAccountResetPanel({ token, onAuthError }: { token: string; onAuthError: () => void }) {
+  const { t } = useI18n();
+  const [accountType, setAccountType] = useState<ResettableAccountType>("patient");
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState<AdminResetOutcome | null>(null);
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setOutcome(null);
+    const r = await sendAdminAccountReset(token, accountType, email.trim(), t("adminAccountNotFound"), t("errorGeneric"));
+    setBusy(false);
+    if (r === "auth") return onAuthError();
+    setOutcome(r);
+  }
+
+  return (
+    <section aria-labelledby="admin-accounts-title">
+      <h2 id="admin-accounts-title" className="section-title">
+        {t("adminAccountResetTitle")}
+      </h2>
+      <p className="muted small">{t("adminAccountResetHelp")}</p>
+      <form className="card stack-form narrow" onSubmit={onSubmit} aria-labelledby="admin-accounts-title">
+        <label>
+          {t("adminAccountType")}
+          <select value={accountType} onChange={(e) => setAccountType(e.target.value as ResettableAccountType)}>
+            <option value="patient">{t("roleCardPatient")}</option>
+            <option value="pharmacy">{t("roleCardPharmacy")}</option>
+            <option value="laboratory">{t("roleCardLab")}</option>
+          </select>
+        </label>
+        <label>
+          {t("adminAccountEmail")}
+          <input
+            type="email"
+            required
+            maxLength={254}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+          />
+        </label>
+        <button type="submit" className="btn btn-primary" disabled={busy || !email.trim()}>
+          {busy ? t("loading") : t("adminSendReset")}
+        </button>
+        {outcome && <AdminResetResult outcome={outcome} />}
+      </form>
+    </section>
+  );
+}
