@@ -253,18 +253,18 @@ describe("rate limits, lockout and client IP trust", () => {
   });
 
   it("sign-ups are capped per IP and follow the password policy", async () => {
-    const weak = await call("/auth/doctor/register", { method: "POST", ip: "198.51.100.77", body: JSON.stringify({ email: "w@example.com", password: "password123", name: "Dr. W" }) });
+    const weak = await call("/auth/doctor/register", { method: "POST", ip: "198.51.100.77", body: JSON.stringify({ acceptTerms: true, email: "w@example.com", password: "password123", name: "Dr. W" }) });
     assert.equal(weak.status, 400);
     assert.equal(weak.json.code, "WEAK_PASSWORD");
     for (let i = 0; i < 4; i++) {
       const r = await call("/auth/doctor/register", {
         method: "POST",
         ip: "198.51.100.77",
-        body: JSON.stringify({ email: `cap${i}-${Date.now()}@example.com`, password: "Una-Clave-Larga-1", name: `Dr. Cap ${i}` }),
+        body: JSON.stringify({ acceptTerms: true, email: `cap${i}-${Date.now()}@example.com`, password: "Una-Clave-Larga-1", name: `Dr. Cap ${i}` }),
       });
       assert.equal(r.status, 201);
     }
-    const capped = await call("/auth/doctor/register", { method: "POST", ip: "198.51.100.77", body: JSON.stringify({ email: "cap-x@example.com", password: "Una-Clave-Larga-1", name: "Dr. X" }) });
+    const capped = await call("/auth/doctor/register", { method: "POST", ip: "198.51.100.77", body: JSON.stringify({ acceptTerms: true, email: "cap-x@example.com", password: "Una-Clave-Larga-1", name: "Dr. X" }) });
     assert.equal(capped.status, 429);
   });
 

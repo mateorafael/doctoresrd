@@ -5,6 +5,7 @@ import { Layout } from "./components/Layout";
 import { ReportProblemProvider } from "./components/ReportProblem";
 import { I18nProvider } from "./i18n/context";
 import { DoctorProfilePage } from "./pages/DoctorProfilePage";
+import { TermsPage } from "./pages/TermsPage";
 import { publicRoutes } from "./seo/routes";
 
 // Private / logged-in areas are split into their own chunks so the public pages
@@ -53,6 +54,7 @@ export default function App() {
           </Route>
           <Route element={<Layout />}>
             {publicRoutes()}
+            <Route path="terminos" element={<TermsPage />} />
             <Route path="login" element={s(<LoginPage />)} />
             <Route path="paciente" element={s(<PatientProfilePage />)} />
             <Route path="paciente/citas" element={s(<PatientBookingsPage />)} />

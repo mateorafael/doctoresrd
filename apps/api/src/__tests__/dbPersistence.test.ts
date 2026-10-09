@@ -101,7 +101,7 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
     const stamp = Date.now().toString().slice(-8);
     const cedula = `402${stamp}`.padEnd(11, "7").slice(0, 11);
     const password = "Contraseña-DB-2026";
-    const pat = await api.ok("POST", "/auth/patient/register", {
+    const pat = await api.ok("POST", "/auth/patient/register", { acceptTerms: true,
       email: `pac-${stamp}@example.test`,
       cedula,
       password,
@@ -112,7 +112,7 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
     const photo = await patient.ok("POST", "/patients/me/photo", {
       dataBase64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
     });
-    const far = await api.ok("POST", "/auth/pharmacy/register", {
+    const far = await api.ok("POST", "/auth/pharmacy/register", { acceptTerms: true,
       email: `far-${stamp}@example.test`,
       password,
       name: "Farmacia DB",
@@ -192,12 +192,12 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
       const reg = await fetch(`${BASE}/auth/patient/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Forwarded-For": "192.0.2.40" },
-        body: JSON.stringify({ email: `unc-${stamp}@example.test`, password: "Contraseña-DB-2026", name: "X", cedula }),
+        body: JSON.stringify({ acceptTerms: true, email: `unc-${stamp}@example.test`, password: "Contraseña-DB-2026", name: "X", cedula }),
       });
       assert.equal(reg.status, 409, "the cédula already has a profile");
       const v = await api.ok("POST", "/auth/patient/claim/verify", { cedula, code: "abcde-23456" }, "192.0.2.41");
       assert.equal(v.purpose, "claim");
-      const claim = await api.ok("POST", "/auth/patient/claim", { cedula, code, email: `unc-${stamp}@example.test`, password: "Contraseña-DB-2026" }, "192.0.2.41");
+      const claim = await api.ok("POST", "/auth/patient/claim", { acceptTerms: true, cedula, code, email: `unc-${stamp}@example.test`, password: "Contraseña-DB-2026" }, "192.0.2.41");
       assert.equal((claim.patient as Record<string, unknown>).id, id);
 
       await stopApi();
@@ -227,14 +227,14 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
     const stamp = (Date.now() + 1).toString().slice(-8);
     const cedula = `223${stamp}`.padEnd(11, "3").slice(0, 11);
     const password = "Contraseña-DB-2026";
-    const pat = await api.ok("POST", "/auth/patient/register", {
+    const pat = await api.ok("POST", "/auth/patient/register", { acceptTerms: true,
       email: `rec-${stamp}@example.test`,
       cedula,
       password,
       name: "Paciente Expediente",
     }, "192.0.2.20");
     const patientId = String((pat.patient as Record<string, unknown>).id);
-    const labReg = await api.ok("POST", "/auth/laboratory/register", {
+    const labReg = await api.ok("POST", "/auth/laboratory/register", { acceptTerms: true,
       email: `lab-${stamp}@example.test`,
       password,
       name: "Laboratorio DB",
@@ -302,14 +302,14 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
     const stamp = (Date.now() + 2).toString().slice(-8);
     const cedula = `224${stamp}`.padEnd(11, "4").slice(0, 11);
     const password = "Contraseña-DB-2026";
-    const pat = await api.ok("POST", "/auth/patient/register", {
+    const pat = await api.ok("POST", "/auth/patient/register", { acceptTerms: true,
       email: `rx-${stamp}@example.test`,
       cedula,
       password,
       name: "Paciente Receta",
     }, "192.0.2.30");
     const patientId = String((pat.patient as Record<string, unknown>).id);
-    const farReg = await api.ok("POST", "/auth/pharmacy/register", {
+    const farReg = await api.ok("POST", "/auth/pharmacy/register", { acceptTerms: true,
       email: `far3-${stamp}@example.test`,
       password,
       name: "Farmacia Despacho DB",
@@ -549,7 +549,7 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
     if (!child) await startApi();
     const api = new Api(BASE);
     const email = `fail-${Date.now()}@example.test`;
-    const reg = await api.ok("POST", "/auth/doctor/register", { email, password: "password-123", name: "Dr. Falla" });
+    const reg = await api.ok("POST", "/auth/doctor/register", { acceptTerms: true, email, password: "password-123", name: "Dr. Falla" });
     const doc = api.withToken(String(reg.token));
     const doctorId = String((reg.doctor as Record<string, unknown>).id);
     // Someone deletes the row behind the API's back: the next write can't be applied.

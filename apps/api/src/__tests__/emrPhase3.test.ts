@@ -180,35 +180,35 @@ describe("RNC helpers (shared)", () => {
 
 describe("facility sign-up: RNC + habilitación required, starts pending", () => {
   it("rejects missing / malformed RNC and missing habilitación; Registro Mercantil optional", async () => {
-    let r = await call("/auth/pharmacy/register", { json: { ...SIGNUP, email: "a@f.do", rnc: undefined } });
+    let r = await call("/auth/pharmacy/register", { json: { acceptTerms: true, ...SIGNUP, email: "a@f.do", rnc: undefined } });
     assert.equal(r.status, 400);
     assert.equal(r.body.code, "INVALID_RNC");
-    r = await call("/auth/pharmacy/register", { json: { ...SIGNUP, email: "a@f.do", rnc: "12345" } });
+    r = await call("/auth/pharmacy/register", { json: { acceptTerms: true, ...SIGNUP, email: "a@f.do", rnc: "12345" } });
     assert.equal(r.body.code, "INVALID_RNC");
-    r = await call("/auth/laboratory/register", { json: { ...SIGNUP, email: "a@f.do", licenseNumber: "" } });
+    r = await call("/auth/laboratory/register", { json: { acceptTerms: true, ...SIGNUP, email: "a@f.do", licenseNumber: "" } });
     assert.equal(r.status, 400);
     assert.equal(r.body.code, "LICENSE_REQUIRED");
-    r = await call("/auth/laboratory/register", { json: { ...SIGNUP, email: "a@f.do", licenseNumber: undefined } });
+    r = await call("/auth/laboratory/register", { json: { acceptTerms: true, ...SIGNUP, email: "a@f.do", licenseNumber: undefined } });
     assert.equal(r.body.code, "LICENSE_REQUIRED");
-    r = await call("/auth/pharmacy/register", { json: { ...SIGNUP, email: "a@f.do", registroMercantil: "<script>" } });
+    r = await call("/auth/pharmacy/register", { json: { acceptTerms: true, ...SIGNUP, email: "a@f.do", registroMercantil: "<script>" } });
     assert.equal(r.body.code, "INVALID_REGISTRO_MERCANTIL");
     resetAllRateLimitsForTests();
 
-    r = await call("/auth/pharmacy/register", { json: { ...SIGNUP, email: "a@f.do", registroMercantil: "12345SD" } });
+    r = await call("/auth/pharmacy/register", { json: { acceptTerms: true, ...SIGNUP, email: "a@f.do", registroMercantil: "12345SD" } });
     assert.equal(r.status, 201, JSON.stringify(r.body));
     assert.equal(r.body.facility.rnc, "101123456");
     assert.equal(r.body.facility.registroMercantil, "12345SD");
     assert.equal(r.body.facility.licenseNumber, "HAB-2026-77");
     assert.equal(r.body.facility.verificationStatus, "pending");
     // Sole proprietor (cédula as RNC), no Registro Mercantil.
-    r = await call("/auth/laboratory/register", { json: { ...SIGNUP, email: "b@f.do", rnc: "001-1234567-8" } });
+    r = await call("/auth/laboratory/register", { json: { acceptTerms: true, ...SIGNUP, email: "b@f.do", rnc: "001-1234567-8" } });
     assert.equal(r.status, 201, JSON.stringify(r.body));
     assert.equal(r.body.facility.rnc, "00112345678");
     assert.equal(r.body.facility.registroMercantil, null);
   });
 
   it("paying but unverified → VERIFICATION_REQUIRED; admin approval opens access; nothing logged while refused", async () => {
-    const reg = await call("/auth/pharmacy/register", { json: { ...SIGNUP, email: "c@f.do" } });
+    const reg = await call("/auth/pharmacy/register", { json: { acceptTerms: true, ...SIGNUP, email: "c@f.do" } });
     const token = reg.body.token as string;
     const id = reg.body.facility.id as string;
     let r = await call("/facilities/me/billing/checkout", { token, json: {} });

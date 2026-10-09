@@ -600,3 +600,4 @@ export type {
   PatientTagChange,
   FacilityAlertKind,
 } from "./emr";
+export { LEGAL_VERSION, LEGAL_OPERATOR_NAME, needsTermsAcceptance } from "./legal";

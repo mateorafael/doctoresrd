@@ -23,6 +23,7 @@ import type { PracticeLocation,
   Specialty,
 } from "../types";
 
+import { LEGAL_VERSION } from "../utils/legal";
 import { reportClientError } from "../utils/clientErrors";
 import type { AdminEventsPage, AdminEventsSummary } from "../utils/events";
 import type {
@@ -260,7 +261,8 @@ export const api = {
   doctorRegister: (email: string, password: string, name: string) =>
     request<AuthTokenResponse>("/auth/doctor/register", {
       method: "POST",
-      body: JSON.stringify({ email, password, name }),
+      // The form only submits with the terms checkbox ticked (required).
+      body: JSON.stringify({ email, password, name, acceptTerms: true, termsVersion: LEGAL_VERSION }),
     }),
 
   /** Complete an admin-generated reset link (/doctor?resetToken=…). */

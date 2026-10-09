@@ -10,6 +10,7 @@ import { bookings, doctors, nextId, reviews } from "./fake";
 import { deleteSubscriptionRecord } from "./billingStore";
 import { setPaymentGraceUntil } from "./planGrace";
 import type { DoctorProfile } from "@doctoresrd/shared";
+import { LEGAL_VERSION } from "@doctoresrd/shared";
 import { seedDemoInMemory, useFakeData } from "../config/dataMode";
 import { setSessionCheck } from "../middleware/auth";
 
@@ -27,6 +28,9 @@ export type DoctorCredential = {
   passwordHash: string;
   /** Bumped by a password reset: older login tokens are rejected. */
   sessionVersion?: number;
+  /** LEGAL_VERSION accepted (Términos + Privacidad) and when. */
+  termsVersion?: string | null;
+  termsAcceptedAt?: string | null;
 };
 
 export type AdminCredential = {
@@ -108,6 +112,9 @@ export function ensureAuthSeeded(): void {
       doctorId: d.id,
       email: d.email.toLowerCase(),
       passwordHash: hash,
+      // Demo / e2e doctors have accepted the current Términos (no re-accept modal in dev).
+      termsVersion: LEGAL_VERSION,
+      termsAcceptedAt: new Date().toISOString(),
     });
   }
 

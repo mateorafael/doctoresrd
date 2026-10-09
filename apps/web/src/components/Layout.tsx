@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useI18n } from "../i18n/context";
 import { Logo } from "./Logo";
 import { ReportProblemButton } from "./ReportProblem";
+import { TermsGate } from "./TermsGate";
 import {
   DOCTOR_AUTH_EVENT,
   isDoctorLoggedIn,
@@ -116,8 +117,13 @@ export function Layout() {
           <Link to="/privacidad" className="site-footer__privacy">
             {t("privacyPolicy")}
           </Link>
+          <span aria-hidden> · </span>
+          <Link to="/terminos" className="site-footer__terms">
+            {t("termsOfUse")}
+          </Link>
         </p>
       </footer>
+      <TermsGate sessionKey={role} />
     </div>
   );
 }

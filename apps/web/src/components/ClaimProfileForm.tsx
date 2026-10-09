@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { ApiError } from "../api/client";
-import { emrApi } from "../api/emr";
+import { emrApi, termsConsent } from "../api/emr";
+import { TermsCheckbox } from "./TermsCheckbox";
 import { useI18n } from "../i18n/context";
 import { normalizeCedula, normalizeRecoveryCode, type AccountAuthResponse } from "../utils/emr";
 import { StatusMessage } from "./StatusMessage";
@@ -30,6 +31,7 @@ export function ClaimProfileForm({
   const [code, setCode] = useState("");
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
+  const [acceptTerms, setAcceptTerms] = useState(false);
   const [purpose, setPurpose] = useState<"claim" | "recovery" | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -55,7 +57,11 @@ export function ClaimProfileForm({
     setError(null);
     setBusy(true);
     try {
-      onDone(await emrApi.patientClaim({ cedula, code, email, password }));
+      if (!acceptTerms) {
+        setError(t("termsRequired"));
+        return;
+      }
+      onDone(await emrApi.patientClaim({ cedula, code, email, password, ...termsConsent() }));
     } catch (err) {
       if (err instanceof ApiError && (err.code === "INVALID_CLAIM_CODE" || err.status === 429)) setPurpose(null);
       setError(err instanceof ApiError ? err.message : t("errorGeneric"));
@@ -114,6 +120,7 @@ export function ClaimProfileForm({
             <input type="password" required minLength={10} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
           </label>
           <p className="muted small">{t("passwordPolicyHint")}</p>
+          <TermsCheckbox checked={acceptTerms} onChange={setAcceptTerms} />
           {error && <StatusMessage kind="error">{error}</StatusMessage>}
           <button type="submit" className="btn btn-primary" disabled={busy}>
             {busy ? t("loading") : t("claimSubmit")}

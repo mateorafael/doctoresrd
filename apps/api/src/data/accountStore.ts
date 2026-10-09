@@ -27,6 +27,7 @@ import {
   type PatientSelf,
 } from "@doctoresrd/shared";
 import { seedDemoInMemory } from "../config/dataMode";
+import { LEGAL_VERSION } from "@doctoresrd/shared";
 import { nextId } from "./fake";
 import { DEMO_DOCTOR_PASSWORD, constantTimeEqual, hashPassword, hashResetToken } from "./authStore";
 import { randomBytes } from "crypto";
@@ -68,6 +69,9 @@ export type PatientRecord = {
   claimedAt?: string | null;
   /** Bumped on recovery; patient tokens carry it (`sv`) and older ones are rejected. */
   sessionVersion?: number;
+  /** LEGAL_VERSION accepted (Términos + Privacidad) and when. */
+  termsVersion?: string | null;
+  termsAcceptedAt?: string | null;
   /** Current single-use claim / recovery code, if any. */
   recoveryCode?: RecoveryCodeState | null;
 };
@@ -104,6 +108,9 @@ export type FacilityRecord = {
   createdAt: string;
   /** Bumped by a password reset: older login tokens are rejected. */
   sessionVersion?: number;
+  /** LEGAL_VERSION accepted (Términos + Privacidad) and when. */
+  termsVersion?: string | null;
+  termsAcceptedAt?: string | null;
 };
 
 export type AccountResetToken = {
@@ -245,6 +252,11 @@ export function ensureAccountsSeeded(): void {
       subscriptionRenewsAt: null,
     }
   );
+  // Demo / e2e accounts have accepted the current Términos (no re-accept modal in dev).
+  const at = new Date().toISOString();
+  for (const a of [...patients, ...facilities]) {
+    if (a.passwordHash && !a.termsVersion) Object.assign(a, { termsVersion: LEGAL_VERSION, termsAcceptedAt: at });
+  }
 }
 ensureAccountsSeeded();
 

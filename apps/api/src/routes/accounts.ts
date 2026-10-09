@@ -10,6 +10,7 @@
  * Doctor auth (routes/auth.ts) is untouched; the same lockout, password policy
  * and reset-token rules are reused here.
  */
+import { checkTermsAccepted, stampTerms } from "../services/terms";
 import bcrypt from "bcryptjs";
 import { Router, type Request, type Response } from "express";
 import { getPrimaryFrontendUrl } from "../config/origins";
@@ -189,8 +190,10 @@ accountAuthRouter.post("/patient/register", registerLimiter, async (req, res) =>
   if (phone === "invalid" || (phone && !PHONE_RE.test(phone))) return bad(res, "INVALID_PHONE", "El teléfono no es válido.");
   const birthDate = parseBirthDate(b.birthDate);
   if (birthDate === "invalid") return bad(res, "INVALID_BIRTH_DATE", "La fecha de nacimiento no es válida.");
+  if (!checkTermsAccepted(b, res)) return;
   try {
     const p = await registerPatient({ email: b.email, cedula, password: b.password, name, phone, birthDate });
+    stampTerms(p);
     res.status(201).json(patientAuthBody(p));
   } catch (err) {
     const code = (err as { code?: string }).code;
@@ -323,6 +326,8 @@ accountAuthRouter.post("/patient/claim", (req, res, next) => {
   (async () => {
     const b = req.body ?? {};
     if (!validateEmailPassword(res, b.email, b.password)) return;
+    // Claiming a doctor-created profile creates the login: the terms are accepted here.
+    if (!checkTermsAccepted(b, res)) return;
     const ok = await checkClaimCode(req, res);
     if (!ok) return;
     const { p, state } = ok;
@@ -363,6 +368,7 @@ accountAuthRouter.post("/patient/claim", (req, res, next) => {
       return;
     }
     applyPatientClaim(p, email, passwordHash);
+    stampTerms(p);
     recordEvent({
       type: purpose === "claim" ? "auth.account_claimed" : "auth.account_recovered",
       summary: purpose === "claim" ? "Un paciente reclamó el perfil creado por su médico" : "Un paciente recuperó su cuenta con un código",
@@ -404,6 +410,7 @@ accountAuthRouter.post("/:kind(pharmacy|laboratory)/register", registerLimiter, 
   if (city === "invalid") return bad(res, "INVALID_CITY", "La ciudad o sector no es válido.");
   const ids = parseFacilityIds(res, b, true);
   if (!ids) return;
+  if (!checkTermsAccepted(b, res)) return;
   try {
     const f = await registerFacility({
       kind,
@@ -417,6 +424,7 @@ accountAuthRouter.post("/:kind(pharmacy|laboratory)/register", registerLimiter, 
       registroMercantil: ids.registroMercantil ?? null,
       licenseNumber: ids.licenseNumber!,
     });
+    stampTerms(f);
     res.status(201).json(facilityAuthBody(f));
   } catch (err) {
     if ((err as { code?: string }).code === "EMAIL_TAKEN") {

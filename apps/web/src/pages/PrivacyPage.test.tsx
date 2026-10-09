@@ -88,9 +88,18 @@ describe("Política de Privacidad (/privacidad)", () => {
     assert.ok(text.includes("nunca recibe ni guarda los datos de tu tarjeta"));
   });
 
-  it("does not invent a legal entity (RNC / address stay TODO)", () => {
+  it("names Mateo & Co., S.R.L. as operator but does not invent its RNC / address (TODO)", () => {
     assert.doesNotMatch(html, /RNC \d/);
-    assert.doesNotMatch(html, /S\.R\.L\./);
+    assert.match(html, /DoctoresRD es operado por <strong>Mateo &amp; Co\., S\.R\.L\.<\/strong>/);
+    assert.doesNotMatch(html, /con domicilio en/);
+  });
+
+  it("describes terms acceptance records, re-acceptance and links /terminos", () => {
+    const text = html.replace(/\s+/g, " ");
+    assert.ok(text.includes("«Acepto los Términos de uso y la Política de privacidad»"));
+    assert.ok(text.includes("Guardamos qué versión aceptaste y la fecha y hora"));
+    assert.ok(text.includes("te pediremos que leas y aceptes la nueva versión"));
+    assert.match(html, /href="\/terminos"/);
   });
 
   it("consent note links to /privacidad", () => {
