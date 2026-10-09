@@ -1,0 +1,54 @@
+# syntax=docker/dockerfile:1
+# DoctoresRD API (apps/api) — container image for InstaCloud (or any Docker host).
+# Build context: repo root.  docker build -t doctoresrd-api .
+# InstaCloud builds this repo server-side from GitHub (compute service `api`, branch
+# main, root directory "."), which needs the Dockerfile + .dockerignore at the root.
+# Railway (old host, no longer deploying) would also pick this file up.
+# Keep deploy/instacloud/Dockerfile identical (manual deploys via deploy.sh).
+# Migrations are NOT run at startup; run them as a separate step, e.g.
+#   npx prisma migrate deploy --schema apps/api/prisma/schema.prisma
+# then the seed (specialties catalog only; demo doctors need SEED_DEMO=true and
+# are refused in production): node apps/api/dist/scripts/seed.js
+# Remove old demo rows: node apps/api/dist/scripts/removeDemoData.js [--apply]
+
+ARG NODE_VERSION=20
+
+# ---- build: install all deps, compile shared + api, generate Prisma client ----
+FROM node:${NODE_VERSION}-bookworm-slim AS build
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY apps/api/package.json apps/api/package.json
+COPY apps/web/package.json apps/web/package.json
+COPY packages/shared/package.json packages/shared/package.json
+RUN npm ci -w @doctoresrd/shared -w @doctoresrd/api --include-workspace-root --no-audit --no-fund
+COPY packages/shared packages/shared
+COPY apps/api apps/api
+# shared build + prisma generate + api tsc (same as the Railway build)
+RUN npm run build:railway
+
+# ---- runtime: production deps only + compiled output ----
+FROM node:${NODE_VERSION}-bookworm-slim AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates tini \
+  && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+ENV NODE_ENV=production \
+    PORT=3001 \
+    TZ=America/Santo_Domingo
+COPY package.json package-lock.json ./
+COPY apps/api/package.json apps/api/package.json
+COPY apps/web/package.json apps/web/package.json
+COPY packages/shared/package.json packages/shared/package.json
+RUN npm ci -w @doctoresrd/shared -w @doctoresrd/api --include-workspace-root --omit=dev --no-audit --no-fund \
+  && npm cache clean --force
+COPY --from=build /app/packages/shared/dist packages/shared/dist
+COPY --from=build /app/apps/api/dist apps/api/dist
+COPY apps/api/prisma apps/api/prisma
+# Generate the Prisma client for this image's platform (prisma CLI is a prod dep).
+RUN npm run db:generate -w @doctoresrd/api \
+  && chown -R node:node /app
+USER node
+EXPOSE 3001
+ENTRYPOINT ["/usr/bin/tini", "--"]
+CMD ["node", "apps/api/dist/index.js"]
