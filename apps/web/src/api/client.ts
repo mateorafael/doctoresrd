@@ -441,10 +441,13 @@ export const api = {
   adminPasswordReset: (token: string, doctorId: string) =>
     request<{
       ok: boolean;
-      mode: string;
-      resetUrl: string;
-      expiresAt: string;
-      message: string;
+      /** true → the link was emailed to the user (emailTo is masked). */
+      emailed?: boolean;
+      emailTo?: string;
+      reason?: string;
+      /** Only when the link could not be emailed (or from an older API). */
+      resetUrl?: string;
+      expiresAt?: string;
     }>(
       `/admin/doctors/${doctorId}/password-reset`,
       { method: "POST", body: JSON.stringify({}) },

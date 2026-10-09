@@ -1,7 +1,9 @@
 import { Router, type Request, type Response } from "express";
+import { deliverAdminPasswordReset } from "../services/passwordResetEmail";
 import { doctors, getDoctor, toSummary } from "../data/fake";
 import {
   createPasswordReset,
+  doctorCredentials,
   deleteDoctorAccount,
   updateDoctorEmail,
 } from "../data/authStore";
@@ -170,30 +172,40 @@ adminRouter.delete("/doctors/:id", (req, res) => {
   }
 });
 
-/** Fake mode: no email send — returns resetUrl for admin to share. */
-adminRouter.post("/doctors/:id/password-reset", (req, res) => {
-  try {
-    const result = createPasswordReset(req.params.id);
-    adminAction(
-      `Admin generó un enlace para restablecer la contraseña de ${getDoctor(req.params.id)?.name ?? req.params.id}`,
-      req.params.id,
-      { action: "password_reset" }
-    );
-    res.json({
-      ok: true,
-      mode: "fake",
+/**
+ * Password reset for a doctor: emails the 1 h single-use link when mail is configured
+ * ({ ok, emailed: true, emailTo (masked) }); otherwise returns it for the admin to
+ * share ({ ok, emailed: false, reason, resetUrl }).
+ */
+adminRouter.post("/doctors/:id/password-reset", (req, res, next) => {
+  (async () => {
+    let result;
+    try {
+      result = createPasswordReset(req.params.id);
+    } catch (err) {
+      const code = (err as { code?: string }).code;
+      const message = err instanceof Error ? err.message : "Reset failed";
+      res.status(code === "DOCTOR_NOT_FOUND" ? 404 : 400).json({ error: message, code: code ?? "RESET_ERROR" });
+      return;
+    }
+    const doc = getDoctor(req.params.id);
+    const email = doctorCredentials.find((c) => c.doctorId === req.params.id)?.email ?? doc?.email ?? null;
+    const delivery = await deliverAdminPasswordReset({
+      to: email,
+      name: doc?.name ?? null,
       resetUrl: result.resetUrl,
       expiresAt: result.expiresAt,
-      message:
-        "Modo fake: no se envió correo. Usa resetUrl para compartir el enlace de restablecimiento.",
+      doctorId: req.params.id,
     });
-  } catch (err) {
-    const code = (err as { code?: string }).code;
-    const message = err instanceof Error ? err.message : "Reset failed";
-    res
-      .status(code === "DOCTOR_NOT_FOUND" ? 404 : 400)
-      .json({ error: message, code: code ?? "RESET_ERROR" });
-  }
+    adminAction(
+      delivery.emailed
+        ? `Admin envió un enlace para restablecer la contraseña de ${doc?.name ?? req.params.id} a su correo`
+        : `Admin generó un enlace para restablecer la contraseña de ${doc?.name ?? req.params.id}`,
+      req.params.id,
+      { action: "password_reset", emailed: delivery.emailed }
+    );
+    res.json({ ok: true, ...delivery });
+  })().catch(next);
 });
 
 /** List verification requests (pending first; ?status=pending|all). */
@@ -428,24 +440,32 @@ adminRouter.get("/events/summary", async (_req, res, next) => {
  * found by email (no admin UI yet; same 1 h single-use link as doctors).
  * POST /admin/accounts/password-reset { accountType, email }
  */
-adminRouter.post("/accounts/password-reset", (req, res) => {
-  const accountType = String(req.body?.accountType ?? "");
-  const email = typeof req.body?.email === "string" ? req.body.email : "";
-  const acct =
-    accountType === "patient"
-      ? findPatientByEmail(email)
-      : accountType === "pharmacy" || accountType === "laboratory"
-        ? findFacilityByEmail(accountType, email)
-        : undefined;
-  if (!acct) {
-    res.status(404).json({ error: "Cuenta no encontrada", code: "ACCOUNT_NOT_FOUND" });
-    return;
-  }
-  const result = createAccountPasswordReset(accountType === "patient" ? "patient" : "facility", acct.id);
-  adminAction(`Admin generó un enlace para restablecer la contraseña de una cuenta de ${accountType} (${maskEmail(acct.email ?? "")})`, null, {
-    action: "account_password_reset",
-    accountType,
-    accountId: acct.id,
-  });
-  res.json({ ok: true, resetUrl: result.resetUrl, expiresAt: result.expiresAt });
+adminRouter.post("/accounts/password-reset", (req, res, next) => {
+  (async () => {
+    const accountType = String(req.body?.accountType ?? "");
+    const email = typeof req.body?.email === "string" ? req.body.email : "";
+    const acct =
+      accountType === "patient"
+        ? findPatientByEmail(email)
+        : accountType === "pharmacy" || accountType === "laboratory"
+          ? findFacilityByEmail(accountType, email)
+          : undefined;
+    if (!acct) {
+      res.status(404).json({ error: "Cuenta no encontrada", code: "ACCOUNT_NOT_FOUND" });
+      return;
+    }
+    const result = createAccountPasswordReset(accountType === "patient" ? "patient" : "facility", acct.id);
+    const delivery = await deliverAdminPasswordReset({
+      to: acct.email ?? null,
+      name: acct.name ?? null,
+      resetUrl: result.resetUrl,
+      expiresAt: result.expiresAt,
+    });
+    adminAction(
+      `Admin ${delivery.emailed ? "envió" : "generó"} un enlace para restablecer la contraseña de una cuenta de ${accountType} (${maskEmail(acct.email ?? "")})`,
+      null,
+      { action: "account_password_reset", accountType, accountId: acct.id, emailed: delivery.emailed }
+    );
+    res.json({ ok: true, ...delivery });
+  })().catch(next);
 });
