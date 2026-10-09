@@ -7,6 +7,8 @@
   --primary: #EA580C;
   --primary-hover: #C2410C;
   --primary-soft: #FFF7ED;
+  /* Orange for TEXT (links, active nav): #EA580C is only 3.5:1 on white (WCAG AA needs 4.5:1). */
+  --primary-text: #C2410C;
   --accent: #FB923C;
   --danger: #b42318;
   --success: #067647;
@@ -29,7 +31,7 @@ body {
 }
 
 a {
-  color: var(--primary);
+  color: var(--primary-text);
   text-decoration: none;
 }
 a:hover {
@@ -114,7 +116,7 @@ img {
   color: var(--text);
 }
 .wordmark__rd {
-  color: var(--primary); /* #EA580C */
+  color: var(--primary-text); /* #EA580C */
 }
 /* Dark backgrounds: keep orange, but the lighter #FB923C for contrast. */
 .wordmark--on-dark .wordmark__doctores {
@@ -149,7 +151,7 @@ img {
 }
 .nav a:hover,
 .nav a.active {
-  color: var(--primary);
+  color: var(--primary-text);
   background: var(--primary-soft);
 }
 
@@ -336,7 +338,7 @@ textarea:focus {
   height: 5rem;
   border-radius: 50%;
   background: var(--primary-soft);
-  color: var(--primary);
+  color: var(--primary-text);
   display: grid;
   place-items: center;
   font-weight: 700;
@@ -583,7 +585,7 @@ textarea:focus {
 }
 .profile-links a {
   font-weight: 600;
-  color: var(--primary);
+  color: var(--primary-text);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -644,7 +646,7 @@ textarea:focus {
   border-radius: 50%;
   overflow: hidden;
   background: var(--primary-soft);
-  color: var(--primary);
+  color: var(--primary-text);
   display: grid;
   place-items: center;
   font-size: 3rem;
@@ -856,7 +858,7 @@ textarea:focus {
 }
 .li-links a {
   font-weight: 600;
-  color: var(--primary);
+  color: var(--primary-text);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -882,7 +884,7 @@ textarea:focus {
   white-space: nowrap;
 }
 .li-section-nav .tab:hover {
-  color: var(--primary);
+  color: var(--primary-text);
 }
 .li-section-card {
   padding: 1.15rem 1.35rem;
@@ -945,7 +947,7 @@ textarea:focus {
   background: none;
   border: none;
   padding: 0;
-  color: var(--primary);
+  color: var(--primary-text);
   font-weight: 600;
   cursor: pointer;
   text-decoration: underline;
@@ -973,7 +975,7 @@ textarea:focus {
   height: 2rem;
   border-radius: 50%;
   background: #fff;
-  color: var(--primary);
+  color: var(--primary-text);
   display: grid;
   place-items: center;
   font-weight: 700;
@@ -1078,7 +1080,7 @@ textarea:focus {
 }
 .star.on,
 .stars .on {
-  color: var(--primary);
+  color: var(--primary-text);
 }
 .badge-boost {
   background: #FFF7ED;
@@ -1710,7 +1712,7 @@ textarea:focus {
 }
 .lang-combo__option.is-selected::after {
   content: "✓";
-  color: var(--primary);
+  color: var(--primary-text);
 }
 .lang-combo__option.is-any {
   color: var(--muted);
@@ -2059,7 +2061,7 @@ textarea:focus {
 }
 .edu-icon-btn:hover:not(:disabled) {
   border-color: var(--primary);
-  color: var(--primary);
+  color: var(--primary-text);
 }
 .edu-icon-btn:disabled {
   opacity: 0.4;
@@ -2181,7 +2183,7 @@ textarea:focus {
   border: 0;
   padding: 0.35rem 0.25rem;
   font: inherit;
-  color: var(--primary);
+  color: var(--primary-text);
   cursor: pointer;
   text-decoration: none;
 }
@@ -2198,7 +2200,7 @@ textarea:focus {
   white-space: nowrap;
 }
 .report-problem-link:hover {
-  color: var(--primary);
+  color: var(--primary-text);
 }
 .site-footer__links {
   margin: -0.5rem 0 0.25rem;
@@ -2345,7 +2347,7 @@ textarea:focus {
   cursor: pointer;
 }
 .admin-tab.is-active {
-  color: var(--primary);
+  color: var(--primary-text);
   border-bottom-color: var(--primary);
 }
 .admin-reports {
@@ -3428,7 +3430,7 @@ label,
   text-align: center;
 }
 .error-fallback__card h1 {
-  color: var(--primary);
+  color: var(--primary-text);
   margin-top: 0;
 }
 .error-fallback__actions {
@@ -3473,11 +3475,13 @@ label,
 .privacy-section a {
   overflow-wrap: anywhere;
 }
-.site-footer__privacy {
+.site-footer__privacy,
+.site-footer__terms {
   color: inherit;
 }
-.site-footer__privacy:hover {
-  color: var(--primary);
+.site-footer__privacy:hover,
+.site-footer__terms:hover {
+  color: var(--primary-text);
 }
 .privacy-consent-note {
   margin: 0;
