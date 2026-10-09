@@ -639,6 +639,10 @@ export const api = {
 
   getAdminEventsSummary: (token: string) =>
     request<AdminEventsSummary>("/admin/events/summary", {}, token),
+
+  /** Registro: mark events as read by this admin; returns the updated summary (badge). */
+  markAdminEventsRead: (token: string, ids: string[]) =>
+    request<AdminEventsSummary>("/admin/events/read", { method: "POST", body: JSON.stringify({ ids }) }, token),
 };
 
 /**

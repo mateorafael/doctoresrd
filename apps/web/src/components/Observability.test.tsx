@@ -15,7 +15,7 @@ import {
   newErrorRef,
 } from "./ErrorBoundary";
 import { ReportProblemProvider } from "./ReportProblem";
-import { AdminEventsList, filtersToParams, formatEventTime, EMPTY_LOG_FILTERS } from "./AdminEventsPanel";
+import { AdminEventsList, filtersToParams, formatEventTime, markEventReadLocally, EMPTY_LOG_FILTERS } from "./AdminEventsPanel";
 import { SystemHealthCard, formatUptime } from "./SystemHealthCard";
 import {
   MAX_REPORTS_PER_PAGE,
@@ -161,6 +161,38 @@ describe("admin Registro", () => {
     assert.match(html, /Dra\. María Fernández \(doc-1\)/);
     assert.match(html, /booking_cancelled/);
     assert.equal((html.match(/event-row__details/g) ?? []).length, 1, "only the expanded row shows details");
+  });
+
+  it("unread errors show a red dot; opening one clears it and lowers the badge by one", () => {
+    const events: AppEvent[] = [
+      { ...EVENTS[0], unread: true },
+      { ...EVENTS[0], id: "ev3", unread: true },
+      { ...EVENTS[1], unread: false },
+    ];
+    const props = { doctorNames: {}, expanded: new Set<string>(), onToggle: () => {}, copiedId: null, onCopy: () => {} };
+    const html = render(createElement(AdminEventsList, { ...props, events }));
+    assert.equal((html.match(/data-testid="event-unread-dot"/g) ?? []).length, 2);
+    assert.match(html, /aria-label="Sin leer"/);
+
+    const summary = {
+      errorsLast24h: 2,
+      unreadErrorsLast24h: 2,
+      warningsLast24h: 0,
+      lastErrorAt: null,
+      storage: "database" as const,
+      capacity: null,
+      retentionDays: 90,
+    };
+    const first = markEventReadLocally(events, summary, "ev1");
+    assert.equal(first.changed, true);
+    assert.equal(first.summary?.unreadErrorsLast24h, 1);
+    const html1 = render(createElement(AdminEventsList, { ...props, events: first.events }));
+    assert.equal((html1.match(/data-testid="event-unread-dot"/g) ?? []).length, 1);
+
+    // Re-opening a read row changes nothing.
+    assert.equal(markEventReadLocally(first.events, first.summary, "ev1").changed, false);
+    const second = markEventReadLocally(first.events, first.summary, "ev3");
+    assert.equal(second.summary?.unreadErrorsLast24h, 0);
   });
 
   it("formats times in Dominican time regardless of the browser zone", () => {
