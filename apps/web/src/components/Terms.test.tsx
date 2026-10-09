@@ -47,9 +47,13 @@ describe("Términos de uso", () => {
     assert.match(html, /href="\/privacidad"/);
   });
 
-  it("does not invent an RNC or address", () => {
-    assert.doesNotMatch(html, /RNC \d/);
-    assert.doesNotMatch(html, /con domicilio en/);
+  it("shows the operator's domicilio and never publishes an RNC number", () => {
+    const addr = "Los Jardines Metropolitanos, Callejón 10, Casa 9, Santiago, República Dominicana";
+    assert.ok(t.includes(`con domicilio en ${addr}`));
+    assert.ok(t.includes("RNC: disponible a solicitud"));
+    assert.ok(t.includes("se proporciona cuando sea solicitado"));
+    assert.doesNotMatch(t, /RNC:?\s*[\d-]{5,}/);
+    assert.doesNotMatch(t, /\d{3}-?\d{5}-?\d/);
   });
 
   it("is routed at /terminos and linked in the footer next to Privacidad", () => {

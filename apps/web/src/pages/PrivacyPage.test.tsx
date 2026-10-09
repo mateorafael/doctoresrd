@@ -26,6 +26,18 @@ describe("Política de Privacidad (/privacidad)", () => {
     assert.ok(text.includes("código de un solo uso"));
   });
 
+  it("names the responsible entity with its domicilio and never publishes an RNC number", () => {
+    const t = html.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+    assert.ok(t.includes("Mateo & Co., S.R.L."));
+    assert.ok(
+      t.includes("Domicilio: Los Jardines Metropolitanos, Callejón 10, Casa 9, Santiago, República Dominicana")
+    );
+    assert.ok(t.includes("RNC: disponible a solicitud"));
+    assert.ok(t.includes("se proporciona cuando sea solicitado"));
+    assert.ok(t.includes("Correo: privacidad@doctoresrd.com"));
+    assert.doesNotMatch(t, /RNC:?\s*[\d-]{5,}/);
+  });
+
   it("renders the title, effective date and contact email", () => {
     assert.match(html, /<h1>Política de privacidad<\/h1>/);
     assert.match(html, /9 de octubre de 2026/);
@@ -88,10 +100,10 @@ describe("Política de Privacidad (/privacidad)", () => {
     assert.ok(text.includes("nunca recibe ni guarda los datos de tu tarjeta"));
   });
 
-  it("names Mateo & Co., S.R.L. as operator but does not invent its RNC / address (TODO)", () => {
+  it("names Mateo & Co., S.R.L. as operator with its domicilio, without an RNC number", () => {
     assert.doesNotMatch(html, /RNC \d/);
     assert.match(html, /DoctoresRD es operado por <strong>Mateo &amp; Co\., S\.R\.L\.<\/strong>/);
-    assert.doesNotMatch(html, /con domicilio en/);
+    assert.match(html, /con domicilio en Los Jardines Metropolitanos, Callejón 10, Casa 9, Santiago/);
   });
 
   it("describes terms acceptance records, re-acceptance and links /terminos", () => {

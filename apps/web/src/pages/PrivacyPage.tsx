@@ -1,6 +1,11 @@
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
-import { LEGAL_OPERATOR_NAME, LEGAL_VERSION } from "../utils/legal";
+import {
+  LEGAL_OPERATOR_ADDRESS,
+  LEGAL_OPERATOR_NAME,
+  LEGAL_OPERATOR_RNC_NOTE,
+  LEGAL_VERSION,
+} from "../utils/legal";
 
 /**
  * Política de Privacidad (Ley 172-13, República Dominicana).
@@ -11,8 +16,8 @@ import { LEGAL_OPERATOR_NAME, LEGAL_VERSION } from "../utils/legal";
  *
  * Operator / data controller: Mateo & Co., S.R.L. (LEGAL_OPERATOR_NAME in
  *   packages/shared/src/legal.ts, shared with /terminos).
- * TODO(privacy/legal): add the RNC and domicilio of Mateo & Co., S.R.L. (not in the
- *   repo, so NOT invented here). See CONTROLLER_* below.
+ * Domicilio: LEGAL_OPERATOR_ADDRESS (same file). The RNC is deliberately NOT
+ *   published (owner's decision): only LEGAL_OPERATOR_RNC_NOTE ("on request").
  * Versioning: bump LEGAL_VERSION (packages/shared/src/legal.ts) for material
  *   changes; every logged-in account is then asked to re-accept on next visit.
  * TODO(privacy/legal): confirm that privacidad@doctoresrd.com exists and is read
@@ -30,10 +35,6 @@ export const PRIVACY_EFFECTIVE_DATE = "9 de octubre de 2026";
 export const PRIVACY_CONTACT_EMAIL = "privacidad@doctoresrd.com";
 
 const CONTROLLER_LEGAL_NAME = LEGAL_OPERATOR_NAME;
-// TODO(privacy/legal): RNC of Mateo & Co., S.R.L.
-const CONTROLLER_RNC: string | null = null;
-// TODO(privacy/legal): domicilio / postal address in the Dominican Republic.
-const CONTROLLER_ADDRESS: string | null = null;
 
 const GOOGLE_USER_DATA_POLICY_URL =
   "https://developers.google.com/terms/api-services-user-data-policy";
@@ -90,12 +91,19 @@ export function PrivacyPage() {
         <p>
           DoctoresRD es operado por <strong>{CONTROLLER_LEGAL_NAME}</strong>, sociedad constituida
           en la República Dominicana, que es la responsable de los datos tratados a través de
-          DoctoresRD
-          {CONTROLLER_RNC ? `, RNC ${CONTROLLER_RNC}` : ""}
-          {CONTROLLER_ADDRESS ? `, con domicilio en ${CONTROLLER_ADDRESS}` : ""}. Respecto de la
+          DoctoresRD, con domicilio en {LEGAL_OPERATOR_ADDRESS}. Respecto de la
           información clínica, cada médico, farmacia o laboratorio que la registra es también
           responsable de ella frente a su paciente; DoctoresRD la guarda y la protege por cuenta de
           ellos y del propio paciente.
+        </p>
+        <p data-testid="legal-entity">
+          <strong>Responsable:</strong> {CONTROLLER_LEGAL_NAME}
+          <br />
+          <strong>Domicilio:</strong> {LEGAL_OPERATOR_ADDRESS}
+          <br />
+          <strong>RNC:</strong> {LEGAL_OPERATOR_RNC_NOTE} (se proporciona cuando sea solicitado)
+          <br />
+          <strong>Correo:</strong> <Mail />
         </p>
         <p>
           Para cualquier consulta sobre privacidad o para ejercer tus derechos, escríbenos a{" "}

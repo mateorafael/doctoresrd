@@ -1,13 +1,18 @@
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
-import { LEGAL_OPERATOR_NAME, LEGAL_VERSION } from "../utils/legal";
+import {
+  LEGAL_OPERATOR_ADDRESS,
+  LEGAL_OPERATOR_NAME,
+  LEGAL_OPERATOR_RNC_NOTE,
+  LEGAL_VERSION,
+} from "../utils/legal";
 import { PRIVACY_CONTACT_EMAIL } from "./PrivacyPage";
 
 /**
  * Términos de uso (República Dominicana). Spanish only on purpose (legal text).
  *
- * TODO(legal): RNC and domicilio of Mateo & Co., S.R.L. are not in the repo and are
- *   NOT invented (OPERATOR_RNC / OPERATOR_ADDRESS below).
+ * Domicilio: LEGAL_OPERATOR_ADDRESS (packages/shared/src/legal.ts). The RNC is
+ *   deliberately NOT published (owner's decision): only LEGAL_OPERATOR_RNC_NOTE.
  * TODO(legal): have a Dominican lawyer review before relying on it.
  * Versioning: LEGAL_VERSION (packages/shared/src/legal.ts) covers this page and
  *   /privacidad together; bump it for material changes so every account is asked
@@ -15,10 +20,6 @@ import { PRIVACY_CONTACT_EMAIL } from "./PrivacyPage";
  */
 
 export const TERMS_EFFECTIVE_DATE = "9 de octubre de 2026";
-// TODO(legal): RNC of Mateo & Co., S.R.L.
-const OPERATOR_RNC: string | null = null;
-// TODO(legal): domicilio social in the Dominican Republic.
-const OPERATOR_ADDRESS: string | null = null;
 
 function Mail() {
   return <a href={`mailto:${PRIVACY_CONTACT_EMAIL}`}>{PRIVACY_CONTACT_EMAIL}</a>;
@@ -46,9 +47,8 @@ export function TermsPage() {
         <h2>1. Quién opera DoctoresRD y aceptación</h2>
         <p>
           DoctoresRD (el sitio <strong>www.doctoresrd.com</strong> y su API) es operado por{" "}
-          <strong>{LEGAL_OPERATOR_NAME}</strong>
-          {OPERATOR_RNC ? `, RNC ${OPERATOR_RNC}` : ""}
-          {OPERATOR_ADDRESS ? `, con domicilio en ${OPERATOR_ADDRESS}` : ""} (&ldquo;DoctoresRD&rdquo;,
+          <strong>{LEGAL_OPERATOR_NAME}</strong>, con domicilio en {LEGAL_OPERATOR_ADDRESS}{" "}
+          (&ldquo;DoctoresRD&rdquo;,
           &ldquo;nosotros&rdquo;). Estos Términos de uso regulan el uso de la plataforma por
           visitantes, pacientes, médicos, farmacias y laboratorios.
         </p>
@@ -261,6 +261,15 @@ export function TermsPage() {
           se someterá a los tribunales competentes del Distrito Nacional, salvo que la ley de
           protección al consumidor te reconozca otro fuero. Para preguntas o reclamaciones,
           escríbenos a <Mail />.
+        </p>
+        <p data-testid="legal-entity">
+          <strong>Responsable:</strong> {LEGAL_OPERATOR_NAME}
+          <br />
+          <strong>Domicilio:</strong> {LEGAL_OPERATOR_ADDRESS}
+          <br />
+          <strong>RNC:</strong> {LEGAL_OPERATOR_RNC_NOTE} (se proporciona cuando sea solicitado)
+          <br />
+          <strong>Correo:</strong> <Mail />
         </p>
         <p>
           <Link to="/">Volver al inicio</Link>
