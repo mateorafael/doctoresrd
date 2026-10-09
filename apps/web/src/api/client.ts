@@ -463,8 +463,8 @@ export const api = {
       token
     ),
 
-  listVerifications: (token: string, status: "pending" | "all" = "pending") =>
-    request<DoctorSummary[]>(
+  listVerifications: (token: string, status: "queue" | "pending" | "all" = "queue") =>
+    request<Array<DoctorSummary & { missingExequatur?: boolean }>>(
       `/admin/verifications?status=${status}`,
       {},
       token

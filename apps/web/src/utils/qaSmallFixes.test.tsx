@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { readFileSync } from "node:fs";
 import { dict } from "../i18n/dict";
-import { adminQueueTitleKey } from "./freeMode";
+import { adminQueueTitleKey, adminVerificationQueue, canAdminApprove, isMissingExequatur } from "./freeMode";
 import { reportTypeOptions } from "./reportProblem";
 import { bookingPrefill } from "./bookingPrefill";
 import { shouldLoadHeroVideo, HERO_VIDEO_MIN_WIDTH_QUERY } from "./heroVideo";
@@ -71,5 +71,24 @@ describe("I-10 nav says «Buscar Médico» (Rafael, Oct 9)", () => {
     assert.match(src, /navSearchDoctor: "Buscar Médico"/);
     assert.match(src, /navSearchDoctor: "Find a Doctor"/);
     assert.ok(!src.includes("Buscar Doctor"));
+  });
+});
+
+describe("admin can approve doctors without an exequátur (sin exequátur)", () => {
+  it("Aprobar shows for none/pending/rejected, not verified", () => {
+    for (const st of ["none", "pending", "rejected"]) assert.equal(canAdminApprove(st), true, st);
+    assert.equal(canAdminApprove("verified"), false);
+  });
+  it("queue lists pending first, then doctors without exequátur; verified/rejected excluded", () => {
+    const rows = [
+      { id: "a", verificationStatus: "none" },
+      { id: "b", verificationStatus: "verified" },
+      { id: "c", verificationStatus: "pending" },
+      { id: "d", verificationStatus: "rejected" },
+    ];
+    assert.deepEqual(adminVerificationQueue(rows).map((r) => r.id), ["c", "a"]);
+    assert.equal(isMissingExequatur(rows[0]), true);
+    assert.equal(isMissingExequatur(rows[2]), false);
+    assert.equal(dict.es.adminNoExequatur, "Sin exequátur");
   });
 });

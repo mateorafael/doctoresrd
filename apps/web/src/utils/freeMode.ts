@@ -22,3 +22,26 @@ export const FREE_PLAN_NOTICE_ES = "Gratis para Doctores, Laboratorios y Farmaci
 export function adminQueueTitleKey(freeMode: boolean): "adminPendingQueue" | "adminUrgentQueue" {
   return freeMode ? "adminPendingQueue" : "adminUrgentQueue";
 }
+
+type VerificationStatus = "none" | "pending" | "verified" | "rejected" | string | undefined;
+
+/**
+ * Admin can approve a doctor that is pending, rejected, or has not sent an exequátur yet
+ * ("none" — Rafael approves those directly from the panel, zero friction).
+ */
+export function canAdminApprove(status: VerificationStatus): boolean {
+  return status === "pending" || status === "rejected" || status === "none" || !status;
+}
+
+/** True when the doctor never sent an exequátur ("sin exequátur" in the admin queue). */
+export function isMissingExequatur(d: { verificationStatus?: VerificationStatus }): boolean {
+  return d.verificationStatus === "none" || !d.verificationStatus;
+}
+
+/** Admin verification queue: pending requests first, then doctors without an exequátur. */
+export function adminVerificationQueue<T extends { verificationStatus?: VerificationStatus }>(rows: T[]): T[] {
+  return [
+    ...rows.filter((d) => d.verificationStatus === "pending"),
+    ...rows.filter((d) => isMissingExequatur(d)),
+  ];
+}
