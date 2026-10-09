@@ -832,6 +832,15 @@ textarea:focus {
   color: var(--text);
   font-size: 1.02rem;
 }
+/* Specialty links to its landing page but keeps the headline look (underline on hover only). */
+.li-headline__link {
+  color: inherit;
+  text-decoration: none;
+}
+.li-headline__link:hover,
+.li-headline__link:focus-visible {
+  text-decoration: underline;
+}
 .li-location {
   margin: 0.3rem 0 0.55rem;
 }

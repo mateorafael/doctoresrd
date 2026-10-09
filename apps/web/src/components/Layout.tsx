@@ -127,6 +127,10 @@ export function Layout() {
           <Link to="/terminos" className="site-footer__terms">
             {t("termsOfUse")}
           </Link>
+          <span aria-hidden> · </span>
+          <Link to="/especialidades" className="site-footer__specialties">
+            {t("footerSpecialties")}
+          </Link>
         </p>
       </footer>
       <TermsGate sessionKey={role} />

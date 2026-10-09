@@ -133,6 +133,26 @@ describe("head rendering", () => {
     assert.ok(!twice.includes("WebSite"));
   });
 
+  it("canonical pages declare hreflang es-DO and x-default (same URL)", () => {
+    const tags = headTags({ title: "T", description: "d", canonical: "/especialidades" });
+    const alt = tags.filter((t) => t.tag === "link" && t.attrs.rel === "alternate");
+    assert.deepEqual(
+      alt.map((t) => (t.tag === "link" ? [t.attrs.hreflang, t.attrs.href] : [])),
+      [
+        ["es-DO", "https://www.doctoresrd.com/especialidades"],
+        ["x-default", "https://www.doctoresrd.com/especialidades"],
+      ]
+    );
+  });
+
+  it("several consultorios are listed as MedicalClinic locations", () => {
+    const loc = DOCTOR.locations![0];
+    const ld = physicianLd({ ...DOCTOR, locations: [loc, { ...loc, name: "Otro consultorio" }] });
+    const locs = ld.location as Record<string, unknown>[];
+    assert.equal(locs.length, 2);
+    assert.ok(locs.every((l) => l["@type"] === "MedicalClinic"));
+  });
+
   it("the SPA shell has no canonical and is noindex", () => {
     const tags = headTags({ title: "DoctoresRD", description: "d", canonical: "", robots: "noindex,follow" });
     assert.ok(!tags.some((t) => t.tag === "link"));
@@ -185,14 +205,19 @@ describe("sitemaps", () => {
 });
 
 describe("prerender (server entry)", () => {
-  it("home: visible copy, links to every specialty, Organization + WebSite SearchAction", () => {
+  it("home: only the search card (no visible SEO block), Organization + WebSite SearchAction", () => {
     const { html, state } = render("/");
     assert.ok(state.meta);
-    for (const s of SPECIALTIES_SEO) assert.ok(html.includes(`href="/especialidades/${s.slug}"`), s.slug);
-    assert.match(html, /Busca doctor en República Dominicana/);
+    // No specialty/city link lists, intro copy or FAQ below the search box.
+    assert.doesNotMatch(html, /href="\/especialidades\/[a-z-]+/);
+    assert.doesNotMatch(html, /Busca doctor en República Dominicana y agenda/);
+    assert.doesNotMatch(html, /Preguntas frecuentes|Cómo funciona|Médicos por ciudad|Especialidades más buscadas/);
+    assert.doesNotMatch(html, /seo-home/);
+    // A single discreet footer link keeps the landing pages one click away.
+    assert.equal((html.match(/href="\/especialidades"/g) ?? []).length, 1);
     const doc = injectHead(TEMPLATE, state.meta!);
     const types = jsonLdBlocks(doc).map((b) => b["@type"]);
-    assert.deepEqual(types, ["Organization", "WebSite", "FAQPage"]);
+    assert.deepEqual(types, ["Organization", "WebSite"]);
     const site = jsonLdBlocks(doc)[1] as { potentialAction: { target: { urlTemplate: string } } };
     assert.equal(site.potentialAction.target.urlTemplate, "https://www.doctoresrd.com/?q={search_term_string}");
   });

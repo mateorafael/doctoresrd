@@ -20,5 +20,14 @@ export default async function handler(_req: Req, res: Res) {
   res.setHeader("Content-Type", "application/xml; charset=utf-8");
   res.setHeader("Cache-Control", "public, max-age=0, s-maxage=3600, stale-while-revalidate=86400");
   res.setHeader("X-Robots-Tag", "noindex");
-  res.end(sitemapXml(doctors.map((d) => ({ path: doctorPath(d), changefreq: "weekly", priority: 0.7 }))));
+  res.end(
+    sitemapXml(
+      doctors.map((d) => {
+        // Only a real modification time is sent (Google ignores made-up lastmod values).
+        const updated = (d as { updatedAt?: string }).updatedAt;
+        const lastmod = updated && !Number.isNaN(Date.parse(updated)) ? updated.slice(0, 10) : undefined;
+        return { path: doctorPath(d), changefreq: "weekly", priority: 0.7, lastmod };
+      })
+    )
+  );
 }

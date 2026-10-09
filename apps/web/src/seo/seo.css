@@ -1,15 +1,26 @@
-/* Public SEO pages (/especialidades…, homepage content block). */
+/* Public SEO pages (/especialidades…). */
 .seo-page {
   max-width: 880px;
   margin: 0 auto;
+  /* Long-form landing content sits on a calm, readable panel above the background video. */
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 1.5rem 1.75rem 2rem;
+}
+@media (max-width: 640px) {
+  .seo-page {
+    padding: 1rem 1rem 1.5rem;
+    border-radius: 10px;
+  }
 }
 .seo-page h1 {
   font-size: clamp(1.5rem, 1.2rem + 1.4vw, 2.1rem);
   line-height: 1.2;
   margin: 0.25rem 0 0.75rem;
 }
-.seo-page h2,
-.seo-home h2 {
+.seo-page h2 {
   font-size: 1.25rem;
   margin: 0 0 0.6rem;
 }
@@ -151,41 +162,14 @@
 .seo-steps {
   padding-left: 1.2rem;
 }
-.seo-home {
-  max-width: 960px;
-  margin: 3rem auto 0;
-}
-.seo-home__intro p {
-  font-size: 1.02rem;
-}
 .seo-disclaimer {
   margin-top: 0.5rem;
 }
-.seo-page a,
-.seo-home a {
+.seo-page a {
   color: #c2410c;
 }
-.seo-page a.btn-primary,
-.seo-home a.btn-primary {
+.seo-page a.btn-primary {
   color: #fff;
-}
-/* Home: the search card stays centered in the first screen; the SEO content follows below. */
-.site-main:has(> .home-page--idle) {
-  justify-content: flex-start;
-}
-.home-page--idle {
-  min-height: calc(100svh - 11rem);
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-}
-@media (max-width: 640px) {
-  .home-page--idle {
-    min-height: 0;
-  }
-  .seo-home {
-    margin-top: 2rem;
-  }
 }
 .seo-page a.btn-secondary {
   color: var(--text);

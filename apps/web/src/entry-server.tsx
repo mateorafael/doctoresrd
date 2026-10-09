@@ -16,6 +16,7 @@ export { CITIES_SEO, pointInCity, cityRadiusMiles } from "./seo/cities";
 export { specialtyIndexable } from "./seo/content";
 export { toSeoDoctor } from "./seo/pages";
 export { SITE_URL } from "./seo/site";
+export { LEGAL_VERSION } from "./utils/legal";
 
 export function render(url: string, data?: unknown): { html: string; state: SeoServerState } {
   const state: SeoServerState = { data };
