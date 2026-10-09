@@ -31,6 +31,7 @@ import {
   type ReportDraft,
 } from "../utils/reportProblem";
 import { StatusMessage } from "./StatusMessage";
+import { useDialogFocus } from "./useDialogFocus";
 
 /** Optional prefill (e.g. from the error screen: type page_error + request id). */
 export type ReportPrefill = Partial<Pick<ReportDraft, "type" | "description">>;
@@ -84,6 +85,8 @@ export type ReportProblemFormViewProps = {
   pageUrl: string;
   /** Focus target for the first field (set by the stateful dialog). */
   firstFieldRef?: Ref<HTMLSelectElement>;
+  /** The role="dialog" element (focus trap). */
+  dialogRef?: Ref<HTMLDivElement>;
 };
 
 /** Presentational dialog (no side effects) — rendered server-side in tests. */
@@ -97,6 +100,7 @@ export function ReportProblemFormView({
   success,
   pageUrl,
   firstFieldRef,
+  dialogRef,
 }: ReportProblemFormViewProps) {
   const { t, lang } = useI18n();
   const labels = PROBLEM_REPORT_TYPE_LABELS[lang];
@@ -110,6 +114,7 @@ export function ReportProblemFormView({
       }}
     >
       <div
+        ref={dialogRef}
         className="report-dialog"
         role="dialog"
         aria-modal="true"
@@ -251,6 +256,9 @@ export function ReportProblemDialog({
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const firstFieldRef = useRef<HTMLSelectElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // Before the effect below focuses the first field, so the opener is remembered.
+  useDialogFocus(dialogRef);
 
   useEffect(() => {
     firstFieldRef.current?.focus();
@@ -308,6 +316,7 @@ export function ReportProblemDialog({
       success={success}
       pageUrl={pageUrl}
       firstFieldRef={firstFieldRef}
+      dialogRef={dialogRef}
     />
   );
 }
