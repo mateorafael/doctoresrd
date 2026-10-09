@@ -1,19 +1,37 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { FacilityProfilePage } from "./pages/FacilityProfilePage";
-import { LoginPage } from "./pages/LoginPage";
-import { PatientProfilePage } from "./pages/PatientProfilePage";
-import { PatientSearchPage } from "./pages/PatientSearchPage";
-import { AdminShell } from "./components/AdminShell";
 import { RouteErrorBoundary } from "./components/ErrorBoundary";
 import { Layout } from "./components/Layout";
 import { ReportProblemProvider } from "./components/ReportProblem";
 import { I18nProvider } from "./i18n/context";
-import { BookingPage } from "./pages/BookingPage";
-import { AdminPage } from "./pages/AdminPage";
-import { DoctorAreaPage } from "./pages/DoctorAreaPage";
 import { DoctorProfilePage } from "./pages/DoctorProfilePage";
-import { HomePage } from "./pages/HomePage";
-import { PrivacyPage } from "./pages/PrivacyPage";
+import { publicRoutes } from "./seo/routes";
+
+// Private / logged-in areas are split into their own chunks so the public pages
+// (home, specialties, doctor profiles) download and render faster.
+const AdminShell = lazy(() => import("./components/AdminShell").then((m) => ({ default: m.AdminShell })));
+const AdminPage = lazy(() => import("./pages/AdminPage").then((m) => ({ default: m.AdminPage })));
+const LoginPage = lazy(() => import("./pages/LoginPage").then((m) => ({ default: m.LoginPage })));
+const PatientProfilePage = lazy(() =>
+  import("./pages/PatientProfilePage").then((m) => ({ default: m.PatientProfilePage }))
+);
+const FacilityProfilePage = lazy(() =>
+  import("./pages/FacilityProfilePage").then((m) => ({ default: m.FacilityProfilePage }))
+);
+const PatientSearchPage = lazy(() =>
+  import("./pages/PatientSearchPage").then((m) => ({ default: m.PatientSearchPage }))
+);
+const BookingPage = lazy(() => import("./pages/BookingPage").then((m) => ({ default: m.BookingPage })));
+const DoctorAreaPage = lazy(() => import("./pages/DoctorAreaPage").then((m) => ({ default: m.DoctorAreaPage })));
+
+function Loading() {
+  return <div className="page" aria-busy="true" />;
+}
+
+/** Lazy page inside the Layout: only the main area waits, the header stays. */
+function s(el: JSX.Element) {
+  return <Suspense fallback={<Loading />}>{el}</Suspense>;
+}
 
 export default function App() {
   return (
@@ -21,25 +39,28 @@ export default function App() {
       <BrowserRouter>
         <ReportProblemProvider>
         <RouteErrorBoundary>
+        <Suspense fallback={<Loading />}>
         <Routes>
           {/* Admin is a separate app shell — not inside doctor Layout nav. */}
           <Route path="admin" element={<AdminShell />}>
             <Route index element={<AdminPage />} />
           </Route>
           <Route element={<Layout />}>
-            <Route index element={<HomePage />} />
-            <Route path="login" element={<LoginPage />} />
-            <Route path="paciente" element={<PatientProfilePage />} />
-            <Route path="farmacia" element={<FacilityProfilePage kind="pharmacy" />} />
-            <Route path="laboratorio" element={<FacilityProfilePage kind="laboratory" />} />
-            <Route path="buscar-paciente" element={<PatientSearchPage />} />
+            {publicRoutes()}
+            <Route path="login" element={s(<LoginPage />)} />
+            <Route path="paciente" element={s(<PatientProfilePage />)} />
+            <Route path="farmacia" element={s(<FacilityProfilePage kind="pharmacy" />)} />
+            <Route path="laboratorio" element={s(<FacilityProfilePage kind="laboratory" />)} />
+            <Route path="buscar-paciente" element={s(<PatientSearchPage />)} />
+            {/* Canonical public profile: /doctores/:id/:slug (old /doctors/:id is redirected). */}
+            <Route path="doctores/:id/:slug?" element={<DoctorProfilePage />} />
             <Route path="doctors/:id" element={<DoctorProfilePage />} />
-            <Route path="doctors/:id/book" element={<BookingPage />} />
-            <Route path="doctor" element={<DoctorAreaPage />} />
-            <Route path="privacidad" element={<PrivacyPage />} />
+            <Route path="doctors/:id/book" element={s(<BookingPage />)} />
+            <Route path="doctor" element={s(<DoctorAreaPage />)} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
+        </Suspense>
         </RouteErrorBoundary>
         </ReportProblemProvider>
       </BrowserRouter>

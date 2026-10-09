@@ -17,6 +17,17 @@ import {
 } from "../utils/searchPolicy";
 import { doctorSpecialtyLine } from "../utils/specialtyLabels";
 import { PHONE_QUERY } from "../utils/useMediaQuery";
+import { doctorPath } from "../seo/site";
+
+/** ?q= from the WebSite SearchAction (sitelinks search) / shared search links. */
+function initialQuery(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    return (new URLSearchParams(window.location.search).get("q") ?? "").trim().slice(0, 100);
+  } catch {
+    return "";
+  }
+}
 
 export function HomePage() {
   const { t, lang } = useI18n();
@@ -29,7 +40,7 @@ export function HomePage() {
   const [userLat, setUserLat] = useState<number | null>(null);
   const [userLng, setUserLng] = useState<number | null>(null);
 
-  const [nameQ, setNameQ] = useState("");
+  const [nameQ, setNameQ] = useState(initialQuery);
   const [specialty, setSpecialty] = useState("");
   const [subspecialty, setSubspecialty] = useState("");
   const [gender, setGender] = useState<"" | Gender>("");
@@ -105,6 +116,12 @@ export function HomePage() {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  // Arriving with ?q=… runs that search once.
+  useEffect(() => {
+    if (initialQuery()) void runSearch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function onSubmit(e: FormEvent) {
@@ -263,7 +280,7 @@ export function HomePage() {
             <ul className="doctor-list" data-testid="search-results-list">
               {doctors.map((d) => (
                 <li key={d.id}>
-                  <Link to={`/doctors/${d.id}`} className="doctor-card card">
+                  <Link to={doctorPath(d)} className="doctor-card card">
                     <div className="doctor-card-top">
                       <div className="avatar" aria-hidden>
                         {d.photoUrl ? (

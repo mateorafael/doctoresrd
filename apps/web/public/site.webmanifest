@@ -17,9 +17,18 @@
       "type": "image/png"
     },
     {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
       "src": "/favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml"
     }
-  ]
+  ],
+  "description": "Busca doctor y agenda tu cita médica en línea en República Dominicana.",
+  "lang": "es-DO",
+  "scope": "/"
 }

@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { FREE_MODE } from "../utils/freeMode";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { doctorMeta } from "../seo/content";
+import { NOINDEX_ROBOTS } from "../seo/meta";
+import { doctorPath } from "../seo/site";
+import { useSeo } from "../seo/useSeo";
 import { api, ApiError } from "../api/client";
 import { ScheduleWeekGrid } from "../components/ScheduleWeekGrid";
 import { StatusMessage } from "../components/StatusMessage";
@@ -162,6 +166,19 @@ export function DoctorProfilePage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // SEO: canonical /doctores/:id/:slug (old /doctors/:id links are replaced in place).
+  const { pathname, search, hash } = useLocation();
+  useSeo(
+    doctor
+      ? { ...doctorMeta(doctor), ...(doctor.inactive ? { robots: NOINDEX_ROBOTS } : {}) }
+      : null
+  );
+  useEffect(() => {
+    if (!doctor || doctor.id !== id) return;
+    const canonical = doctorPath(doctor);
+    if (pathname !== canonical) navigate(`${canonical}${search}${hash}`, { replace: true });
+  }, [doctor, id, pathname, search, hash, navigate]);
 
   const hasDoctor = Boolean(doctor);
   useEffect(() => {

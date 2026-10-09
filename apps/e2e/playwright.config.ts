@@ -88,7 +88,8 @@ export default defineConfig({
     {
       name: "web",
       // Own build dir so the regular dist/ (pointing at another API) is untouched.
-      command: `npx vite build --outDir dist-e2e --emptyOutDir --logLevel warn && npx vite preview --outDir dist-e2e --host 127.0.0.1 --port ${WEB_PORT} --strictPort`,
+      // Prerendered like production (scripts/prerender.mjs); preview routing mirrors vercel.json.
+      command: `npx vite build --outDir dist-e2e --emptyOutDir --logLevel warn && node scripts/prerender.mjs --outDir dist-e2e && npx vite preview --outDir dist-e2e --host 127.0.0.1 --port ${WEB_PORT} --strictPort`,
       cwd: "../web",
       url: WEB_URL,
       reuseExistingServer: !CI,

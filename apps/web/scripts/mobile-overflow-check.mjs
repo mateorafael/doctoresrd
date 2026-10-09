@@ -119,6 +119,9 @@ function scenarios(doctorId) {
     { name: "doctor-profile", run: async (p) => { await p.goto(`${BASE}/doctors/${doctorId}`); await settle(p); } },
     { name: "booking", run: async (p) => { await p.goto(`${BASE}/doctors/${doctorId}/book`); await settle(p); } },
     { name: "privacy", run: async (p) => { await p.goto(`${BASE}/privacidad`); await settle(p); } },
+    { name: "specialties", run: async (p) => { await p.goto(`${BASE}/especialidades`); await settle(p); } },
+    { name: "specialty", run: async (p) => { await p.goto(`${BASE}/especialidades/cardiologia`); await settle(p); } },
+    { name: "specialty-city", run: async (p) => { await p.goto(`${BASE}/especialidades/medicina-fisica-rehabilitacion/san-francisco-de-macoris`); await settle(p); } },
     {
       name: "booking-form",
       run: async (p) => {

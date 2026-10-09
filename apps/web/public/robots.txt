@@ -1,0 +1,18 @@
+# DoctoresRD — https://www.doctoresrd.com
+User-agent: *
+Allow: /
+# Private areas (logged-in apps, records, admin): not for search engines.
+Disallow: /admin
+Disallow: /doctor$
+Disallow: /doctor?
+Disallow: /doctor/
+Disallow: /paciente
+Disallow: /farmacia
+Disallow: /laboratorio
+Disallow: /login
+Disallow: /buscar-paciente
+Disallow: /doctors/*/book
+Disallow: /app.html
+Disallow: /api/
+
+Sitemap: https://www.doctoresrd.com/sitemap.xml

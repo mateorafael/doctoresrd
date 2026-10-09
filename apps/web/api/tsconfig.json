@@ -1,0 +1,15 @@
+{
+  "//": "Vercel functions (compiled by @vercel/node). Imports use .js suffixes (ESM).",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM"],
+    "strict": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "isolatedModules": true
+  },
+  "include": ["./*.ts", "../src/seo/*.ts"],
+  "exclude": ["../src/seo/*.test.ts"]
+}

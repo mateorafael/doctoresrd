@@ -1,0 +1,192 @@
+/* Public SEO pages (/especialidades…, homepage content block). */
+.seo-page {
+  max-width: 880px;
+  margin: 0 auto;
+}
+.seo-page h1 {
+  font-size: clamp(1.5rem, 1.2rem + 1.4vw, 2.1rem);
+  line-height: 1.2;
+  margin: 0.25rem 0 0.75rem;
+}
+.seo-page h2,
+.seo-home h2 {
+  font-size: 1.25rem;
+  margin: 0 0 0.6rem;
+}
+.seo-lead {
+  font-size: 1.08rem;
+}
+.seo-section {
+  margin: 2rem 0;
+}
+.seo-cta {
+  margin: 1.25rem 0;
+}
+.seo-breadcrumbs ol {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0;
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+  color: #57534e;
+}
+.seo-breadcrumbs li + li::before {
+  content: "›";
+  margin-right: 0.25rem;
+  color: #78716c;
+}
+.seo-breadcrumbs a {
+  color: #9a3412;
+}
+.seo-link-grid {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.75rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0.6rem;
+}
+.seo-link-grid li {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.7rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+}
+.seo-link-grid a {
+  font-weight: 600;
+  color: #9a3412;
+}
+.seo-chips {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.seo-chips li a,
+.seo-chips--plain li {
+  display: inline-block;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: #9a3412;
+  font-size: 0.92rem;
+  min-height: 32px;
+}
+.seo-chips--plain li {
+  color: var(--text);
+}
+.seo-chips li a:hover {
+  border-color: var(--primary);
+  text-decoration: none;
+}
+.seo-two-col {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1.5rem;
+}
+.seo-two-col ul {
+  padding-left: 1.2rem;
+  margin: 0;
+}
+.seo-two-col li {
+  margin-bottom: 0.3rem;
+}
+.seo-faq__item {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.75rem 1rem;
+  margin-bottom: 0.5rem;
+}
+.seo-faq__item summary {
+  cursor: pointer;
+  list-style-position: outside;
+}
+.seo-faq__item summary h3 {
+  display: inline;
+  font-size: 1rem;
+  margin: 0;
+}
+.seo-faq__item p {
+  margin: 0.6rem 0 0;
+}
+.seo-empty ul {
+  margin: 0.5rem 0 0;
+  padding-left: 1.2rem;
+}
+.seo-specialty-list {
+  list-style: none;
+  padding: 0;
+  margin: 1.5rem 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 0.75rem;
+}
+.seo-specialty-list li {
+  margin: 0;
+}
+.seo-specialty-list h2 {
+  font-size: 1.1rem;
+  margin: 0;
+}
+.seo-specialty-list a {
+  color: #9a3412;
+}
+.seo-doctor-card h3 a {
+  color: inherit;
+}
+.seo-doctor-card__actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin: 0.5rem 0 0;
+}
+.seo-steps {
+  padding-left: 1.2rem;
+}
+.seo-home {
+  max-width: 960px;
+  margin: 3rem auto 0;
+}
+.seo-home__intro p {
+  font-size: 1.02rem;
+}
+.seo-disclaimer {
+  margin-top: 0.5rem;
+}
+.seo-page a,
+.seo-home a {
+  color: #c2410c;
+}
+.seo-page a.btn-primary,
+.seo-home a.btn-primary {
+  color: #fff;
+}
+/* Home: the search card stays centered in the first screen; the SEO content follows below. */
+.site-main:has(> .home-page--idle) {
+  justify-content: flex-start;
+}
+.home-page--idle {
+  min-height: calc(100svh - 11rem);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+@media (max-width: 640px) {
+  .home-page--idle {
+    min-height: 0;
+  }
+  .seo-home {
+    margin-top: 2rem;
+  }
+}
+.seo-page a.btn-secondary {
+  color: var(--text);
+}

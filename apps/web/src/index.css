@@ -279,12 +279,13 @@ textarea:focus {
   opacity: 0.6;
   cursor: not-allowed;
 }
+/* #C2410C keeps white button text at 5.2:1 (WCAG AA); brand #EA580C on white text is 3.6:1. */
 .btn-primary {
-  background: var(--primary);
+  background: var(--primary-hover);
   color: #fff;
 }
 .btn-primary:hover:not(:disabled) {
-  background: var(--primary-hover);
+  background: #9a3412;
   text-decoration: none;
 }
 .btn-secondary {
