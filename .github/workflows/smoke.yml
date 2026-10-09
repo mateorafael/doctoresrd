@@ -27,6 +27,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Wait for the deploy of this commit (API /health version + Vercel status)
         if: github.event_name == 'push'
         env:
@@ -36,9 +39,14 @@ jobs:
         run: |
           deadline=$(( $(date +%s) + 600 ))
           api_ok=""; web_ok=""
+          # InstaCloud builds without .git: match the image's source fingerprint instead of a commit.
+          want_hash=$(node apps/api/source-hash.cjs)
           while [ "$(date +%s)" -lt "$deadline" ]; do
             if [ -z "$api_ok" ]; then
-              commit=$(curl -fsS --max-time 10 "$SMOKE_API_URL/health" | jq -r '.commit // .version // ""' || true)
+              health=$(curl -fsS --max-time 10 "$SMOKE_API_URL/health" || true)
+              commit=$(echo "$health" | jq -r '.commit // ""' 2>/dev/null || true)
+              src=$(echo "$health" | jq -r '.sourceHash // ""' 2>/dev/null || true)
+              if [ -n "$src" ] && [ "$src" = "$want_hash" ]; then api_ok=1; echo "API runs this source ($src)"; fi
               case "$SHA" in "$commit"*) [ -n "$commit" ] && api_ok=1 && echo "API is on $commit";; esac
             fi
             if [ -z "$web_ok" ]; then
@@ -54,9 +62,6 @@ jobs:
           [ -z "$web_ok" ] && echo "::warning::No Vercel success status for $SHA within 10 min. Running the smoke test anyway."
           exit 0
 
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc

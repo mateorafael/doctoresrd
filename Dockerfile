@@ -27,21 +27,19 @@ COPY packages/shared packages/shared
 COPY apps/api apps/api
 # shared build + prisma generate + api tsc (same as the Railway build)
 RUN npm run build:railway
-# Record the git commit of this build (apps/api/dist/BUILD_COMMIT) so /health is
-# truthful without a manually-set GIT_COMMIT_SHA (which goes stale). Taken from the
-# build arg when the builder passes one, else from .git/HEAD in the build context
-# (.dockerignore keeps only HEAD + refs). Never fails the build: unknown → no file.
+# Record what this image was built from, so /health is truthful without a hand-set
+# GIT_COMMIT_SHA (which goes stale):
+#  - dist/BUILD_SOURCE_HASH: fingerprint of the API source (apps/api/source-hash.cjs);
+#    compare with `node apps/api/source-hash.cjs` in any checkout.
+#  - dist/BUILD_COMMIT: the git commit, only when the builder passes one as a build
+#    arg (InstaCloud builds without .git and passes none today).
 ARG GIT_COMMIT_SHA=
-RUN --mount=type=bind,target=/ctx sh -c '\
-  h="$GIT_COMMIT_SHA"; \
-  if [ -z "$h" ] && [ -f /ctx/.git/HEAD ]; then \
-    h=$(cat /ctx/.git/HEAD); \
-    case "$h" in "ref: "*) r=${h#ref: }; \
-      if [ -f "/ctx/.git/$r" ]; then h=$(cat "/ctx/.git/$r"); \
-      else h=$(grep " $r$" /ctx/.git/packed-refs 2>/dev/null | cut -d" " -f1); fi;; esac; \
-  fi; \
-  if echo "$h" | grep -Eq "^[0-9a-f]{40}$"; then echo "$h" > apps/api/dist/BUILD_COMMIT; echo "[build] commit $h"; \
-  else echo "[build] commit unknown"; fi'
+ARG SOURCE_COMMIT=
+ARG GITHUB_SHA=
+RUN node apps/api/source-hash.cjs > apps/api/dist/BUILD_SOURCE_HASH \
+  && h="${GIT_COMMIT_SHA:-${SOURCE_COMMIT:-$GITHUB_SHA}}" \
+  && if echo "$h" | grep -Eq "^[0-9a-f]{40}$"; then echo "$h" > apps/api/dist/BUILD_COMMIT; fi \
+  && echo "[build] source $(cat apps/api/dist/BUILD_SOURCE_HASH) commit ${h:-unknown}"
 
 # ---- runtime: production deps only + compiled output ----
 FROM node:${NODE_VERSION}-bookworm-slim AS runtime

@@ -1,9 +1,5 @@
 # Keep the build context small and secret-free.
 .git
-# …except what's needed to record the build commit (see Dockerfile).
-!.git/HEAD
-!.git/packed-refs
-!.git/refs/heads
 .github
 .insta
 **/node_modules
