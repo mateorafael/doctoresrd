@@ -49,18 +49,76 @@ export function buildDoctorVerificationEmail(input: {
       tag: "doctor_verified",
     };
   }
-  const reason = input.note?.trim() || "—";
-  const lines = [
+  const note = input.note?.trim() || "";
+  const resubmitUrl = `${url}#verification`;
+  const intro = [
     `Hola, ${input.name}:`,
-    `No pudimos verificar tu exequátur${exq} en DoctoresRD.`,
-    `Motivo: ${reason}`,
-    "Revisa tus datos en tu portal médico (número de exequátur y nombre tal como aparecen en el registro) y vuelve a enviarlos para revisión.",
+    `Tu solicitud de verificación${exq} en DoctoresRD no fue aprobada.`,
+  ];
+  const noteLines = note ? [`Nota del equipo de DoctoresRD: ${note}`] : [];
+  const outro = [
+    "Corrige tus datos y vuelve a solicitar la verificación desde tu perfil (sección «Verificación de exequátur», botón «Solicitar verificación de nuevo»). Tu solicitud vuelve a la cola de revisión de inmediato.",
   ];
   return {
     to: input.to,
-    subject: "No pudimos verificar tu exequátur en DoctoresRD",
-    text: [...lines, "", `Portal médico: ${url}`, "", "DoctoresRD"].join("\n"),
-    html: html(lines, { label: "Ir a mi portal médico", url }),
+    subject: "Tu solicitud de verificación en DoctoresRD no fue aprobada",
+    text: [
+      ...intro,
+      "",
+      "Motivos comunes:",
+      ...DOCTOR_REJECTION_REASONS.map((r) => `- ${r}`),
+      "",
+      ...noteLines,
+      ...(noteLines.length ? [""] : []),
+      ...outro,
+      "",
+      `Solicitar de nuevo: ${resubmitUrl}`,
+      "",
+      "DoctoresRD",
+    ].join("\n"),
+    html: rejectionHtml({
+      intro,
+      reasonsTitle: "Motivos comunes:",
+      reasons: DOCTOR_REJECTION_REASONS,
+      note: note || null,
+      outro,
+      cta: { label: "Solicitar verificación de nuevo", url: resubmitUrl },
+    }),
     tag: "doctor_rejected",
   };
+}
+
+/** Common reasons a doctor's verification is not approved (listed in the rejection email). */
+export const DOCTOR_REJECTION_REASONS: readonly string[] = [
+  "Exequátur inválido o ilegible.",
+  "El exequátur no coincide con el nombre del perfil.",
+  "Documento vencido.",
+  "Datos incompletos.",
+  "La especialidad no coincide con la del exequátur.",
+  "Foto o identidad no verificable.",
+];
+
+/** Rejection email body: intro, bullet list of common reasons, optional admin note, CTA. */
+export function rejectionHtml(input: {
+  intro: string[];
+  reasonsTitle: string;
+  reasons: readonly string[];
+  note: string | null;
+  outro: string[];
+  cta: { label: string; url: string };
+}): string {
+  const e = escapeHtml;
+  return [
+    '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#111827;line-height:1.5">',
+    ...input.intro.map((p) => `<p>${e(p)}</p>`),
+    `<p><strong>${e(input.reasonsTitle)}</strong></p>`,
+    `<ul>${input.reasons.map((r) => `<li>${e(r)}</li>`).join("")}</ul>`,
+    input.note
+      ? `<p style="background:#fff7ed;border-left:4px solid #ea580c;padding:8px 12px"><strong>Nota del equipo de DoctoresRD:</strong> ${e(input.note)}</p>`
+      : "",
+    ...input.outro.map((p) => `<p>${e(p)}</p>`),
+    `<p><a href="${e(input.cta.url)}" style="display:inline-block;background:#ea580c;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">${e(input.cta.label)}</a></p>`,
+    '<p style="color:#6b7280">DoctoresRD</p>',
+    "</div>",
+  ].join("");
 }

@@ -359,8 +359,9 @@ describe("facility emails on admin approval / rejection", () => {
     await settle();
     let mail = sent.pop()!;
     assert.deepEqual(mail.to, ["farmacia.sinplan@example.com"]);
-    assert.match(mail.subject, /no pudimos verificar/);
-    assert.match(mail.text, /Motivo: RNC inactivo en la DGII/);
+    assert.match(mail.subject, /no fue aprobada/);
+    assert.match(mail.text, /Nota del equipo de DoctoresRD: RNC inactivo en la DGII/);
+    assert.match(mail.text, /Motivos comunes:/);
 
     r = await call("/admin/facilities/fac-3/verification", { method: "PATCH", token: admin, json: { action: "approve", licenseVerifiedUntil: "2027-03-31" } });
     assert.equal(r.status, 200, JSON.stringify(r.body));

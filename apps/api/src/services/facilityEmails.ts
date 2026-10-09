@@ -10,6 +10,7 @@
 import { formatDrDate } from "@doctoresrd/shared";
 import { escapeHtml, sendMail, type MailMessage, type MailResult } from "./mail";
 import { moduleLogger } from "../observability/logger";
+import { rejectionHtml } from "./doctorVerificationEmails";
 
 const log = moduleLogger("facility-emails");
 
@@ -63,21 +64,52 @@ export function buildFacilityVerificationEmail(input: {
       tag: "facility_verified",
     };
   }
-  const reason = input.note?.trim() || "—";
-  const lines = [
+  const note = input.note?.trim() || "";
+  const intro = [
     `Hola, ${facility.name}:`,
-    `No pudimos verificar ${what} en DoctoresRD.`,
-    `Motivo: ${reason}`,
-    "Corrige tus datos legales en tu Perfil: tu cuenta vuelve a revisión automáticamente.",
+    `La solicitud de verificación de ${what} en DoctoresRD no fue aprobada.`,
+  ];
+  const noteLines = note ? [`Nota del equipo de DoctoresRD: ${note}`] : [];
+  const outro = [
+    "Corrige tus datos legales (RNC y habilitación) en tu Perfil y guárdalos: tu solicitud vuelve a revisión automáticamente.",
   ];
   return {
     to: facility.email,
-    subject: `${facility.name}: no pudimos verificar tu cuenta en DoctoresRD`,
-    text: [...lines, "", `Perfil: ${url}`, "", "DoctoresRD"].join("\n"),
-    html: html(lines, { label: "Ir a mi Perfil", url }),
+    subject: `${facility.name}: tu solicitud de verificación en DoctoresRD no fue aprobada`,
+    text: [
+      ...intro,
+      "",
+      "Motivos comunes:",
+      ...FACILITY_REJECTION_REASONS.map((r) => `- ${r}`),
+      "",
+      ...noteLines,
+      ...(noteLines.length ? [""] : []),
+      ...outro,
+      "",
+      `Corregir y solicitar de nuevo: ${url}`,
+      "",
+      "DoctoresRD",
+    ].join("\n"),
+    html: rejectionHtml({
+      intro,
+      reasonsTitle: "Motivos comunes:",
+      reasons: FACILITY_REJECTION_REASONS,
+      note: note || null,
+      outro,
+      cta: { label: "Ir a mi Perfil y solicitar de nuevo", url },
+    }),
     tag: "facility_rejected",
   };
 }
+
+/** Common reasons a pharmacy / lab verification is not approved (rejection email). */
+export const FACILITY_REJECTION_REASONS: readonly string[] = [
+  "RNC o habilitación de Salud Pública inválidos o ilegibles.",
+  "El RNC o la habilitación no coinciden con el nombre del establecimiento.",
+  "Habilitación vencida.",
+  "Datos incompletos.",
+  "Identidad o representante no verificable.",
+];
 
 export function buildPrescriptionVoidedEmail(input: { facility: FacilityEmailTarget }): MailMessage {
   const url = profileUrl(input.facility.kind);

@@ -67,6 +67,8 @@ import {
   msUntilSubscriptionEnds,
   subscriptionStatusKey,
   subscriptionUiState,
+  VERIFICATION_REJECTION_REASON_KEYS,
+  verificationSubmitLabelKey,
   verificationUiState,
 } from "../utils/billingState";
 import { sanitizeLanguageList } from "../utils/languagesCatalog";
@@ -1537,7 +1539,15 @@ export function DoctorAreaPage() {
         ) : (
           <>
             {verifyState.kind === "rejected" && (
-              <StatusMessage kind="error">{t("verificationRejected")}</StatusMessage>
+              <div className="billing-state-review" data-testid="verification-rejected">
+                <StatusMessage kind="error">{t("verificationRejectedTitle")}</StatusMessage>
+                <p className="muted small">{t("verificationRejectedHint")}</p>
+                <ul className="muted small">
+                  {VERIFICATION_REJECTION_REASON_KEYS.map((k) => (
+                    <li key={k}>{t(k)}</li>
+                  ))}
+                </ul>
+              </div>
             )}
             {verifyState.kind === "expired" && (
               <StatusMessage kind="error">{t("verificationExpired")}</StatusMessage>
@@ -1602,7 +1612,7 @@ export function DoctorAreaPage() {
                 <p className="muted small exequatur-disclaimer">{t("exequaturDisclaimer")}</p>
                 {!FREE_MODE && <VerificationPaymentNotice state={verifyState} t={t} />}
                 <button type="submit" className="btn btn-primary" disabled={verifyBusy}>
-                  {verifyBusy ? t("loading") : t("submitVerification")}
+                  {verifyBusy ? t("loading") : t(verificationSubmitLabelKey(verifyState.kind))}
                 </button>
               </form>
             ) : (
