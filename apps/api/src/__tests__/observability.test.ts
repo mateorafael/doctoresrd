@@ -25,6 +25,7 @@ import {
   type EventLogDelegate,
 } from "../observability/events";
 import { REDACT_PATHS } from "../observability/logger";
+import { getCommitInfo } from "../observability/version";
 import { maskEmail, passesLuhn, redactText, redactValue, REDACTED } from "../observability/redact";
 import { generateRequestId, sanitizeRequestId } from "../observability/requestContext";
 import { mapPaymentEvent } from "../observability/paymentEvents";
@@ -536,6 +537,42 @@ describe("/health", () => {
     } finally {
       if (prev === undefined) delete process.env.RAILWAY_GIT_COMMIT_SHA;
       else process.env.RAILWAY_GIT_COMMIT_SHA = prev;
+    }
+  });
+});
+
+describe("build commit (truthful /health)", () => {
+  it("prefers the commit recorded at build time over a hand-set (possibly stale) GIT_COMMIT_SHA", () => {
+    const prev = { r: process.env.RAILWAY_GIT_COMMIT_SHA, g: process.env.GIT_COMMIT_SHA };
+    delete process.env.RAILWAY_GIT_COMMIT_SHA;
+    process.env.GIT_COMMIT_SHA = "3cfd504ddd3c2aaa8a0d02d0d9b7962eeeefe16a";
+    try {
+      const build = "1111111222222233333334444444555555566666";
+      assert.deepEqual(getCommitInfo(build), { sha: build, source: "build" });
+      assert.deepEqual(getCommitInfo(null), { sha: "3cfd504ddd3c2aaa8a0d02d0d9b7962eeeefe16a", source: "env" });
+      delete process.env.GIT_COMMIT_SHA;
+      assert.deepEqual(getCommitInfo(null), { sha: null, source: null });
+    } finally {
+      if (prev.r !== undefined) process.env.RAILWAY_GIT_COMMIT_SHA = prev.r;
+      if (prev.g === undefined) delete process.env.GIT_COMMIT_SHA;
+      else process.env.GIT_COMMIT_SHA = prev.g;
+    }
+  });
+
+  it("Dockerfiles record the commit and .dockerignore keeps only HEAD + refs of .git", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const root = join(__dirname, "..", "..", "..", "..");
+    for (const f of ["Dockerfile", "deploy/instacloud/Dockerfile"]) {
+      const d = readFileSync(join(root, f), "utf8");
+      assert.match(d, /apps\/api\/dist\/BUILD_COMMIT/, f);
+      assert.match(d, /--mount=type=bind,target=\/ctx/, f);
+    }
+    for (const f of [".dockerignore", "deploy/instacloud/Dockerfile.dockerignore"]) {
+      const d = readFileSync(join(root, f), "utf8");
+      assert.match(d, /^\.git$/m, f);
+      assert.match(d, /^!\.git\/HEAD$/m, f);
+      assert.doesNotMatch(d, /^!\.git$/m, f);
     }
   });
 });
