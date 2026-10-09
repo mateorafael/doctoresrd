@@ -506,7 +506,7 @@ describe("admin: facility review + verification log", () => {
     assert.equal(facilities.find((x) => x.id === "fac-3")!.verificationStatus, "pending");
     const d = getDoctor("doc-1")!;
     const before = d.verificationStatus;
-    r = await call("/admin/verifications/doc-1", { method: "PATCH", token: adminToken(), json: { action: "reject" } });
+    r = await call("/admin/verifications/doc-1", { method: "PATCH", token: adminToken(), json: { action: "reject", note: "Exequátur no encontrado" } });
     assert.equal(r.status, 503);
     assert.equal(d.verificationStatus, before);
   });
