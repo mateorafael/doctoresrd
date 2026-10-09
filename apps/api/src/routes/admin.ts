@@ -210,14 +210,22 @@ adminRouter.post("/doctors/:id/password-reset", (req, res, next) => {
   })().catch(next);
 });
 
-/** List verification requests (pending first; ?status=pending|all). */
+/**
+ * List verification requests, pending first.
+ * ?status=queue (default): pending + doctors with no exequátur yet ("none",
+ *   flagged missingExequatur) so the admin can approve them from the panel.
+ * ?status=pending: only pending. ?status=all: every doctor.
+ */
 adminRouter.get("/verifications", (req, res) => {
-  const statusFilter = String(req.query.status ?? "pending").toLowerCase();
-  let list = doctors.map((d) => adminDoctorRow(d));
-  if (statusFilter !== "all") {
+  const statusFilter = String(req.query.status ?? "queue").toLowerCase();
+  let list = doctors.map((d) => ({
+    ...adminDoctorRow(d),
+    missingExequatur: (d.verificationStatus ?? "none") === "none",
+  }));
+  if (statusFilter === "pending") {
     list = list.filter((d) => d.verificationStatus === "pending");
-  } else {
-    list = list.filter((d) => d.verificationStatus !== "none");
+  } else if (statusFilter !== "all") {
+    list = list.filter((d) => d.verificationStatus === "pending" || d.verificationStatus === "none");
   }
   res.json(sortDoctorsForAdmin(list));
 });

@@ -121,6 +121,28 @@ describe("doctors (free)", () => {
     assert.deepEqual(lookupGate("doctor", doc.id), { ok: true }, "Buscar Paciente only needs the verification");
   });
 
+  it("doctors with no exequátur are in the admin queue (missingExequatur) and can be approved → public", async () => {
+    const { doc } = await newDoctor();
+    const admin = signToken({ sub: "admin", role: "admin", email: "admin" });
+    assert.equal(getDoctor(doc.id)!.verificationStatus, "none");
+
+    const queue = await call("/admin/verifications", { token: admin });
+    assert.equal(queue.status, 200, JSON.stringify(queue.body));
+    const row = queue.body.find((d: { id: string }) => d.id === doc.id);
+    assert.ok(row, "listed in the default admin queue");
+    assert.equal(row.missingExequatur, true);
+    const strict = await call("/admin/verifications?status=pending", { token: admin });
+    assert.ok(!strict.body.some((d: { id: string }) => d.id === doc.id), "not in the strict pending list");
+
+    const r = await call(`/admin/verifications/${doc.id}`, { method: "PATCH", token: admin, json: { action: "approve" } });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.verificationStatus, "verified");
+    assert.equal(r.body.publiclyVisible, true);
+    assert.equal((await call(`/doctors/${doc.id}`)).status, 200);
+    const after = await call("/admin/verifications", { token: admin });
+    assert.ok(!after.body.some((d: { id: string }) => d.id === doc.id), "leaves the queue once approved");
+  });
+
   it("unverified doctors get VERIFICATION_REQUIRED (never PLAN_REQUIRED) in Buscar Paciente", async () => {
     const { doc } = await newDoctor();
     const g = lookupGate("doctor", doc.id);

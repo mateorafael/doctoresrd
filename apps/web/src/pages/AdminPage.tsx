@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { FREE_MODE, adminQueueTitleKey } from "../utils/freeMode";
+import { FREE_MODE, adminQueueTitleKey, adminVerificationQueue, canAdminApprove, isMissingExequatur } from "../utils/freeMode";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import { adminLoginErrorMessage } from "../utils/adminLoginError";
@@ -185,10 +185,7 @@ export function AdminPage() {
     if (token) void load(token);
   }, [token, load]);
 
-  const pending = useMemo(
-    () => (rows ?? []).filter((d) => d.verificationStatus === "pending"),
-    [rows]
-  );
+  const pending = useMemo(() => adminVerificationQueue(rows ?? []), [rows]);
 
   const selected = useMemo(
     () => (rows ?? []).find((d) => d.id === selectedId) ?? null,
@@ -415,8 +412,7 @@ export function AdminPage() {
             className="row-actions"
             style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}
           >
-            {(selected.verificationStatus === "pending" ||
-              selected.verificationStatus === "rejected") && (
+            {canAdminApprove(selected.verificationStatus) && (
               <button
                 type="button"
                 className="btn btn-primary"
@@ -656,7 +652,11 @@ export function AdminPage() {
                   onClick={() => setSelectedId(d.id)}
                 >
                   <strong>{d.name}</strong>
-                  {!FREE_MODE && <span className="badge badge-urgent">{t("adminUrgent")}</span>}
+                  {isMissingExequatur(d) ? (
+                    <span className="badge badge-inactive" data-testid="admin-no-exequatur">{t("adminNoExequatur")}</span>
+                  ) : (
+                    !FREE_MODE && <span className="badge badge-urgent">{t("adminUrgent")}</span>
+                  )}
                 </button>
                 <p className="muted small">
                   {t("exequaturNumber")}: {d.exequaturNumber ?? "—"} ·{" "}
