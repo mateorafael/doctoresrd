@@ -85,7 +85,7 @@ export function SystemHealthCard({
           <div>
             <dt>{t("healthVersion")}</dt>
             <dd>
-              <code>{health.version}</code>
+              <code title={health.commit ?? health.sourceHash ?? undefined}>{health.version}</code>
             </dd>
           </div>
           <div>

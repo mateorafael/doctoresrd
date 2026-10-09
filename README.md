@@ -487,7 +487,7 @@ A React error boundary shows a friendly screen ("Algo salió mal", reload, **Rep
 - Patient names/emails/phones are not put in events (booking events carry ids and times only). Client error reports keep only the page path, a scrubbed message/stack, the browser user agent and a salted IP hash prefix.
 - Failed logins record a masked username and a salted IP hash, at most 5 per IP per 15 minutes (then one "suppressed" note).
 
-Env (all optional): `LOG_LEVEL` (`info` default; `debug` also logs `/health` checks), `LOG_PRETTY=1|0` (force pretty/JSON). Railway provides `RAILWAY_GIT_COMMIT_SHA` automatically (shown as the version).
+Env (all optional): `LOG_LEVEL` (`info` default; `debug` also logs `/health` checks), `LOG_PRETTY=1|0` (force pretty/JSON). Railway provides `RAILWAY_GIT_COMMIT_SHA` automatically (shown as the version). InstaCloud builds without `.git`, so there `/health.version` is `src-<12 hex>` (the start of `sourceHash`, the fingerprint of the API source baked into the image). Which commit is that? `node apps/api/source-hash.cjs --find $(curl -s https://api.doctoresrd.com/health | jq -r .sourceHash)` lists the matching commits on your checkout (newest first; commits that only touched web/docs share the hash).
 
 ## Mobile layout check
 
