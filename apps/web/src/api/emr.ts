@@ -1,5 +1,6 @@
 /** EMR phase 1 API calls (patients, pharmacies, laboratories, Buscar Paciente). */
 import { request, requestBlob } from "./client";
+import { LEGAL_VERSION } from "../utils/legal";
 import type {
   AccessLogPage,
   AccountAuthResponse,
@@ -95,6 +96,10 @@ export type AccessLogQuery = {
   pageSize?: number;
 };
 
+/** Sent with every sign-up: the explicit checkbox was ticked for this version. */
+export type TermsConsent = { acceptTerms: true; termsVersion: string };
+export const termsConsent = (): TermsConsent => ({ acceptTerms: true, termsVersion: LEGAL_VERSION });
+
 const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 
 export type FacilityMe = FacilitySelf & { billing: FacilityBillingStatus };
@@ -110,13 +115,13 @@ export const emrApi = {
     name: string;
     phone?: string;
     birthDate?: string;
-  }) => request<AccountAuthResponse>("/auth/patient/register", post(body)),
+  } & TermsConsent) => request<AccountAuthResponse>("/auth/patient/register", post(body)),
 
   /** Sign-up with a cédula that already has a profile: is the code right? (changes nothing) */
   patientClaimVerify: (cedula: string, code: string) =>
     request<ClaimCodeCheck>("/auth/patient/claim/verify", post({ cedula, code })),
   /** Claim a doctor-created profile, or recover a claimed one (new email + password). */
-  patientClaim: (body: { cedula: string; code: string; email: string; password: string }) =>
+  patientClaim: (body: { cedula: string; code: string; email: string; password: string } & TermsConsent) =>
     request<AccountAuthResponse & { purpose: "claim" | "recovery" }>("/auth/patient/claim", post(body)),
 
   patientLogin: (email: string, password: string) =>
@@ -136,7 +141,7 @@ export const emrApi = {
       registroMercantil?: string;
       /** Required: habilitación de Salud Pública (MISPAS). */
       licenseNumber: string;
-    }
+    } & TermsConsent
   ) => request<AccountAuthResponse>(`/auth/${kind}/register`, post(body)),
 
   facilityLogin: (kind: FacilityKind, email: string, password: string) =>
@@ -165,6 +170,12 @@ export const emrApi = {
       post({ accountType, email }),
       token
     ),
+
+  /** Términos/Privacidad: has this account accepted the current version? (any logged-in non-admin) */
+  termsStatus: (token: string) =>
+    request<{ version: string; accepted: boolean; acceptedVersion: string | null; acceptedAt: string | null }>("/auth/terms", {}, token),
+  termsAccept: (token: string) =>
+    request<{ version: string; accepted: true }>("/auth/terms/accept", post(termsConsent()), token),
 
   patientMe: (token: string) => request<PatientSelf>("/patients/me", {}, token),
   patientBookings: (token: string) =>

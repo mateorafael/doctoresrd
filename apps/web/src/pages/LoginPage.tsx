@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
-import { emrApi } from "../api/emr";
+import { emrApi, termsConsent } from "../api/emr";
+import { TermsCheckbox } from "../components/TermsCheckbox";
 import { ClaimProfileForm } from "../components/ClaimProfileForm";
 import { ForgotPasswordForm } from "../components/ForgotPasswordForm";
 import { StatusMessage } from "../components/StatusMessage";
@@ -83,6 +84,7 @@ function AccountForm({ role, titles, onBack }: { role: AccountRole; titles: { lo
   /** Patients: the cédula already has a profile (sign-up) / lost access (login). */
   const [claim, setClaim] = useState<"signup" | "recovery" | null>(null);
   const [forgot, setForgot] = useState(false);
+  const [acceptTerms, setAcceptTerms] = useState(false);
   const [f, setF] = useState({
     email: "",
     password: "",
@@ -109,6 +111,10 @@ function AccountForm({ role, titles, onBack }: { role: AccountRole; titles: { lo
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    if (register && !acceptTerms) {
+      setError(t("termsRequired"));
+      return;
+    }
     if (register && isPatient && !normalizeCedula(f.cedula)) {
       setError(t("cedulaInvalid"));
       return;
@@ -136,6 +142,7 @@ function AccountForm({ role, titles, onBack }: { role: AccountRole; titles: { lo
             cedula: f.cedula,
             phone: f.phone || undefined,
             birthDate: f.birthDate || undefined,
+            ...termsConsent(),
           })
         );
       } else {
@@ -148,6 +155,7 @@ function AccountForm({ role, titles, onBack }: { role: AccountRole; titles: { lo
             city: f.city || undefined,
             phone: f.phone,
             rnc: f.rnc,
+            ...termsConsent(),
             registroMercantil: f.registroMercantil.trim() || undefined,
             licenseNumber: f.licenseNumber.trim(),
           })
@@ -288,6 +296,7 @@ function AccountForm({ role, titles, onBack }: { role: AccountRole; titles: { lo
             <p className="muted small">{t("perLocationNote")}</p>
           </>
         )}
+        {register && <TermsCheckbox checked={acceptTerms} onChange={setAcceptTerms} />}
         {error && <StatusMessage kind="error">{error}</StatusMessage>}
         <button type="submit" className="btn btn-primary" disabled={busy}>
           {busy ? t("loading") : register ? t("register") : t("login")}

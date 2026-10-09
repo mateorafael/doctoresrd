@@ -35,6 +35,7 @@ test("verificación de farmacia: pendiente → rechazada con motivo → corregid
   await page.getByLabel("RNC").fill("131234567");
   await page.getByLabel("Habilitación de Salud Pública (MISPAS)").fill("HAB-OLD-1");
   await page.getByLabel("Registro Mercantil (opcional)").fill("98765SD");
+  await page.getByLabel(/Acepto los Términos de uso y la Política de privacidad/).check();
   await page.getByRole("button", { name: "Registrarse" }).click();
   await expect(page).toHaveURL(/\/farmacia$/);
   await expect(page.locator(".emr-status--pending")).toHaveText("En verificación");

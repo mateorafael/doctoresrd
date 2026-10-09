@@ -12,7 +12,7 @@ import {
 import { ReportProblemButton } from "../components/ReportProblem";
 import { StatusMessage } from "../components/StatusMessage";
 import { ForgotPasswordForm } from "../components/ForgotPasswordForm";
-import { PrivacyConsentNote } from "../components/PrivacyConsentNote";
+import { TermsCheckbox } from "../components/TermsCheckbox";
 import { ScheduleWeekGrid } from "../components/ScheduleWeekGrid";
 import { ScheduleBlocksPanel } from "../components/ScheduleBlocksPanel";
 import { BookingsTable } from "../components/BookingsTable";
@@ -101,6 +101,7 @@ export function DoctorAreaPage() {
 
   const [mode, setMode] = useState<"login" | "register">("login");
   const [forgot, setForgot] = useState(false);
+  const [regAcceptTerms, setRegAcceptTerms] = useState(false);
   // Demo credentials are only pre-filled in local dev builds, never in production.
   const [email, setEmail] = useState(import.meta.env.DEV ? "maria.fernandez@example.com" : "");
   const [password, setPassword] = useState(import.meta.env.DEV ? "password123" : "");
@@ -564,6 +565,10 @@ export function DoctorAreaPage() {
 
   async function onRegister(e: FormEvent) {
     e.preventDefault();
+    if (!regAcceptTerms) {
+      setLoginError(t("termsRequired"));
+      return;
+    }
     setLoginBusy(true);
     setLoginError(null);
     try {
@@ -878,7 +883,7 @@ export function DoctorAreaPage() {
             />
           </label>
           {mode === "register" && <p className="muted small">{t("passwordPolicyHint")}</p>}
-          {mode === "register" && <PrivacyConsentNote />}
+          {mode === "register" && <TermsCheckbox checked={regAcceptTerms} onChange={setRegAcceptTerms} />}
           {loginError && (
             <StatusMessage kind="error">{loginError}</StatusMessage>
           )}

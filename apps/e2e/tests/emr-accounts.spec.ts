@@ -82,6 +82,7 @@ test.describe("Paciente", () => {
     await page.getByLabel("Cédula").fill("123-45");
     await page.getByLabel("Correo electrónico").fill(email);
     await page.getByLabel("Contraseña").fill(NEW_PASSWORD);
+    await page.getByLabel(/Acepto los Términos de uso y la Política de privacidad/).check();
     await page.getByRole("button", { name: "Registrarse" }).click();
     await expect(page.getByRole("alert")).toContainText("11 dígitos");
     await page.getByLabel("Cédula").fill(randomCedula());
@@ -126,6 +127,7 @@ test.describe("Farmacia", () => {
     // Phase 3: RNC and habilitación MISPAS are required (format checked before sending).
     await page.getByLabel("RNC").fill("1-01-123");
     await page.getByLabel("Habilitación de Salud Pública (MISPAS)").fill("HAB-E2E-1");
+    await page.getByLabel(/Acepto los Términos de uso y la Política de privacidad/).check();
     await page.getByRole("button", { name: "Registrarse" }).click();
     await expect(page.getByRole("alert")).toContainText("9 dígitos");
     await page.getByLabel("RNC").fill("1-01-12345-6");
@@ -191,6 +193,7 @@ test.describe("Laboratorio", () => {
     await page.getByLabel("Teléfono").fill("809-555-4321");
     // Sole proprietor: cédula as RNC. Habilitación missing → refused before sending.
     await page.getByLabel("RNC").fill("001-1234567-8");
+    await page.getByLabel(/Acepto los Términos de uso y la Política de privacidad/).check();
     await page.getByRole("button", { name: "Registrarse" }).click();
     // The browser blocks the submit: the habilitación field is required.
     await expect(page).toHaveURL(/tipo=laboratorio/);

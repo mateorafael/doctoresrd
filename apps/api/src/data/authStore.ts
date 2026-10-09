@@ -10,6 +10,7 @@ import { bookings, doctors, nextId, reviews } from "./fake";
 import { deleteSubscriptionRecord } from "./billingStore";
 import { setPaymentGraceUntil } from "./planGrace";
 import type { DoctorProfile } from "@doctoresrd/shared";
+import { LEGAL_VERSION } from "@doctoresrd/shared";
 import { seedDemoInMemory, useFakeData } from "../config/dataMode";
 import { setSessionCheck } from "../middleware/auth";
 
@@ -111,6 +112,9 @@ export function ensureAuthSeeded(): void {
       doctorId: d.id,
       email: d.email.toLowerCase(),
       passwordHash: hash,
+      // Demo / e2e doctors have accepted the current Términos (no re-accept modal in dev).
+      termsVersion: LEGAL_VERSION,
+      termsAcceptedAt: new Date().toISOString(),
     });
   }
 

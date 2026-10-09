@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
+import { LEGAL_OPERATOR_NAME, LEGAL_VERSION } from "../utils/legal";
 
 /**
  * Política de Privacidad (Ley 172-13, República Dominicana).
@@ -8,9 +9,12 @@ import { Link } from "react-router-dom";
  * from the code (Oct 2026): keep it in sync when data flows change (new fields,
  * new providers, retention jobs, self-service deletion, etc.).
  *
- * TODO(privacy/legal): add the legal entity that is the data controller
- *   ("responsable del tratamiento"): razón social, RNC and domicilio. None exist in
- *   the repo, so they are NOT invented here. See CONTROLLER_* below.
+ * Operator / data controller: Mateo & Co., S.R.L. (LEGAL_OPERATOR_NAME in
+ *   packages/shared/src/legal.ts, shared with /terminos).
+ * TODO(privacy/legal): add the RNC and domicilio of Mateo & Co., S.R.L. (not in the
+ *   repo, so NOT invented here). See CONTROLLER_* below.
+ * Versioning: bump LEGAL_VERSION (packages/shared/src/legal.ts) for material
+ *   changes; every logged-in account is then asked to re-accept on next visit.
  * TODO(privacy/legal): confirm that privacidad@doctoresrd.com exists and is read
  *   (no mailbox found in the repo; DNS for doctoresrd.com has no MX record as of
  *   Oct 3, 2026).
@@ -25,10 +29,8 @@ import { Link } from "react-router-dom";
 export const PRIVACY_EFFECTIVE_DATE = "9 de octubre de 2026";
 export const PRIVACY_CONTACT_EMAIL = "privacidad@doctoresrd.com";
 
-// TODO(privacy/legal): legal entity name (razón social) — e.g. the S.R.L. or
-// natural person that operates DoctoresRD. Leave null until Rafael confirms.
-const CONTROLLER_LEGAL_NAME: string | null = null;
-// TODO(privacy/legal): RNC (or cédula if operated by a natural person).
+const CONTROLLER_LEGAL_NAME = LEGAL_OPERATOR_NAME;
+// TODO(privacy/legal): RNC of Mateo & Co., S.R.L.
 const CONTROLLER_RNC: string | null = null;
 // TODO(privacy/legal): domicilio / postal address in the Dominican Republic.
 const CONTROLLER_ADDRESS: string | null = null;
@@ -55,7 +57,8 @@ export function PrivacyPage() {
     <div className="page privacy-page" lang="es">
       <h1>Política de Privacidad</h1>
       <p className="muted">
-        Fecha de entrada en vigor: <strong>{PRIVACY_EFFECTIVE_DATE}</strong>
+        Fecha de entrada en vigor: <strong>{PRIVACY_EFFECTIVE_DATE}</strong> · Versión{" "}
+        <span data-testid="legal-version">{LEGAL_VERSION}</span>
       </p>
 
       <section className="card privacy-section">
@@ -85,8 +88,9 @@ export function PrivacyPage() {
       <section className="card privacy-section">
         <h2>1. Responsable del tratamiento y contacto</h2>
         <p>
-          El responsable de los datos tratados a través de DoctoresRD es{" "}
-          {CONTROLLER_LEGAL_NAME ?? "el operador de DoctoresRD"}
+          DoctoresRD es operado por <strong>{CONTROLLER_LEGAL_NAME}</strong>, sociedad constituida
+          en la República Dominicana, que es la responsable de los datos tratados a través de
+          DoctoresRD
           {CONTROLLER_RNC ? `, RNC ${CONTROLLER_RNC}` : ""}
           {CONTROLLER_ADDRESS ? `, con domicilio en ${CONTROLLER_ADDRESS}` : ""}. Respecto de la
           información clínica, cada médico, farmacia o laboratorio que la registra es también
@@ -97,6 +101,10 @@ export function PrivacyPage() {
           Para cualquier consulta sobre privacidad o para ejercer tus derechos, escríbenos a{" "}
           <Mail />.
         </p>
+        <p>
+          El uso de DoctoresRD se rige además por los{" "}
+          <Link to="/terminos">Términos de uso</Link>.
+        </p>
       </section>
 
       <section className="card privacy-section">
@@ -104,7 +112,8 @@ export function PrivacyPage() {
         <ul>
           <li>
             <strong>Paciente</strong> (gratis): correo electrónico, contraseña y cédula. Ve su perfil
-            y su propio historial médico (solo lectura) y puede dejar reseñas de médicos.
+            y su propio historial médico (solo lectura), sus citas («Mis citas») y quién vio su
+            historial («Quién vio mi historial»), y puede dejar reseñas de médicos.
           </li>
           <li>
             <strong>Médico</strong>: perfil público en el directorio, agenda y citas y, con el
@@ -116,7 +125,9 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong>Administrador</strong> de DoctoresRD: verifica médicos, farmacias y
-            laboratorios, modera reseñas y atiende reportes y solicitudes de soporte.
+            laboratorios, modera reseñas, envía enlaces para restablecer contraseñas cuando se lo
+            piden, consulta el registro de accesos para auditoría y atiende reportes y solicitudes de
+            soporte.
           </li>
         </ul>
       </section>
@@ -129,6 +140,20 @@ export function PrivacyPage() {
             <strong>Cuenta de paciente</strong>: nombre, cédula, correo electrónico, contraseña
             (guardamos solo un hash bcrypt, nunca la contraseña) y, si los das, teléfono, fecha de
             nacimiento y foto.
+          </li>
+          <li>
+            <strong>Aceptación de los Términos y de esta política</strong>: para crear o reclamar
+            cualquier cuenta (paciente, médico, farmacia o laboratorio) debes marcar la casilla
+            «Acepto los Términos de uso y la Política de privacidad». Guardamos qué versión
+            aceptaste y la fecha y hora; si publicamos una versión nueva, te pediremos aceptarla al
+            volver a entrar.
+          </li>
+          <li>
+            <strong>Restablecer la contraseña</strong>: si usas «Olvidé mi contraseña» (o un
+            administrador te envía el enlace a petición tuya), te enviamos por correo un enlace de un
+            solo uso que vence en 1 hora; guardamos solo un hash del enlace. Al cambiar la contraseña
+            se cierran tus otras sesiones. Las solicitudes se limitan por correo y por IP y quedan
+            registradas, y la respuesta es siempre la misma, exista o no la cuenta.
           </li>
           <li>
             <strong>Perfil creado por tu médico</strong>: un médico verificado puede crear tu perfil
@@ -210,7 +235,12 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong>Actividad clínica</strong>: las entradas que firmas, los perfiles de paciente que
-            creas, los códigos que generas y los cambios de etiquetas, todo con tu nombre.
+            creas, los códigos que generas y los cambios de etiquetas, todo con tu nombre, y la lista
+            de pacientes que buscaste («Historial»), que solo ves tú.
+          </li>
+          <li>
+            <strong>Reseñas recibidas</strong>: las reseñas nuevas te llegan para que las aceptes o
+            rechaces antes de su publicación, además de la moderación del administrador.
           </li>
           <li>
             <strong>Google Calendar</strong> (opcional): ver la sección 10.
@@ -282,8 +312,8 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong>Administrador de DoctoresRD</strong>: datos de cuentas y verificaciones,
-            reservas, reseñas y reportes, para operar el servicio. No usa la búsqueda de pacientes
-            ni el expediente médico.
+            reservas, reseñas y reportes, y el registro de accesos (sección 5), para operar y
+            auditar el servicio. No usa la búsqueda de pacientes ni el expediente médico.
           </li>
           <li>
             El acceso de médicos, farmacias y laboratorios se comprueba en cada consulta: si su
@@ -304,7 +334,8 @@ export function PrivacyPage() {
           expediente, se agrega una entrada, se descarga una receta o un adjunto, se marca una receta
           como despachada, se cambia el tipo de sangre o una etiqueta, se crea un perfil de
           paciente, se genera un código o se reclama o recupera una cuenta, y cada decisión de
-          verificación del administrador, queda en un <strong>registro de accesos</strong> con quién
+          verificación del administrador, cada envío de un enlace para restablecer la contraseña y
+          cada consulta del propio registro por la administración, queda en un <strong>registro de accesos</strong> con quién
           lo hizo, qué hizo, cuándo, un hash de su IP y su navegador. Si el registro no se puede
           escribir, la acción no se realiza y no se muestran datos clínicos. El registro no se puede
           modificar ni borrar.
@@ -335,8 +366,9 @@ export function PrivacyPage() {
             teléfono y correo) y avisar a la otra parte si se cancela.
           </li>
           <li>
-            Verificar a médicos, farmacias y laboratorios, publicar el perfil del médico y cobrar
-            los planes (relación contractual).
+            Verificar a médicos, farmacias y laboratorios, publicar el perfil del médico, cobrar los
+            planes cuando existan y registrar tu aceptación de los Términos de uso (relación
+            contractual).
           </li>
           <li>
             Enviar correos del servicio: confirmación y aviso de cita nueva o cancelada, enlaces para
@@ -361,7 +393,8 @@ export function PrivacyPage() {
         <h2>7. Consentimiento para datos de salud</h2>
         <p>
           Los datos de salud son datos sensibles. Al crear una cuenta, reclamar un perfil, reservar
-          una cita o permitir que un profesional registre tu información en DoctoresRD, consientes
+          una cita o permitir que un profesional registre tu información en DoctoresRD (y, al crear
+          o reclamar una cuenta, marcando de forma expresa la casilla de aceptación), consientes
           de forma expresa que tratemos esos datos para los fines de esta política, incluido que los
           profesionales autorizados los vean según la sección 4. Cuando tu médico crea tu perfil en
           tu nombre, lo hace con la información que le das en la consulta; al reclamarlo confirmas
@@ -527,6 +560,10 @@ export function PrivacyPage() {
           <li>Reseñas: mientras estén publicadas o en moderación, o hasta que pidas borrarlas.</li>
           <li>Registro de eventos técnicos del sistema: 90 días.</li>
           <li>Enlaces para restablecer contraseña: 1 hora, de un solo uso.</li>
+          <li>
+            Registro de aceptación de los Términos y de esta política (versión y fecha): mientras
+            exista la cuenta y el tiempo necesario para acreditar el consentimiento.
+          </li>
           <li>Códigos de reclamo o recuperación: 30 días como máximo, de un solo uso.</li>
           <li>Datos de facturación: el tiempo que exijan las normas fiscales y contables.</li>
         </ul>
@@ -610,8 +647,9 @@ export function PrivacyPage() {
         <h2>16. Cambios a esta política</h2>
         <p>
           Podemos actualizar esta política. Publicaremos la nueva versión en esta página con su
-          fecha de entrada en vigor y, si los cambios son importantes, lo avisaremos en el sitio o
-          por correo a las cuentas registradas.
+          fecha de entrada en vigor y su número de versión. Si los cambios son importantes, al
+          volver a entrar a tu cuenta te pediremos que leas y aceptes la nueva versión antes de
+          seguir usándola, y podremos avisarlo también en el sitio o por correo.
         </p>
         <p>
           <Link to="/">Volver al inicio</Link>
