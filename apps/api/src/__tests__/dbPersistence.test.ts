@@ -159,6 +159,67 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
     }
   });
 
+  it("doctor-created 'no reclamado' profile: nullable login + hashed code persist; claim survives a restart", async () => {
+    const api = new Api(BASE);
+    const stamp = (Date.now() + 7).toString().slice(-8);
+    const cedula = `225${stamp}`.padEnd(11, "5").slice(0, 11);
+    const id = `pat-db-unc-${stamp}`;
+    const code = "ABCDE23456";
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const bcrypt = require("bcryptjs") as typeof import("bcryptjs");
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { PrismaClient } = require("@prisma/client") as typeof import("@prisma/client");
+    const prisma = new PrismaClient({ datasourceUrl: DB_URL });
+    try {
+      await stopApi();
+      await prisma.patient.create({
+        data: {
+          id,
+          email: null,
+          passwordHash: null,
+          cedula,
+          name: "Paciente No Reclamado",
+          birthDate: new Date("1980-01-02T00:00:00.000Z"),
+          createdByDoctorId: "doc-db",
+          recoveryCodeHash: await bcrypt.hash(code, 10),
+          recoveryCodeExpiresAt: new Date(Date.now() + 30 * 86_400_000),
+          recoveryCodeCreatedAt: new Date(),
+          recoveryCodeCreatedBy: "doc-db",
+        },
+      });
+      await startApi();
+      const reg = await fetch(`${BASE}/auth/patient/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Forwarded-For": "192.0.2.40" },
+        body: JSON.stringify({ email: `unc-${stamp}@example.test`, password: "Contraseña-DB-2026", name: "X", cedula }),
+      });
+      assert.equal(reg.status, 409, "the cédula already has a profile");
+      const v = await api.ok("POST", "/auth/patient/claim/verify", { cedula, code: "abcde-23456" }, "192.0.2.41");
+      assert.equal(v.purpose, "claim");
+      const claim = await api.ok("POST", "/auth/patient/claim", { cedula, code, email: `unc-${stamp}@example.test`, password: "Contraseña-DB-2026" }, "192.0.2.41");
+      assert.equal((claim.patient as Record<string, unknown>).id, id);
+
+      await stopApi();
+      await startApi();
+
+      // The claim token (session version 1) still works after the restart; login works too.
+      const me = await api.withToken(String(claim.token)).ok("GET", "/patients/me");
+      assert.equal(me.name, "Paciente No Reclamado");
+      await api.ok("POST", "/auth/patient/login", { email: `unc-${stamp}@example.test`, password: "Contraseña-DB-2026" });
+      const row = await prisma.patient.findUnique({ where: { id } });
+      assert.equal(row!.email, `unc-${stamp}@example.test`);
+      assert.ok(row!.passwordHash);
+      assert.equal(row!.recoveryCodeHash, null, "single use");
+      assert.equal(row!.sessionVersion, 1);
+      assert.ok(row!.claimedAt);
+      assert.equal(row!.createdByDoctorId, "doc-db");
+      const logs = await prisma.accessLog.findMany({ where: { patientId: id } });
+      assert.ok(logs.some((l) => l.action === "patient.claim" && l.actorType === "patient"));
+    } finally {
+      await prisma.$disconnect();
+    }
+  });
+
   it("EMR phase 2: record entries + attachments + bio persist; the record is append-only in Postgres", async () => {
     if (!child) await startApi();
     const api = new Api(BASE);

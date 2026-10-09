@@ -645,3 +645,80 @@
 .tag-history__item--remove span:first-child {
   color: #991b1b;
 }
+
+/* ---- Doctor-created patient profiles + claim / recovery codes ---- */
+.create-patient .form-actions,
+.recovery-code .form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.create-patient .checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-weight: 500;
+}
+.create-patient .checkbox-row input {
+  width: auto;
+  margin-top: 0.2rem;
+}
+.unclaimed-note {
+  margin: 0 0 0.5rem;
+}
+.badge-warn {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: #fff4d6;
+  color: #7a4b00;
+  border: 1px solid #f0c36d;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.recovery-slip {
+  border: 2px dashed #94a3b8;
+  border-radius: 10px;
+  padding: 1rem;
+  margin: 0.5rem 0;
+  max-width: 32rem;
+  background: #fff;
+}
+.recovery-slip__code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1.8rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  margin: 0.5rem 0;
+}
+.claim-notice {
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border-radius: 8px;
+  background: #eef6ff;
+  border: 1px solid #bfdbfe;
+}
+.link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
+@media print {
+  body.printing-slip * {
+    visibility: hidden;
+  }
+  body.printing-slip .recovery-slip,
+  body.printing-slip .recovery-slip * {
+    visibility: visible;
+  }
+  body.printing-slip .recovery-slip {
+    position: absolute;
+    left: 0;
+    top: 0;
+    border-color: #000;
+  }
+}

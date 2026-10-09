@@ -7,6 +7,7 @@
  *   PATCH /patients/:id/bio                       doctor: blood type (tags go through /tags)
  *   POST  /patients/:id/tags                      doctor: add a header tag { category, tag }
  *   POST  /patients/:id/tags/remove               doctor: remove a header tag { category, tag }
+ *   POST  /patients/:id/recovery-code             doctor: single-use claim / recovery code (shown once)
  *   GET   /records/:entryId/pdf                   prescription PDF (whoever may view it)
  *   POST  /records/:entryId/fulfill               pharmacy: mark a prescription "Despachada" (once)
  *   GET   /records/:entryId/attachments/:attId    attachment bytes (whoever may view the entry)
@@ -46,8 +47,10 @@ import {
   isPatientTagCategory,
   normalizePatientTag,
   sameTag,
+  formatRecoveryCode,
   type AccessLogAction,
   type AccountRole,
+  type RecoveryCodeResult,
   type PatientRecordView,
   type PrescriptionData,
   type PrescriptionMedication,
@@ -57,6 +60,10 @@ import {
   type RecordEntryType,
 } from "@doctoresrd/shared";
 import {
+  generateRecoveryCode,
+  hashRecoveryCode,
+  isPatientClaimed,
+  setRecoveryCode,
   applyPatientTagChange,
   getFacility,
   getPatient,
@@ -656,6 +663,46 @@ function tagRoute(action: "add" | "remove") {
 
 recordsPatientRouter.post("/:id/tags", requireRoles("doctor"), tagRoute("add"));
 recordsPatientRouter.post("/:id/tags/remove", requireRoles("doctor"), tagRoute("remove"));
+
+/* ------------------------------------------------------------------ */
+/* Claim / recovery code (doctors)                                      */
+/* ------------------------------------------------------------------ */
+
+/** Per doctor: 30 codes / day. */
+export const recoveryCodeLimiter = createLimiter(30, 24 * 60 * 60 * 1000);
+
+/**
+ * POST /patients/:id/recovery-code — single-use code (~49 bits, 30 days) that
+ * lets the patient claim a "no reclamado" profile at sign-up or recover a claimed
+ * account. Shown ONCE (stored as a bcrypt hash); a new code replaces the old one.
+ * Logged fail-closed (patient.recovery_code) before the code exists.
+ */
+recordsPatientRouter.post("/:id/recovery-code", requireRoles("doctor"), (req, res, next) => {
+  (async () => {
+    const p = await resolveAccess(req, res, String(req.params.id).slice(0, 100));
+    if (!p) return;
+    const doctorId = req.auth!.sub;
+    if (recoveryCodeLimiter.isLimited(doctorId)) {
+      sendRateLimited(res, recoveryCodeLimiter.retryAfterSeconds(doctorId), "Generaste muchos códigos hoy. Inténtalo mañana.");
+      return;
+    }
+    const code = generateRecoveryCode();
+    const hash = await hashRecoveryCode(code);
+    if (!(await audit(req, res, "patient.recovery_code", p.id, `patient:${p.id}`))) return;
+    recoveryCodeLimiter.record(doctorId);
+    const state = setRecoveryCode(p, hash, doctorId);
+    const body: RecoveryCodeResult = {
+      code: formatRecoveryCode(code),
+      expiresAt: state.expiresAt,
+      patientName: p.name,
+      cedula: formatCedula(p.cedula),
+      purpose: isPatientClaimed(p) ? "recovery" : "claim",
+    };
+    log.info({ actor: `doctor:${doctorId}`, patient: p.id }, "recovery code generated");
+    res.setHeader("Cache-Control", "no-store");
+    res.status(201).json(body);
+  })().catch(next);
+});
 
 /* ------------------------------------------------------------------ */
 /* PDF + attachments                                                    */

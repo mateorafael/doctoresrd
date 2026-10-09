@@ -3,6 +3,7 @@
  *
  *   POST /patients/lookup { cedula }   doctor | pharmacy | laboratory
  *   GET  /patients/lookup/history      patients this account looked up ("Historial")
+ *   POST /patients/unclaimed           doctor creates a "no reclamado" profile (cédula not found)
  *
  * POST (not GET ?cedula=) so the cédula never lands in URLs, proxy/access logs or
  * browser history. Every lookup — found or not — appends an access_logs row
@@ -16,8 +17,23 @@
  *               and comes back when fixed)
  */
 import { Router, type Request, type Response } from "express";
-import { isFacilityLicenseExpired, maskCedula, normalizeCedula, type PatientLookupHistoryItem } from "@doctoresrd/shared";
-import { findPatientByCedula, getFacility, getPatient, patientCedulaMasked, toPatientLookup } from "../data/accountStore";
+import {
+  cedulaCheckDigitOk,
+  isFacilityLicenseExpired,
+  maskCedula,
+  normalizeCedula,
+  parseBirthDate,
+  type PatientLookupHistoryItem,
+} from "@doctoresrd/shared";
+import {
+  createUnclaimedPatient,
+  findPatientByCedula,
+  getFacility,
+  getPatient,
+  newPatientId,
+  patientCedulaMasked,
+  toPatientLookup,
+} from "../data/accountStore";
 import { getAccessLog } from "../data/accessLog";
 import { getDoctor, isPubliclyListed } from "../data/fake";
 import { requireRoles } from "../middleware/auth";
@@ -180,6 +196,97 @@ patientLookupRouter.post("/lookup", requireLookupRole, (req, res, next) => {
     }
     res.setHeader("Cache-Control", "no-store");
     res.json(toPatientLookup(patient!));
+  })().catch(next);
+});
+
+/* ------------------------------------------------------------------ */
+/* Doctor creates a "no reclamado" profile (cédula not found)           */
+/* ------------------------------------------------------------------ */
+
+const PHONE_RE = /^[+\d][\d\s().-]{6,24}$/;
+/** Per doctor: 20 new profiles / day (typos / abuse brake). */
+export const CREATES_PER_DOCTOR = 20;
+export const createPatientLimiter = createLimiter(CREATES_PER_DOCTOR, 24 * 60 * 60 * 1000);
+
+/**
+ * POST /patients/unclaimed { cedula, name, birthDate, phone?, confirmed: true }
+ * Doctors only (verified + paying, same gate as Buscar Paciente). The cédula must
+ * pass the JCE check digit and not exist yet (unique). Writes TWO access-log rows
+ * before creating anything (fail-closed): patient.create (who created it) and
+ * patient.lookup (so the doctor can open the new record like any looked-up one).
+ */
+patientLookupRouter.post("/unclaimed", requireRoles("doctor"), (req, res, next) => {
+  (async () => {
+    const { sub: doctorId } = req.auth!;
+    if (!sendGate(res, lookupGate("doctor", doctorId))) return;
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const cedula = normalizeCedula(b.cedula);
+    if (!cedula) {
+      res.status(400).json({ error: "La cédula debe tener 11 dígitos (formato ###-#######-#).", code: "INVALID_CEDULA" });
+      return;
+    }
+    if (!cedulaCheckDigitOk(cedula)) {
+      res.status(400).json({
+        error: "Esa cédula no es válida (el dígito verificador no coincide). Revísala con el documento del paciente.",
+        code: "INVALID_CEDULA_CHECK_DIGIT",
+      });
+      return;
+    }
+    const name = typeof b.name === "string" ? b.name.trim().replace(/\s+/g, " ") : "";
+    if (name.length < 3 || name.length > 120) {
+      res.status(400).json({ error: "Escribe el nombre completo del paciente (3 a 120 caracteres).", code: "INVALID_NAME" });
+      return;
+    }
+    const birthDate = parseBirthDate(b.birthDate);
+    if (!birthDate || birthDate === "invalid") {
+      res.status(400).json({ error: "Escribe la fecha de nacimiento del paciente.", code: "INVALID_BIRTH_DATE" });
+      return;
+    }
+    let phone: string | null = null;
+    if (b.phone !== undefined && b.phone !== null && b.phone !== "") {
+      const t = typeof b.phone === "string" ? b.phone.trim() : "";
+      if (t && (t.length > 25 || !PHONE_RE.test(t))) {
+        res.status(400).json({ error: "El teléfono no es válido.", code: "INVALID_PHONE" });
+        return;
+      }
+      phone = t || null;
+    }
+    if (b.confirmed !== true) {
+      res.status(400).json({ error: "Confirma el nombre y la fecha de nacimiento con el paciente antes de guardar.", code: "CONFIRMATION_REQUIRED" });
+      return;
+    }
+    if (findPatientByCedula(cedula)) {
+      res.status(409).json({ error: "Ya existe un perfil con esa cédula. Búscalo en Buscar Paciente.", code: "CEDULA_TAKEN" });
+      return;
+    }
+    if (createPatientLimiter.isLimited(doctorId)) {
+      sendRateLimited(res, createPatientLimiter.retryAfterSeconds(doctorId), "Creaste muchos perfiles hoy. Inténtalo mañana o escríbenos.");
+      return;
+    }
+    const id = newPatientId();
+    const base = { actorType: "doctor" as const, actorId: doctorId, patientId: id, entity: `patient:${id}`, ipHash: hashClientIp(getClientIp(req)), userAgent: userAgent(req) };
+    try {
+      await getAccessLog().append({ ...base, action: "patient.create" });
+      await getAccessLog().append({ ...base, action: "patient.lookup" });
+    } catch (err) {
+      log.error({ err: { message: (err as Error)?.message }, actor: `doctor:${doctorId}` }, "access log write failed; patient not created");
+      res.status(503).json({ error: "No pudimos registrar la creación. Intenta de nuevo en unos segundos.", code: "ACCESS_LOG_FAILED" });
+      return;
+    }
+    let p;
+    try {
+      p = createUnclaimedPatient({ id, cedula, name, birthDate, phone, doctorId });
+    } catch (err) {
+      if ((err as { code?: string }).code === "CEDULA_TAKEN") {
+        res.status(409).json({ error: "Ya existe un perfil con esa cédula. Búscalo en Buscar Paciente.", code: "CEDULA_TAKEN" });
+        return;
+      }
+      throw err;
+    }
+    createPatientLimiter.record(doctorId);
+    log.info({ actor: `doctor:${doctorId}`, cedula: maskCedula(cedula), patient: p.id }, "unclaimed patient created");
+    res.setHeader("Cache-Control", "no-store");
+    res.status(201).json(toPatientLookup(p));
   })().catch(next);
 });
 

@@ -19,9 +19,16 @@ describe("Política de Privacidad (/privacidad)", () => {
     assert.ok(text.includes("sin cuenta, se siguen mostrando"));
   });
 
+  it("says doctors can create a patient profile on the patient's behalf (claimed with a code)", () => {
+    const text = html.replace(/\s+/g, " ");
+    assert.ok(text.includes("Perfil creado por tu médico"));
+    assert.ok(text.includes("un médico verificado puede crear tu perfil de paciente en tu nombre"));
+    assert.ok(text.includes("código de un solo uso"));
+  });
+
   it("renders the title, effective date and contact email", () => {
     assert.match(html, /<h1>Política de Privacidad<\/h1>/);
-    assert.match(html, /3 de octubre de 2026/);
+    assert.match(html, /4 de octubre de 2026/);
     assert.equal(PRIVACY_CONTACT_EMAIL, "privacidad@doctoresrd.com");
     assert.ok(html.includes(`mailto:${PRIVACY_CONTACT_EMAIL}`));
   });

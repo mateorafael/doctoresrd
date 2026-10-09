@@ -16,14 +16,23 @@ import { getPrimaryFrontendUrl } from "../config/origins";
 import {
   checkPasswordPolicy,
   isFacilityKind,
+  maskCedula,
   normalizeCedula,
+  normalizeRecoveryCode,
   normalizeRnc,
+  type ClaimCodeCheck,
   parseBirthDate,
   type AccountAuthResponse,
   type FacilityKind,
 } from "@doctoresrd/shared";
 import {
+  applyPatientClaim,
+  checkRecoveryCode,
   consumeAccountPasswordReset,
+  findPatientByCedula,
+  isPatientClaimed,
+  patientSessionVersion,
+  type RecoveryCodeState,
   findFacilityByEmail,
   findPatientByEmail,
   getFacility,
@@ -36,7 +45,10 @@ import {
   type FacilityRecord,
   type PatientRecord,
 } from "../data/accountStore";
-import { verifyPassword } from "../data/authStore";
+import { hashPassword, verifyPassword } from "../data/authStore";
+import { getAccessLog } from "../data/accessLog";
+import { moduleLogger } from "../observability/logger";
+import { clientKey, createLimiter, sendRateLimited } from "../services/rateLimit";
 import { requireFacilityAuth, requirePatientAuth, signToken } from "../middleware/auth";
 import { recordEvent } from "../observability/events";
 import { getRecordStore } from "../data/recordStore";
@@ -59,6 +71,8 @@ import {
   recordLoginFailed,
   registerLimiter,
 } from "./auth";
+
+const log = moduleLogger("accounts");
 
 export const accountAuthRouter = Router();
 export const patientsRouter = Router();
@@ -148,7 +162,11 @@ function validateEmailPassword(res: Response, email: unknown, password: unknown)
 }
 
 function patientAuthBody(p: PatientRecord): AccountAuthResponse {
-  return { token: signToken({ sub: p.id, role: "patient", email: p.email }), role: "patient", patient: toPatientSelf(p) };
+  return {
+    token: signToken({ sub: p.id, role: "patient", email: p.email ?? "", sv: patientSessionVersion(p) }),
+    role: "patient",
+    patient: toPatientSelf(p),
+  };
 }
 
 function facilityAuthBody(f: FacilityRecord): AccountAuthResponse {
@@ -180,7 +198,8 @@ accountAuthRouter.post("/patient/register", registerLimiter, async (req, res) =>
       return;
     }
     if (code === "CEDULA_TAKEN") {
-      res.status(409).json({ error: "Ya existe una cuenta con esa cédula. Inicia sesión o pide ayuda en Reportar problema.", code });
+      // Never more than this (claimed or not, by whom…): the next step asks for the code.
+      res.status(409).json({ error: CEDULA_HAS_PROFILE, code });
       return;
     }
     throw err;
@@ -196,7 +215,7 @@ accountAuthRouter.post("/patient/login", async (req, res) => {
   if (loginBlocked(req, res, acct)) return;
   const p = findPatientByEmail(email);
   const ok = await verifyPassword(password.slice(0, 256), p?.passwordHash || DUMMY_HASH);
-  if (!p || !ok || !p.active) {
+  if (!p || !ok || !p.active || !isPatientClaimed(p)) {
     noteLoginFailure(req, acct);
     recordLoginFailed(req, "patient", email, p ? "wrong_password" : "unknown_email");
     res.status(401).json({ error: "Correo o contraseña incorrectos.", code: "INVALID_CREDENTIALS" });
@@ -235,6 +254,122 @@ async function handleAccountReset(req: Request, res: Response, accountType: "pat
     throw err;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Claim (doctor-created profile) / recovery (claimed) with a code      */
+/* ------------------------------------------------------------------ */
+
+export const CEDULA_HAS_PROFILE = "Esta cédula ya tiene un perfil.";
+const INVALID_CODE = "El código no es válido o ya venció. Pide uno nuevo a tu médico.";
+/** Failed code attempts: 5 per cédula and 20 per IP in 15 min, then locked until the window passes. */
+export const CLAIM_FAILS_PER_CEDULA = 5;
+export const CLAIM_FAILS_PER_IP = 20;
+export const CLAIM_WINDOW_MS = 15 * 60 * 1000;
+export const claimCedulaLimiter = createLimiter(CLAIM_FAILS_PER_CEDULA, CLAIM_WINDOW_MS);
+export const claimIpLimiter = createLimiter(CLAIM_FAILS_PER_IP, CLAIM_WINDOW_MS);
+
+type ClaimInput = { cedula: string; code: string; p: PatientRecord | undefined; cedulaKey: string; ip: string };
+
+/**
+ * Shared by /claim/verify and /claim: validates the cédula + code (lockout per
+ * cédula and per IP; every miss counts, also for unknown cédulas). Sends the
+ * error and returns null, or the matched patient + code state.
+ */
+async function checkClaimCode(req: Request, res: Response): Promise<(ClaimInput & { state: RecoveryCodeState; p: PatientRecord }) | null> {
+  const b = req.body ?? {};
+  const cedula = normalizeCedula(b.cedula);
+  if (!cedula) {
+    bad(res, "INVALID_CEDULA", "La cédula debe tener 11 dígitos (formato ###-#######-#).");
+    return null;
+  }
+  const ip = clientKey(req);
+  const cedulaKey = hashClientIp(`cedula:${cedula}`);
+  if (claimCedulaLimiter.isLimited(cedulaKey) || claimIpLimiter.isLimited(ip)) {
+    const wait = Math.max(claimCedulaLimiter.retryAfterSeconds(cedulaKey), claimIpLimiter.retryAfterSeconds(ip));
+    recordEvent({ type: "auth.claim_locked", level: "warn", summary: "Intentos de código de recuperación bloqueados", details: { cedula: maskCedula(cedula) } });
+    sendRateLimited(res, wait, "Demasiados intentos con el código. Espera unos minutos e inténtalo de nuevo.");
+    return null;
+  }
+  const code = normalizeRecoveryCode(b.code);
+  const p = findPatientByCedula(cedula);
+  const state = await checkRecoveryCode(p, code ?? "INVALID");
+  if (!code || !state || !p) {
+    claimCedulaLimiter.record(cedulaKey);
+    claimIpLimiter.record(ip);
+    res.status(400).json({ error: INVALID_CODE, code: "INVALID_CLAIM_CODE" });
+    return null;
+  }
+  return { cedula, code, p, state, cedulaKey, ip };
+}
+
+/** Step 2 of the sign-up claim / recovery: is the code right? (nothing changes yet) */
+accountAuthRouter.post("/patient/claim/verify", (req, res, next) => {
+  (async () => {
+    const ok = await checkClaimCode(req, res);
+    if (!ok) return;
+    const body: ClaimCodeCheck = { ok: true, purpose: isPatientClaimed(ok.p) ? "recovery" : "claim" };
+    res.setHeader("Cache-Control", "no-store");
+    res.json(body);
+  })().catch(next);
+});
+
+/**
+ * Step 3: cédula + code + email + password → the existing profile (records kept)
+ * gets this login. Claim of a "no reclamado" profile, or recovery of a claimed
+ * one (old email replaced, every older session revoked). Logged fail-closed.
+ */
+accountAuthRouter.post("/patient/claim", (req, res, next) => {
+  (async () => {
+    const b = req.body ?? {};
+    if (!validateEmailPassword(res, b.email, b.password)) return;
+    const ok = await checkClaimCode(req, res);
+    if (!ok) return;
+    const { p, state } = ok;
+    const email = String(b.email).trim().toLowerCase();
+    const other = findPatientByEmail(email);
+    if (other && other.id !== p.id) {
+      res.status(409).json({ error: "Ya existe una cuenta de paciente con ese correo.", code: "EMAIL_TAKEN" });
+      return;
+    }
+    const passwordHash = await hashPassword(String(b.password));
+    // Single use: the code may have been spent / replaced while we were hashing.
+    if (p.recoveryCode !== state) {
+      res.status(400).json({ error: INVALID_CODE, code: "INVALID_CLAIM_CODE" });
+      return;
+    }
+    const again = findPatientByEmail(email);
+    if (again && again.id !== p.id) {
+      res.status(409).json({ error: "Ya existe una cuenta de paciente con ese correo.", code: "EMAIL_TAKEN" });
+      return;
+    }
+    // Spend the code synchronously before the (async) audit write: no double use.
+    p.recoveryCode = null;
+    const purpose = isPatientClaimed(p) ? "recovery" : "claim";
+    try {
+      await getAccessLog().append({
+        actorType: "patient",
+        actorId: p.id,
+        patientId: p.id,
+        action: purpose === "claim" ? "patient.claim" : "patient.recover",
+        entity: `patient:${p.id}`,
+        ipHash: hashClientIp(getClientIp(req)),
+        userAgent: typeof req.headers["user-agent"] === "string" ? req.headers["user-agent"] : null,
+      });
+    } catch (err) {
+      if (p.recoveryCode === null) p.recoveryCode = state; // nothing changed: the code still works
+      log.error({ err: { message: (err as Error)?.message }, patient: p.id }, "claim not logged; refused");
+      res.status(503).json({ error: "No pudimos registrar el cambio. Intenta de nuevo en unos segundos.", code: "ACCESS_LOG_FAILED" });
+      return;
+    }
+    applyPatientClaim(p, email, passwordHash);
+    recordEvent({
+      type: purpose === "claim" ? "auth.account_claimed" : "auth.account_recovered",
+      summary: purpose === "claim" ? "Un paciente reclamó el perfil creado por su médico" : "Un paciente recuperó su cuenta con un código",
+      details: { patientId: p.id, email: maskEmail(email) },
+    });
+    res.status(purpose === "claim" ? 201 : 200).json({ ...patientAuthBody(p), purpose });
+  })().catch(next);
+});
 
 accountAuthRouter.post("/patient/password-reset", passwordResetLimiter, (req, res, next) => {
   handleAccountReset(req, res, "patient").catch(next);

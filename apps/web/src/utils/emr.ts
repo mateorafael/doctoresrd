@@ -66,8 +66,9 @@ export function maskCedula(value: string): string {
 }
 
 /**
- * Check digit (JCE, Luhn-style with weights 1,2,1,2…). Informational only: some
- * older valid cédulas fail it, so sign-up validates the format, not this.
+ * Check digit (JCE, Luhn-style with weights 1,2,1,2…). Patient self sign-up only
+ * checks the format (some older cédulas fail it); a doctor creating a profile on
+ * the patient's behalf must pass it (typos there would lock the patient out).
  */
 export function cedulaCheckDigitOk(digits: string): boolean {
   const d = String(digits);
@@ -80,6 +81,45 @@ export function cedulaCheckDigitOk(digits: string): boolean {
   }
   return (10 - (sum % 10)) % 10 === Number(d[10]);
 }
+
+/* ------------------------------------------------------------------ */
+/* Claim / recovery codes                                              */
+/* ------------------------------------------------------------------ */
+
+/** No 0/O, 1/I/L or U: easy to read aloud and copy from paper. */
+export const RECOVERY_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
+export const RECOVERY_CODE_LENGTH = 10;
+export const RECOVERY_CODE_TTL_DAYS = 30;
+
+/** "abcde-fghij" / "ABCDE FGHIJ" → "ABCDEFGHIJ", or null when it can't be a code. */
+export function normalizeRecoveryCode(raw: unknown): string | null {
+  if (typeof raw !== "string" || raw.length > 40) return null;
+  const s = raw.toUpperCase().replace(/[\s-]/g, "");
+  if (s.length !== RECOVERY_CODE_LENGTH) return null;
+  for (const ch of s) if (!RECOVERY_CODE_ALPHABET.includes(ch)) return null;
+  return s;
+}
+
+/** "ABCDEFGHIJ" → "ABCDE-FGHIJ" */
+export function formatRecoveryCode(code: string): string {
+  const c = String(code);
+  return c.length === RECOVERY_CODE_LENGTH ? `${c.slice(0, 5)}-${c.slice(5)}` : c;
+}
+
+/** POST /patients/:id/recovery-code (doctor): shown ONCE, never stored in clear. */
+export type RecoveryCodeResult = {
+  /** Formatted XXXXX-XXXXX. */
+  code: string;
+  expiresAt: string;
+  patientName: string;
+  /** Formatted cédula (the doctor already looked it up). */
+  cedula: string;
+  /** "claim" when the profile isn't claimed yet; "recovery" otherwise. */
+  purpose: "claim" | "recovery";
+};
+
+/** POST /auth/patient/claim/verify: the code is valid (nothing changed yet). */
+export type ClaimCodeCheck = { ok: true; purpose: "claim" | "recovery" };
 
 /* ------------------------------------------------------------------ */
 /* RNC (pharmacies / laboratories)                                     */
@@ -190,6 +230,19 @@ export type PatientLookupResult = {
   /** Last medical-bio change ("Actualizado por Dr. X"), when known. */
   bioUpdatedAt: string | null;
   bioUpdatedByName: string | null;
+  /** False while the profile was created by a doctor and the patient hasn't claimed it. */
+  claimed: boolean;
+};
+
+/** POST /patients/unclaimed (doctor): create a "no reclamado" profile. */
+export type CreateUnclaimedPatientInput = {
+  cedula: string;
+  name: string;
+  /** YYYY-MM-DD */
+  birthDate: string;
+  phone?: string | null;
+  /** The doctor confirmed name + date of birth with the patient. Must be true. */
+  confirmed: true;
 };
 
 /** "Historial" of a doctor / pharmacy / lab: patients they looked up. */
@@ -358,6 +411,14 @@ export type AccessLogAction =
   /** Patient header tags (allergy / continuous medication / condition), doctors only. */
   | "patient.tag_add"
   | "patient.tag_remove"
+  /** A doctor created a "no reclamado" profile on the patient's behalf. */
+  | "patient.create"
+  /** A doctor generated a claim / recovery code (replaces any previous one). */
+  | "patient.recovery_code"
+  /** The patient claimed a doctor-created profile with the code (actor = patient). */
+  | "patient.claim"
+  /** A claimed patient recovered access with the code: new email/password, old sessions revoked. */
+  | "patient.recover"
   /** Admin verification decisions (patientId null). */
   | "facility.verify"
   | "facility.reject"

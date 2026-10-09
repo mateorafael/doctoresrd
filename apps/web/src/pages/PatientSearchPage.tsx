@@ -3,6 +3,8 @@ import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, api } from "../api/client";
 import { emrApi, tokenSubject } from "../api/emr";
 import { AddRecordEntryForm } from "../components/AddRecordEntryForm";
+import { CreatePatientForm } from "../components/CreatePatientForm";
+import { RecoveryCodePanel } from "../components/RecoveryCodePanel";
 import { MedicalBioCard } from "../components/MedicalBioCard";
 import { PatientTags } from "../components/PatientTags";
 import { PatientTagEditor } from "../components/PatientTagEditor";
@@ -50,6 +52,10 @@ export function PatientSearchPage() {
   const [saved, setSaved] = useState<string | null>(null);
   const [editingTags, setEditingTags] = useState(false);
   const [locations, setLocations] = useState<PracticeLocation[]>([]);
+  /** Doctors: the cédula that wasn't found (offer "Crear perfil del paciente"). */
+  const [notFoundCedula, setNotFoundCedula] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [created, setCreated] = useState(false);
   const me = tokenSubject(token);
 
   // Doctors: their consultorios for the receta header / "Firmado por … — Centro".
@@ -115,10 +121,17 @@ export function PatientSearchPage() {
     setBusy(true);
     setError(null);
     setResult(null);
+    setNotFoundCedula(null);
+    setCreating(false);
+    setCreated(false);
     try {
       setResult(await emrApi.lookupPatient(token, query));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t("errorGeneric"));
+      if (role === "doctor" && "cedula" in query && err instanceof ApiError && err.code === "PATIENT_NOT_FOUND") {
+        setNotFoundCedula(query.cedula);
+      } else {
+        setError(err instanceof ApiError ? err.message : t("errorGeneric"));
+      }
     } finally {
       setBusy(false);
     }
@@ -211,6 +224,29 @@ export function PatientSearchPage() {
 
       {error && <StatusMessage kind="error">{error}</StatusMessage>}
 
+      {notFoundCedula && tab === "search" && !creating && (
+        <section className="card" data-testid="patient-not-found">
+          <StatusMessage kind="empty">{t("createPatientNotFound")}</StatusMessage>
+          <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
+            + {t("createPatientCta")}
+          </button>
+        </section>
+      )}
+      {notFoundCedula && tab === "search" && creating && token && (
+        <CreatePatientForm
+          token={token}
+          initialCedula={notFoundCedula}
+          onCancel={() => setCreating(false)}
+          onCreated={(p) => {
+            setNotFoundCedula(null);
+            setCreating(false);
+            setCreated(true);
+            setResult(p);
+          }}
+        />
+      )}
+      {created && result && tab === "search" && <StatusMessage kind="success">{t("createPatientSaved")}</StatusMessage>}
+
       {result && tab === "search" && (
         <>
           <section className="card emr-profile" aria-label={result.name}>
@@ -267,6 +303,10 @@ export function PatientSearchPage() {
           />
 
           {record && <PatientTagHistory changes={record.tagHistory ?? []} />}
+
+          {role === "doctor" && record && token && (
+            <RecoveryCodePanel token={token} patientId={result.id} claimed={record.patient.claimed !== false} />
+          )}
 
           <section className="card" aria-labelledby="expediente">
             <div className="page-head">
