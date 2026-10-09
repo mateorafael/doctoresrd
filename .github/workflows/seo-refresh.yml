@@ -1,0 +1,30 @@
+# SEO: rebuild the prerendered pages once a day so the specialty / city pages pick up
+# newly approved doctors (city pages become indexable once they list a doctor) even
+# when nothing is merged. Needs the repository secret VERCEL_DEPLOY_HOOK_URL
+# (Vercel → Project "web" → Settings → Git → Deploy Hooks, branch main).
+# Without the secret the job is a no-op.
+name: SEO daily refresh
+
+on:
+  schedule:
+    - cron: "15 10 * * *" # 06:15 en República Dominicana
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  redeploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger Vercel production rebuild
+        env:
+          HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "VERCEL_DEPLOY_HOOK_URL not set: skipping."
+            exit 0
+          fi
+          curl -fsS -X POST "$HOOK" > /dev/null
+          echo "Rebuild requested."
