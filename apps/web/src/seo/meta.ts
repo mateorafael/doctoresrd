@@ -7,6 +7,7 @@ import {
   OG_IMAGE_HEIGHT,
   OG_IMAGE_PATH,
   OG_IMAGE_WIDTH,
+  SITE_LANG,
   SITE_LOCALE,
   SITE_NAME,
 } from "./site.js";
@@ -75,7 +76,14 @@ export function headTags(meta: SeoMeta): HeadTag[] {
     { tag: "title", text: meta.title },
     { tag: "meta", attrs: { name: "description", content: meta.description } },
     { tag: "meta", attrs: { name: "robots", content: robots } },
-    ...(canonical ? [{ tag: "link" as const, attrs: { rel: "canonical", href: canonical } }] : []),
+    ...(canonical
+      ? [
+          { tag: "link" as const, attrs: { rel: "canonical", href: canonical } },
+          // Spanish (Dominican Republic) is the only indexed version; x-default points to it too.
+          { tag: "link" as const, attrs: { rel: "alternate", hreflang: SITE_LANG, href: canonical } },
+          { tag: "link" as const, attrs: { rel: "alternate", hreflang: "x-default", href: canonical } },
+        ]
+      : []),
     { tag: "meta", attrs: { property: "og:site_name", content: SITE_NAME } },
     { tag: "meta", attrs: { property: "og:locale", content: SITE_LOCALE } },
     { tag: "meta", attrs: { property: "og:type", content: meta.ogType ?? "website" } },

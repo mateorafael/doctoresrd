@@ -406,7 +406,7 @@ export function physicianLd(d: SeoDoctorProfile): JsonLd {
   if (sameAs.length) ld.sameAs = sameAs;
   if (locs.length > 1) {
     ld.location = locs.map((l) => ({
-      "@type": "Place",
+      "@type": "MedicalClinic",
       ...(l.name ? { name: l.name } : {}),
       address: address(l),
       ...(l.lat != null && l.lng != null ? { geo: { "@type": "GeoCoordinates", latitude: l.lat, longitude: l.lng } } : {}),

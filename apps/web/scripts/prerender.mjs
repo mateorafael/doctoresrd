@@ -24,6 +24,8 @@ const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const argOut = process.argv.indexOf("--outDir");
 const outDir = resolve(webRoot, argOut > 0 ? process.argv[argOut + 1] : "dist");
 const ssrDir = join(webRoot, ".prerender-ssr");
+/** lastmod for pages regenerated on every build from live data (YYYY-MM-DD). */
+const BUILD_DAY = new Date().toISOString().slice(0, 10);
 
 const API_URL = (
   process.env.SEO_API_URL ||
@@ -103,12 +105,13 @@ async function main() {
 
   const pages = [];
   const sitemap = [];
-  const addPage = (path, data, priority, changefreq) => pages.push({ path, data, priority, changefreq });
+  const addPage = (path, data, priority, changefreq, lastmod = BUILD_DAY) =>
+    pages.push({ path, data, priority, changefreq, lastmod });
 
   addPage("/", undefined, 1.0, "daily");
   addPage("/especialidades", undefined, 0.9, "weekly");
-  addPage("/privacidad", undefined, 0.2, "yearly");
-  addPage("/terminos", undefined, 0.2, "yearly");
+  addPage("/privacidad", undefined, 0.2, "yearly", ssr.LEGAL_VERSION);
+  addPage("/terminos", undefined, 0.2, "yearly", ssr.LEGAL_VERSION);
   for (const s of SPECIALTIES_SEO) {
     const doctors = allDoctors.filter((d) => d.specialtyId === s.id).map(toSeoDoctor);
     addPage(`/especialidades/${s.slug}`, { doctors }, 0.8, "daily");
@@ -134,7 +137,7 @@ async function main() {
     const isIndexable = !String(state.meta.robots ?? "").includes("noindex");
     if (isIndexable) {
       indexed++;
-      sitemap.push({ path: p.path, priority: p.priority, changefreq: p.changefreq });
+      sitemap.push({ path: p.path, priority: p.priority, changefreq: p.changefreq, lastmod: p.lastmod });
     } else noindexed++;
   }
 
@@ -142,7 +145,7 @@ async function main() {
   await writeFile(join(outDir, "sitemap-pages.xml"), sitemapXml(sitemap));
   await writeFile(
     join(outDir, "sitemap.xml"),
-    sitemapIndexXml(["/sitemap-pages.xml", "/sitemap-doctores.xml"], new Date().toISOString().slice(0, 10))
+    sitemapIndexXml(["/sitemap-pages.xml", "/sitemap-doctores.xml"], BUILD_DAY)
   );
   await rm(ssrDir, { recursive: true, force: true });
   console.log(

@@ -133,6 +133,26 @@ describe("head rendering", () => {
     assert.ok(!twice.includes("WebSite"));
   });
 
+  it("canonical pages declare hreflang es-DO and x-default (same URL)", () => {
+    const tags = headTags({ title: "T", description: "d", canonical: "/especialidades" });
+    const alt = tags.filter((t) => t.tag === "link" && t.attrs.rel === "alternate");
+    assert.deepEqual(
+      alt.map((t) => (t.tag === "link" ? [t.attrs.hreflang, t.attrs.href] : [])),
+      [
+        ["es-DO", "https://www.doctoresrd.com/especialidades"],
+        ["x-default", "https://www.doctoresrd.com/especialidades"],
+      ]
+    );
+  });
+
+  it("several consultorios are listed as MedicalClinic locations", () => {
+    const loc = DOCTOR.locations![0];
+    const ld = physicianLd({ ...DOCTOR, locations: [loc, { ...loc, name: "Otro consultorio" }] });
+    const locs = ld.location as Record<string, unknown>[];
+    assert.equal(locs.length, 2);
+    assert.ok(locs.every((l) => l["@type"] === "MedicalClinic"));
+  });
+
   it("the SPA shell has no canonical and is noindex", () => {
     const tags = headTags({ title: "DoctoresRD", description: "d", canonical: "", robots: "noindex,follow" });
     assert.ok(!tags.some((t) => t.tag === "link"));

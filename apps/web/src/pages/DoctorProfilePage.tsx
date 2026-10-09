@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { doctorMeta } from "../seo/content";
 import { NOINDEX_ROBOTS } from "../seo/meta";
 import { doctorPath } from "../seo/site";
+import { SPECIALTY_BY_ID, specialtyPath } from "../seo/specialties";
 import { useSeo } from "../seo/useSeo";
 import { api, ApiError } from "../api/client";
 import { ScheduleWeekGrid } from "../components/ScheduleWeekGrid";
@@ -347,7 +348,19 @@ export function DoctorProfilePage() {
                     <span className="badge badge-boost">{t("boosted")}</span>
                   ) : null}
                 </h1>
-                <p className="li-headline">{doctorSpecialtyLine(doctor, lang, specialties)}</p>
+                <p className="li-headline">
+                  {SPECIALTY_BY_ID[doctor.specialtyId] ? (
+                    <Link
+                      to={specialtyPath(SPECIALTY_BY_ID[doctor.specialtyId])}
+                      className="li-headline__link"
+                      data-testid="profile-specialty-link"
+                    >
+                      {doctorSpecialtyLine(doctor, lang, specialties)}
+                    </Link>
+                  ) : (
+                    doctorSpecialtyLine(doctor, lang, specialties)
+                  )}
+                </p>
                 {/* Place = the selected/primary consultorio; nothing without one. */}
                 {activeLoc && locationAddressLine(activeLoc) ? (
                   <p className="li-location muted">{locationAddressLine(activeLoc)}</p>
