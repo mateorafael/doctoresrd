@@ -1,4 +1,5 @@
 import { patientBookingsRouter } from "./routes/patientBookings";
+import { adminAccessLogRouter, patientAccessLogRouter } from "./routes/accessLogViews";
 import cors from "cors";
 import { isFreeMode } from "./services/freeMode";
 import express, { type Express } from "express";
@@ -188,6 +189,7 @@ export function createApp(): Express {
   // EMR phase 1: patient / pharmacy / laboratory accounts + Buscar Paciente.
   app.use("/auth", accountAuthRouter);
   app.use("/patients", patientBookingsRouter);
+  app.use("/patients", patientAccessLogRouter);
   app.use("/patients", patientLookupRouter);
   // EMR phase 2: expediente (record entries, medical bio, PDF, attachments).
   app.use("/patients", recordsPatientRouter);
@@ -203,6 +205,7 @@ export function createApp(): Express {
   app.use("/reviews", reviewsRouter);
   app.use("/reports", reportsRouter);
   app.use("/specialties", specialtiesRouter);
+  app.use("/admin", adminAccessLogRouter);
   app.use("/admin", adminRouter);
   app.use("/billing", billingRouter);
 

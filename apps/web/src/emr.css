@@ -748,3 +748,9 @@ a.role-card:focus-visible,
 .patient-bookings { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: 0.75rem; }
 .patient-booking p { margin: 0.2rem 0; }
 .patient-booking.is-cancelled { opacity: 0.8; }
+/* Access-log viewers */
+.admin-audit-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.75rem; align-items: end; margin-bottom: 1rem; }
+.admin-audit-filters label { display: flex; flex-direction: column; gap: 0.25rem; }
+.admin-audit-filters__actions { display: flex; gap: 0.5rem; }
+.access-log-table td { vertical-align: top; }
+.table-scroll { overflow-x: auto; }

@@ -428,6 +428,9 @@ describe("Buscar Paciente: permissions, gating and access log", () => {
       async forPatient() {
         return [];
       },
+      async search() {
+        return { items: [], total: 0 };
+      },
       async hasLookedUp() {
         return false;
       },

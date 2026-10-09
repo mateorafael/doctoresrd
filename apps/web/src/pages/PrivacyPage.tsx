@@ -309,6 +309,15 @@ export function PrivacyPage() {
           escribir, la acción no se realiza y no se muestran datos clínicos. El registro no se puede
           modificar ni borrar.
         </p>
+        <p>
+          Como paciente puedes ver en <strong>«Quién vio mi historial»</strong> (en tu perfil) cada
+          acceso a tus datos hecho por otra persona: quién (nombre y tipo: médico, farmacia,
+          laboratorio o administración, con su centro cuando lo conocemos), qué hizo y la fecha y
+          hora (hora de República Dominicana). Tus propias consultas no aparecen ahí. La
+          administración de DoctoresRD puede consultar el registro completo para auditoría y
+          seguridad; cada consulta suya también queda registrada y, si filtra por tu cédula,
+          aparece en tu lista.
+        </p>
       </section>
 
       <section className="card privacy-section">

@@ -1,6 +1,7 @@
 /** EMR phase 1 API calls (patients, pharmacies, laboratories, Buscar Paciente). */
 import { request, requestBlob } from "./client";
 import type {
+  AccessLogPage,
   AccountAuthResponse,
   AdminFacilityRow,
   ClaimCodeCheck,
@@ -82,6 +83,18 @@ export type PatientBookingView = {
   canCancel: boolean;
 };
 
+export type AccessLogQuery = {
+  cedula?: string;
+  actorType?: string;
+  actorId?: string;
+  action?: string;
+  /** YYYY-MM-DD (DR day). */
+  from?: string;
+  to?: string;
+  page?: number;
+  pageSize?: number;
+};
+
 const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 
 export type FacilityMe = FacilitySelf & { billing: FacilityBillingStatus };
@@ -135,6 +148,15 @@ export const emrApi = {
   /** "Olvidé mi contraseña": always the same generic answer (no account enumeration). */
   requestPasswordReset: (accountType: "patient" | "doctor" | FacilityKind, email: string) =>
     request<{ ok: true; message: string }>("/auth/password-forgot", post({ accountType, email })),
+
+  /** Admin audit screen (the API logs every viewing). */
+  adminAccessLog: (token: string, q: AccessLogQuery) => {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== "") qs.set(k, String(v));
+    return request<AccessLogPage>(`/admin/access-log?${qs.toString()}`, {}, token);
+  },
+  /** Patient: "Quién vio mi historial" (own views excluded). */
+  myAccessLog: (token: string, page = 1) => request<AccessLogPage>(`/patients/me/access-log?page=${page}`, {}, token),
 
   /** Admin: email a reset link to a patient / pharmacy / laboratory account. */
   adminAccountPasswordReset: (token: string, accountType: "patient" | FacilityKind, email: string) =>

@@ -595,6 +595,7 @@ describe("fail closed: no access log row → no data, no change", () => {
       lookupHistory: real.lookupHistory.bind(real),
       forPatient: real.forPatient.bind(real),
       hasLookedUp: real.hasLookedUp.bind(real),
+      search: real.search.bind(real),
     };
   }
 

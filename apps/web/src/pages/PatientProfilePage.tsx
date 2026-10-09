@@ -102,6 +102,9 @@ export function PatientProfilePage() {
           <Link className="btn btn-secondary" to="/paciente/citas" data-testid="my-bookings-link">
             {t("myBookingsLink")}
           </Link>{" "}
+          <Link className="btn btn-secondary" to="/paciente/accesos" data-testid="my-access-log-link">
+            {t("myAccessLogLink")}
+          </Link>{" "}
           <button type="button" className="btn btn-secondary" onClick={logout}>
             {t("logout")}
           </button>

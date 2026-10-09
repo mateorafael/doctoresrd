@@ -156,6 +156,7 @@ function failingLog(real: AccessLogRepository): AccessLogRepository {
     lookupHistory: real.lookupHistory.bind(real),
     forPatient: real.forPatient.bind(real),
     hasLookedUp: real.hasLookedUp.bind(real),
+    search: real.search.bind(real),
   };
 }
 
