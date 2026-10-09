@@ -201,3 +201,20 @@ export function verificationPaymentNoticeKey(state: VerificationUiState): DictKe
   if (state.kind === "verified") return "verificationNoAutoRenewNotice";
   return null;
 }
+
+/** Doctor area: the exequátur submit button says «Solicitar verificación de nuevo» after a rejection / expiry. */
+export function verificationSubmitLabelKey(
+  kind: string
+): "resubmitVerification" | "submitVerification" {
+  return kind === "rejected" || kind === "expired" ? "resubmitVerification" : "submitVerification";
+}
+
+/** Common rejection reasons shown in the doctor area (same list as the rejection email). */
+export const VERIFICATION_REJECTION_REASON_KEYS = [
+  "rejectReasonInvalid",
+  "rejectReasonName",
+  "rejectReasonExpired",
+  "rejectReasonIncomplete",
+  "rejectReasonSpecialty",
+  "rejectReasonIdentity",
+] as const;

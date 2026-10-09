@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { dict } from "../i18n/dict";
 import { adminQueueTitleKey, adminVerificationQueue, canAdminApprove, isMissingExequatur } from "./freeMode";
 import { reportTypeOptions } from "./reportProblem";
+import { VERIFICATION_REJECTION_REASON_KEYS, verificationSubmitLabelKey } from "./billingState";
 import { bookingPrefill } from "./bookingPrefill";
 import { shouldLoadHeroVideo, HERO_VIDEO_MIN_WIDTH_QUERY } from "./heroVideo";
 
@@ -90,5 +91,20 @@ describe("admin can approve doctors without an exequátur (sin exequátur)", () 
     assert.equal(isMissingExequatur(rows[0]), true);
     assert.equal(isMissingExequatur(rows[2]), false);
     assert.equal(dict.es.adminNoExequatur, "Sin exequátur");
+  });
+});
+
+describe("rejected doctors: «Solicitar verificación de nuevo»", () => {
+  it("button label after rejection / expiry; first-time label otherwise", () => {
+    assert.equal(dict.es[verificationSubmitLabelKey("rejected")], "Solicitar verificación de nuevo");
+    assert.equal(verificationSubmitLabelKey("expired"), "resubmitVerification");
+    assert.equal(verificationSubmitLabelKey("none"), "submitVerification");
+  });
+  it("lists the six common reasons in both languages", () => {
+    assert.equal(VERIFICATION_REJECTION_REASON_KEYS.length, 6);
+    for (const k of VERIFICATION_REJECTION_REASON_KEYS) {
+      assert.ok(dict.es[k] && dict.en[k], k);
+    }
+    assert.equal(dict.es.rejectReasonIdentity, "Foto o identidad no verificable.");
   });
 });

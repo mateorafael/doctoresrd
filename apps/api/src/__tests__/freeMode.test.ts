@@ -143,6 +143,21 @@ describe("doctors (free)", () => {
     assert.ok(!after.body.some((d: { id: string }) => d.id === doc.id), "leaves the queue once approved");
   });
 
+  it("rejected doctor resubmits the exequátur → pending again → back in the admin queue", async () => {
+    const { doc, token } = await newDoctor();
+    const admin = signToken({ sub: "admin", role: "admin", email: "admin" });
+    let r = await call(`/admin/verifications/${doc.id}`, { method: "PATCH", token: admin, json: { action: "reject", note: "Ilegible" } });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(getDoctor(doc.id)!.verificationStatus, "rejected");
+    r = await call("/billing/verification", { token, json: { exequaturNumber: "EXQ-777", specialtyId: "spec-general" } });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.verificationStatus, "pending");
+    const q = await call("/admin/verifications?status=pending", { token: admin });
+    const row = q.body.find((d: { id: string }) => d.id === doc.id);
+    assert.ok(row, "back in the pending list");
+    assert.equal(row.missingExequatur, false);
+  });
+
   it("unverified doctors get VERIFICATION_REQUIRED (never PLAN_REQUIRED) in Buscar Paciente", async () => {
     const { doc } = await newDoctor();
     const g = lookupGate("doctor", doc.id);

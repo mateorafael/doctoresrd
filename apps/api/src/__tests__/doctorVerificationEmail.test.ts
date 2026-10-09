@@ -104,8 +104,12 @@ describe("doctor exequátur decision emails", () => {
     assert.equal(getDoctor(doc.id)!.verificationStatus, "rejected");
     await tick();
     assert.equal(sent.length, 1);
-    assert.match(sent[0]!.subject, /No pudimos verificar tu exequátur/);
-    assert.match(sent[0]!.text, /Motivo: El número no aparece en el registro <b>/);
+    assert.match(sent[0]!.subject, /no fue aprobada/);
+    assert.match(sent[0]!.text, /Nota del equipo de DoctoresRD: El número no aparece en el registro <b>/);
+    assert.match(sent[0]!.text, /Exequátur inválido o ilegible/);
+    assert.match(sent[0]!.text, /Foto o identidad no verificable/);
+    assert.match(sent[0]!.text, /\/doctor#verification/);
+    assert.ok(sent[0]!.html!.includes("<li>Documento vencido.</li>"), "reasons listed in HTML");
     assert.ok(sent[0]!.html!.includes("&lt;b&gt;"), "reason is HTML-escaped");
   });
 
@@ -122,5 +126,15 @@ describe("doctor exequátur decision emails", () => {
     assert.match(m.text, /exequátur 123-45/);
     assert.match(m.text, /\/doctor/);
     assert.equal(m.tag, "doctor_rejected");
+  });
+
+  it("builder without a note: lists the common reasons, no note block", () => {
+    const m = buildDoctorVerificationEmail({ to: "d@example.com", name: "Dr. Y", action: "reject" });
+    assert.match(m.subject, /no fue aprobada/);
+    for (const r of ["Exequátur inválido o ilegible", "no coincide con el nombre", "Documento vencido", "Datos incompletos", "especialidad no coincide", "Foto o identidad no verificable"]) {
+      assert.match(m.text, new RegExp(r));
+    }
+    assert.ok(!m.text.includes("Nota del equipo"));
+    assert.match(m.text, /Solicitar de nuevo: .*\/doctor#verification/);
   });
 });
