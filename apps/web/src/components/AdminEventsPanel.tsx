@@ -63,6 +63,27 @@ export function filtersToParams(f: LogFilters, page = 1): AdminEventsParams {
   };
 }
 
+/**
+ * Optimistic local update when an unread row is opened: the row loses its dot and
+ * the badge count goes down by one (the server's answer then confirms it).
+ */
+export function markEventReadLocally(
+  events: AppEvent[],
+  summary: AdminEventsSummary | null,
+  id: string
+): { changed: boolean; events: AppEvent[]; summary: AdminEventsSummary | null } {
+  const ev = events.find((e) => e.id === id);
+  if (!ev?.unread) return { changed: false, events, summary };
+  return {
+    changed: true,
+    events: events.map((e) => (e.id === id ? { ...e, unread: false } : e)),
+    summary:
+      summary && typeof summary.unreadErrorsLast24h === "number"
+        ? { ...summary, unreadErrorsLast24h: Math.max(0, summary.unreadErrorsLast24h - 1) }
+        : null,
+  };
+}
+
 type ListProps = {
   events: AppEvent[];
   doctorNames: Record<string, string>;
@@ -81,7 +102,10 @@ export function AdminEventsList({ events, doctorNames, expanded, onToggle, copie
       {events.map((e) => {
         const open = expanded.has(e.id);
         return (
-          <li key={e.id} className={`event-row event-row--${e.level}${open ? " is-open" : ""}`}>
+          <li
+            key={e.id}
+            className={`event-row event-row--${e.level}${open ? " is-open" : ""}${e.unread ? " is-unread" : ""}`}
+          >
             <button
               type="button"
               className="event-row__head"
@@ -89,7 +113,18 @@ export function AdminEventsList({ events, doctorNames, expanded, onToggle, copie
               aria-label={open ? t("logHideDetails") : t("logShowDetails")}
               onClick={() => onToggle(e.id)}
             >
-              <span className="event-row__time">{formatEventTime(e.createdAt, lang)}</span>
+              <span className="event-row__time">
+                {e.unread && (
+                  <span
+                    className="event-unread-dot"
+                    data-testid="event-unread-dot"
+                    role="img"
+                    aria-label={t("logUnread")}
+                    title={t("logUnread")}
+                  />
+                )}
+                {formatEventTime(e.createdAt, lang)}
+              </span>
               <span className={`event-level event-level--${e.level}`}>{t(LEVEL_KEY[e.level])}</span>
               <span className="event-row__type">{labels[e.type] ?? e.type}</span>
               <span className="event-row__summary">{e.summary}</span>
@@ -244,6 +279,7 @@ export function AdminEventsPanel({
   initialFilters,
   onAuthError,
   onRefreshSummary,
+  onSummary,
 }: {
   token: string;
   doctors: Array<{ id: string; name: string }>;
@@ -251,6 +287,8 @@ export function AdminEventsPanel({
   initialFilters?: Partial<LogFilters>;
   onAuthError: () => void;
   onRefreshSummary?: () => void;
+  /** Updated summary after marking events read (live badge). */
+  onSummary?: (summary: AdminEventsSummary) => void;
 }) {
   const { t } = useI18n();
   const [draft, setDraft] = useState<LogFilters>({ ...EMPTY_LOG_FILTERS, ...initialFilters });
@@ -300,7 +338,23 @@ export function AdminEventsPanel({
     onRefreshSummary?.();
   }
 
+  /** Opening an unread row marks it read (server-side, per admin) and lowers the badge by one. */
+  function markRead(id: string) {
+    const local = markEventReadLocally(events ?? [], summary, id);
+    if (!local.changed) return;
+    setEvents(local.events);
+    if (local.summary) onSummary?.(local.summary);
+    api
+      .markAdminEventsRead(token, [id])
+      .then((next) => onSummary?.(next))
+      .catch((e) => {
+        if (e instanceof ApiError && (e.status === 401 || e.status === 403)) onAuthError();
+        else setEvents((prev) => prev?.map((x) => (x.id === id ? { ...x, unread: true } : x)) ?? prev);
+      });
+  }
+
   function toggle(id: string) {
+    if (!expanded.has(id)) markRead(id);
     setExpanded((s) => {
       const next = new Set(s);
       if (next.has(id)) next.delete(id);

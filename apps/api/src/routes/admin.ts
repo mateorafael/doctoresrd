@@ -35,7 +35,8 @@ import {
   type AccessLogAction,
   type EventLevel,
 } from "@doctoresrd/shared";
-import { getEventsSummary, queryEvents, recordEvent, type EventQuery } from "../observability/events";
+import { getEventsSummary, markEventsRead, queryEvents, recordEvent, type EventQuery } from "../observability/events";
+import { MAX_READ_IDS } from "../observability/eventReads";
 import { maskEmail } from "../observability/redact";
 import { facilityLicenseUntilFromDay, isFacilityLicenseExpired } from "@doctoresrd/shared";
 import { buildFacilityVerificationEmail, sendFacilityEmail } from "../services/facilityEmails";
@@ -447,22 +448,49 @@ export function eventQueryFromParams(q: Record<string, unknown>): EventQuery {
   };
 }
 
+/** Registro read state is per admin (JWT sub). */
+function viewerOf(req: { auth?: { sub?: string } }): string {
+  return req.auth?.sub || "admin";
+}
+
+/**
+ * Registro: mark events as read when the admin opens them.
+ * POST /admin/events/read { ids: string[] } → the updated summary (badge count).
+ */
+adminRouter.post("/events/read", async (req, res, next) => {
+  try {
+    const raw: unknown = req.body?.ids;
+    const ids = Array.isArray(raw)
+      ? raw.filter((v): v is string => typeof v === "string" && v.length > 0 && v.length <= 100)
+      : [];
+    if (!ids.length || (Array.isArray(raw) && raw.length > MAX_READ_IDS)) {
+      res.status(400).json({ error: "ids must be 1–200 event ids", code: "INVALID_IDS" });
+      return;
+    }
+    const viewer = viewerOf(req);
+    await markEventsRead(viewer, ids);
+    res.json(await getEventsSummary(new Date(), viewer));
+  } catch (err) {
+    next(err);
+  }
+});
+
 /**
  * Registro: GET /admin/events?level=error,warn&type=payment.&doctorId=&q=&from=YYYY-MM-DD&to=YYYY-MM-DD&page=1&pageSize=50
  * Newest first. `type` is exact or a prefix ending in ".".
  */
 adminRouter.get("/events", async (req, res, next) => {
   try {
-    res.json(await queryEvents(eventQueryFromParams(req.query as Record<string, unknown>)));
+    res.json(await queryEvents(eventQueryFromParams(req.query as Record<string, unknown>), viewerOf(req)));
   } catch (err) {
     next(err);
   }
 });
 
 /** Counts for the tab badge and the "Salud del sistema" card. */
-adminRouter.get("/events/summary", async (_req, res, next) => {
+adminRouter.get("/events/summary", async (req, res, next) => {
   try {
-    res.json(await getEventsSummary());
+    res.json(await getEventsSummary(new Date(), viewerOf(req)));
   } catch (err) {
     next(err);
   }

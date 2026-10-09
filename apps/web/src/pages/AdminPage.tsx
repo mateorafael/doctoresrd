@@ -155,6 +155,9 @@ export function AdminPage() {
     void loadHealth();
   }, [token, loadSummary, loadHealth]);
 
+  /** Red Registro badge: errors of the last 24 h this admin has not opened yet. */
+  const logBadge = eventsSummary ? eventsSummary.unreadErrorsLast24h ?? eventsSummary.errorsLast24h : 0;
+
   function seeErrors() {
     setLogPreset((p) => ({ key: p.key + 1, filters: { level: "error" } }));
     selectTab("log");
@@ -562,13 +565,14 @@ export function AdminPage() {
           onClick={() => selectTab("log")}
         >
           {t("adminTabLog")}
-          {eventsSummary && eventsSummary.errorsLast24h > 0 && (
+          {logBadge > 0 && (
             <span
               className="badge badge-urgent admin-tab__count"
-              title={fillTemplate(t("adminTabLogErrors"), { n: String(eventsSummary.errorsLast24h) })}
-              aria-label={fillTemplate(t("adminTabLogErrors"), { n: String(eventsSummary.errorsLast24h) })}
+              data-testid="admin-log-badge"
+              title={fillTemplate(t("adminTabLogUnread"), { n: String(logBadge) })}
+              aria-label={fillTemplate(t("adminTabLogUnread"), { n: String(logBadge) })}
             >
-              {eventsSummary.errorsLast24h}
+              {logBadge}
             </span>
           )}
         </button>
@@ -618,6 +622,7 @@ export function AdminPage() {
           initialFilters={logPreset.filters}
           onAuthError={logout}
           onRefreshSummary={() => void loadSummary(token)}
+          onSummary={setEventsSummary}
         />
       ) : (
       <>

@@ -400,6 +400,18 @@ model EventLog {
   @@map("event_logs")
 }
 
+/// Registro: which events each admin has already read (unread errors drive the tab badge).
+/// No FK to event_logs: an event may only exist in the in-memory fallback buffer.
+model EventRead {
+  viewerId String
+  eventId  String
+  readAt   DateTime @default(now())
+
+  @@id([viewerId, eventId])
+  @@index([readAt])
+  @@map("event_reads")
+}
+
 /// Stripe webhook idempotency: event ids and checkout session ids already applied.
 model StripeProcessedKey {
   key       String   @id

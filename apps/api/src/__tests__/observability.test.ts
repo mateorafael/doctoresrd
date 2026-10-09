@@ -24,6 +24,7 @@ import {
   setEventRepository,
   type EventLogDelegate,
 } from "../observability/events";
+import { MemoryEventReadStore, PrismaEventReadStore, setEventReadStore } from "../observability/eventReads";
 import { REDACT_PATHS } from "../observability/logger";
 import { getCommitInfo, versionLabel } from "../observability/version";
 import { maskEmail, passesLuhn, redactText, redactValue, REDACTED } from "../observability/redact";
@@ -458,6 +459,76 @@ describe("GET /admin/events", () => {
     assert.equal(r.json.warningsLast24h, 1);
     assert.equal(r.json.storage, "memory");
     assert.ok(r.json.lastErrorAt);
+  });
+});
+
+describe("Registro read state (badge clears one by one)", () => {
+  const OTHER_ADMIN = signToken({ sub: "admin-2", role: "admin", email: "admin2" });
+
+  it("each opened error lowers this admin's unread count by one; other admins keep theirs", async () => {
+    resetEventsForTests();
+    setEventReadStore(new MemoryEventReadStore());
+    const e1 = recordEvent({ type: "error.unhandled", summary: "uno" })!;
+    const e2 = recordEvent({ type: "mail.failed", summary: "dos" })!;
+    const old = recordEvent({ type: "mail.failed", summary: "vieja", now: new Date(Date.now() - 2 * 86400000) })!;
+    const info = recordEvent({ type: "booking.created", summary: "cita" })!;
+
+    let s = await call("/admin/events/summary", { token: ADMIN });
+    assert.equal(s.json.errorsLast24h, 2);
+    assert.equal(s.json.unreadErrorsLast24h, 2);
+
+    const list = await call("/admin/events", { token: ADMIN });
+    const unread = Object.fromEntries(list.json.items.map((e: AppEvent) => [e.id, e.unread]));
+    assert.deepEqual(unread, { [e1.id]: true, [e2.id]: true, [old.id]: false, [info.id]: false });
+
+    const r1 = await call("/admin/events/read", { method: "POST", token: ADMIN, body: JSON.stringify({ ids: [e1.id] }) });
+    assert.equal(r1.status, 200);
+    assert.equal(r1.json.unreadErrorsLast24h, 1);
+    // Idempotent: opening it again does not lower the count twice.
+    const again = await call("/admin/events/read", { method: "POST", token: ADMIN, body: JSON.stringify({ ids: [e1.id] }) });
+    assert.equal(again.json.unreadErrorsLast24h, 1);
+
+    const after1 = await call("/admin/events", { token: ADMIN });
+    assert.equal(after1.json.items.find((e: AppEvent) => e.id === e1.id).unread, false);
+    assert.equal(after1.json.items.find((e: AppEvent) => e.id === e2.id).unread, true);
+
+    // Read state is per admin.
+    s = await call("/admin/events/summary", { token: OTHER_ADMIN });
+    assert.equal(s.json.unreadErrorsLast24h, 2);
+
+    const r2 = await call("/admin/events/read", { method: "POST", token: ADMIN, body: JSON.stringify({ ids: [e2.id] }) });
+    assert.equal(r2.json.unreadErrorsLast24h, 0);
+    assert.equal(r2.json.errorsLast24h, 2);
+  });
+
+  it("validates the body and requires an admin", async () => {
+    assert.equal((await call("/admin/events/read", { method: "POST", body: JSON.stringify({ ids: ["x"] }) })).status, 401);
+    assert.equal(
+      (await call("/admin/events/read", { method: "POST", token: doctorToken("doc-1"), body: JSON.stringify({ ids: ["x"] }) })).status,
+      403
+    );
+    assert.equal((await call("/admin/events/read", { method: "POST", token: ADMIN, body: JSON.stringify({}) })).status, 400);
+    const tooMany = Array.from({ length: 201 }, (_, i) => `ev_${i}`);
+    assert.equal(
+      (await call("/admin/events/read", { method: "POST", token: ADMIN, body: JSON.stringify({ ids: tooMany }) })).status,
+      400
+    );
+  });
+
+  it("PrismaEventReadStore inserts with skipDuplicates and looks up only the viewer's reads", async () => {
+    const calls: any[] = [];
+    const store = new PrismaEventReadStore({
+      createMany: async (args) => (calls.push(["createMany", args]), { count: args.data.length }),
+      findMany: async (args) => (calls.push(["findMany", args]), [{ eventId: "ev_a" }]),
+      deleteMany: async (args) => (calls.push(["deleteMany", args]), { count: 0 }),
+    });
+    await store.markRead("admin-1", ["ev_a"], new Date("2026-10-09T00:00:00Z"));
+    const read = await store.readIds("admin-1", ["ev_a", "ev_b"]);
+    assert.deepEqual([...read], ["ev_a"]);
+    assert.equal(calls[0][1].skipDuplicates, true);
+    assert.deepEqual(calls[0][1].data, [{ viewerId: "admin-1", eventId: "ev_a", readAt: new Date("2026-10-09T00:00:00Z") }]);
+    assert.deepEqual(calls[1][1].where, { viewerId: "admin-1", eventId: { in: ["ev_a", "ev_b"] } });
+    assert.equal((await store.readIds("admin-1", [])).size, 0);
   });
 });
 

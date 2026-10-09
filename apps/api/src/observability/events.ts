@@ -12,6 +12,7 @@
  */
 import { randomBytes } from "node:crypto";
 import type { AdminEventsPage, AdminEventsSummary, AppEvent, EventLevel, EventType } from "@doctoresrd/shared";
+import { getEventReadStore, MAX_READ_IDS } from "./eventReads";
 import { moduleLogger } from "./logger";
 import { redactText, redactValue } from "./redact";
 import { getRequestActor, getRequestId } from "./requestContext";
@@ -350,26 +351,69 @@ export function recordEvent(input: RecordEventInput): AppEvent | null {
   }
 }
 
-export async function queryEvents(filter: EventQuery): Promise<AdminEventsPage> {
-  return getEventRepository().query(filter);
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Does this event count toward the Registro badge (error in the last 24 h)? */
+export function isBadgeEvent(e: AppEvent, now: Date = new Date()): boolean {
+  return e.level === "error" && Date.parse(e.createdAt) >= now.getTime() - DAY_MS;
 }
 
-export async function getEventsSummary(now: Date = new Date()): Promise<AdminEventsSummary> {
+/**
+ * Registro page. With a viewer, each item carries `unread`: true for badge events
+ * (errors of the last 24 h) that viewer has not opened yet.
+ */
+export async function queryEvents(filter: EventQuery, viewerId?: string, now: Date = new Date()): Promise<AdminEventsPage> {
+  const page = await getEventRepository().query(filter);
+  if (!viewerId) return page;
+  const candidates = page.items.filter((e) => isBadgeEvent(e, now)).map((e) => e.id);
+  const read = await getEventReadStore().readIds(viewerId, candidates);
+  return {
+    ...page,
+    items: page.items.map((e) => ({ ...e, unread: isBadgeEvent(e, now) && !read.has(e.id) })),
+  };
+}
+
+/** Errors of the last 24 h the viewer has not opened (the red tab badge). */
+async function countUnreadErrors(viewerId: string, since: Date, total: number): Promise<number> {
   const r = getEventRepository();
-  const since = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  let readCount = 0;
+  // Look at up to 10 pages (2,000 errors); beyond that the count is an upper bound.
+  for (let page = 1; page <= 10; page++) {
+    const res = await r.query({ levels: ["error"], from: since, page, pageSize: MAX_READ_IDS });
+    const read = await getEventReadStore().readIds(
+      viewerId,
+      res.items.map((e) => e.id)
+    );
+    readCount += read.size;
+    if (!res.hasMore) break;
+  }
+  return Math.max(0, total - readCount);
+}
+
+export async function getEventsSummary(now: Date = new Date(), viewerId?: string): Promise<AdminEventsSummary> {
+  const r = getEventRepository();
+  const since = new Date(now.getTime() - DAY_MS);
   const [errorsLast24h, warningsLast24h, lastErrorAt] = await Promise.all([
     r.countSince(since, "error"),
     r.countSince(since, "warn"),
     r.lastAt("error"),
   ]);
+  const unreadErrorsLast24h =
+    viewerId === undefined ? undefined : errorsLast24h ? await countUnreadErrors(viewerId, since, errorsLast24h) : 0;
   return {
     errorsLast24h,
+    ...(unreadErrorsLast24h === undefined ? {} : { unreadErrorsLast24h }),
     warningsLast24h,
     lastErrorAt,
     storage: r.storage,
     capacity: r.storage === "memory" ? EVENT_RING_CAPACITY : null,
     retentionDays: r.storage === "database" ? EVENT_RETENTION_DAYS : null,
   };
+}
+
+/** Mark events as read by the viewer (opened in the Registro). Ids are sanitized by the caller. */
+export async function markEventsRead(viewerId: string, eventIds: string[], now: Date = new Date()): Promise<void> {
+  await getEventReadStore().markRead(viewerId, [...new Set(eventIds)].slice(0, MAX_READ_IDS), now);
 }
 
 /** Delete events older than the retention window (DB mode; runs daily). */
@@ -380,6 +424,10 @@ export async function pruneOldEvents(now: Date = new Date()): Promise<number> {
   try {
     const n = await r.pruneOlderThan(cutoff);
     if (n) log.info({ pruned: n }, "event log: pruned old events");
+    // Read marks only matter for the last 24 h of errors; keep them as long as events.
+    await getEventReadStore()
+      .pruneOlderThan(cutoff)
+      .catch(() => 0);
     return n;
   } catch (err) {
     log.error({ err: { message: (err as Error)?.message } }, "event log: prune failed");

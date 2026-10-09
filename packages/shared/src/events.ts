@@ -60,6 +60,11 @@ export type AppEvent = {
   actorId?: string | null;
   actorRole?: string | null;
   details?: Record<string, unknown> | null;
+  /**
+   * Registro read state for the admin asking: true = counts toward the red badge
+   * (error in the last 24 h this admin has not opened yet). Absent = not tracked.
+   */
+  unread?: boolean;
 };
 
 export type AdminEventsPage = {
@@ -72,6 +77,8 @@ export type AdminEventsPage = {
 
 export type AdminEventsSummary = {
   errorsLast24h: number;
+  /** Errors in the last 24 h the asking admin has not opened yet (tab badge). */
+  unreadErrorsLast24h?: number;
   warningsLast24h: number;
   lastErrorAt: string | null;
   /** "memory" (ring buffer, lost on restart) or "database". */

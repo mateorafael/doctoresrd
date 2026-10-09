@@ -3282,6 +3282,18 @@ label,
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+.event-unread-dot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.35rem;
+  border-radius: 50%;
+  background: #d92d20;
+  vertical-align: middle;
+}
+.event-row.is-unread .event-row__summary {
+  font-weight: 600;
+}
 .event-row__type {
   color: var(--muted);
   overflow-wrap: anywhere;
