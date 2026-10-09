@@ -53,7 +53,10 @@ describe("Términos de uso", () => {
   });
 
   it("is routed at /terminos and linked in the footer next to Privacidad", () => {
-    assert.match(src("../App.tsx"), /path="terminos" element={<TermsPage \/>}/);
+    // Prerendered public route (static HTML with its own title/canonical, listed in the sitemap).
+    assert.match(src("../seo/routes.tsx"), /path="terminos" element={<TermsRoute \/>}/);
+    assert.match(src("../seo/content.ts"), /canonical: "\/terminos"/);
+    assert.match(readFileSync(new URL("../../scripts/prerender.mjs", import.meta.url), "utf8"), /addPage\("\/terminos"/);
     const layout = src("./Layout.tsx");
     assert.match(layout, /to="\/privacidad"/);
     assert.match(layout, /to="\/terminos"/);

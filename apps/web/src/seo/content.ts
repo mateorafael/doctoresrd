@@ -474,6 +474,15 @@ export function doctorMeta(d: SeoDoctorProfile): SeoMeta {
 
 /* -------------------------------------------------------- Private / other */
 
+export function termsMeta(): SeoMeta {
+  return {
+    title: "Términos de uso | DoctoresRD",
+    description: "Condiciones para usar DoctoresRD en República Dominicana: cuentas, verificación de profesionales, expediente, recetas y responsabilidad.",
+    canonical: "/terminos",
+    jsonLd: [breadcrumbLd([{ name: "Inicio", path: "/" }, { name: "Términos de uso", path: "/terminos" }])],
+  };
+}
+
 export function privacyMeta(): SeoMeta {
   return {
     title: "Política de privacidad | DoctoresRD",
