@@ -188,6 +188,68 @@ describe("doctors (free)", () => {
   });
 });
 
+describe("doctors approved without exequátur (PR #98) can't touch patients", () => {
+  it("lookup, unclaimed patients and records → 403 EXEQUATUR_REQUIRED; adding the number unlocks them and keeps them published", async () => {
+    const { doc, token } = await newDoctor();
+    adminResolveVerification(doc.id, "approve");
+    const d = getDoctor(doc.id)!;
+    assert.equal(d.verificationStatus, "verified");
+    assert.ok(!(d.exequaturNumber ?? "").trim(), "fixture: no exequátur on file");
+    assert.equal(isPubliclyListed(d), true);
+
+    const g = lookupGate("doctor", doc.id) as { ok: boolean; code?: string; status?: number };
+    assert.equal(g.ok, false);
+    assert.equal(g.code, "EXEQUATUR_REQUIRED");
+    assert.equal(g.status, 403);
+
+    const lookup = await call("/patients/lookup", { token, json: { cedula: "001-1234567-8" } });
+    assert.equal(lookup.status, 403);
+    assert.equal(lookup.body.code, "EXEQUATUR_REQUIRED");
+    assert.match(JSON.stringify(lookup.body), /Agrega tu número de exequátur en tu Perfil para buscar o crear pacientes/);
+
+    const create = await call("/patients/unclaimed", {
+      token,
+      json: { cedula: "001-0000001-1", name: "X", birthDate: "1990-01-01", phone: "809-555-0101", confirmed: true },
+    });
+    assert.equal(create.status, 403);
+    assert.equal(create.body.code, "EXEQUATUR_REQUIRED");
+
+    const rec = await call("/patients/pat-1/record", { token });
+    assert.equal(rec.status, 403);
+    assert.equal(rec.body.code, "EXEQUATUR_REQUIRED");
+    const add = await call("/patients/pat-1/records", { token, json: { type: "note", title: "x", body: "y" } });
+    assert.equal(add.status, 403);
+    assert.equal(add.body.code, "EXEQUATUR_REQUIRED");
+
+    // Whitespace-only is not an exequátur.
+    d.exequaturNumber = "   ";
+    assert.equal((lookupGate("doctor", doc.id) as { code?: string }).code, "EXEQUATUR_REQUIRED");
+    d.exequaturNumber = null as unknown as undefined;
+
+    const empty = await call("/billing/verification", { token, json: { exequaturNumber: "  " } });
+    assert.equal(empty.status, 400);
+
+    const saved = await call("/billing/verification", { token, json: { exequaturNumber: " 54321 " } });
+    assert.equal(saved.status, 200);
+    assert.equal(saved.body.verificationStatus, "verified");
+    assert.equal(saved.body.exequaturNumber, "54321");
+    const after = getDoctor(doc.id)!;
+    assert.equal(after.verificationStatus, "verified", "adding the number does not send it back to review");
+    assert.equal(isPubliclyListed(after), true, "still published");
+    assert.deepEqual(lookupGate("doctor", doc.id), { ok: true });
+
+    // Once on file, the usual rule applies again: already verified → 409.
+    const again = await call("/billing/verification", { token, json: { exequaturNumber: "99999" } });
+    assert.equal(again.status, 409);
+    assert.equal(again.body.code, "ALREADY_VERIFIED");
+  });
+
+  it("an unverified doctor still gets VERIFICATION_REQUIRED first", async () => {
+    const { doc } = await newDoctor();
+    assert.equal((lookupGate("doctor", doc.id) as { code?: string }).code, "VERIFICATION_REQUIRED");
+  });
+});
+
 describe("pharmacies / laboratories (free)", () => {
   for (const kind of ["pharmacy", "laboratory"] as const) {
     it(`${kind}: counts as having a plan; still needs the admin's approval; no checkout`, async () => {

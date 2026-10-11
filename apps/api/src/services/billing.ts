@@ -45,6 +45,7 @@ import {
   boostConflict,
   BillingConflictError,
   cancelSubscriptionConflict,
+  hasExequatur,
   isVerificationCurrent,
   planRequiredConflict,
   reactivateSubscriptionConflict,
@@ -1289,6 +1290,36 @@ export function resubmitVerification(
   now: Date = new Date()
 ) {
   const doc = requireDoctor(doctorId);
+  // Verified (e.g. admin-approved "Sin exequátur") but no number on file: just record
+  // the number. Stays verified and published — no new review, no unpublishing.
+  if (isVerificationCurrent(doc, now) && !hasExequatur(doc)) {
+    const exequaturNumber = String(input.exequaturNumber ?? "").trim();
+    const specialtyId = String(input.specialtyId || doc.exequaturSpecialtyId || doc.specialtyId || "").trim();
+    if (!exequaturNumber) {
+      throw Object.assign(new Error("Escribe tu número de exequátur. / Enter your exequátur number."), {
+        code: "MISSING_FIELDS",
+      });
+    }
+    if (exequaturNumber.length > 40) {
+      throw Object.assign(new Error("exequaturNumber is too long"), { code: "MISSING_FIELDS" });
+    }
+    if (specialtyId && !specialties.some((s) => s.id === specialtyId)) {
+      throw Object.assign(new Error("Invalid specialtyId"), { code: "INVALID_SPECIALTY" });
+    }
+    doc.exequaturNumber = exequaturNumber;
+    if (specialtyId) doc.exequaturSpecialtyId = specialtyId;
+    logPaymentEvent({
+      doctorId: doc.id,
+      type: "verification.exequatur_added",
+      payload: { exequaturNumber, specialtyId: specialtyId || null, verificationStatus: doc.verificationStatus },
+    });
+    return {
+      verificationStatus: doc.verificationStatus,
+      exequaturNumber: doc.exequaturNumber ?? null,
+      exequaturSpecialtyId: doc.exequaturSpecialtyId ?? null,
+      message: "Exequátur guardado. / Exequátur saved.",
+    };
+  }
   // Free plan: no plan needed to send the exequátur for admin review.
   if (!isFreeMode()) assertNoConflict(planRequiredConflict(doc));
   assertNoConflict(verificationConflict(doc, now));

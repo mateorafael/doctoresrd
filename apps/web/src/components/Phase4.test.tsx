@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
+import { ExequaturRequiredNotice, doctorNeedsExequatur } from "../pages/PatientSearchPage";
 import { I18nProvider } from "../i18n/context";
 import { emrDictEn, emrDictEs } from "../i18n/emrDict";
 import type { AdminFacilityRow, FacilityAlert, RecordEntry } from "../utils/emr";
@@ -188,5 +189,25 @@ describe("pharmacy alerts", () => {
 
   it("es / en dictionaries have the same keys", () => {
     assert.deepEqual(Object.keys(emrDictEn).sort(), Object.keys(emrDictEs).sort());
+  });
+});
+
+describe("Buscar Paciente: doctor without exequátur", () => {
+  it("doctorNeedsExequatur: missing / blank number → true; on file → false; unknown profile → false", () => {
+    assert.equal(doctorNeedsExequatur({ exequaturNumber: null }), true);
+    assert.equal(doctorNeedsExequatur({ exequaturNumber: "  " }), true);
+    assert.equal(doctorNeedsExequatur({}), true);
+    assert.equal(doctorNeedsExequatur({ exequaturNumber: "12345" }), false);
+    assert.equal(doctorNeedsExequatur(null), false);
+  });
+
+  it("shows the Spanish message and a link to add the exequátur (no search form)", () => {
+    const html = renderToStaticMarkup(
+      createElement(MemoryRouter, null, createElement(I18nProvider, null, createElement(ExequaturRequiredNotice)))
+    );
+    assert.match(html, /Agrega tu número de exequátur en tu Perfil para buscar o crear pacientes\./);
+    assert.match(html, /href="\/doctor#verification"/);
+    assert.match(html, /Agregar mi exequátur/);
+    assert.doesNotMatch(html, /role="search"/);
   });
 });
