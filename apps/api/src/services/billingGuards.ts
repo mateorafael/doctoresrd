@@ -101,6 +101,11 @@ export function isVerificationCurrent(
   return until.getTime() > now.getTime();
 }
 
+/** Does the doctor have an exequátur number on file? (Admin can approve without one, PR #98.) */
+export function hasExequatur(doc: { exequaturNumber?: string | null }): boolean {
+  return typeof doc.exequaturNumber === "string" && doc.exequaturNumber.trim().length > 0;
+}
+
 export function verificationConflict(
   doc: { verificationStatus?: string; licenseVerifiedUntil?: string | null },
   now: Date = new Date()

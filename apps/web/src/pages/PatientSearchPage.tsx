@@ -30,6 +30,24 @@ function lookupToken(): string | null {
   return getSessionRole() === "doctor" ? getDoctorToken() : getAccountToken(["pharmacy", "laboratory"]);
 }
 
+/** Doctor without an exequátur number on file (API answers 403 EXEQUATUR_REQUIRED). */
+export function doctorNeedsExequatur(profile: { exequaturNumber?: string | null } | null | undefined): boolean {
+  return !!profile && !(profile.exequaturNumber ?? "").trim();
+}
+
+/** Shown instead of the search form until the doctor adds the exequátur. */
+export function ExequaturRequiredNotice() {
+  const { t } = useI18n();
+  return (
+    <section className="card" data-testid="exequatur-required">
+      <StatusMessage kind="error">{t("searchNeedsExequatur")}</StatusMessage>
+      <Link className="btn btn-primary" to="/doctor#verification">
+        {t("searchNeedsExequaturCta")}
+      </Link>
+    </section>
+  );
+}
+
 /**
  * /buscar-paciente — cédula lookup (every lookup is written to the access log by
  * the API) and the "Historial" tab: patients this account looked up before.
@@ -56,6 +74,8 @@ export function PatientSearchPage() {
   const [notFoundCedula, setNotFoundCedula] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState(false);
+  /** Doctors with no exequátur on file can't search, create or open patients. */
+  const [needsExequatur, setNeedsExequatur] = useState(false);
   const me = tokenSubject(token);
 
   // Doctors: their consultorios for the receta header / "Firmado por … — Centro".
@@ -63,7 +83,10 @@ export function PatientSearchPage() {
     if (role !== "doctor" || !token) return;
     api
       .getMyProfile(token)
-      .then((d) => setLocations(d.locations ?? []))
+      .then((d) => {
+        setLocations(d.locations ?? []);
+        setNeedsExequatur(doctorNeedsExequatur(d));
+      })
       .catch(() => setLocations([]));
   }, [role, token]);
 
@@ -76,6 +99,7 @@ export function PatientSearchPage() {
         setRecord(await emrApi.patientRecord(token, patientId));
       } catch (err) {
         setRecord(null);
+        if (err instanceof ApiError && err.code === "EXEQUATUR_REQUIRED") setNeedsExequatur(true);
         setRecordError(err instanceof ApiError ? err.message : t("errorGeneric"));
       }
     },
@@ -127,7 +151,9 @@ export function PatientSearchPage() {
     try {
       setResult(await emrApi.lookupPatient(token, query));
     } catch (err) {
-      if (role === "doctor" && "cedula" in query && err instanceof ApiError && err.code === "PATIENT_NOT_FOUND") {
+      if (err instanceof ApiError && err.code === "EXEQUATUR_REQUIRED") {
+        setNeedsExequatur(true);
+      } else if (role === "doctor" && "cedula" in query && err instanceof ApiError && err.code === "PATIENT_NOT_FOUND") {
         setNotFoundCedula(query.cedula);
       } else {
         setError(err instanceof ApiError ? err.message : t("errorGeneric"));
@@ -167,7 +193,9 @@ export function PatientSearchPage() {
         </button>
       </div>
 
-      {tab === "search" && (
+      {tab === "search" && role === "doctor" && needsExequatur && <ExequaturRequiredNotice />}
+
+      {tab === "search" && !(role === "doctor" && needsExequatur) && (
         <form className="card emr-inline-form" onSubmit={onSubmit} role="search">
           <label>
             {t("cedula")}

@@ -40,7 +40,7 @@ import { requireRoles } from "../middleware/auth";
 import { moduleLogger } from "../observability/logger";
 import { facilityHasActivePlan } from "../services/facilityBilling";
 import { isFreeMode } from "../services/freeMode";
-import { isVerificationCurrent } from "../services/billingGuards";
+import { hasExequatur, isVerificationCurrent } from "../services/billingGuards";
 import { clientKey, createLimiter, sendRateLimited } from "../services/rateLimit";
 import { MAX_MEDIA_BYTES, getMediaStore, publicApiBase, sniffImageMime } from "../services/media";
 import { getClientIp, hashClientIp } from "../services/reviewSecurity";
@@ -58,6 +58,9 @@ export const lookupIpLimiter = createLimiter(LOOKUPS_PER_IP, LOOKUP_WINDOW_MS);
 export const HISTORY_LIMIT = 50;
 
 const requireLookupRole = requireRoles("doctor", "pharmacy", "laboratory");
+
+export const EXEQUATUR_REQUIRED = "EXEQUATUR_REQUIRED";
+export const EXEQUATUR_REQUIRED_MESSAGE = "Agrega tu número de exequátur en tu Perfil para buscar o crear pacientes.";
 
 type Gate = { ok: true } | { ok: false; status: number; code: string; error: string };
 
@@ -84,6 +87,16 @@ export function lookupGate(role: string, actorId: string, now: Date = new Date()
         status: 403,
         code: "VERIFICATION_REQUIRED",
         error: "Tu exequátur debe estar verificado para buscar pacientes.",
+      };
+    }
+    // No exequátur on file (e.g. approved by admin "Sin exequátur"): no patient lookup,
+    // no unclaimed patients, no records — even when verified and published.
+    if (!hasExequatur(doc)) {
+      return {
+        ok: false,
+        status: 403,
+        code: EXEQUATUR_REQUIRED,
+        error: EXEQUATUR_REQUIRED_MESSAGE,
       };
     }
     return { ok: true };

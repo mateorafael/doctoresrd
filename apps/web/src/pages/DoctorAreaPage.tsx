@@ -394,6 +394,14 @@ export function DoctorAreaPage() {
   );
   const boostExpiryAt =
     boostExpiryMs === null ? null : billing?.boostExpiresAt ?? doctor?.boostExpiresAt ?? null;
+  // Links like /doctor#verification (Buscar Paciente → "Agregar mi exequátur"): the
+  // section only exists once the profile has loaded, so scroll to it then.
+  const hasDoctor = !!doctor;
+  useEffect(() => {
+    if (!hasDoctor || typeof window === "undefined" || window.location.hash !== "#verification") return;
+    const id = window.setTimeout(() => document.getElementById("verification")?.scrollIntoView({ block: "start" }), 50);
+    return () => window.clearTimeout(id);
+  }, [hasDoctor]);
   useEffect(() => {
     if (!boostExpiryAt) return;
     const wait = Math.max(0, new Date(boostExpiryAt).getTime() - Date.now()) + 500;
@@ -1528,6 +1536,49 @@ export function DoctorAreaPage() {
               ) : null}
             </p>
             {!FREE_MODE && <VerificationPaymentNotice state={verifyState} t={t} />}
+            {!(doctor.exequaturNumber ?? "").trim() && (
+              // Approved without an exequátur (admin "Sin exequátur"): adding the number
+              // keeps the doctor verified and published; it unlocks Buscar Paciente.
+              <form
+                className="stack-form"
+                data-testid="exequatur-add-verified"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!token) return;
+                  setVerifyBusy(true);
+                  setVerifyErr(null);
+                  setVerifyMsg(null);
+                  try {
+                    const res = await api.resubmitVerification(token, {
+                      exequaturNumber: exequaturNumber.trim(),
+                      specialtyId: exequaturSpecialtyId || doctor.specialtyId,
+                    });
+                    setDoctor((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            verificationStatus: res.verificationStatus as DoctorSummary["verificationStatus"],
+                            exequaturNumber: res.exequaturNumber ?? undefined,
+                            exequaturSpecialtyId: res.exequaturSpecialtyId ?? undefined,
+                          }
+                        : prev
+                    );
+                    setVerifyMsg(t("exequaturAddedOk"));
+                  } catch (err) {
+                    handleBillingError(err, setVerifyErr);
+                  } finally {
+                    setVerifyBusy(false);
+                  }
+                }}
+              >
+                <StatusMessage kind="error">{t("exequaturMissingVerified")}</StatusMessage>
+                {exequaturFields("add")}
+                <button type="submit" className="btn btn-primary" disabled={verifyBusy}>
+                  {verifyBusy ? t("loading") : t("exequaturAddSubmit")}
+                </button>
+              </form>
+            )}
+            {verifyMsg && <StatusMessage kind="success">{verifyMsg}</StatusMessage>}
           </>
         ) : verifyState.kind === "pending" ? (
           <div className="billing-state-review">
