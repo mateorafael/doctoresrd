@@ -663,3 +663,4 @@ export {
   type NormalizeWhatsappResult,
   type WhatsappErrorCode,
 } from "./whatsapp";
+export * from "./dental";

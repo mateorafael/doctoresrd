@@ -622,6 +622,7 @@ enum RecordEntryType {
   lab_order
   medical_procedure
   dental_procedure
+  dental_note
   prescription
   vaccination
   note
