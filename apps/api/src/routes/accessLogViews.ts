@@ -32,6 +32,7 @@ export const ACCESS_LOG_ACTIONS: readonly AccessLogAction[] = [
   "record.print",
   "record.attachment_view",
   "patient.bio_update",
+  "patient.insurance_update",
   "prescription.fulfill",
   "lab_order.fulfill",
   "prescription.void",

@@ -29,6 +29,7 @@ import {
   type DependentSummary,
   type MigrateDependentResult,
 } from "@doctoresrd/shared";
+import { insuranceAuditDiff, normalizeInsurances, type InsurancePolicy } from "@doctoresrd/shared";
 import {
   applyDependentMigration,
   createDependent,
@@ -74,14 +75,14 @@ function userAgent(req: Request): string | null {
 type Actor = { role: AccountRole; id: string };
 
 /** Fail-closed audit write: false (and a 503 sent) when the row can't be written. */
-async function audit(req: Request, res: Response, actor: Actor, action: AccessLogAction, patientId: string): Promise<boolean> {
+async function audit(req: Request, res: Response, actor: Actor, action: AccessLogAction, patientId: string, entityNote = ""): Promise<boolean> {
   try {
     await getAccessLog().append({
       actorType: actor.role,
       actorId: actor.id,
       patientId,
       action,
-      entity: `patient:${patientId}`,
+      entity: `patient:${patientId}${entityNote ? ` ${entityNote}` : ""}`,
       ipHash: hashClientIp(getClientIp(req)),
       userAgent: userAgent(req),
     });
@@ -103,7 +104,7 @@ function guardianPatient(req: Request, res: Response): PatientRecord | null {
   return me;
 }
 
-type Parsed = { name: string; birthDate: string; cedula: string | null; photo: { buf: Buffer; mime: string } | null };
+type Parsed = { name: string; birthDate: string; cedula: string | null; photo: { buf: Buffer; mime: string } | null; insurances: InsurancePolicy[] };
 
 /** Validates the create body (age < 18 on the DR calendar, optional cédula, optional photo). */
 function parseCreate(b: Record<string, unknown>, res: Response): Parsed | null {
@@ -137,9 +138,14 @@ function parseCreate(b: Record<string, unknown>, res: Response): Parsed | null {
       return null;
     }
   }
+  const ins = normalizeInsurances(b.insurances);
+  if (!ins.ok) {
+    bad(res, 400, ins.code, ins.message);
+    return null;
+  }
   const photo = parsePhoto(b.photoBase64, res);
   if (photo === "invalid") return null;
-  return { name, birthDate, cedula, photo };
+  return { name, birthDate, cedula, photo, insurances: ins.value };
 }
 
 function parsePhoto(raw: unknown, res: Response): { buf: Buffer; mime: string } | null | "invalid" {
@@ -192,13 +198,15 @@ async function createFlow(req: Request, res: Response, actor: Actor, guardianPat
     return;
   }
   const id = newPatientId();
-  if (!(await audit(req, res, actor, "patient.create", id))) return;
+  const insNote = parsed.insurances.length ? insuranceAuditDiff([], parsed.insurances) : "";
+  if (!(await audit(req, res, actor, "patient.create", id, insNote))) return;
   // A doctor who creates a dependent can open it right away (like a doctor-created unclaimed profile).
   if (alsoLookup && !(await audit(req, res, actor, "patient.lookup", id))) return;
   const photoUrl = parsed.photo ? await savePhoto(req, id, parsed.photo) : null;
   let dep: PatientRecord;
   try {
     dep = createDependent({ id, name: parsed.name, birthDate: parsed.birthDate, cedula: parsed.cedula, photoUrl, guardianPatientId, guardianDoctorId });
+    if (parsed.insurances.length) dep.insurances = parsed.insurances;
   } catch (err) {
     if ((err as { code?: string }).code === "CEDULA_TAKEN") return bad(res, 409, "CEDULA_TAKEN", "Ya existe un perfil con esa cédula.");
     throw err;

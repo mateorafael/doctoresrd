@@ -190,6 +190,16 @@ export function PrivacyPage() {
             (qué se agregó o quitó, cuándo y por qué médico).
           </li>
           <li>
+            <strong>Seguro médico</strong> (opcional): aseguradora (ARS), plan, número de afiliado o
+            póliza, fecha de vencimiento y notas, hasta dos seguros (principal y secundario). Lo
+            puedes agregar o editar tú en tu perfil, y también lo puede registrar o corregir un
+            médico con exequátur verificado al atender o crear al paciente; esos cambios del médico
+            quedan en el registro de accesos (quién, valor anterior y nuevo, con el número de
+            póliza parcialmente oculto). Lo ven tus médicos, las farmacias y laboratorios que
+            consultan tu perfil (como dato básico, en solo lectura) y el administrador, y se imprime
+            en las recetas y órdenes de laboratorio que se emiten cuando hay un seguro principal.
+          </li>
+          <li>
             <strong>Recetas despachadas</strong>: qué farmacia marcó una receta como despachada y
             cuándo, y si una receta despachada fue corregida después por el médico.
           </li>

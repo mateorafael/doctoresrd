@@ -18,7 +18,7 @@ import type {
   PlanInterval,
   Gender,
 } from "@doctoresrd/shared";
-import { SPECIALTY_CATALOG } from "@doctoresrd/shared";
+import { SPECIALTY_CATALOG, type InsurancePolicy } from "@doctoresrd/shared";
 import { bookings, doctors, reviews } from "../fake";
 import {
   decryptSecret,
@@ -420,6 +420,7 @@ function patientRows(): Row[] {
     medicalConditions: p.medicalConditions ?? [],
     allergies: p.allergies ?? [],
     continuousMedications: p.continuousMedications ?? [],
+    insurances: (p.insurances ?? []) as unknown as object,
     bioUpdatedAt: isoOrNull(p.bioUpdatedAt),
     bioUpdatedByName: orNull(p.bioUpdatedByName),
     active: p.active !== false,
@@ -812,6 +813,7 @@ export function applySnapshot(db: DbSnapshot): void {
     medicalConditions: Array.isArray(p.medicalConditions) ? (p.medicalConditions as string[]) : [],
     allergies: Array.isArray(p.allergies) ? (p.allergies as string[]) : [],
     continuousMedications: Array.isArray(p.continuousMedications) ? (p.continuousMedications as string[]) : [],
+    insurances: Array.isArray(p.insurances) ? (p.insurances as InsurancePolicy[]) : [],
     bioUpdatedAt: iso(p.bioUpdatedAt) ?? null,
     bioUpdatedByName: str(p.bioUpdatedByName) ?? null,
     active: p.active !== false,

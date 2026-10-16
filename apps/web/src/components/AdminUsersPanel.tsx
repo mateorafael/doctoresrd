@@ -339,6 +339,21 @@ export function AdminUserDetailView({
                   <dd>{detail.rnc}</dd>
                 </>
               )}
+              {detail.type === "patient" && (
+                <>
+                  <dt>{t("insuranceTitle")}</dt>
+                  <dd data-testid="admin-insurance">
+                    {detail.insurances.length === 0
+                      ? "—"
+                      : detail.insurances.map((i, n) => (
+                          <div key={n}>
+                            {i.insurerName}
+                            {i.plan ? ` · ${i.plan}` : ""} — {t("insurancePolicyShort")} {i.policyMasked} ({t(n === 0 ? "insurancePrimary" : "insuranceSecondary")})
+                          </div>
+                        ))}
+                  </dd>
+                </>
+              )}
               {detail.type === "doctor" && (
                 <>
                   <dt>Exequátur</dt>

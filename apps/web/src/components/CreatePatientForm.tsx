@@ -5,6 +5,7 @@ import { useI18n } from "../i18n/context";
 import { formatDate } from "../utils/formatTime";
 import { cedulaCheckDigitOk, formatCedula, normalizeCedula, type PatientLookupResult } from "../utils/emr";
 import { StatusMessage } from "./StatusMessage";
+import { InsuranceFields, draftsToPolicies, type InsuranceDraft } from "./InsuranceEditor";
 
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -29,6 +30,7 @@ export function CreatePatientForm({
 }) {
   const { t, lang } = useI18n();
   const [f, setF] = useState({ cedula: initialCedula, name: "", birthDate: "", phone: "" });
+  const [ins, setIns] = useState<InsuranceDraft[]>([]);
   const [step, setStep] = useState<"edit" | "confirm">("edit");
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -71,6 +73,8 @@ export function CreatePatientForm({
     const phone = f.phone.trim();
     if (!phone) return setError(t("createPatientPhoneRequired"));
     if (!PHONE_RE.test(phone)) return setError(t("createPatientPhoneInvalid"));
+    const insR = draftsToPolicies(ins);
+    if (!insR.ok) return setError(insR.error);
     setConfirmed(false);
     setStep("confirm");
   }
@@ -86,6 +90,7 @@ export function CreatePatientForm({
         birthDate: f.birthDate,
         phone: f.phone.trim(),
         photoBase64: photo ? await fileToBase64(photo) : null,
+        insurances: (() => { const r = draftsToPolicies(ins); return r.ok ? r.value : []; })(),
         confirmed: true,
       });
       onCreated(p);
@@ -124,6 +129,8 @@ export function CreatePatientForm({
             {t("createPatientPhoto")}
             <input type="file" accept={PHOTO_TYPES.join(",")} onChange={onPhoto} data-testid="create-patient-photo" />
           </label>
+          <h3 className="section-title">{t("insuranceFormHelp")}</h3>
+          <InsuranceFields value={ins} onChange={setIns} />
           {error && <StatusMessage kind="error">{error}</StatusMessage>}
           <div className="form-actions">
             <button type="submit" className="btn btn-primary">

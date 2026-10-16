@@ -26,6 +26,7 @@ export const ACCESS_ACTION_LABELS: Record<AccessLogAction, { es: string; en: str
   "facility.alert_read": { es: "Leyó una alerta de receta", en: "Read a prescription alert" },
   "patient.tag_add": { es: "Agregó una etiqueta", en: "Added a tag" },
   "patient.tag_remove": { es: "Quitó una etiqueta", en: "Removed a tag" },
+  "patient.insurance_update": { es: "Actualizó el seguro médico", en: "Updated health insurance" },
   "patient.create": { es: "Creó el perfil", en: "Created the profile" },
   "patient.recovery_code": { es: "Generó un código de recuperación", en: "Generated a recovery code" },
   "patient.claim": { es: "Reclamó el perfil", en: "Claimed the profile" },

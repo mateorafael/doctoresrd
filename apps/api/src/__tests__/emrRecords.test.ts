@@ -418,7 +418,7 @@ describe("doctor: entries, prescriptions, amendments, bio", () => {
     assert.equal(e.institution, "Clínica del Corazón");
     assert.equal(e.data.kind, "prescription");
     if (e.data.kind !== "prescription") throw new Error();
-    assert.deepEqual(e.data.patient, { name: "Juan Pérez", cedula: "001-1234567-8", birthDate: "1990-05-10", age: e.data.patient.age });
+    assert.deepEqual(e.data.patient, { name: "Juan Pérez", cedula: "001-1234567-8", birthDate: "1990-05-10", age: e.data.patient.age, insurance: null });
     assert.ok((e.data.patient.age ?? 0) >= 36);
     assert.deepEqual(e.data.prescriber, {
       name: "Dra. María Fernández",

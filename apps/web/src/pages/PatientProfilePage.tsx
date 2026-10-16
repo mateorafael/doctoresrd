@@ -4,6 +4,7 @@ import { ApiError } from "../api/client";
 import { emrApi, fileToBase64 } from "../api/emr";
 import { MedicalBioCard } from "../components/MedicalBioCard";
 import { PatientTags } from "../components/PatientTags";
+import { PatientInsurance } from "../components/InsuranceEditor";
 import { PatientTagHistory } from "../components/PatientTagHistory";
 import { DependentsPanel } from "../components/DependentsPanel";
 import { DependentRecordView } from "../components/DependentRecordView";
@@ -137,6 +138,13 @@ export function PatientProfilePage() {
               <dd>{me.birthDate ? formatDate(me.birthDate, lang) : t("notSpecified")}</dd>
             </dl>
             <PatientTags patient={record?.patient ?? me} />
+            <PatientInsurance
+              insurances={me.insurances}
+              save={async (list) => {
+                if (!token) return;
+                setMe(await emrApi.updateMyInsurance(token, list));
+              }}
+            />
             <form className="emr-inline-form" onSubmit={onSavePhone}>
               <label>
                 {t("phone")}

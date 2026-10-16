@@ -494,6 +494,8 @@ model Patient {
   allergies             String[]  @default([])
   /// Medicamentos continuos (doctor-editable)
   continuousMedications String[]  @default([])
+  /// Seguro médico: JSON array [principal, secundario?] of { insurerId, insurerName, plan, policyNumber, expiresOn, notes }.
+  insurances            Json      @default("[]")
   /// Last medical-bio edit (doctor), shown as "Actualizado por …"
   bioUpdatedAt          DateTime?
   bioUpdatedByName      String?

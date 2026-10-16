@@ -27,6 +27,7 @@ import {
   type FacilitySelf,
   type FacilitySubscriptionStatus,
   type PatientLookupResult,
+  type InsurancePolicy,
   type PatientSelf,
 } from "@doctoresrd/shared";
 import { seedDemoInMemory } from "../config/dataMode";
@@ -62,6 +63,8 @@ export type PatientRecord = {
   medicalConditions: string[];
   allergies: string[];
   continuousMedications: string[];
+  /** Seguro médico: [principal, secundario?]. Absent = none. */
+  insurances?: InsurancePolicy[];
   bioUpdatedAt: string | null;
   bioUpdatedByName: string | null;
   active: boolean;
@@ -671,6 +674,7 @@ export function toPatientSelf(p: PatientRecord): PatientSelf {
     medicalConditions: [...p.medicalConditions],
     allergies: [...(p.allergies ?? [])],
     continuousMedications: [...(p.continuousMedications ?? [])],
+    insurances: (p.insurances ?? []).map((x) => ({ ...x })),
     createdAt: p.createdAt,
   };
 }
@@ -723,6 +727,7 @@ function toPatientLookupBase(p: PatientRecord, now: Date): PatientLookupResult {
     medicalConditions: [...p.medicalConditions],
     allergies: [...(p.allergies ?? [])],
     continuousMedications: [...(p.continuousMedications ?? [])],
+    insurances: (p.insurances ?? []).map((x) => ({ ...x })),
     bioUpdatedAt: p.bioUpdatedAt ?? null,
     bioUpdatedByName: p.bioUpdatedByName ?? null,
     claimed: isPatientClaimed(p),

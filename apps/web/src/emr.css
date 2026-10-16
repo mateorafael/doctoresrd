@@ -855,3 +855,14 @@ a.role-card:focus-visible,
 .code-note__item {
   font-size: 0.9rem;
 }
+
+/* Seguro médico */
+.patient-insurance { margin-top: 0.75rem; }
+.patient-insurance__title { font-size: 0.95rem; margin: 0 0 0.35rem; }
+.patient-insurance__list { list-style: none; margin: 0 0 0.5rem; padding: 0; display: grid; gap: 0.3rem; }
+.patient-insurance__badge { display: inline-block; margin-left: 0.4rem; padding: 0 0.45rem; border-radius: 999px; font-size: 0.75rem; background: #e0f2fe; color: #075985; }
+.patient-insurance__badge--expired { background: #fee2e2; color: #991b1b; }
+.insurance-fields { display: grid; gap: 0.75rem; }
+.insurance-row { display: grid; gap: 0.5rem; border: 1px solid var(--border, #e5e7eb); border-radius: 8px; padding: 0.75rem; min-width: 0; }
+.insurance-row label { display: grid; gap: 0.2rem; min-width: 0; }
+.insurance-row input, .insurance-row select { max-width: 100%; }

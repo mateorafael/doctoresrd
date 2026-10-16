@@ -78,6 +78,7 @@ export function renderLabOrderPdf(entry: RecordEntry, opts: LabOrderPdfOptions =
   row("Paciente", p.name);
   row("Cédula", p.cedula || "—");
   row("Edad", ageText);
+  if (p.insurance) row("Seguro médico", `${p.insurance.insurerName}${p.insurance.plan ? ` · ${p.insurance.plan}` : ""} — Afiliado/póliza ${p.insurance.policyNumber}`);
   row("Motivo / diagnóstico", data.reason);
   row("Urgencia", LAB_ORDER_URGENCY_LABELS[data.urgency].es);
   if (data.fasting) row("Indicación", "Paciente en ayunas");

@@ -25,6 +25,7 @@ import {
   parseBirthDate,
   type PatientLookupHistoryItem,
 } from "@doctoresrd/shared";
+import { insuranceAuditDiff, normalizeInsurances } from "@doctoresrd/shared";
 import {
   createUnclaimedPatient,
   findPatientByCedula,
@@ -296,6 +297,11 @@ patientLookupRouter.post("/unclaimed", requireRoles("doctor"), (req, res, next) 
       }
       photo = { buf, mime };
     }
+    const ins = normalizeInsurances(b.insurances);
+    if (!ins.ok) {
+      res.status(400).json({ error: ins.message, code: ins.code, index: ins.index });
+      return;
+    }
     if (b.confirmed !== true) {
       res.status(400).json({ error: "Confirma el nombre y la fecha de nacimiento con el paciente antes de guardar.", code: "CONFIRMATION_REQUIRED" });
       return;
@@ -311,7 +317,11 @@ patientLookupRouter.post("/unclaimed", requireRoles("doctor"), (req, res, next) 
     const id = newPatientId();
     const base = { actorType: "doctor" as const, actorId: doctorId, patientId: id, entity: `patient:${id}`, ipHash: hashClientIp(getClientIp(req)), userAgent: userAgent(req) };
     try {
-      await getAccessLog().append({ ...base, action: "patient.create" });
+      await getAccessLog().append({
+        ...base,
+        action: "patient.create",
+        ...(ins.value.length ? { entity: `patient:${id} ${insuranceAuditDiff([], ins.value)}` } : {}),
+      });
       await getAccessLog().append({ ...base, action: "patient.lookup" });
     } catch (err) {
       log.error({ err: { message: (err as Error)?.message }, actor: `doctor:${doctorId}` }, "access log write failed; patient not created");
@@ -333,6 +343,7 @@ patientLookupRouter.post("/unclaimed", requireRoles("doctor"), (req, res, next) 
     let p;
     try {
       p = createUnclaimedPatient({ id, cedula, name, birthDate, phone, photoUrl, doctorId });
+      if (ins.value.length) p.insurances = ins.value;
     } catch (err) {
       if ((err as { code?: string }).code === "CEDULA_TAKEN") {
         res.status(409).json({ error: "Ya existe un perfil con esa cédula. Búscalo en Buscar Paciente.", code: "CEDULA_TAKEN" });

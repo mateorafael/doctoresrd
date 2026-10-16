@@ -156,6 +156,7 @@ export function renderPrescriptionPdf(entry: RecordEntry, opts: PrescriptionPdfO
   row("Paciente", p.name);
   row("Cédula", p.cedula || "—");
   row("Edad", ageText);
+  if (p.insurance) row("Seguro médico", `${p.insurance.insurerName}${p.insurance.plan ? ` · ${p.insurance.plan}` : ""} — Afiliado/póliza ${p.insurance.policyNumber}`);
   if (data.diagnosis) row("Diagnóstico", data.diagnosis);
   doc.moveDown(0.8);
 
