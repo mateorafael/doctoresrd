@@ -4,6 +4,7 @@
  *
  *   GET   /admin/users/counts
  *   GET   /admin/users?type&status&claimed&active&q&sort&page&pageSize
+ *   GET   /admin/users/dependents-18?q&sort&page&pageSize   (18+ not yet migrated)
  *   GET   /admin/users/:type/:id
  *   PATCH /admin/users/:type/:id            { cedula?, birthDate?, phone?, email? }
  *   POST  /admin/users/:type/:id/password-reset
@@ -28,6 +29,7 @@ import {
   ADMIN_USER_TYPES,
   countUsers,
   getUserDetail,
+  listOverdueDependents,
   listUsers,
   planUserEdits,
   UserEditError,
@@ -128,6 +130,31 @@ adminUsersRouter.get("/", readLimit, (req, res, next) => {
     if (text && !(await audit(req, res, "admin.user_view", "users:search"))) return;
     res.setHeader("Cache-Control", "no-store");
     res.json(listUsers(q));
+  })().catch(next);
+});
+
+/**
+ * Dependientes who turned 18 (DR calendar) and were not migrated yet. Read-only; every view
+ * (and search) is written first to the access log, and the cédula is always masked.
+ */
+adminUsersRouter.get("/dependents-18", readLimit, (req, res, next) => {
+  (async () => {
+    const sortRaw = req.query.sort === undefined || req.query.sort === "" ? "overdue_desc" : String(req.query.sort);
+    if (sortRaw !== "overdue_desc" && sortRaw !== "overdue_asc" && sortRaw !== "name") return bad(res, 400, "INVALID_SORT", "Orden no válido.");
+    const text = typeof req.query.q === "string" ? req.query.q.trim() : "";
+    if (text.length > 100) return bad(res, 400, "INVALID_QUERY", "La búsqueda es demasiado larga.");
+    const page = Number(req.query.page ?? 1);
+    const pageSize = Number(req.query.pageSize ?? 25);
+    if (!(await audit(req, res, "admin.user_view", text ? "users:dependents18:search" : "users:dependents18"))) return;
+    res.setHeader("Cache-Control", "no-store");
+    res.json(
+      listOverdueDependents({
+        q: text,
+        sort: sortRaw,
+        page: Number.isFinite(page) ? page : 1,
+        pageSize: Number.isFinite(pageSize) ? pageSize : 25,
+      })
+    );
   })().catch(next);
 });
 

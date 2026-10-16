@@ -94,6 +94,20 @@ export function adminUsersQueryString(q: AdminUsersQuery): string {
   return s ? `?${s}` : "";
 }
 
+export type OverdueDependentRow = {
+  id: string;
+  name: string;
+  birthDate: string;
+  age: number;
+  guardianName: string | null;
+  guardianType: "patient" | "doctor" | null;
+  cedulaMasked: string | null;
+  turned18On: string;
+  turned18Iso: string;
+  daysOverdue: number;
+};
+export type OverdueDependentsPage = { items: OverdueDependentRow[]; total: number; counter: number; page: number; pageSize: number; pages: number };
+
 /** POST /patients/:id/records body (the API validates everything again). */
 export type NewRecordEntryBody = {
   type: RecordEntryType;
@@ -250,6 +264,8 @@ export const emrApi = {
   /** Admin "Usuarios". */
   adminUserCounts: (token: string) => request<AdminUserCounts>("/admin/users/counts", {}, token),
   adminUsers: (token: string, q: AdminUsersQuery) => request<AdminUsersPage>(`/admin/users${adminUsersQueryString(q)}`, {}, token),
+  adminDependents18: (token: string, q: { q?: string; sort?: string; page?: number }) =>
+    request<OverdueDependentsPage>(`/admin/users/dependents-18${adminUsersQueryString({ ...q, pageSize: 25 } as AdminUsersQuery)}`, {}, token),
   adminUserDetail: (token: string, type: AdminUserType, id: string) =>
     request<AdminUserDetail>(`/admin/users/${type}/${encodeURIComponent(id)}`, {}, token),
   adminUserEdit: (token: string, type: AdminUserType, id: string, edit: AdminUserEdit) =>
