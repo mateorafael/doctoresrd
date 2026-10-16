@@ -52,3 +52,4 @@ skills-lock.json
 
 # web: build-time prerender (apps/web/scripts/prerender.mjs)
 .prerender-ssr/
+apps/e2e/uploads/

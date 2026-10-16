@@ -39,19 +39,23 @@ describe("admin account reset", () => {
     emrApi.adminAccountPasswordReset = realReset;
   });
 
-  it("panel offers patient, pharmacy and laboratory", () => {
+  it("panel offers patient, doctor, pharmacy and laboratory", () => {
     const html = wrap(createElement(AdminAccountResetPanel, { token: "t", onAuthError: () => {} }));
-    for (const v of ["patient", "pharmacy", "laboratory"]) assert.match(html, new RegExp(`<option value="${v}"`));
+    for (const v of ["patient", "doctor", "pharmacy", "laboratory"]) assert.match(html, new RegExp(`<option value="${v}"`));
     assert.ok(html.includes(emrDictEs.adminAccountResetTitle));
   });
 
   it("describes emailed vs. link outcomes", () => {
     assert.deepEqual(describeAdminReset({ emailed: true, emailTo: "a***@example.com" }), { kind: "emailed", emailTo: "a***@example.com" });
-    assert.deepEqual(describeAdminReset({ emailed: false, resetUrl: "https://x/r" }), { kind: "link", resetUrl: "https://x/r" });
+    // The link is never shown, even if an old API still sent one.
+    assert.deepEqual(describeAdminReset({ emailed: false, reason: "send_failed", resetUrl: "https://x/r" } as never), { kind: "not_sent", reason: "send_failed" });
     const emailed = wrap(createElement(AdminResetResult, { outcome: { kind: "emailed", emailTo: "a***@example.com" } }));
     assert.ok(emailed.includes("a***@example.com"));
-    const link = wrap(createElement(AdminResetResult, { outcome: { kind: "link", resetUrl: "https://x/r" } }));
-    assert.ok(link.includes("https://x/r"));
+    const notSent = wrap(createElement(AdminResetResult, { outcome: { kind: "not_sent", reason: "not_configured" } }));
+    assert.ok(notSent.includes("No se pudo enviar el correo"));
+    assert.ok(!notSent.includes("http"));
+    const noEmail = wrap(createElement(AdminResetResult, { outcome: { kind: "not_sent", reason: "invalid_recipient" } }));
+    assert.ok(noEmail.includes("no tiene un correo válido"));
   });
 
   it("maps API errors (404 → not found, 401 → auth)", async () => {
@@ -68,6 +72,16 @@ describe("admin account reset", () => {
       throw new ApiError(401, { error: "no" });
     }) as typeof emrApi.adminAccountPasswordReset;
     assert.equal(await sendAdminAccountReset("tok", "patient", "p@example.com", "NF", "ERR"), "auth");
+  });
+
+  it("doctors go through the same call", async () => {
+    let calls: unknown[] = [];
+    emrApi.adminAccountPasswordReset = (async (...args: unknown[]) => {
+      calls = args;
+      return { ok: true, emailed: true, emailTo: "d***@example.com" };
+    }) as typeof emrApi.adminAccountPasswordReset;
+    assert.deepEqual(await sendAdminAccountReset("tok", "doctor", "dr@example.com", "NF", "ERR"), { kind: "emailed", emailTo: "d***@example.com" });
+    assert.deepEqual(calls, ["tok", "doctor", "dr@example.com"]);
   });
 
   it("facility rows get a 'send password link' button when enabled", () => {
