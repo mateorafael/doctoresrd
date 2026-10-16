@@ -59,7 +59,7 @@ describe("/login role cards", () => {
   it("Farmacia and Laboratorio descriptions show no price", () => {
     const html = render(createElement(LoginPage), "/login");
     assert.ok(html.includes("Busca pacientes por cédula y despacha recetas."));
-    assert.ok(html.includes("Busca pacientes por cédula y agrega resultados de laboratorio."));
+    assert.ok(html.includes("Busca pacientes, ve las órdenes de los médicos, márcalas procesadas y agrega resultados."));
     assert.ok(!/RD\$/.test(html), "no price on the role cards");
   });
 });
