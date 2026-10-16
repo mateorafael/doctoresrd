@@ -397,7 +397,7 @@ export function PatientSearchPage() {
           )}
           {role === "doctor" && token && !(record?.patient ?? result).dependent && (
             <DependentsPanel
-              key={result.id}
+              key={`deps-${result.id}`}
               load={async () => (await emrApi.patientRecord(token, result.id)).patient.dependents ?? []}
               create={(input) => emrApi.createDependentFor(token, result.id, input)}
               onOpen={(d) => void run({ dependentId: d.id })}
