@@ -23,6 +23,62 @@ import type {
   RecordEntryType,
 } from "../utils/emr";
 
+export type AdminUserType = "patient" | "doctor" | "laboratory" | "pharmacy";
+export type AdminUserCounts = {
+  total: number;
+  patients: number;
+  unclaimedPatients: number;
+  doctors: number;
+  laboratories: number;
+  pharmacies: number;
+};
+export type AdminUserRow = {
+  type: AdminUserType;
+  id: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  birthDate: string | null;
+  cedulaMasked: string | null;
+  rnc: string | null;
+  exequatur: string | null;
+  verificationStatus: string | null;
+  claimed: boolean;
+  active: boolean;
+  createdAt: string | null;
+};
+export type AdminUserDetail = AdminUserRow & {
+  cedula: string | null;
+  birthDateIso: string | null;
+  claimedAt: string | null;
+  termsAcceptedAt: string | null;
+  address: string | null;
+  city: string | null;
+  licenseNumber: string | null;
+  specialty: string | null;
+  editable: Array<"cedula" | "birthDate" | "phone" | "email">;
+};
+export type AdminUsersQuery = {
+  type?: AdminUserType | "";
+  status?: "verified" | "pending" | "rejected" | "none" | "";
+  claimed?: "claimed" | "unclaimed" | "";
+  active?: "active" | "inactive" | "";
+  sort?: "signup_desc" | "signup_asc";
+  q?: string;
+  page?: number;
+  pageSize?: number;
+};
+export type AdminUsersPage = { items: AdminUserRow[]; total: number; page: number; pageSize: number; pages: number };
+export type AdminUserEdit = Partial<{ cedula: string; birthDate: string; phone: string; email: string }>;
+
+/** Query string for GET /admin/users (empty filters are left out). */
+export function adminUsersQueryString(q: AdminUsersQuery): string {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== "") sp.set(k, String(v));
+  const s = sp.toString();
+  return s ? `?${s}` : "";
+}
+
 /** POST /patients/:id/records body (the API validates everything again). */
 export type NewRecordEntryBody = {
   type: RecordEntryType;
@@ -162,6 +218,20 @@ export const emrApi = {
   },
   /** Patient: "Quién vio mi historial" (own views excluded). */
   myAccessLog: (token: string, page = 1) => request<AccessLogPage>(`/patients/me/access-log?page=${page}`, {}, token),
+
+  /** Admin "Usuarios". */
+  adminUserCounts: (token: string) => request<AdminUserCounts>("/admin/users/counts", {}, token),
+  adminUsers: (token: string, q: AdminUsersQuery) => request<AdminUsersPage>(`/admin/users${adminUsersQueryString(q)}`, {}, token),
+  adminUserDetail: (token: string, type: AdminUserType, id: string) =>
+    request<AdminUserDetail>(`/admin/users/${type}/${encodeURIComponent(id)}`, {}, token),
+  adminUserEdit: (token: string, type: AdminUserType, id: string, edit: AdminUserEdit) =>
+    request<AdminUserDetail>(`/admin/users/${type}/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(edit) }, token),
+  adminUserPasswordReset: (token: string, type: AdminUserType, id: string) =>
+    request<{ ok: boolean; emailed: boolean; emailTo?: string; reason?: string }>(
+      `/admin/users/${type}/${encodeURIComponent(id)}/password-reset`,
+      post({}),
+      token
+    ),
 
   /** Admin: email a reset link to a patient / pharmacy / laboratory account. */
   adminAccountPasswordReset: (token: string, accountType: "patient" | FacilityKind, email: string) =>

@@ -46,6 +46,9 @@ export const ACCESS_LOG_ACTIONS: readonly AccessLogAction[] = [
   "doctor.verify",
   "doctor.reject",
   "admin.audit_view",
+  "admin.user_view",
+  "admin.user_edit",
+  "admin.user_reset",
 ];
 const ACTOR_TYPES: readonly AccountRole[] = ["doctor", "pharmacy", "laboratory", "patient", "admin"];
 const MAX_PAGE_SIZE = 100;
