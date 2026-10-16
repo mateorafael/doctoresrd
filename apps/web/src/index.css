@@ -21,10 +21,11 @@
   --danger: #9c2f26;
   --success: #3d6b45;
   --radius: 10px;
-  --stroke: 3px;
-  --shadow: 5px 5px 0 var(--ink);
-  --shadow-sm: 3px 3px 0 var(--ink);
-  --shadow-lg: 8px 8px 0 var(--ink);
+  --stroke: 1.2px;
+  --stroke-sm: 1px;
+  --shadow: 2px 2px 0 var(--ink);
+  --shadow-sm: 1.5px 1.5px 0 var(--ink);
+  --shadow-lg: 3px 3px 0 var(--ink);
   --font: "Space Grotesk Variable", "Space Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   --font-display: "Fraunces Variable", "Fraunces", Georgia, "Times New Roman", serif;
   --font-mono: "Space Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -910,7 +911,7 @@ textarea:focus {
 .li-section-nav .tab {
   background: none;
   border: none;
-  border-bottom: 3px solid transparent;
+  border-bottom: var(--stroke) solid transparent;
   padding: 0.65rem 0.9rem;
   font-weight: 600;
   color: var(--muted);
@@ -2374,7 +2375,7 @@ textarea:focus {
 .admin-tab {
   background: none;
   border: 0;
-  border-bottom: 3px solid transparent;
+  border-bottom: var(--stroke) solid transparent;
   padding: 0.5rem 0.9rem;
   font: inherit;
   font-weight: 600;

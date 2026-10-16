@@ -162,7 +162,7 @@ a.role-card:focus-visible,
   font: inherit;
   background: none;
   border: none;
-  border-bottom: 3px solid transparent;
+  border-bottom: var(--stroke) solid transparent;
   padding: 0.5rem 1rem;
   cursor: pointer;
   color: var(--muted);
