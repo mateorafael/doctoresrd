@@ -15,7 +15,7 @@ import { useI18n } from "../i18n/context";
 import { StatusMessage } from "./StatusMessage";
 import type { Lang } from "../i18n/dict";
 import { formatDate, formatDateTime } from "../utils/formatTime";
-import { DENTAL_PROCEDURE_LABELS, dentalTeethLabel } from "../utils/dental";
+import { DENTAL_IMAGE_KIND_LABELS, DENTAL_PROCEDURE_LABELS, dentalTeethLabel } from "../utils/dental";
 import { LAB_ORDER_URGENCY_LABELS, RECORD_ENTRY_TYPES, isDispensable, isProcessable, isVoidedPrescription, signedByLine, type RecordEntry, type RecordEntryType } from "../utils/emr";
 
 export function entryTypeLabel(type: RecordEntryType, lang: Lang): string {
@@ -196,9 +196,9 @@ export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOp
                   )}
                   <p className="record-signed">✔ {t("signedBy").replace("{who}", signedByLine(e))}</p>
                   <div className="record-actions">
-                    {(e.type === "prescription" || e.type === "lab_order" || e.type === "dental_note") && (
+                    {(e.type === "prescription" || e.type === "lab_order" || e.type === "dental_note" || e.type === "dental_images") && (
                       <button type="button" className="btn btn-primary btn-small" onClick={() => void download("pdf", e)}>
-                        {e.type === "lab_order" ? t("loDownloadPdf") : e.type === "dental_note" ? t("dentalDownloadPdf") : t("downloadPdf")}
+                        {e.type === "lab_order" ? t("loDownloadPdf") : e.type === "dental_note" ? t("dentalDownloadPdf") : e.type === "dental_images" ? t("dentalImagesDownloadPdf") : t("downloadPdf")}
                       </button>
                     )}
                     {canFulfill && (isDispensable(e) || isProcessable(e)) && confirming !== e.id && (
@@ -325,6 +325,18 @@ function EntryDetails({ entry: e }: { entry: RecordEntry }) {
           {d.nextVisit && (
             <p>
               <strong>{t("dentalNextVisit")}:</strong> {formatDate(d.nextVisit, lang)}
+            </p>
+          )}
+        </div>
+      )}
+      {d.kind === "dental_images" && (
+        <div className="record-dental" data-testid="dental-images-details">
+          <p>
+            <strong>{t("dentalImageKind")}:</strong> {DENTAL_IMAGE_KIND_LABELS[d.imageKind][lang]}
+          </p>
+          {d.teeth.length > 0 && (
+            <p>
+              <strong>{t("dentalTeethFdi")}:</strong> <span data-testid="dental-teeth">{dentalTeethLabel(d.teeth)}</span>
             </p>
           )}
         </div>

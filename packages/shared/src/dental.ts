@@ -54,6 +54,28 @@ export function isDentalProcedure(v: unknown): v is DentalProcedure {
   return typeof v === "string" && (DENTAL_PROCEDURES as readonly string[]).includes(v);
 }
 
+/** Imágenes dentales: kind of picture (radiographs, intraoral / extraoral photos…). */
+export const DENTAL_IMAGE_KINDS = ["periapical", "panoramica", "bitewing", "oclusal", "cefalometrica", "intraoral", "extraoral", "otra"] as const;
+export type DentalImageKind = (typeof DENTAL_IMAGE_KINDS)[number];
+export const DENTAL_IMAGE_KIND_LABELS: Record<DentalImageKind, { es: string; en: string }> = {
+  periapical: { es: "Radiografía periapical", en: "Periapical radiograph" },
+  panoramica: { es: "Radiografía panorámica", en: "Panoramic radiograph" },
+  bitewing: { es: "Radiografía bitewing (aleta de mordida)", en: "Bitewing radiograph" },
+  oclusal: { es: "Radiografía oclusal", en: "Occlusal radiograph" },
+  cefalometrica: { es: "Radiografía cefalométrica", en: "Cephalometric radiograph" },
+  intraoral: { es: "Fotos intraorales", en: "Intraoral photos" },
+  extraoral: { es: "Fotos extraorales", en: "Extraoral photos" },
+  otra: { es: "Otra imagen", en: "Other image" },
+};
+export function isDentalImageKind(v: unknown): v is DentalImageKind {
+  return typeof v === "string" && (DENTAL_IMAGE_KINDS as readonly string[]).includes(v);
+}
+
+/** "11, 21 36" → ["11","21","36"] (split on commas / spaces / semicolons; blanks dropped). Validation is normalizeDentalTeeth. */
+export function parseFdiList(text: string): string[] {
+  return String(text ?? "").split(/[\s,;.\-/]+/).map((x) => x.trim()).filter(Boolean);
+}
+
 export const DENTAL_LIMITS = { procedureOther: 100, diagnosis: 200, plan: 500 } as const;
 
 export type DentalTeethResult = { ok: true; value: DentalTooth[] } | { ok: false; message: string };

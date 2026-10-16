@@ -134,6 +134,8 @@ export type NewRecordEntryBody = {
   /** Nota dental. */
   teeth?: Array<{ tooth: string; surfaces: string[] }>;
   procedure?: string;
+  /** Imágenes dentales. */
+  imageKind?: string;
   procedureOther?: string;
   plan?: string;
   nextVisit?: string;

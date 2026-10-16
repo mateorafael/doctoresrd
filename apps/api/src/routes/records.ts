@@ -26,7 +26,7 @@
  *    no clinical data is returned / nothing is changed.
  */
 import { Router, type Request, type Response } from "express";
-import { CODED_ITEMS_MAX, CODEABLE_ENTRY_TYPES, type CodedItem, DENTAL_LIMITS, DENTAL_PROCEDURE_LABELS, dentalTeethLabel, isDentalProcedure, normalizeDentalTeeth, insuranceAuditDiff, normalizeInsurances } from "@doctoresrd/shared";
+import { CODED_ITEMS_MAX, CODEABLE_ENTRY_TYPES, type CodedItem, DENTAL_IMAGE_KIND_LABELS, DENTAL_LIMITS, DENTAL_PROCEDURE_LABELS, isDentalImageKind, dentalTeethLabel, isDentalProcedure, normalizeDentalTeeth, insuranceAuditDiff, normalizeInsurances } from "@doctoresrd/shared";
 import { cie10Ready } from "../clinicalCodes/paho";
 import { SUGGEST_TEXT_MAX, resolveCode, suggestCodes } from "../clinicalCodes/search";
 import {
@@ -98,6 +98,7 @@ import { optimizeImage, type ImageProfile } from "../services/imageOptimize";
 import { renderPrescriptionPdf } from "../services/prescriptionPdf";
 import { renderLabOrderPdf } from "../services/labOrderPdf";
 import { renderDentalNotePdf } from "../services/dentalNotePdf";
+import { renderDentalImagesPdf } from "../services/dentalImagesPdf";
 import { clientKey, createLimiter, sendRateLimited } from "../services/rateLimit";
 import { getClientIp, hashClientIp } from "../services/reviewSecurity";
 import { lookupGate } from "./patientLookup";
@@ -641,6 +642,29 @@ recordsPatientRouter.post("/:id/records", requireRoles("doctor", "laboratory"), 
       };
       const procLabel = body.procedure === "otro" ? (procedureOther ?? "Otro") : DENTAL_PROCEDURE_LABELS[body.procedure].es;
       title = title ?? `${procLabel}${teeth.value.length ? ` — ${dentalTeethLabel(teeth.value)}` : ""}`.slice(0, RECORD_LIMITS.title);
+    } else if (type === "dental_images") {
+      // Imágenes dentales: radiographs / intraoral photos. Doctors only (RECORD_PERMISSIONS); hidden from pharmacies and labs.
+      const when = parseOccurredAt(body.occurredAt, now);
+      if (typeof when !== "string") return fail(res, when);
+      occurredAt = when;
+      if (!isDentalImageKind(body.imageKind)) return fail(res, bad("INVALID_IMAGE_KIND", "Elige el tipo de imagen dental."));
+      const teethRaw = Array.isArray(body.teeth) ? (body.teeth as unknown[]).map((t) => ({ tooth: typeof t === "object" && t !== null ? (t as Record<string, unknown>).tooth : t, surfaces: [] })) : body.teeth;
+      const teeth = normalizeDentalTeeth(teethRaw);
+      if (!teeth.ok) return fail(res, bad("INVALID_TEETH", teeth.message));
+      const files = await parseAttachments(body.attachments, "xray");
+      if (!Array.isArray(files)) return fail(res, files);
+      if (files.length === 0) return fail(res, bad("IMAGES_REQUIRED", "Adjunta al menos una imagen o PDF."));
+      attachments = files;
+      const teethOnly = teeth.value.map((x) => ({ tooth: x.tooth, surfaces: [] as never[] }));
+      data = {
+        kind: "dental_images",
+        patient: { name: p.name, cedula: formatCedula(p.cedula ?? ""), birthDate: p.birthDate, age: ageFromBirthDate(p.birthDate, now) },
+        prescriber: author.prescriber!,
+        imageKind: body.imageKind,
+        teeth: teethOnly,
+      };
+      const kindLabel = DENTAL_IMAGE_KIND_LABELS[body.imageKind].es;
+      title = title ?? `${kindLabel}${teethOnly.length ? ` — ${dentalTeethLabel(teethOnly)}` : ""}`.slice(0, RECORD_LIMITS.title);
     } else {
       const when = parseOccurredAt(body.occurredAt, now);
       if (typeof when !== "string") return fail(res, when);
@@ -938,8 +962,23 @@ recordFilesRouter.get("/:entryId/pdf", anyAccount, (req, res, next) => {
   (async () => {
     const e = await entryForViewer(req, res);
     if (!e) return;
-    if (e.type !== "prescription" && e.type !== "lab_order" && e.type !== "dental_note") return fail(res, bad("NOT_A_PRESCRIPTION", "Solo las recetas, órdenes y notas dentales se descargan en PDF."));
+    if (e.type !== "prescription" && e.type !== "lab_order" && e.type !== "dental_note" && e.type !== "dental_images") return fail(res, bad("NOT_A_PRESCRIPTION", "Solo las recetas, órdenes, notas e imágenes dentales se descargan en PDF."));
     if (!(await audit(req, res, "record.print", e.patientId, `record:${e.id}`))) return;
+    if (e.type === "dental_images") {
+      const store = getRecordStore();
+      const images: Array<{ fileName: string; mimeType: string; data: Buffer }> = [];
+      for (const a of e.attachments) {
+        const f = await store.getAttachment(a.id);
+        if (f && f.entryId === e.id) images.push({ fileName: f.fileName, mimeType: f.mimeType, data: Buffer.from(f.data) });
+      }
+      const pdf = await renderDentalImagesPdf(e, images);
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `attachment; filename="imagenes-dentales-${e.occurredAt.slice(0, 10)}-${e.id}.pdf"`);
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.end(pdf);
+      return;
+    }
     if (e.type === "dental_note") {
       const pdf = await renderDentalNotePdf(e);
       res.setHeader("Content-Type", "application/pdf");

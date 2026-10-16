@@ -623,6 +623,7 @@ enum RecordEntryType {
   medical_procedure
   dental_procedure
   dental_note
+  dental_images
   prescription
   vaccination
   note
