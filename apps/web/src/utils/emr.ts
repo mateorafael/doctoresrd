@@ -232,6 +232,10 @@ export type PatientLookupResult = {
   bioUpdatedByName: string | null;
   /** False while the profile was created by a doctor and the patient hasn't claimed it. */
   claimed: boolean;
+  /** Set when this patient is a dependent (menor de 18). */
+  dependent?: DependentInfo | null;
+  /** Doctors only: this patient's dependents. */
+  dependents?: DependentSummary[];
 };
 
 /** POST /patients/unclaimed (doctor): create a "no reclamado" profile. */
@@ -431,6 +435,9 @@ export type AccessLogAction =
   | "doctor.reject"
   /** The admin opened the access-log (audit) screen; patientId set when filtered by a patient's cédula. */
   | "admin.audit_view"
+  /** Dependientes (menores de 18): a guardian edited the dependent / migrated it to a regular account. */
+  | "dependent.update"
+  | "dependent.migrate"
   /** Admin Usuarios: opened a user's detail / ran a search, edited contact data, sent a password reset (entity carries old → new, cédula masked). */
   | "admin.user_view"
   | "admin.user_edit"
@@ -795,6 +802,75 @@ export function ageFromBirthDate(birthDate: string | null | undefined, now: Date
   if (md < mo * 100 + d) age -= 1;
   return age >= 0 && age < 150 ? age : null;
 }
+
+/* ------------------------------------------------------------------ */
+/* Dependientes (menores de 18)                                        */
+/* ------------------------------------------------------------------ */
+
+/** A dependent becomes an adult (and can be migrated to a regular account) on the 18th birthday. */
+export const DEPENDENT_ADULT_AGE = 18;
+
+/**
+ * Whole years of age on the Dominican calendar day of `now` (America/Santo_Domingo,
+ * UTC-4 all year, no DST). The 18th birthday counts from 00:00 DR time that day —
+ * not from UTC midnight, and not from the server's or browser's own time zone.
+ */
+export function drAgeFromBirthDate(birthDate: string | null | undefined, now: Date = new Date()): number | null {
+  return ageFromBirthDate(birthDate, new Date(now.getTime() - 4 * 60 * 60 * 1000));
+}
+
+/** Under 18 on the Dominican calendar (a valid, non-future birth date is required). */
+export function isDependentAge(birthDate: string | null | undefined, now: Date = new Date()): boolean {
+  const age = drAgeFromBirthDate(birthDate, now);
+  return age !== null && age < DEPENDENT_ADULT_AGE;
+}
+
+/** 18 or older on the Dominican calendar: "Migrar a cuenta común" becomes available. */
+export function isMigratableAge(birthDate: string | null | undefined, now: Date = new Date()): boolean {
+  const age = drAgeFromBirthDate(birthDate, now);
+  return age !== null && age >= DEPENDENT_ADULT_AGE;
+}
+
+/** Dependent as listed to its guardian (patient profile) or to a doctor who opened the guardian. */
+export type DependentSummary = {
+  id: string;
+  name: string;
+  photoUrl: string | null;
+  birthDate: string | null;
+  age: number | null;
+  /** Formatted cédula, or "" when the dependent has none (yet). */
+  cedula: string;
+  /** 18+ (DR calendar): the "Migrar a cuenta común" button may be shown. */
+  canMigrate: boolean;
+};
+
+/** Present when the looked-up / opened patient IS a dependent. */
+export type DependentInfo = {
+  guardianKind: "patient" | "doctor";
+  guardianName: string | null;
+  /** 18+ AND this viewer may migrate it (its guardian patient, or the doctor who created it). */
+  canMigrate: boolean;
+};
+
+/** POST /patients/me/dependents · POST /patients/:id/dependents · POST /patients/dependents */
+export type CreateDependentInput = {
+  name: string;
+  /** YYYY-MM-DD, must be under 18 on the Dominican calendar. */
+  birthDate: string;
+  /** Optional (minors often have none); when given: 11 digits, check digit, unique. */
+  cedula?: string | null;
+  photoBase64?: string | null;
+};
+
+/** POST …/dependents/:id/migrate: cédula + email required; answers with a claim code (shown once). */
+export type MigrateDependentInput = { cedula: string; email: string };
+export type MigrateDependentResult = {
+  code: string;
+  expiresAt: string;
+  patientName: string;
+  cedula: string;
+  email: string;
+};
 
 /** YYYY-MM-DD in the past (not before 1900), or null. */
 export function parseBirthDate(raw: unknown, now: Date = new Date()): string | null | "invalid" {

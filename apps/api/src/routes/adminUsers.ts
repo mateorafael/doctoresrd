@@ -111,6 +111,9 @@ adminUsersRouter.get("/", readLimit, (req, res, next) => {
     const active = triBool(req.query.active, "active", "inactive");
     if (active === "invalid") return bad(res, 400, "INVALID_ACTIVE", "Filtro de activo no válido.");
     q.active = active;
+    const dependent = triBool(req.query.dependent, "dependent", "regular");
+    if (dependent === "invalid") return bad(res, 400, "INVALID_DEPENDENT", "Filtro de dependiente no válido.");
+    q.dependent = dependent;
     const sort = req.query.sort === undefined || req.query.sort === "" ? "signup_desc" : String(req.query.sort);
     if (sort !== "signup_desc" && sort !== "signup_asc") return bad(res, 400, "INVALID_SORT", "Orden no válido.");
     q.sort = sort;

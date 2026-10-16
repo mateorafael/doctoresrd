@@ -12,6 +12,9 @@ import {
   RECOVERY_CODE_LENGTH,
   RECOVERY_CODE_TTL_DAYS,
   ageFromBirthDate,
+  drAgeFromBirthDate,
+  isMigratableAge,
+  type DependentSummary,
   isFacilityLicenseExpired,
   isFacilityVerificationCurrent,
   formatCedula,
@@ -28,7 +31,7 @@ import {
 } from "@doctoresrd/shared";
 import { seedDemoInMemory } from "../config/dataMode";
 import { LEGAL_VERSION } from "@doctoresrd/shared";
-import { nextId } from "./fake";
+import { getDoctor, nextId } from "./fake";
 import { DEMO_DOCTOR_PASSWORD, constantTimeEqual, hashPassword, hashResetToken } from "./authStore";
 import { randomBytes } from "crypto";
 import { setPatientSessionCheck, setSessionCheck } from "../middleware/auth";
@@ -46,8 +49,8 @@ export type PatientRecord = {
   id: string;
   /** Null while the profile is "no reclamado" (doctor-created; can't log in). */
   email: string | null;
-  /** 11 digits, normalized. */
-  cedula: string;
+  /** 11 digits, normalized. Null only for a dependent without cédula (yet). */
+  cedula: string | null;
   /** Null while the profile is "no reclamado". */
   passwordHash: string | null;
   name: string;
@@ -74,6 +77,12 @@ export type PatientRecord = {
   termsAcceptedAt?: string | null;
   /** Current single-use claim / recovery code, if any. */
   recoveryCode?: RecoveryCodeState | null;
+  /** Dependiente (menor de 18): no login, linked to a guardian until "Migrar a cuenta común". */
+  isDependent?: boolean;
+  /** Guardian patient account (absent when only the creating doctor is the guardian). */
+  guardianPatientId?: string | null;
+  /** Doctor who created the dependent. */
+  guardianDoctorId?: string | null;
 };
 
 export type FacilityRecord = {
@@ -281,6 +290,69 @@ export function findPatientByCedula(cedulaDigits: string): PatientRecord | undef
 
 export function getPatient(id: string): PatientRecord | undefined {
   return patients.find((p) => p.id === id);
+}
+
+/** Active dependents of a guardian patient account. */
+export function dependentsOf(guardianPatientId: string): PatientRecord[] {
+  return patients.filter((p) => p.isDependent === true && p.guardianPatientId === guardianPatientId && p.active);
+}
+
+/** Is `viewerPatientId` the guardian patient of `p`? (Only while p is still a dependent.) */
+export function isGuardianPatientOf(viewerPatientId: string, p: PatientRecord | undefined): boolean {
+  return Boolean(p && p.isDependent === true && p.guardianPatientId === viewerPatientId);
+}
+
+/**
+ * A doctor-created or guardian-created dependent (menor de 18). No email, no password:
+ * it can't log in. Caller validated the input (age, cédula) and wrote the access-log row.
+ */
+export function createDependent(input: {
+  id?: string;
+  name: string;
+  birthDate: string;
+  cedula: string | null;
+  photoUrl?: string | null;
+  guardianPatientId: string | null;
+  guardianDoctorId: string | null;
+  now?: Date;
+}): PatientRecord {
+  if (input.cedula && findPatientByCedula(input.cedula)) throw taken("CEDULA_TAKEN");
+  const rec: PatientRecord = {
+    id: input.id ?? newPatientId(),
+    email: null,
+    cedula: input.cedula,
+    passwordHash: null,
+    name: input.name.trim(),
+    phone: null,
+    birthDate: input.birthDate,
+    photoUrl: input.photoUrl ?? null,
+    bloodType: null,
+    medicalConditions: [],
+    allergies: [],
+    continuousMedications: [],
+    bioUpdatedAt: null,
+    bioUpdatedByName: null,
+    active: true,
+    createdAt: (input.now ?? new Date()).toISOString(),
+    createdByDoctorId: input.guardianDoctorId,
+    claimedAt: null,
+    sessionVersion: 0,
+    recoveryCode: null,
+    isDependent: true,
+    guardianPatientId: input.guardianPatientId,
+    guardianDoctorId: input.guardianDoctorId,
+  };
+  patients.push(rec);
+  return rec;
+}
+
+/** Migration: the dependent becomes a regular (unclaimed) patient; the id and all records stay. */
+export function applyDependentMigration(p: PatientRecord, cedula: string, email: string): void {
+  p.cedula = cedula;
+  p.email = email.trim().toLowerCase();
+  p.isDependent = false;
+  p.guardianPatientId = null;
+  p.guardianDoctorId = null;
 }
 
 export function findFacilityByEmail(kind: FacilityKind, email: string): FacilityRecord | undefined {
@@ -590,7 +662,7 @@ export function toPatientSelf(p: PatientRecord): PatientSelf {
     id: p.id,
     role: "patient",
     email: p.email ?? "",
-    cedula: formatCedula(p.cedula),
+    cedula: formatCedula(p.cedula ?? ""),
     name: p.name,
     phone: p.phone,
     birthDate: p.birthDate,
@@ -604,14 +676,49 @@ export function toPatientSelf(p: PatientRecord): PatientSelf {
 }
 
 /** What a doctor / pharmacy / lab sees after a (logged) cédula lookup. No email/phone. */
-export function toPatientLookup(p: PatientRecord, now: Date = new Date()): PatientLookupResult {
+export function toDependentSummary(p: PatientRecord, now: Date = new Date()): DependentSummary {
   return {
     id: p.id,
     name: p.name,
-    cedula: formatCedula(p.cedula),
     photoUrl: p.photoUrl,
     birthDate: p.birthDate,
-    age: ageFromBirthDate(p.birthDate, now),
+    age: drAgeFromBirthDate(p.birthDate, now),
+    cedula: formatCedula(p.cedula ?? ""),
+    canMigrate: isMigratableAge(p.birthDate, now),
+  };
+}
+
+export type LookupViewer = { role: string; id: string };
+
+export function toPatientLookup(p: PatientRecord, now: Date = new Date(), viewer?: LookupViewer): PatientLookupResult {
+  const out: PatientLookupResult = toPatientLookupBase(p, now);
+  if (p.isDependent) {
+    const guardian = p.guardianPatientId ? getPatient(p.guardianPatientId) : undefined;
+    const guardianDoc = p.guardianDoctorId ? getDoctor(p.guardianDoctorId) : undefined;
+    const mayMigrate = Boolean(
+      viewer &&
+        ((viewer.role === "patient" && p.guardianPatientId === viewer.id) ||
+          (viewer.role === "doctor" && p.guardianDoctorId === viewer.id))
+    );
+    out.dependent = {
+      guardianKind: guardian ? "patient" : "doctor",
+      guardianName: guardian?.name ?? guardianDoc?.name ?? null,
+      canMigrate: mayMigrate && isMigratableAge(p.birthDate, now),
+    };
+  } else if (viewer?.role === "doctor") {
+    out.dependents = dependentsOf(p.id).map((d) => toDependentSummary(d, now));
+  }
+  return out;
+}
+
+function toPatientLookupBase(p: PatientRecord, now: Date): PatientLookupResult {
+  return {
+    id: p.id,
+    name: p.name,
+    cedula: formatCedula(p.cedula ?? ""),
+    photoUrl: p.photoUrl,
+    birthDate: p.birthDate,
+    age: drAgeFromBirthDate(p.birthDate, now),
     bloodType: p.bloodType,
     medicalConditions: [...p.medicalConditions],
     allergies: [...(p.allergies ?? [])],
@@ -667,7 +774,7 @@ export function applyPatientTagChange(
 }
 
 export function patientCedulaMasked(p: PatientRecord): string {
-  return maskCedula(p.cedula);
+  return p.cedula ? maskCedula(p.cedula) : "Sin cédula";
 }
 
 export function toFacilitySelf(f: FacilityRecord): FacilitySelf {

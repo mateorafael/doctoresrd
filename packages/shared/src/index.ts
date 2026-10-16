@@ -566,6 +566,10 @@ export {
   DGII_RNC_LOOKUP_URL,
   ageFromBirthDate,
   parseBirthDate,
+  DEPENDENT_ADULT_AGE,
+  drAgeFromBirthDate,
+  isDependentAge,
+  isMigratableAge,
 } from "./emr";
 export type {
   AccountRole,
@@ -573,6 +577,11 @@ export type {
   BloodType,
   PatientSelf,
   PatientLookupResult,
+  DependentSummary,
+  DependentInfo,
+  CreateDependentInput,
+  MigrateDependentInput,
+  MigrateDependentResult,
   RecoveryCodeResult,
   ClaimCodeCheck,
   CreateUnclaimedPatientInput,

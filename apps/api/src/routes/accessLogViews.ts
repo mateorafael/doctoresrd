@@ -46,6 +46,8 @@ export const ACCESS_LOG_ACTIONS: readonly AccessLogAction[] = [
   "doctor.verify",
   "doctor.reject",
   "admin.audit_view",
+  "dependent.update",
+  "dependent.migrate",
   "admin.user_view",
   "admin.user_edit",
   "admin.user_reset",

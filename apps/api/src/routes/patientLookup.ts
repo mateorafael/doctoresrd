@@ -164,9 +164,20 @@ patientLookupRouter.post("/lookup", requireLookupRole, (req, res, next) => {
 
     // Re-open from "Historial": by patient id, only for patients this account already looked up.
     const byId = typeof req.body?.patientId === "string" ? req.body.patientId.slice(0, 100) : "";
+    const byDependent = typeof req.body?.dependentId === "string" ? req.body.dependentId.slice(0, 100) : "";
     let patient: ReturnType<typeof getPatient>;
     let cedula: string | null = null;
-    if (byId) {
+    if (byDependent) {
+      // Open a dependent from its guardian's profile: only if this account already looked up the guardian.
+      const dep = getPatient(byDependent);
+      const guardianId = dep?.isDependent ? dep.guardianPatientId : null;
+      if (!dep || !guardianId || !(await getAccessLog().hasLookedUp(role, actorId, guardianId))) {
+        res.status(404).json({ error: "No encontramos a ese dependiente.", code: "PATIENT_NOT_FOUND" });
+        return;
+      }
+      patient = dep;
+      cedula = dep.cedula;
+    } else if (byId) {
       const seen = await getAccessLog().lookupHistory(role, actorId, HISTORY_LIMIT);
       if (!seen.some((r) => r.patientId === byId)) {
         res.status(404).json({ error: "No encontramos ese paciente en tu historial.", code: "PATIENT_NOT_FOUND" });
@@ -211,7 +222,7 @@ patientLookupRouter.post("/lookup", requireLookupRole, (req, res, next) => {
       return;
     }
     res.setHeader("Cache-Control", "no-store");
-    res.json(toPatientLookup(patient!));
+    res.json(toPatientLookup(patient!, new Date(), { role, id: actorId }));
   })().catch(next);
 });
 
@@ -332,7 +343,7 @@ patientLookupRouter.post("/unclaimed", requireRoles("doctor"), (req, res, next) 
     createPatientLimiter.record(doctorId);
     log.info({ actor: `doctor:${doctorId}`, cedula: maskCedula(cedula), patient: p.id }, "unclaimed patient created");
     res.setHeader("Cache-Control", "no-store");
-    res.status(201).json(toPatientLookup(p));
+    res.status(201).json(toPatientLookup(p, new Date(), { role: "doctor", id: doctorId }));
   })().catch(next);
 });
 

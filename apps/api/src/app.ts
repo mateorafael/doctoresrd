@@ -9,6 +9,7 @@ import path from "path";
 import { getAllowedCorsOrigins } from "./config/origins";
 import { trustProxyHops } from "./config/security";
 import { adminRouter } from "./routes/admin";
+import { dependentsRouter } from "./routes/dependents";
 import { adminUsersRouter } from "./routes/adminUsers";
 import { passwordForgotRouter } from "./routes/passwordForgot";
 import { authRouter } from "./routes/auth";
@@ -193,6 +194,7 @@ export function createApp(): Express {
   app.use("/auth", accountAuthRouter);
   app.use("/patients", patientBookingsRouter);
   app.use("/patients", patientAccessLogRouter);
+  app.use("/patients", dependentsRouter);
   app.use("/patients", patientLookupRouter);
   // EMR phase 2: expediente (record entries, medical bio, PDF, attachments).
   app.use("/patients", recordsPatientRouter);

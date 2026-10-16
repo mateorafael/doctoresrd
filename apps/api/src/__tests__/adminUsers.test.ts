@@ -168,7 +168,7 @@ describe("admin users: counts, list, filters, search", () => {
     assert.ok((await ids("8297774321")).includes(p.id));
     assert.deepEqual(await ids("23/11/1988"), [p.id]);
     assert.deepEqual(await ids("1/1/1901"), []);
-    const ced = p.cedula;
+    const ced = p.cedula!;
     assert.ok((await ids(`${ced.slice(0, 3)}-${ced.slice(3, 10)}-${ced.slice(10)}`)).includes(p.id));
     assert.ok((await ids(ced)).includes(p.id));
 
@@ -231,7 +231,7 @@ describe("admin users: detail + audit", () => {
 describe("admin users: edits", () => {
   it("edits cédula, birth date, phone and email; audit has old → new with the cédula masked", async () => {
     const p = await mkPatient();
-    const oldCed = p.cedula;
+    const oldCed = p.cedula!;
     const newCed = validCedula(555000 + n++);
     const newEmail = `nuevo-${Date.now()}@example.com`;
     const r = await call(`/admin/users/patient/${p.id}`, {

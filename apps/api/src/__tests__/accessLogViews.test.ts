@@ -93,7 +93,7 @@ describe("admin access log", () => {
     const views = log.all().filter((x) => x.action === "admin.audit_view");
     assert.equal(views.length, 5, "every viewing is logged");
     assert.equal(views[0]!.patientId, a.p.id);
-    assert.ok(!views[0]!.entity!.includes(a.p.cedula), "the cédula itself isn't copied into the log entity");
+    assert.ok(!views[0]!.entity!.includes(a.p.cedula!), "the cédula itself isn't copied into the log entity");
   });
 
   it("unknown cédula → empty page; bad filters → 400", async () => {

@@ -35,6 +35,8 @@ export type AdminUserRow = {
   verificationStatus: string | null;
   /** Patients: false while "no reclamado". Everyone else: true. */
   claimed: boolean;
+  /** Patients only: a dependiente (menor de 18) linked to a guardian. */
+  dependent: boolean;
   active: boolean;
   createdAt: string | null;
 };
@@ -66,13 +68,14 @@ function collect(): Internal[] {
       phone: p.phone,
       birthDate: isoToDmy(p.birthDate),
       birthIso: p.birthDate,
-      cedulaMasked: maskCedula(p.cedula),
+      cedulaMasked: p.cedula ? maskCedula(p.cedula) : null,
       cedulaDigits: p.cedula,
       rnc: null,
       rncDigits: null,
       exequatur: null,
       verificationStatus: null,
       claimed: isPatientClaimed(p),
+      dependent: p.isDependent === true,
       active: p.active,
       createdAt: p.createdAt,
     });
@@ -94,6 +97,7 @@ function collect(): Internal[] {
       exequatur: d.exequaturNumber ?? null,
       verificationStatus: d.verificationStatus ?? "none",
       claimed: true,
+      dependent: false,
       active: d.active !== false,
       createdAt: doctorCreatedAt.get(d.id) ?? null,
     });
@@ -114,6 +118,7 @@ function collect(): Internal[] {
       exequatur: null,
       verificationStatus: f.verificationStatus ?? "none",
       claimed: true,
+      dependent: false,
       active: f.active !== false,
       createdAt: f.createdAt,
     });
@@ -126,18 +131,21 @@ export type AdminUserCounts = {
   patients: number;
   /** Subset of patients still "no reclamado". */
   unclaimedPatients: number;
+  /** Subset of patients that are dependientes (menores de 18). */
+  dependents: number;
   doctors: number;
   laboratories: number;
   pharmacies: number;
 };
 
 export function countUsers(): AdminUserCounts {
-  const c: AdminUserCounts = { total: 0, patients: 0, unclaimedPatients: 0, doctors: 0, laboratories: 0, pharmacies: 0 };
+  const c: AdminUserCounts = { total: 0, patients: 0, unclaimedPatients: 0, dependents: 0, doctors: 0, laboratories: 0, pharmacies: 0 };
   for (const u of collect()) {
     c.total += 1;
     if (u.type === "patient") {
       c.patients += 1;
       if (!u.claimed) c.unclaimedPatients += 1;
+      if (u.dependent) c.dependents += 1;
     } else if (u.type === "doctor") c.doctors += 1;
     else if (u.type === "laboratory") c.laboratories += 1;
     else c.pharmacies += 1;
@@ -150,6 +158,8 @@ export type AdminUserQuery = {
   /** verified | pending | rejected | none (sin exequátur). */
   status?: "verified" | "pending" | "rejected" | "none";
   claimed?: boolean;
+  /** true = only dependientes, false = only regular patients (doctors/facilities count as regular). */
+  dependent?: boolean;
   active?: boolean;
   q?: string;
   sort?: "signup_desc" | "signup_asc";
@@ -190,6 +200,7 @@ export function listUsers(query: AdminUserQuery): { items: AdminUserRow[]; total
   if (query.type) rows = rows.filter((u) => u.type === query.type);
   if (query.status) rows = rows.filter((u) => u.verificationStatus === query.status);
   if (query.claimed !== undefined) rows = rows.filter((u) => u.claimed === query.claimed);
+  if (query.dependent !== undefined) rows = rows.filter((u) => u.dependent === query.dependent);
   if (query.active !== undefined) rows = rows.filter((u) => u.active === query.active);
   if (query.q) rows = rows.filter((u) => matches(u, query.q!));
   const dir = query.sort === "signup_asc" ? 1 : -1;
@@ -215,6 +226,8 @@ export type AdminUserDetail = AdminUserRow & {
   /** YYYY-MM-DD, for the edit form. */
   birthDateIso: string | null;
   claimedAt: string | null;
+  /** Dependientes: who the guardian is (patient or the creating doctor). */
+  guardianName: string | null;
   termsAcceptedAt: string | null;
   address: string | null;
   city: string | null;
@@ -237,6 +250,7 @@ export function getUserDetail(type: AdminUserType, id: string): AdminUserDetail 
     cedula: u.cedulaDigits ? formatCedula(u.cedulaDigits) : null,
     birthDateIso: u.birthIso,
     claimedAt: null,
+    guardianName: null,
     termsAcceptedAt: null,
     address: null,
     city: null,
@@ -247,6 +261,13 @@ export function getUserDetail(type: AdminUserType, id: string): AdminUserDetail 
   if (type === "patient") {
     const p = patients.find((x) => x.id === id)!;
     detail.claimedAt = p.claimedAt ?? null;
+    if (p.isDependent) {
+      detail.guardianName =
+        (p.guardianPatientId ? patients.find((x) => x.id === p.guardianPatientId)?.name : null) ??
+        (p.guardianDoctorId ? doctors.find((x) => x.id === p.guardianDoctorId)?.name : null) ??
+        null;
+      detail.editable = ["cedula", "birthDate", "phone"];
+    }
     detail.termsAcceptedAt = p.termsAcceptedAt ?? null;
   } else if (type === "doctor") {
     const d = doctors.find((x) => x.id === id)!;
@@ -321,7 +342,7 @@ export function planUserEdits(type: AdminUserType, id: string, body: Record<stri
     const other = findPatientByCedula(digits);
     if (other && other.id !== id) throw new UserEditError(409, "CEDULA_TAKEN", "Esa cédula ya pertenece a otro paciente.");
     if (digits !== patient!.cedula) {
-      plans.push({ field: "cedula", oldAudit: maskCedula(patient!.cedula), newAudit: maskCedula(digits), apply: () => void (patient!.cedula = digits) });
+      plans.push({ field: "cedula", oldAudit: patient!.cedula ? maskCedula(patient!.cedula) : "—", newAudit: maskCedula(digits), apply: () => void (patient!.cedula = digits) });
     }
   }
   if ("birthDate" in body) {

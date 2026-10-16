@@ -154,7 +154,7 @@ export function renderPrescriptionPdf(entry: RecordEntry, opts: PrescriptionPdfO
     doc.font("Helvetica").text(t(value), { width: W });
   };
   row("Paciente", p.name);
-  row("Cédula", p.cedula);
+  row("Cédula", p.cedula || "—");
   row("Edad", ageText);
   if (data.diagnosis) row("Diagnóstico", data.diagnosis);
   doc.moveDown(0.8);
