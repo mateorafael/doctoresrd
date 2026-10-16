@@ -695,7 +695,23 @@ export type LabOrderData = {
 
 export type VaccinationData = { kind: "vaccination"; doseLabel: string | null; lot: string | null };
 
-export type RecordEntryData = PrescriptionData | LabOrderData | VaccinationData | { kind: "basic" };
+/* Clinical code suggestions (CIE-10 / LOINC / DSM-5): the doctor confirms each one; never added automatically. */
+export type CodeSystem = "CIE-10" | "LOINC" | "DSM-5";
+export const CODE_SYSTEMS: readonly CodeSystem[] = ["CIE-10", "LOINC", "DSM-5"] as const;
+export function isCodeSystem(v: unknown): v is CodeSystem {
+  return typeof v === "string" && (CODE_SYSTEMS as readonly string[]).includes(v);
+}
+/** A confirmed code. `code` is canonical (CIE-10 / DSM-5 with the dot: "J00", "E11.9"; LOINC "718-7"). */
+export type CodedItem = { system: CodeSystem; code: string; display: string };
+/** Most codes one entry can carry. */
+export const CODED_ITEMS_MAX = 10;
+/** Codes are only attachable to the free-text clinical entries. */
+export const CODEABLE_ENTRY_TYPES: readonly RecordEntryType[] = ["note", "medical_procedure", "dental_procedure"] as const;
+
+export type RecordEntryData = (PrescriptionData | LabOrderData | VaccinationData | { kind: "basic" }) & {
+  /** Codes the doctor confirmed under the comment (resolved server-side from the bundled lists). */
+  codes?: CodedItem[];
+};
 
 export type RecordAttachmentMeta = { id: string; fileName: string; mimeType: string; byteSize: number };
 

@@ -21,10 +21,13 @@ import {
   PRESCRIPTION_MEDICATION_REQUIRED,
   RECORD_LIMITS,
   type PrescriptionMedication,
+  type CodedItem,
   type RecordEntry,
   type RecordEntryType,
+  CODEABLE_ENTRY_TYPES,
 } from "../utils/emr";
 import { entryTypeLabel } from "./MedicalRecord";
+import { CodeSuggestions } from "./CodeSuggestions";
 import { StatusMessage } from "./StatusMessage";
 
 const EMPTY_MED: PrescriptionMedication = {
@@ -103,11 +106,17 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
   const [lot, setLot] = useState(amendVac?.lot ?? "");
   const [signer, setSigner] = useState(amending && isLab ? amending.signedByName : "");
   const [files, setFiles] = useState<File[]>([]);
+  const [codes, setCodes] = useState<CodedItem[]>(() => {
+    const prev = (amending?.data as { codes?: CodedItem[] } | undefined)?.codes;
+    return amending && CODEABLE_ENTRY_TYPES.includes(amending.type) && prev ? prev : [];
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const isRx = type === "prescription";
   const isOrder = type === "lab_order";
+  /** Doctors get code suggestions under the comment of notes and procedures. */
+  const canCode = !isLab && CODEABLE_ENTRY_TYPES.includes(type);
 
   function onFiles(e: ChangeEvent<HTMLInputElement>) {
     const list = Array.from(e.target.files ?? []);
@@ -155,6 +164,7 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
           req.attachments = await Promise.all(files.map(async (f) => ({ fileName: f.name, dataBase64: await fileToBase64(f) })));
         }
       }
+      if (canCode && codes.length) req.codes = codes.map((c) => ({ system: c.system, code: c.code }));
       if (type === "vaccination") {
         if (doseLabel.trim()) req.doseLabel = doseLabel.trim();
         if (lot.trim()) req.lot = lot.trim();
@@ -328,6 +338,7 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
           onChange={(e) => setBody(e.target.value)}
         />
       </label>
+      {canCode && <CodeSuggestions token={token} text={body} confirmed={codes} onChange={setCodes} />}
 
       {!isRx && !isOrder && (
         <label>

@@ -3,6 +3,8 @@ import { request, requestBlob } from "./client";
 import { LEGAL_VERSION } from "../utils/legal";
 import type {
   AccessLogPage,
+  CodeSystem,
+  CodedItem,
   AccountAuthResponse,
   AdminFacilityRow,
   ClaimCodeCheck,
@@ -111,6 +113,8 @@ export type NewRecordEntryBody = {
   reason?: string;
   urgency?: "routine" | "urgent" | "stat";
   fasting?: boolean;
+  /** Notes / procedures: codes the doctor confirmed under the comment (CIE-10 / LOINC / DSM-5). */
+  codes?: Array<{ system: CodeSystem; code: string }>;
   /** Vaccination. */
   doseLabel?: string;
   lot?: string;
@@ -321,6 +325,9 @@ export const emrApi = {
   myRecord: (token: string) => request<PatientRecordView>("/patients/me/record", {}, token),
   patientRecord: (token: string, patientId: string) =>
     request<PatientRecordView>(`/patients/${encodeURIComponent(patientId)}/record`, {}, token),
+  /** Doctors: keyword code suggestions for the comment being written (read-only, nothing stored). */
+  suggestCodes: (token: string, text: string) =>
+    request<{ suggestions: CodedItem[]; negated: string[] }>("/patients/code-suggestions", post({ text }), token),
   addRecordEntry: (token: string, patientId: string, body: NewRecordEntryBody) =>
     request<RecordEntry>(`/patients/${encodeURIComponent(patientId)}/records`, post(body), token),
   updateMedicalBio: (token: string, patientId: string, body: MedicalBioPatch) =>
