@@ -12,4 +12,9 @@ describe("login role cards CSS", () => {
   it("keeps a visible keyboard focus ring", () => {
     assert.match(css, /\.role-card:focus-visible\s*\{[^}]*outline:\s*3px solid/s);
   });
+  it("centers the picker: container auto margins, centered text and cards", () => {
+    assert.match(css, /\.role-cards\s*\{[^}]*margin:\s*1rem auto 0[^}]*justify-content:\s*center/s);
+    assert.match(css, /\.role-picker\s*\{[^}]*text-align:\s*center/s);
+    assert.match(css, /\.role-card\s*\{[^}]*align-items:\s*center[^}]*text-align:\s*center/s);
+  });
 });

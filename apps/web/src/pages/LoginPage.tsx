@@ -40,7 +40,7 @@ export function LoginPage() {
 
   if (!role) {
     return (
-      <div className="page">
+      <div className="page role-picker">
         <h1>{t("loginPageTitle")}</h1>
         <p className="muted">{t("loginPageSub")}</p>
         <div className="role-cards">
