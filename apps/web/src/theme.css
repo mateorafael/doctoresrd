@@ -464,3 +464,62 @@ progress, meter { appearance: none; height: 1.25rem; border: 3px solid var(--ink
 .emr-profile__photo img { width: 96px; height: 96px; }
 .photo-preview, .create-patient__photo { display: block; object-fit: cover; border-radius: 12px; border: var(--stroke) solid var(--ink); box-shadow: var(--shadow-sm); padding: 0; }
 .photo-preview { width: 96px; height: 96px; }
+
+/* =====================================================================
+   Retro interaction effects: hover (lift / tilt / color flash), press (stamp), click burst.
+   Motion only when the user has not asked for reduced motion.
+   ===================================================================== */
+.site-footer__sound { margin: 0.25rem 0 0; }
+.sound-toggle {
+  font-family: var(--font-mono); font-size: 0.8rem; font-weight: 700; color: var(--ink); background: transparent;
+  border: 2px solid var(--ink); border-radius: 999px; min-height: 44px; padding: 0 0.9rem; cursor: pointer;
+}
+.sound-toggle:hover { background: var(--ink); color: var(--paper); }
+.sound-toggle[aria-pressed="true"] { background: var(--teal); }
+.sound-toggle[aria-pressed="true"]:hover { background: var(--ink); color: var(--paper); }
+
+@keyframes fx-flash { 0% { filter: none; } 40% { filter: brightness(1.18) saturate(1.4); } 100% { filter: none; } }
+@keyframes fx-wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-9deg) scale(1.1); } 75% { transform: rotate(7deg) scale(1.1); } }
+@keyframes fx-burst-ring { 0% { transform: translate(-50%, -50%) scale(0.2) rotate(0); opacity: 1; } 100% { transform: translate(-50%, -50%) scale(1.6) rotate(25deg); opacity: 0; } }
+@keyframes fx-stamp-in { 0% { transform: scale(1.06); } 60% { transform: scale(0.97); } 100% { transform: scale(1); } }
+
+.fx-burst {
+  position: fixed; z-index: 1000; width: 90px; height: 90px; pointer-events: none; border-radius: 50%;
+  background:
+    conic-gradient(from 0deg, var(--magenta) 0 8deg, transparent 8deg 45deg, var(--teal) 45deg 53deg, transparent 53deg 90deg,
+      var(--yellow) 90deg 98deg, transparent 98deg 135deg, var(--coral) 135deg 143deg, transparent 143deg 180deg,
+      var(--magenta) 180deg 188deg, transparent 188deg 225deg, var(--teal) 225deg 233deg, transparent 233deg 270deg,
+      var(--yellow) 270deg 278deg, transparent 278deg 315deg, var(--coral) 315deg 323deg, transparent 323deg 360deg);
+  -webkit-mask: radial-gradient(circle, transparent 0 30%, #000 31% 100%); mask: radial-gradient(circle, transparent 0 30%, #000 31% 100%);
+  animation: fx-burst-ring 0.5s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .btn, .nav a, .nav .link-button, .lang-toggle, .nav-toggle, .role-card, .doctor-card, .slot-btn, .slot-chip, .schedule-day-pill,
+  .admin-tab, .emr-tabs button, .li-section-nav .tab, .edu-icon-btn, .sound-toggle, .whatsapp-cta, .seo-link-grid li, .highlights-grid li, .plan-option {
+    transition: transform 0.1s ease-out, box-shadow 0.1s ease-out, background-color 0.1s;
+  }
+  /* hover: lift + slight tilt + hard shadow shift + color flash */
+  .btn:hover:not(:disabled) { transform: translate(-3px, -3px) rotate(-1deg); box-shadow: 6px 6px 0 var(--ink); animation: fx-flash 0.35s; }
+  .nav a:hover, .nav .link-button:hover { transform: translate(-2px, -3px) rotate(-2deg); box-shadow: 5px 5px 0 var(--ink); animation: fx-flash 0.35s; }
+  .lang-toggle:hover, .nav-toggle:hover, .sound-toggle:hover { transform: translate(-2px, -2px) rotate(3deg); box-shadow: 4px 4px 0 var(--ink); }
+  .role-card:hover, .role-card:focus-visible { transform: translate(-4px, -4px) rotate(-1.2deg); box-shadow: 10px 10px 0 var(--ink); }
+  .role-card:hover .role-card__icon { animation: fx-wiggle 0.5s; }
+  .doctor-card:hover { transform: translate(-3px, -3px) rotate(-0.4deg); }
+  .seo-link-grid li:hover, .highlights-grid li:hover, .plan-option:hover { transform: translate(-3px, -3px) rotate(-0.8deg); box-shadow: 6px 6px 0 var(--ink); }
+  .slot-btn:hover, .slot-chip:hover, .schedule-day-pill:hover { transform: translate(-2px, -2px) rotate(-1deg); box-shadow: 4px 4px 0 var(--ink); }
+  .admin-tab:hover, .emr-tabs button:hover, .li-section-nav .tab:hover { transform: translateY(-3px); }
+  .edu-icon-btn:hover:not(:disabled), .report-dialog__close:hover { transform: translate(-2px, -2px) rotate(-6deg); box-shadow: 4px 4px 0 var(--ink); }
+  .logo:hover .logo-mark { animation: fx-wiggle 0.5s; }
+  .hi-icon, .li-edu-icon, .role-card__icon, .logo-mark, .exequatur-seal { transition: transform 0.15s; }
+  .highlights-grid li:hover .hi-icon, .li-edu-list li:hover .li-edu-icon { animation: fx-wiggle 0.5s; }
+  .verified-seal:hover .exequatur-seal { transform: scale(1.12) rotate(-6deg); }
+  .avatar:hover, .li-avatar:hover { transform: rotate(-2deg); }
+  a:not(.btn):not(.role-card):not(.doctor-card):not(.logo):hover { animation: fx-flash 0.35s; }
+  /* click: stamp press */
+  .btn:active:not(:disabled), .nav a:active, .lang-toggle:active, .role-card:active, .slot-btn:active, .slot-chip:active,
+  .admin-tab:active, .emr-tabs button:active, .edu-icon-btn:active, .sound-toggle:active, .nav-toggle:active {
+    transform: translate(4px, 4px) scale(0.97) rotate(0.5deg); box-shadow: 0 0 0 var(--ink); animation: none; transition-duration: 0.03s;
+  }
+}
+@media (prefers-reduced-motion: reduce) { .fx-burst { display: none; } }

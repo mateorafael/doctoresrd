@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useI18n } from "../i18n/context";
+import { SoundToggle } from "./SoundToggle";
 import { Logo } from "./Logo";
 import { ReportProblemButton } from "./ReportProblem";
 import { TermsGate } from "./TermsGate";
@@ -131,6 +132,9 @@ export function Layout() {
           <Link to="/especialidades" className="site-footer__specialties">
             {t("footerSpecialties")}
           </Link>
+        </p>
+        <p className="site-footer__sound">
+          <SoundToggle />
         </p>
       </footer>
       <TermsGate sessionKey={role} />
