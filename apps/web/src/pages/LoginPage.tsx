@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { emrApi, termsConsent } from "../api/emr";
+import { PatientIcon } from "../components/PatientIcon";
 import { TermsCheckbox } from "../components/TermsCheckbox";
 import { ClaimProfileForm } from "../components/ClaimProfileForm";
 import { ForgotPasswordForm } from "../components/ForgotPasswordForm";
@@ -53,7 +54,7 @@ export function LoginPage() {
         <p className="muted">{t("loginPageSub")}</p>
         <div className="role-cards">
           <button type="button" className="card role-card role-card--patient" onClick={() => pick("paciente")}>
-            <span className="role-card__icon" aria-hidden>👨</span>
+            <span className="role-card__icon" aria-hidden><PatientIcon size={40} /></span>
             <strong>{t("roleCardPatient")}</strong>
             <span className="muted small">{t("roleCardPatientDesc")}</span>
           </button>
