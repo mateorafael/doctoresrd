@@ -26,7 +26,7 @@
  *    no clinical data is returned / nothing is changed.
  */
 import { Router, type Request, type Response } from "express";
-import { CODED_ITEMS_MAX, CODEABLE_ENTRY_TYPES, type CodedItem, insuranceAuditDiff, normalizeInsurances } from "@doctoresrd/shared";
+import { CODED_ITEMS_MAX, CODEABLE_ENTRY_TYPES, type CodedItem, DENTAL_LIMITS, DENTAL_PROCEDURE_LABELS, dentalTeethLabel, isDentalProcedure, normalizeDentalTeeth, insuranceAuditDiff, normalizeInsurances } from "@doctoresrd/shared";
 import { SUGGEST_TEXT_MAX, resolveCode, suggestCodes } from "../clinicalCodes/search";
 import {
   BLOOD_TYPES,
@@ -95,6 +95,7 @@ import { moduleLogger } from "../observability/logger";
 import { sniffImageMime } from "../services/media";
 import { renderPrescriptionPdf } from "../services/prescriptionPdf";
 import { renderLabOrderPdf } from "../services/labOrderPdf";
+import { renderDentalNotePdf } from "../services/dentalNotePdf";
 import { clientKey, createLimiter, sendRateLimited } from "../services/rateLimit";
 import { getClientIp, hashClientIp } from "../services/reviewSecurity";
 import { lookupGate } from "./patientLookup";
@@ -451,16 +452,16 @@ function resolveAuthor(req: Request, body: Record<string, unknown>, type: Record
   };
 }
 
-/**
- * POST /patients/code-suggestions { text } — doctors. Keyword suggestions (no AI) of CIE-10 / LOINC /
- * DSM-5 codes for the comment being written. Read-only: nothing is stored or added; the doctor taps to
- * confirm each code, which then travels with the entry (POST /:id/records `codes`) and is audit-logged.
- */
 function primaryInsurance(p: PatientRecord) {
   const i = p.insurances?.[0];
   return i ? { insurerName: i.insurerName, plan: i.plan, policyNumber: i.policyNumber } : null;
 }
 
+/**
+ * POST /patients/code-suggestions { text } — doctors. Keyword suggestions (no AI) of CIE-10 / LOINC /
+ * DSM-5 codes for the comment being written. Read-only: nothing is stored or added; the doctor taps to
+ * confirm each code, which then travels with the entry (POST /:id/records `codes`) and is audit-logged.
+ */
 recordsPatientRouter.post("/code-suggestions", requireRoles("doctor"), (req, res) => {
   const key = `${req.auth!.role}:${req.auth!.sub}`;
   if (codeSuggestLimiter.isLimited(key)) {
@@ -586,6 +587,48 @@ recordsPatientRouter.post("/:id/records", requireRoles("doctor", "laboratory"), 
         fasting: body.fasting === true,
       };
       title = title ?? tests.map((x) => x.name).join(", ").slice(0, RECORD_LIMITS.title);
+    } else if (type === "dental_note") {
+      const when = parseOccurredAt(body.occurredAt, now);
+      if (typeof when !== "string") return fail(res, when);
+      occurredAt = when;
+      const teeth = normalizeDentalTeeth(body.teeth);
+      if (!teeth.ok) return fail(res, bad("INVALID_TEETH", teeth.message));
+      if (!isDentalProcedure(body.procedure)) return fail(res, bad("INVALID_PROCEDURE", "Elige el procedimiento dental."));
+      const procedureOther = line(body.procedureOther, DENTAL_LIMITS.procedureOther);
+      if (procedureOther === "invalid") return fail(res, bad("INVALID_PROCEDURE", "El nombre del procedimiento no es válido."));
+      if (body.procedure === "otro" && !procedureOther) return fail(res, bad("PROCEDURE_OTHER_REQUIRED", "Escribe el procedimiento (Otro)."));
+      const diagnosis = line(body.diagnosis, DENTAL_LIMITS.diagnosis);
+      const plan = line(body.plan, DENTAL_LIMITS.plan);
+      if (diagnosis === "invalid" || plan === "invalid") return fail(res, bad("INVALID_DENTAL_FIELD", "El diagnóstico o el plan no son válidos."));
+      let nextVisit: string | null = null;
+      if (body.nextVisit !== undefined && body.nextVisit !== null && body.nextVisit !== "") {
+        const nv = typeof body.nextVisit === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.nextVisit) ? body.nextVisit : null;
+        const dt = nv ? new Date(`${nv}T00:00:00.000Z`) : null;
+        if (!nv || !dt || Number.isNaN(dt.getTime()) || dt.toISOString().slice(0, 10) !== nv || dt.getUTCFullYear() > 2100) {
+          return fail(res, bad("INVALID_NEXT_VISIT", "La fecha de la próxima cita no es válida."));
+        }
+        if (nv < when.slice(0, 10)) return fail(res, bad("INVALID_NEXT_VISIT", "La próxima cita no puede ser anterior a la nota."));
+        nextVisit = nv;
+      }
+      if (!teeth.value.length && body.procedure !== "limpieza" && body.procedure !== "ortodoncia" && body.procedure !== "otro") {
+        return fail(res, bad("TEETH_REQUIRED", "Marca al menos un diente afectado en el odontograma."));
+      }
+      const files = parseAttachments(body.attachments);
+      if (!Array.isArray(files)) return fail(res, files);
+      attachments = files;
+      data = {
+        kind: "dental_note",
+        patient: { name: p.name, cedula: formatCedula(p.cedula ?? ""), birthDate: p.birthDate, age: ageFromBirthDate(p.birthDate, now) },
+        prescriber: author.prescriber!,
+        teeth: teeth.value,
+        procedure: body.procedure,
+        procedureOther: body.procedure === "otro" ? procedureOther : null,
+        diagnosis,
+        plan,
+        nextVisit,
+      };
+      const procLabel = body.procedure === "otro" ? (procedureOther ?? "Otro") : DENTAL_PROCEDURE_LABELS[body.procedure].es;
+      title = title ?? `${procLabel}${teeth.value.length ? ` — ${dentalTeethLabel(teeth.value)}` : ""}`.slice(0, RECORD_LIMITS.title);
     } else {
       const when = parseOccurredAt(body.occurredAt, now);
       if (typeof when !== "string") return fail(res, when);
@@ -882,8 +925,17 @@ recordFilesRouter.get("/:entryId/pdf", anyAccount, (req, res, next) => {
   (async () => {
     const e = await entryForViewer(req, res);
     if (!e) return;
-    if (e.type !== "prescription" && e.type !== "lab_order") return fail(res, bad("NOT_A_PRESCRIPTION", "Solo las recetas y órdenes se descargan en PDF."));
+    if (e.type !== "prescription" && e.type !== "lab_order" && e.type !== "dental_note") return fail(res, bad("NOT_A_PRESCRIPTION", "Solo las recetas, órdenes y notas dentales se descargan en PDF."));
     if (!(await audit(req, res, "record.print", e.patientId, `record:${e.id}`))) return;
+    if (e.type === "dental_note") {
+      const pdf = await renderDentalNotePdf(e);
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `attachment; filename="nota-dental-${e.occurredAt.slice(0, 10)}-${e.id}.pdf"`);
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.end(pdf);
+      return;
+    }
     if (e.type === "lab_order") {
       const pdf = await renderLabOrderPdf(e);
       res.setHeader("Content-Type", "application/pdf");

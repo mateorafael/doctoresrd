@@ -866,3 +866,15 @@ a.role-card:focus-visible,
 .insurance-row { display: grid; gap: 0.5rem; border: 1px solid var(--border, #e5e7eb); border-radius: 8px; padding: 0.75rem; min-width: 0; }
 .insurance-row label { display: grid; gap: 0.2rem; min-width: 0; }
 .insurance-row input, .insurance-row select { max-width: 100%; }
+
+/* Nota dental: odontograma */
+.dental-fields { display: grid; gap: 0.75rem; min-width: 0; }
+.odontogram { border: 1px solid var(--border, #e5e7eb); border-radius: 8px; padding: 0.75rem; min-width: 0; }
+.odonto-scroll { overflow-x: auto; padding-bottom: 0.25rem; }
+.odonto-row { display: flex; gap: 4px; margin-bottom: 4px; width: max-content; }
+.odonto-tooth { min-width: 40px; min-height: 40px; border: 1px solid #94a3b8; border-radius: 6px; background: #fff; color: #111827; font-weight: 600; cursor: pointer; }
+.odonto-tooth.is-on { background: #0e7490; border-color: #0e7490; color: #fff; }
+.odonto-child { margin: 0.5rem 0 0.25rem; }
+.odonto-selected { list-style: none; margin: 0.5rem 0; padding: 0; display: grid; gap: 0.35rem; }
+.odonto-surface { display: inline-flex; align-items: center; gap: 2px; margin-left: 0.6rem; }
+.record-dental p { margin: 0.2rem 0; }

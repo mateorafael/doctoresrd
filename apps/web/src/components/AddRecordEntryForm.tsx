@@ -28,6 +28,7 @@ import {
 } from "../utils/emr";
 import { entryTypeLabel } from "./MedicalRecord";
 import { CodeSuggestions } from "./CodeSuggestions";
+import { DentalNoteFields, emptyDentalDraft, type DentalDraft } from "./DentalNoteFields";
 import { StatusMessage } from "./StatusMessage";
 
 const EMPTY_MED: PrescriptionMedication = {
@@ -104,6 +105,12 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
   const amendVac = amending?.data.kind === "vaccination" ? amending.data : null;
   const [doseLabel, setDoseLabel] = useState(amendVac?.doseLabel ?? "");
   const [lot, setLot] = useState(amendVac?.lot ?? "");
+  const amendDental = amending?.data.kind === "dental_note" ? amending.data : null;
+  const [dental, setDental] = useState<DentalDraft>(
+    amendDental
+      ? { teeth: amendDental.teeth.map((x) => ({ ...x, surfaces: [...x.surfaces] })), procedure: amendDental.procedure, procedureOther: amendDental.procedureOther ?? "", diagnosis: amendDental.diagnosis ?? "", plan: amendDental.plan ?? "", nextVisit: amendDental.nextVisit ?? "" }
+      : emptyDentalDraft()
+  );
   const [signer, setSigner] = useState(amending && isLab ? amending.signedByName : "");
   const [files, setFiles] = useState<File[]>([]);
   const [codes, setCodes] = useState<CodedItem[]>(() => {
@@ -115,6 +122,7 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
 
   const isRx = type === "prescription";
   const isOrder = type === "lab_order";
+  const isDental = type === "dental_note";
   /** Doctors get code suggestions under the comment of notes and procedures. */
   const canCode = !isLab && CODEABLE_ENTRY_TYPES.includes(type);
 
@@ -165,6 +173,14 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
         }
       }
       if (canCode && codes.length) req.codes = codes.map((c) => ({ system: c.system, code: c.code }));
+      if (isDental) {
+        req.teeth = dental.teeth;
+        req.procedure = dental.procedure;
+        if (dental.procedure === "otro") req.procedureOther = dental.procedureOther.trim();
+        if (dental.diagnosis.trim()) req.diagnosis = dental.diagnosis.trim();
+        if (dental.plan.trim()) req.plan = dental.plan.trim();
+        if (dental.nextVisit) req.nextVisit = dental.nextVisit;
+      }
       if (type === "vaccination") {
         if (doseLabel.trim()) req.doseLabel = doseLabel.trim();
         if (lot.trim()) req.lot = lot.trim();
@@ -208,7 +224,7 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
         <div className="record-form__row">
           <label>
             {t("entryTitle")}
-            <input required maxLength={RECORD_LIMITS.title} value={title} onChange={(e) => setTitle(e.target.value)} />
+            <input required={!isDental} maxLength={RECORD_LIMITS.title} value={title} onChange={(e) => setTitle(e.target.value)} />
           </label>
           <label className="record-form__date">
             {t("entryOccurredAt")}
@@ -315,6 +331,8 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
         </>
       )}
 
+      {isDental && <DentalNoteFields value={dental} onChange={setDental} today={start.date} />}
+
       {type === "vaccination" && (
         <div className="record-form__row">
           <label>
@@ -338,7 +356,7 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
           onChange={(e) => setBody(e.target.value)}
         />
       </label>
-      {canCode && <CodeSuggestions token={token} text={body} confirmed={codes} onChange={setCodes} />}
+      {canCode && <CodeSuggestions token={token} text={isDental ? `${dental.diagnosis}. ${body}` : body} confirmed={codes} onChange={setCodes} />}
 
       {!isRx && !isOrder && (
         <label>

@@ -14,7 +14,8 @@ import { emrApi, saveBlob } from "../api/emr";
 import { useI18n } from "../i18n/context";
 import { StatusMessage } from "./StatusMessage";
 import type { Lang } from "../i18n/dict";
-import { formatDateTime } from "../utils/formatTime";
+import { formatDate, formatDateTime } from "../utils/formatTime";
+import { DENTAL_PROCEDURE_LABELS, dentalTeethLabel } from "../utils/dental";
 import { LAB_ORDER_URGENCY_LABELS, RECORD_ENTRY_TYPES, isDispensable, isProcessable, isVoidedPrescription, signedByLine, type RecordEntry, type RecordEntryType } from "../utils/emr";
 
 export function entryTypeLabel(type: RecordEntryType, lang: Lang): string {
@@ -195,9 +196,9 @@ export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOp
                   )}
                   <p className="record-signed">✔ {t("signedBy").replace("{who}", signedByLine(e))}</p>
                   <div className="record-actions">
-                    {(e.type === "prescription" || e.type === "lab_order") && (
+                    {(e.type === "prescription" || e.type === "lab_order" || e.type === "dental_note") && (
                       <button type="button" className="btn btn-primary btn-small" onClick={() => void download("pdf", e)}>
-                        {e.type === "lab_order" ? t("loDownloadPdf") : t("downloadPdf")}
+                        {e.type === "lab_order" ? t("loDownloadPdf") : e.type === "dental_note" ? t("dentalDownloadPdf") : t("downloadPdf")}
                       </button>
                     )}
                     {canFulfill && (isDispensable(e) || isProcessable(e)) && confirming !== e.id && (
@@ -299,6 +300,33 @@ function EntryDetails({ entry: e }: { entry: RecordEntry }) {
               </li>
             ))}
           </ol>
+        </div>
+      )}
+      {d.kind === "dental_note" && (
+        <div className="record-dental" data-testid="dental-note-details">
+          <p>
+            <strong>{t("dentalProcedure")}:</strong> {d.procedure === "otro" ? d.procedureOther : DENTAL_PROCEDURE_LABELS[d.procedure][lang]}
+          </p>
+          {d.teeth.length > 0 && (
+            <p>
+              <strong>{t("dentalTeethFdi")}:</strong> <span data-testid="dental-teeth">{dentalTeethLabel(d.teeth)}</span>
+            </p>
+          )}
+          {d.diagnosis && (
+            <p>
+              <strong>{t("dentalDiagnosis")}:</strong> {d.diagnosis}
+            </p>
+          )}
+          {d.plan && (
+            <p>
+              <strong>{t("dentalPlan")}:</strong> {d.plan}
+            </p>
+          )}
+          {d.nextVisit && (
+            <p>
+              <strong>{t("dentalNextVisit")}:</strong> {formatDate(d.nextVisit, lang)}
+            </p>
+          )}
         </div>
       )}
       {d.kind === "vaccination" && (d.doseLabel || d.lot) && (

@@ -117,6 +117,12 @@ export type NewRecordEntryBody = {
   fasting?: boolean;
   /** Notes / procedures: codes the doctor confirmed under the comment (CIE-10 / LOINC / DSM-5). */
   codes?: Array<{ system: CodeSystem; code: string }>;
+  /** Nota dental. */
+  teeth?: Array<{ tooth: string; surfaces: string[] }>;
+  procedure?: string;
+  procedureOther?: string;
+  plan?: string;
+  nextVisit?: string;
   /** Vaccination. */
   doseLabel?: string;
   lot?: string;
