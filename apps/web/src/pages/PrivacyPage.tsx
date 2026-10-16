@@ -31,7 +31,7 @@ import {
  * Payments: never name the processor here; always "procesador de pagos".
  */
 
-export const PRIVACY_EFFECTIVE_DATE = "9 de octubre de 2026";
+export const PRIVACY_EFFECTIVE_DATE = "16 de octubre de 2026";
 export const PRIVACY_CONTACT_EMAIL = "privacidad@doctoresrd.com";
 
 const CONTROLLER_LEGAL_NAME = LEGAL_OPERATOR_NAME;
@@ -200,6 +200,32 @@ export function PrivacyPage() {
             en las recetas y órdenes de laboratorio que se emiten cuando hay un seguro principal.
           </li>
           <li>
+            <strong>Dependientes (menores de 18 años) y tutores</strong>: una madre, padre o tutor con
+            cuenta de paciente, o un médico verificado, puede crear el perfil de un menor a su cargo
+            con su nombre, fecha de nacimiento, cédula (si la tiene), foto y seguro médico. El menor no
+            tiene cuenta propia: su perfil y su historial los ve y administra su tutor, y quedan
+            registrados quién es el tutor y los cambios que hace. Al cumplir 18 años el perfil se pasa a
+            una cuenta común (con cédula y correo propios) y el vínculo con el tutor se elimina; el
+            historial se conserva.
+          </li>
+          <li>
+            <strong>Órdenes de laboratorio</strong>: las órdenes que firma un médico (estudios solicitados,
+            motivo o diagnóstico, urgencia, ayuno, y una copia fija de los datos del paciente y del
+            médico para el PDF), y quién las marcó como procesadas y cuándo.
+          </li>
+          <li>
+            <strong>Notas dentales</strong>: dientes y superficies marcados en el odontograma
+            (numeración FDI), procedimiento, diagnóstico, notas, plan, próxima cita y archivos
+            adjuntos (por ejemplo, radiografías), firmadas por el médico.
+          </li>
+          <li>
+            <strong>Códigos clínicos sugeridos</strong>: al escribir un comentario, el médico puede ver
+            sugerencias de códigos CIE-10, LOINC y DSM-5 obtenidas con una búsqueda por palabras clave
+            dentro de DoctoresRD, <strong>sin inteligencia artificial</strong> y sin enviar el texto a
+            terceros. La lista de CIE-10 es la CIE-10-ES (Ministerio de Sanidad de España, modificación clínica; origen de los datos: Ministerio de Sanidad), la de LOINC es un subconjunto de LOINC® (Regenstrief Institute) y la de DSM-5 reutiliza los códigos del capítulo F de la CIE-10. Ninguna sugerencia se agrega sola: el médico confirma cada código y solo los
+            confirmados se guardan en la entrada (y quedan en el registro de accesos).
+          </li>
+          <li>
             <strong>Recetas despachadas</strong>: qué farmacia marcó una receta como despachada y
             cuándo, y si una receta despachada fue corregida después por el médico.
           </li>
@@ -321,8 +347,9 @@ export function PrivacyPage() {
             <strong>Médicos</strong> verificados y con plan activo: el expediente completo de un
             paciente solo después de buscarlo con su cédula (conocer la cédula equivale al permiso
             del paciente para mostrarlo). Solo los médicos agregan entradas de consulta,
-            procedimientos, recetas y vacunas, cambian el tipo de sangre y agregan o quitan
-            etiquetas.
+            procedimientos médicos y dentales, notas dentales, recetas, órdenes de laboratorio y vacunas,
+            cambian el tipo de sangre, agregan o editan el seguro médico y agregan o quitan etiquetas.
+            Los médicos ven los datos de sus pacientes dependientes como los de cualquier paciente.
           </li>
           <li>
             <strong>Farmacias</strong> verificadas y con plan activo, tras buscar al paciente por su
@@ -333,12 +360,19 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong>Laboratorios</strong> verificados y con plan activo, tras buscar al paciente por
-            su cédula: ven el historial y solo pueden agregar resultados de laboratorio.
+            su cédula: ven los datos básicos del paciente (incluido el seguro médico, en solo lectura),
+            las órdenes de laboratorio de los médicos y los resultados de laboratorio; solo pueden agregar resultados de laboratorio y
+            marcar una orden como procesada (una sola vez). No ven notas, notas
+            dentales, procedimientos, recetas ni vacunas.
           </li>
           <li>
             <strong>Administrador de DoctoresRD</strong>: datos de cuentas y verificaciones,
             reservas, reseñas y reportes, y el registro de accesos (sección 5), para operar y
-            auditar el servicio. No usa la búsqueda de pacientes ni el expediente médico.
+            auditar el servicio. En «Usuarios» ve el listado y el detalle de pacientes, dependientes,
+            médicos, farmacias y laboratorios (contacto, cédula, estado de la cuenta, seguro médico con
+            el número de póliza parcialmente oculto), puede corregir datos de contacto y enviar
+            enlaces para restablecer contraseñas; cada consulta y cada cambio queda en el registro de
+            accesos. No usa la búsqueda de pacientes ni el expediente médico.
           </li>
           <li>
             El acceso de médicos, farmacias y laboratorios se comprueba en cada consulta: si su
@@ -357,8 +391,8 @@ export function PrivacyPage() {
         <p>
           Cada búsqueda de paciente por cédula (encuentre o no a alguien), cada vez que se abre un
           expediente, se agrega una entrada, se descarga una receta o un adjunto, se marca una receta
-          como despachada, se cambia el tipo de sangre o una etiqueta, se crea un perfil de
-          paciente, se genera un código o se reclama o recupera una cuenta, y cada decisión de
+          como despachada, se cambia el tipo de sangre, una etiqueta o el seguro médico, se marca una orden de
+          laboratorio como procesada, se crea o migra un perfil de paciente o de dependiente, se genera un código o se reclama o recupera una cuenta, y cada consulta o cambio del administrador en «Usuarios», cada decisión de
           verificación del administrador, cada envío de un enlace para restablecer la contraseña y
           cada consulta del propio registro por la administración, queda en un <strong>registro de accesos</strong> con quién
           lo hizo, qué hizo, cuándo, un hash de su IP y su navegador. Si el registro no se puede
@@ -663,8 +697,13 @@ export function PrivacyPage() {
       <section className="card privacy-section">
         <h2>15. Menores de edad</h2>
         <p>
-          Las cuentas de DoctoresRD son para mayores de 18 años. La cita de un menor debe
-          reservarla su madre, padre o tutor, con sus propios datos de contacto. Si crees que un menor nos dio datos sin autorización, escríbenos.
+          Las cuentas de DoctoresRD son para mayores de 18 años. Los menores de 18 años solo
+          existen en la plataforma como <strong>dependientes</strong> de su madre, padre o tutor
+          (o de un médico que los atiende), quien da su consentimiento, ve y administra su perfil y
+          su historial, y declara tener la autoridad para hacerlo. Los datos de un menor tienen la
+          misma protección que los de un adulto. La cita de un menor debe reservarla su madre, padre
+          o tutor, con sus propios datos de contacto. Si crees que un menor nos dio datos sin
+          autorización, escríbenos.
         </p>
       </section>
 

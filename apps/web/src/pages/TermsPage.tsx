@@ -19,7 +19,7 @@ import { PRIVACY_CONTACT_EMAIL } from "./PrivacyPage";
  *   to re-accept (TermsGate) and the API rejects sign-ups with an old version.
  */
 
-export const TERMS_EFFECTIVE_DATE = "9 de octubre de 2026";
+export const TERMS_EFFECTIVE_DATE = "16 de octubre de 2026";
 
 function Mail() {
   return <a href={`mailto:${PRIVACY_CONTACT_EMAIL}`}>{PRIVACY_CONTACT_EMAIL}</a>;
@@ -100,6 +100,17 @@ export function TermsPage() {
             el funcionamiento del servicio.
           </li>
           <li>
+            <strong>WhatsApp del médico</strong>: es opcional. El médico decide si su número se muestra en
+            su perfil público; si no lo marca, es privado (lo ven solo el médico y la administración).
+            Quien lo ve puede escribirle, pero DoctoresRD no participa en esa conversación ni es
+            responsable de ella; no uses el número para fines distintos a consultar al médico.
+          </li>
+          <li>
+            La administración de DoctoresRD puede ver y corregir datos de contacto de las cuentas,
+            enviar enlaces para restablecer contraseñas y verificar, rechazar o suspender cuentas; esas
+            acciones quedan en un registro de auditoría que no se puede modificar.
+          </li>
+          <li>
             Podemos suspender o cerrar una cuenta que incumpla estos Términos o la ley, o cuando sea
             necesario para proteger a los pacientes o al servicio, sin perjuicio de conservar el
             historial médico como exige la ley.
@@ -157,8 +168,34 @@ export function TermsPage() {
             realmente despacharon. Una receta corregida por el médico anula la anterior.
           </li>
           <li>
-            Los <strong>laboratorios</strong> solo registran resultados de laboratorio de pacientes
-            que atendieron.
+            Los <strong>laboratorios</strong> ven las órdenes de laboratorio que los médicos emiten,
+            las marcan como procesadas solo cuando realmente las procesaron (una sola vez) y solo
+            registran resultados de pacientes que atendieron.
+          </li>
+          <li>
+            Las <strong>órdenes de laboratorio</strong> y las <strong>notas dentales</strong> las firman
+            médicos verificados y tienen las mismas reglas de responsabilidad, registro y corrección
+            que el resto del expediente. Las farmacias y los laboratorios no ven las notas dentales.
+          </li>
+          <li>
+            El <strong>seguro médico</strong> (aseguradora, plan, número de afiliado o póliza) es un dato
+            opcional que el paciente, o un médico verificado al atenderlo, puede registrar; debe ser
+            exacto. DoctoresRD no verifica coberturas ni autoriza servicios con las aseguradoras.
+          </li>
+          <li>
+            Las <strong>sugerencias de códigos</strong> (CIE-10, LOINC, DSM-5) son una ayuda por palabras
+            clave, sin inteligencia artificial: el médico decide y confirma cada código y es el único
+            responsable del diagnóstico y de la codificación. El listado de CIE-10 que usamos es la
+            CIE-10-ES (Ministerio de Sanidad de España, modificación clínica) y puede diferir de la
+            edición de la OPS que usa el Ministerio de Salud Pública de la República Dominicana;
+            verifícalo antes de usarlo en documentos oficiales.
+          </li>
+          <li>
+            <strong>Dependientes (menores de 18 años)</strong>: solo la madre, padre o tutor con cuenta de
+            paciente, o un médico verificado, puede crear y administrar el perfil de un menor, y declara
+            que tiene autoridad para hacerlo y el consentimiento correspondiente. El tutor es
+            responsable de la veracidad de los datos y del uso del perfil hasta que el menor cumpla
+            18 años y pase a una cuenta propia.
           </li>
           <li>
             Un médico solo puede crear el perfil de un paciente que no tiene cuenta con datos que el
@@ -176,7 +213,9 @@ export function TermsPage() {
             citas» (si reservaste con tu sesión de paciente iniciada) o avisa al consultorio.
           </li>
           <li>
-            Las reseñas deben reflejar una experiencia real con el médico. Pueden ser revisadas por
+            Para dejar una reseña debes iniciar sesión con tu cuenta de paciente; se publica con tu
+            nombre de pila y la inicial de tu apellido (por ejemplo, «María P.»). Las reseñas deben
+            reflejar una experiencia real con el médico. Pueden ser revisadas por
             el médico y moderadas por DoctoresRD, que puede no publicar o retirar las que incumplan
             estos Términos.
           </li>

@@ -108,3 +108,46 @@ describe("re-accept when the version changes", () => {
     assert.equal((await call("/auth/terms", { token: admin })).status, 403);
   });
 });
+
+describe("version bump: every role is asked to re-accept, nobody is locked out of logging in", () => {
+  const accounts: Array<[string, string, string]> = [
+    ["patient", "/auth/patient/login", "paciente@example.com"],
+    ["pharmacy", "/auth/pharmacy/login", "farmacia@example.com"],
+    ["laboratory", "/auth/laboratory/login", "laboratorio@example.com"],
+  ];
+  const staleAll = () => {
+    for (const p of [findPatientByEmail("paciente@example.com")]) if (p) p.termsVersion = "2026-10-09";
+    for (const f of facilities) f.termsVersion = "2026-10-09";
+    for (const e of ["luis@example.com", "maria@example.com"]) {
+      const c = findDoctorCredByEmail(e);
+      if (c) c.termsVersion = "2026-10-09";
+    }
+  };
+  it("the current version is not the previous one", () => {
+    assert.notEqual(LEGAL_VERSION, "2026-10-09");
+  });
+  for (const [role, path, email] of accounts) {
+    it(`${role}: login still works with an old version; /auth/terms says accepted:false; accepting clears it`, async () => {
+      staleAll();
+      const r = await call(path, { json: { email, password: "password123" } });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      let t = await call("/auth/terms", { token: r.body.token });
+      assert.equal(t.body.accepted, false);
+      assert.equal(t.body.version, LEGAL_VERSION);
+      const a = await call("/auth/terms/accept", { token: r.body.token, json: { acceptTerms: true, termsVersion: LEGAL_VERSION } });
+      assert.equal(a.status, 200);
+      t = await call("/auth/terms", { token: r.body.token });
+      assert.equal(t.body.accepted, true);
+    });
+  }
+  it("doctor: login works with an old version; gate status false then true", async () => {
+    staleAll();
+    const cred = findDoctorCredByEmail("luis@example.com");
+    if (!cred) return; // demo doctors only exist in seeded mode
+    const r = await call("/auth/doctor/login", { json: { email: "luis@example.com", password: "password123" } });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal((await call("/auth/terms", { token: r.body.token })).body.accepted, false);
+    assert.equal((await call("/auth/terms/accept", { token: r.body.token, json: { acceptTerms: true, termsVersion: LEGAL_VERSION } })).status, 200);
+    assert.equal((await call("/auth/terms", { token: r.body.token })).body.accepted, true);
+  });
+});

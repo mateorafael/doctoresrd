@@ -14,7 +14,8 @@ import { useI18n } from "../i18n/context";
 import { StatusMessage } from "./StatusMessage";
 import { TermsCheckbox } from "./TermsCheckbox";
 
-const EXEMPT_PATHS = ["/terminos", "/privacidad"];
+/** Legal pages (to read what is being accepted) and /login (so signing in as someone else is never blocked). */
+const EXEMPT_PATHS = ["/terminos", "/privacidad", "/login"];
 
 export function TermsGateView({
   onAccept,
