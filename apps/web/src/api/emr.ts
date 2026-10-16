@@ -63,7 +63,10 @@ export type AdminUserDetail = AdminUserRow & {
   city: string | null;
   licenseNumber: string | null;
   specialty: string | null;
-  editable: Array<"cedula" | "birthDate" | "phone" | "email">;
+  /** Doctors: WhatsApp digits with country code, and whether the public profile shows it. */
+  whatsapp: string | null;
+  whatsappPublic: boolean;
+  editable: Array<"cedula" | "birthDate" | "phone" | "email" | "whatsapp" | "whatsappPublic">;
 };
 export type AdminUsersQuery = {
   type?: AdminUserType | "";
@@ -77,7 +80,7 @@ export type AdminUsersQuery = {
   pageSize?: number;
 };
 export type AdminUsersPage = { items: AdminUserRow[]; total: number; page: number; pageSize: number; pages: number };
-export type AdminUserEdit = Partial<{ cedula: string; birthDate: string; phone: string; email: string }>;
+export type AdminUserEdit = Partial<{ cedula: string; birthDate: string; phone: string; email: string; whatsapp: string; whatsappPublic: boolean }>;
 
 /** Query string for GET /admin/users (empty filters are left out). */
 export function adminUsersQueryString(q: AdminUsersQuery): string {

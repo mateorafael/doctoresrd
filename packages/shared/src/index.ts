@@ -117,6 +117,10 @@ export function toPublicDoctor<T extends Partial<DoctorSummary>>(
 ): Omit<T, PrivateDoctorField> {
   const out: Record<string, unknown> = { ...d };
   for (const k of PRIVATE_DOCTOR_FIELDS) delete out[k];
+  // WhatsApp is public ONLY when the doctor ticked "mostrar públicamente"; the flag itself stays private.
+  const { whatsappNumber, whatsappPublic } = out as { whatsappNumber?: unknown; whatsappPublic?: unknown };
+  delete out.whatsappPublic;
+  if (!(whatsappPublic === true && typeof whatsappNumber === "string" && whatsappNumber)) delete out.whatsappNumber;
   if ("verificationStatus" in out) {
     out.verificationStatus = out.verificationStatus === "verified" ? "verified" : "none";
     if (out.verificationStatus !== "verified") out.licenseVerifiedUntil = null;
@@ -181,6 +185,10 @@ export type DoctorProfile = DoctorSummary & {
   /** Admin "oculto": hidden from the public (search, profile, booking); can still log in. */
   hidden?: boolean;
   bio?: string;
+  /** WhatsApp, digits with country code ("18095551234"). Private unless whatsappPublic. */
+  whatsappNumber?: string;
+  /** The doctor chose to show the WhatsApp button on the public profile. */
+  whatsappPublic?: boolean;
   /** Formación: ordered entries (institution + title + optional years). */
   education: EducationEntry[];
   languages: string[];
@@ -624,3 +632,14 @@ export {
   LEGAL_OPERATOR_RNC_NOTE,
   needsTermsAcceptance,
 } from "./legal";
+
+export {
+  DR_AREA_CODES,
+  WHATSAPP_MAX_INPUT_LENGTH,
+  formatWhatsappDisplay,
+  normalizeWhatsapp,
+  whatsappLink,
+  whatsappMessage,
+  type NormalizeWhatsappResult,
+  type WhatsappErrorCode,
+} from "./whatsapp";
