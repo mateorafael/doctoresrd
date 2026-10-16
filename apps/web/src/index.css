@@ -1,25 +1,25 @@
 :root {
   /* Neo-brutalist + retro tokens (redesign). Names kept so every existing rule inherits them. */
-  --paper: #f4ecd8;
-  --paper-2: #ebe1c6;
-  --ink: #111111;
-  --teal: #00c2cb;
-  --magenta: #ff3d9a;
-  --yellow: #ffd23f;
-  --coral: #ff6b4a;
+  --paper: #eee5d0;
+  --paper-2: #e2d6bb;
+  --ink: #181512;
+  --teal: #7fb0aa;
+  --magenta: #c98f8b;
+  --yellow: #dcc078;
+  --coral: #c98062;
   --bg: var(--paper);
   --surface: #ffffff;
-  --text: #111111;
-  --muted: #4a443a; /* 8.6:1 on paper */
-  --border: #111111;
-  --primary: #00c2cb;
-  --primary-hover: #00a3ab;
-  --primary-soft: #d6f6f7;
+  --text: #181512;
+  --muted: #4a4339; /* >= 7:1 on paper */
+  --border: #181512;
+  --primary: #7fb0aa;
+  --primary-hover: #68998f;
+  --primary-soft: #dbe6e0;
   /* Link / accent TEXT: dark teal, >= 4.5:1 on white, paper and --primary-soft. */
-  --primary-text: #00565c;
-  --accent: #ff6b4a;
-  --danger: #b0121b;
-  --success: #0b6b3a;
+  --primary-text: #2c5853;
+  --accent: #c98062;
+  --danger: #9c2f26;
+  --success: #3d6b45;
   --radius: 10px;
   --stroke: 3px;
   --shadow: 5px 5px 0 var(--ink);
@@ -28,7 +28,7 @@
   --font: "Space Grotesk Variable", "Space Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   --font-display: "Fraunces Variable", "Fraunces", Georgia, "Times New Roman", serif;
   --font-mono: "Space Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --focus: #ff3d9a;
+  --focus: #b5573b;
 }
 
 * {

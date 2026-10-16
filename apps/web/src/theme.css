@@ -128,7 +128,7 @@ input[type="checkbox"], input[type="radio"] {
 }
 input[type="checkbox"] { border-radius: 4px; }
 input[aria-invalid="true"], input.is-invalid, .has-error input { border-color: var(--danger); box-shadow: 3px 3px 0 var(--danger); }
-input:disabled, select:disabled, textarea:disabled { background: repeating-linear-gradient(45deg, #efe8d3, #efe8d3 6px, #e4dcc0 6px, #e4dcc0 12px); color: #4a443a; cursor: not-allowed; }
+input:disabled, select:disabled, textarea:disabled { background: repeating-linear-gradient(45deg, #e7dec6, #e7dec6 6px, #d9cfb0 6px, #d9cfb0 12px); color: #4a443a; cursor: not-allowed; }
 .field-hint, .url-field__hint { color: var(--muted); }
 .url-input { border: 3px solid var(--ink); border-radius: 6px; background: #fff; }
 .url-input:focus-within { box-shadow: 4px 4px 0 var(--magenta); border-color: var(--ink); }
@@ -153,11 +153,11 @@ summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; al
 .btn-secondary { background: #fff; color: var(--ink); border-color: var(--ink); }
 .btn-secondary:hover:not(:disabled) { background: var(--yellow); }
 .btn-danger { background: #fff; color: var(--danger); border-color: var(--danger); box-shadow: 3px 3px 0 var(--danger); }
-.btn-danger:hover:not(:disabled) { background: #ffe1e6; box-shadow: 5px 5px 0 var(--danger); }
+.btn-danger:hover:not(:disabled) { background: #eed3cd; box-shadow: 5px 5px 0 var(--danger); }
 .btn-danger-solid { background: var(--magenta); color: var(--ink); border-color: var(--ink); }
 .btn-danger-solid:hover:not(:disabled) { background: var(--magenta); filter: brightness(0.95); }
 .btn:disabled, button:disabled { opacity: 1; cursor: not-allowed; }
-.btn:disabled { background: repeating-linear-gradient(45deg, #ece4cc, #ece4cc 6px, #ddd3b4 6px, #ddd3b4 12px); color: #4a443a; border-color: #6b6354; box-shadow: none; }
+.btn:disabled { background: repeating-linear-gradient(45deg, #e3dac0, #e3dac0 6px, #d3c8a6 6px, #d3c8a6 12px); color: #4a443a; border-color: #6b6354; box-shadow: none; }
 .btn-small { min-height: 44px; padding: 0.3rem 0.8rem; font-size: 0.8rem; }
 .link-button { color: var(--primary-text); font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; min-height: 44px; }
 .link-button:hover { background: var(--yellow); color: var(--ink); }
@@ -170,15 +170,15 @@ summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; al
 .badge-boost { background: var(--yellow); color: var(--ink); border: 2px solid var(--ink); }
 .badge-urgent { background: var(--coral); }
 .badge-warn { background: var(--yellow); }
-.badge-inactive, .badge-cancelled { background: #ddd3b4; }
+.badge-inactive, .badge-cancelled { background: #d3c8a6; }
 .badge-booking { background: var(--teal); }
 .emr-chip, .li-chip-list li, .seo-chips li, .seo-chips--plain li, .lang-chip, .code-chip, .patient-tag, .patient-tag__remove {
   border: 2px solid var(--ink); border-radius: 999px; color: var(--ink); background: #fff; font-weight: 600;
 }
 .li-chip-list li, .seo-chips li { background: var(--paper); }
-.patient-tag--allergy, .emr-chip--allergy { background: #ffc9d9; }
-.patient-tag--medication { background: #c9f3f5; }
-.patient-tag--condition { background: #ffe9a3; }
+.patient-tag--allergy, .emr-chip--allergy { background: #e4c4bd; }
+.patient-tag--medication { background: #cddbd6; }
+.patient-tag--condition { background: #e6d6a6; }
 .patient-tag--none { background: #fff; }
 .emr-chip--blood { background: var(--coral); }
 
@@ -191,15 +191,15 @@ summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; al
 .status { border: var(--stroke) solid var(--ink); border-radius: var(--radius); box-shadow: var(--shadow-sm); font-weight: 500; }
 .status-loading { background: var(--paper-2); color: var(--ink); }
 .status-empty { background: #fff; border: 3px dashed var(--ink); color: var(--ink); box-shadow: none; }
-.status-error { background: #ffc9d9; border-color: var(--ink); color: var(--ink); border-left-width: 12px; border-left-color: var(--danger); }
-.status-success { background: #b8f0d2; border-color: var(--ink); color: var(--ink); border-left-width: 12px; border-left-color: var(--success); }
-.success-card { background: #b8f0d2; }
+.status-error { background: #e4c4bd; border-color: var(--ink); color: var(--ink); border-left-width: 12px; border-left-color: var(--danger); }
+.status-success { background: #cbd9bf; border-color: var(--ink); color: var(--ink); border-left-width: 12px; border-left-color: var(--success); }
+.success-card { background: #cbd9bf; }
 .text-danger { color: var(--danger); }
 .plan-inactive-banner, .billing-state-review, .billing-renew-notice, .claim-notice, .unclaimed-note, .seo-disclaimer, .exequatur-disclaimer, .privacy-consent-note, .facility-alert, .record-note, .code-note {
   border: 3px solid var(--ink); border-radius: var(--radius); background: var(--yellow); color: var(--ink);
 }
-.record-note--warn, .record-note--voided { background: #ffc9d9; }
-.record-note--dispensed { background: #b8f0d2; }
+.record-note--warn, .record-note--voided { background: #e4c4bd; }
+.record-note--dispensed { background: #cbd9bf; }
 
 /* ---------- Tables ---------- */
 .data-table, .admin-table, .access-log-table { border-collapse: separate; border-spacing: 0; border: var(--stroke) solid var(--ink); border-radius: var(--radius); background: #fff; overflow: hidden; }
@@ -208,9 +208,9 @@ summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; al
   background: var(--ink); color: var(--paper); font-family: var(--font-mono); text-transform: uppercase; font-size: 0.78rem; letter-spacing: 0.04em; border-bottom: 3px solid var(--ink);
 }
 .data-table td, .admin-table td, .access-log-table td { border-bottom: 2px solid var(--ink); }
-.data-table tr:nth-child(even) td, .admin-table tr:nth-child(even) td { background: #faf5e6; }
-.admin-row-pending td { background: #fff3c4 !important; }
-.admin-row-urgent td { background: #ffd5c9 !important; }
+.data-table tr:nth-child(even) td, .admin-table tr:nth-child(even) td { background: #f3ecda; }
+.admin-row-pending td { background: #eadfb8 !important; }
+.admin-row-urgent td { background: #e4c1ae !important; }
 .bookings-table .booking-group-row th { background: var(--yellow); color: var(--ink); }
 
 /* ---------- Tabs ---------- */
@@ -242,10 +242,10 @@ summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; al
 /* ---------- Login / role cards ---------- */
 .role-card { border: var(--stroke) solid var(--ink); border-radius: 14px; box-shadow: var(--shadow); background: #fff; transition: transform 0.08s, box-shadow 0.08s; min-height: 44px; }
 .role-card:hover, .role-card:focus-visible { border-color: var(--ink); transform: translate(-3px, -3px); box-shadow: 8px 8px 0 var(--ink); text-decoration: none; }
-.role-card--patient { background: #c9f3f5; }
-.role-card--doctor { background: #ffe9a3; }
-.role-card--pharmacy { background: #ffc9d9; }
-.role-card--lab, .role-card--laboratory { background: #ffd5c2; }
+.role-card--patient { background: #cddbd6; }
+.role-card--doctor { background: #e6d6a6; }
+.role-card--pharmacy { background: #e4c4bd; }
+.role-card--lab, .role-card--laboratory { background: #e6c9b2; }
 .role-card strong { font-family: var(--font-display); font-weight: 900; font-size: 1.4rem; }
 .role-card .muted { color: var(--ink); }
 .role-card__icon { font-size: 2.4rem; background: #fff; border: 3px solid var(--ink); border-radius: 50%; width: 4rem; height: 4rem; display: grid; place-items: center; box-shadow: var(--shadow-sm); }
@@ -291,14 +291,14 @@ summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; al
 .plan-option { border: 3px solid var(--ink); border-radius: 10px; background: #fff; box-shadow: var(--shadow-sm); }
 .plan-option.is-selected { background: var(--yellow); box-shadow: 5px 5px 0 var(--ink); }
 .billing-state, .billing-states > * { border: 3px solid var(--ink); border-radius: 10px; }
-.billing-state-on { background: #b8f0d2; }
+.billing-state-on { background: #cbd9bf; }
 .block-panel, .cancel-booking-panel, .location-edit-item, .edu-row, .block-list-item, .record-item, .record-med, .admin-facility, .admin-report, .health-card, .event-row, .insurance-row, .patient-booking, .recovery-slip, .code-suggest__box {
   border: 3px solid var(--ink); border-radius: 10px; background: #fff;
 }
 .recovery-slip__code { font-family: var(--font-mono); background: var(--yellow); border: 2px dashed var(--ink); }
 .edu-icon-btn { min-height: 44px; min-width: 44px; border: 2px solid var(--ink); border-radius: 8px; background: #fff; box-shadow: 2px 2px 0 var(--ink); }
 .edu-icon-btn:hover:not(:disabled) { background: var(--yellow); }
-.edu-icon-btn--remove:hover:not(:disabled) { background: #ffc9d9; }
+.edu-icon-btn--remove:hover:not(:disabled) { background: #e4c4bd; }
 
 /* ---------- Records (EMR) ---------- */
 .record-item__head { min-height: 44px; }
@@ -324,10 +324,10 @@ summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; al
 .seo-link-grid li, .seo-specialty-list li, .seo-faq__item, .seo-doctor-card, .seo-steps li {
   border: 3px solid var(--ink); border-radius: 10px; background: #fff; box-shadow: var(--shadow-sm);
 }
-.seo-link-grid li:nth-child(4n+1) { background: #c9f3f5; }
-.seo-link-grid li:nth-child(4n+2) { background: #ffe9a3; }
-.seo-link-grid li:nth-child(4n+3) { background: #ffc9d9; }
-.seo-link-grid li:nth-child(4n+4) { background: #ffd5c2; }
+.seo-link-grid li:nth-child(4n+1) { background: #cddbd6; }
+.seo-link-grid li:nth-child(4n+2) { background: #e6d6a6; }
+.seo-link-grid li:nth-child(4n+3) { background: #e4c4bd; }
+.seo-link-grid li:nth-child(4n+4) { background: #e6c9b2; }
 .seo-link-grid a, .seo-specialty-list a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; color: var(--ink); }
 .seo-faq__item summary { font-family: var(--font-display); }
 .seo-cta { background: var(--teal); border: var(--stroke) solid var(--ink); border-radius: 12px; box-shadow: var(--shadow); }
@@ -340,8 +340,8 @@ summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; al
 
 /* ---------- Misc ---------- */
 .error-fallback__card { border: var(--stroke) solid var(--ink); border-radius: 14px; box-shadow: var(--shadow-lg); background: #fff; }
-.whatsapp-cta { border: 3px solid var(--ink); border-radius: 8px; box-shadow: var(--shadow-sm); color: var(--ink); background: #b8f0d2; font-family: var(--font-mono); font-weight: 700; min-height: 44px; }
-.whatsapp-cta:hover { background: #8fe5b5; text-decoration: none; }
+.whatsapp-cta { border: 3px solid var(--ink); border-radius: 8px; box-shadow: var(--shadow-sm); color: var(--ink); background: #cbd9bf; font-family: var(--font-mono); font-weight: 700; min-height: 44px; }
+.whatsapp-cta:hover { background: #b4c9a6; text-decoration: none; }
 hr { border: 0; border-top: 3px solid var(--ink); }
 .leaflet-container { font-family: var(--font); }
 #boot-loading { font-family: var(--font-mono); }
@@ -373,9 +373,9 @@ hr { border: 0; border-top: 3px solid var(--ink); }
 .schedule-cell { border-radius: 4px; border-width: 2px; box-shadow: none; }
 .schedule-cell--off { background: #dedcd5; background-image: none; } /* gray = unavailable (copy says "celdas grises") */
 .schedule-cell--off:hover:not(:disabled) { background: var(--yellow); }
-.schedule-cell--open { background: #ff9f2e; } /* orange = open (copy says "horario abierto (naranja)") */
+.schedule-cell--open { background: #d49a4e; } /* orange = open (copy says "horario abierto (naranja)") */
 .schedule-cell--open:hover:not(:disabled) { background: var(--yellow); }
-.schedule-cell--booked { background: #8da2c0; }
+.schedule-cell--booked { background: #93a1b0; }
 .schedule-cell--blocked { background: var(--magenta); background-image: repeating-linear-gradient(45deg, rgba(17,17,17,.25) 0 3px, transparent 3px 8px); }
 .schedule-cell--selected { outline: 3px solid var(--ink); outline-offset: -3px; background: var(--yellow); }
 .schedule-grid td, .schedule-grid th { border-color: var(--ink); }
@@ -388,7 +388,7 @@ hr { border: 0; border-top: 3px solid var(--ink); }
 
 /* Free-plan / state banners in the doctor area */
 .billing-free .billing-state-on, .billing-state-on {
-  background: #b8f0d2; border: 3px solid var(--ink); border-left-width: 12px; border-left-color: var(--success); border-radius: 8px; padding: 0.55rem 0.8rem; color: var(--ink); font-weight: 600;
+  background: #cbd9bf; border: 3px solid var(--ink); border-left-width: 12px; border-left-color: var(--success); border-radius: 8px; padding: 0.55rem 0.8rem; color: var(--ink); font-weight: 600;
 }
 .location-manual-coords summary { color: var(--primary-text); font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; }
 
@@ -397,11 +397,11 @@ hr { border: 0; border-top: 3px solid var(--ink); }
   border: 3px solid var(--ink); border-radius: 10px;
 }
 .review-moderation-item, .admin-report { background: #fff; padding: 0.8rem 1rem; }
-.admin-urgent { background: #ffe0d3; box-shadow: var(--shadow); }
+.admin-urgent { background: #e8d0c0; box-shadow: var(--shadow); }
 .admin-filter, .admin-audit-filters, .event-filters { border: 3px solid var(--ink); border-radius: 10px; background: #fff; }
 .facility-verification--pending { background: var(--yellow); border: 3px solid var(--ink); border-left-width: 12px; }
-.facility-verification--rejected { background: #ffc9d9; border: 3px solid var(--ink); border-left-width: 12px; }
-.facility-verification--verified { background: #b8f0d2; border: 3px solid var(--ink); border-left-width: 12px; }
+.facility-verification--rejected { background: #e4c4bd; border: 3px solid var(--ink); border-left-width: 12px; }
+.facility-verification--verified { background: #cbd9bf; border: 3px solid var(--ink); border-left-width: 12px; }
 .record-item { box-shadow: var(--shadow-sm); border-left-width: 10px; }
 .record-item__type { color: var(--ink); border: 2px solid var(--ink); border-radius: 6px; padding: 0.1rem 0.5rem; }
 .record-legend__item { border: 2px solid var(--ink); border-left-width: 8px; border-radius: 6px; background: #fff; font-family: var(--font-mono); font-size: 0.78rem; }
@@ -439,8 +439,8 @@ progress, meter { appearance: none; height: 1.25rem; border: 3px solid var(--ink
 .facility-verification--pending, .odonto-selected, .plan-option.is-selected {
   background: var(--paper-2);
 }
-.record-note--warn, .record-note--voided { background: #ffc9d9; }
-.record-note--dispensed { background: #b8f0d2; }
+.record-note--warn, .record-note--voided { background: #e4c4bd; }
+.record-note--dispensed { background: #cbd9bf; }
 .role-card--doctor { background: var(--paper-2); }
 .seo-link-grid li:nth-child(4n+2) { background: var(--paper-2); }
 .profile-mobile-cta { background: var(--paper); }
@@ -478,7 +478,7 @@ progress, meter { appearance: none; height: 1.25rem; border: 3px solid var(--ink
 .sound-toggle[aria-pressed="true"] { background: var(--teal); }
 .sound-toggle[aria-pressed="true"]:hover { background: var(--ink); color: var(--paper); }
 
-@keyframes fx-flash { 0% { filter: none; } 40% { filter: brightness(1.18) saturate(1.4); } 100% { filter: none; } }
+@keyframes fx-flash { 0% { filter: none; } 40% { filter: brightness(1.05); } 100% { filter: none; } }
 @keyframes fx-wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-9deg) scale(1.1); } 75% { transform: rotate(7deg) scale(1.1); } }
 @keyframes fx-burst-ring { 0% { transform: translate(-50%, -50%) scale(0.2) rotate(0); opacity: 1; } 100% { transform: translate(-50%, -50%) scale(1.6) rotate(25deg); opacity: 0; } }
 @keyframes fx-stamp-in { 0% { transform: scale(1.06); } 60% { transform: scale(0.97); } 100% { transform: scale(1); } }
@@ -523,3 +523,9 @@ progress, meter { appearance: none; height: 1.25rem; border: 3px solid var(--ink
   }
 }
 @media (prefers-reduced-motion: reduce) { .fx-burst { display: none; } }
+
+/* Vintage muting: entry-type colours set inline by the component are desaturated here. */
+.record-item, .record-legend__item, .patient-tag, .emr-chip { filter: saturate(0.6); }
+body { background-color: var(--paper); }
+.site-bg-video { opacity: 0.1; }
+.review-tag { filter: saturate(0.65); }
