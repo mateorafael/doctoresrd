@@ -40,7 +40,7 @@ export function LoginPage() {
 
   if (!role) {
     return (
-      <div className="page role-picker">
+      <div className="page login-page role-picker">
         <h1>{t("loginPageTitle")}</h1>
         <p className="muted">{t("loginPageSub")}</p>
         <div className="role-cards">
@@ -175,7 +175,7 @@ function AccountForm({ role, titles, onBack }: { role: AccountRole; titles: { lo
 
   if (forgot) {
     return (
-      <div className="page">
+      <div className="page login-page">
         <h1>{t(titles.login)}</h1>
         <ForgotPasswordForm accountType={role} initialEmail={f.email} onBack={() => setForgot(false)} />
       </div>
@@ -184,7 +184,7 @@ function AccountForm({ role, titles, onBack }: { role: AccountRole; titles: { lo
 
   if (isPatient && claim) {
     return (
-      <div className="page">
+      <div className="page login-page">
         <h1>{t(claim === "signup" ? titles.register : "recoverTitle")}</h1>
         <ClaimProfileForm
           mode={claim}
@@ -201,7 +201,7 @@ function AccountForm({ role, titles, onBack }: { role: AccountRole; titles: { lo
   }
 
   return (
-    <div className="page">
+    <div className="page login-page">
       <h1>{t(register ? titles.register : titles.login)}</h1>
       <button type="button" className="btn btn-secondary btn-small role-back" onClick={onBack}>
         ← {t("roleBack")}
