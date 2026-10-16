@@ -169,7 +169,7 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
       } else {
         req.occurredAt = drWallClockToIso(date, time);
         if (files.length) {
-          req.attachments = await Promise.all(files.map(async (f) => ({ fileName: f.name, dataBase64: await fileToBase64(f) })));
+          req.attachments = await Promise.all(files.map(async (f) => ({ fileName: f.name, dataBase64: await (isDental ? fileToBase64(f, 2400, 0.9) : fileToBase64(f)) })));
         }
       }
       if (canCode && codes.length) req.codes = codes.map((c) => ({ system: c.system, code: c.code }));

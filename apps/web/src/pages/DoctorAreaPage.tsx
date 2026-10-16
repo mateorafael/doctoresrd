@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { FREE_MODE } from "../utils/freeMode";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api/client";
+import { fileToBase64, prepareImageFile } from "../api/emr";
 import { setAdminToken } from "../auth/adminSession";
 import {
   DOCTOR_SUMMARY_KEY,
@@ -1406,14 +1407,10 @@ export function DoctorAreaPage() {
                   setPhotoBusy(true);
                   setProfileErr(null);
                   try {
-                    const dataBase64 = await new Promise<string>((resolve, reject) => {
-                      const reader = new FileReader();
-                      reader.onload = () => resolve(String(reader.result || ""));
-                      reader.onerror = () => reject(new Error("read failed"));
-                      reader.readAsDataURL(file);
-                    });
+                    const prepared = await prepareImageFile(file, 1600);
+                    const dataBase64 = await fileToBase64(prepared, 1600);
                     const res = await api.uploadMyPhoto(token, {
-                      mimeType: file.type || "image/jpeg",
+                      mimeType: prepared.type || "image/jpeg",
                       dataBase64,
                       filename: file.name,
                     });
@@ -1449,14 +1446,10 @@ export function DoctorAreaPage() {
                   setCoverBusy(true);
                   setProfileErr(null);
                   try {
-                    const dataBase64 = await new Promise<string>((resolve, reject) => {
-                      const reader = new FileReader();
-                      reader.onload = () => resolve(String(reader.result || ""));
-                      reader.onerror = () => reject(new Error("read failed"));
-                      reader.readAsDataURL(file);
-                    });
+                    const prepared = await prepareImageFile(file, 1600);
+                    const dataBase64 = await fileToBase64(prepared, 1600);
                     const res = await api.uploadMyCover(token, {
-                      mimeType: file.type || "image/jpeg",
+                      mimeType: prepared.type || "image/jpeg",
                       dataBase64,
                       filename: file.name,
                     });

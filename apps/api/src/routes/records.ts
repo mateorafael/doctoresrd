@@ -94,6 +94,7 @@ import { buildPrescriptionVoidedEmail, sendFacilityEmail } from "../services/fac
 import { requirePatientAuth, requireRoles } from "../middleware/auth";
 import { moduleLogger } from "../observability/logger";
 import { sniffImageMime } from "../services/media";
+import { optimizeImage, type ImageProfile } from "../services/imageOptimize";
 import { renderPrescriptionPdf } from "../services/prescriptionPdf";
 import { renderLabOrderPdf } from "../services/labOrderPdf";
 import { renderDentalNotePdf } from "../services/dentalNotePdf";
@@ -356,7 +357,7 @@ export function safeFileName(raw: unknown, mime: RecordAttachmentMime): string {
   return `${base || "adjunto"}.${EXT[mime]}`;
 }
 
-function parseAttachments(raw: unknown): NewAttachment[] | Fail {
+async function parseAttachments(raw: unknown, profile: ImageProfile = "photo"): Promise<NewAttachment[] | Fail> {
   if (raw === undefined || raw === null) return [];
   if (!Array.isArray(raw)) return bad("INVALID_ATTACHMENTS", "Adjuntos inválidos.");
   if (raw.length > RECORD_LIMITS.attachments) {
@@ -377,7 +378,14 @@ function parseAttachments(raw: unknown): NewAttachment[] | Fail {
     }
     const mime = sniffAttachmentMime(buf);
     if (!mime) return bad("UNSUPPORTED_ATTACHMENT_TYPE", "Formato no permitido: sube PDF, JPG, PNG o WebP.");
-    out.push({ fileName: safeFileName(a?.fileName, mime), mimeType: mime, data: buf });
+    if (mime === "application/pdf") {
+      out.push({ fileName: safeFileName(a?.fileName, mime), mimeType: mime, data: buf });
+    } else {
+      // Images: cap dimensions, strip EXIF/GPS and re-encode (PDFs are stored untouched).
+      const o = await optimizeImage(buf, mime, profile);
+      const finalMime = (o.mimeType === "image/webp" ? "image/webp" : mime) as RecordAttachmentMime;
+      out.push({ fileName: safeFileName(a?.fileName, finalMime), mimeType: finalMime, data: o.data });
+    }
   }
   return out;
 }
@@ -617,7 +625,7 @@ recordsPatientRouter.post("/:id/records", requireRoles("doctor", "laboratory"), 
       if (!teeth.value.length && body.procedure !== "limpieza" && body.procedure !== "ortodoncia" && body.procedure !== "otro") {
         return fail(res, bad("TEETH_REQUIRED", "Marca al menos un diente afectado en el odontograma."));
       }
-      const files = parseAttachments(body.attachments);
+      const files = await parseAttachments(body.attachments, "xray");
       if (!Array.isArray(files)) return fail(res, files);
       attachments = files;
       data = {
@@ -645,7 +653,7 @@ recordsPatientRouter.post("/:id/records", requireRoles("doctor", "laboratory"), 
         if (doseLabel === "invalid" || lot === "invalid") return fail(res, bad("INVALID_VACCINE", "Los datos de la vacuna no son válidos."));
         data = { kind: "vaccination", doseLabel, lot };
       }
-      const files = parseAttachments(body.attachments);
+      const files = await parseAttachments(body.attachments);
       if (!Array.isArray(files)) return fail(res, files);
       attachments = files;
       if (type === "lab_result" && !entryBody && attachments.length === 0) {

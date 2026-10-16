@@ -426,12 +426,44 @@ export function tokenSubject(token: string | null): string | null {
   }
 }
 
-/** File → base64 (no data: prefix), for photo uploads. */
-export function fileToBase64(file: File): Promise<string> {
+/**
+ * Downscale / re-encode a picture in the browser before upload (canvas, free): keeps big phone photos
+ * under the upload limits and saves bandwidth. Only images that are oversized or heavy are touched;
+ * PDFs, GIFs and anything that fails to decode are returned as-is. The API compresses again (sharp).
+ */
+export async function prepareImageFile(file: File, maxSide = 1600, quality = 0.85): Promise<File> {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type) || typeof createImageBitmap !== "function") return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+    if (scale === 1 && file.size <= 300 * 1024) {
+      bmp.close?.();
+      return file;
+    }
+    const w = Math.max(1, Math.round(bmp.width * scale));
+    const h = Math.max(1, Math.round(bmp.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+    ctx.drawImage(bmp, 0, 0, w, h);
+    bmp.close?.();
+    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/webp", quality));
+    if (!blob || blob.type !== "image/webp" || blob.size >= file.size) return file;
+    return new File([blob], file.name.replace(/\.[A-Za-z0-9]+$/, "") + ".webp", { type: "image/webp" });
+  } catch {
+    return file;
+  }
+}
+
+/** File → base64 (no data: prefix), for photo uploads. Images are downscaled first (maxSide px). */
+export async function fileToBase64(file: File, maxSide = 1600, quality = 0.85): Promise<string> {
+  const f = await prepareImageFile(file, maxSide, quality);
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result).replace(/^data:[^;]+;base64,/, ""));
     reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(f);
   });
 }

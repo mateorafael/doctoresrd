@@ -14,6 +14,7 @@ import path from "path";
 import type { Request, Response } from "express";
 import { useFakeData } from "../config/dataMode";
 import { newEntityId } from "../data/ids";
+import { optimizeImage } from "./imageOptimize";
 
 export type MediaKind = "photo" | "cover";
 
@@ -102,9 +103,16 @@ export function publicApiBase(req: Request): string {
   return `${proto}://${host}`;
 }
 
+/** Resize / re-encode / strip metadata before storing (avatars 512 px, covers 1600 px). */
+async function optimizedInput(input: MediaSaveInput): Promise<MediaSaveInput> {
+  const o = await optimizeImage(input.data, input.mimeType, input.kind === "cover" ? "photo" : "avatar");
+  return o.changed ? { ...input, data: o.data, mimeType: o.mimeType } : input;
+}
+
 export class DiskMediaStore implements MediaStore {
   readonly storage = "disk" as const;
-  async save(input: MediaSaveInput): Promise<SavedMedia> {
+  async save(raw: MediaSaveInput): Promise<SavedMedia> {
+    const input = await optimizedInput(raw);
     const dir = path.join(process.cwd(), "uploads");
     fs.mkdirSync(dir, { recursive: true });
     const prefix = input.kind === "cover" ? "cover-" : "";
@@ -129,7 +137,8 @@ type MediaDelegate = {
 export class PrismaMediaStore implements MediaStore {
   readonly storage = "database" as const;
   constructor(private readonly table: MediaDelegate) {}
-  async save(input: MediaSaveInput): Promise<SavedMedia> {
+  async save(raw: MediaSaveInput): Promise<SavedMedia> {
+    const input = await optimizedInput(raw);
     const id = `${newEntityId("img")}.${mediaExtension(input.mimeType)}`;
     const ownerType = input.ownerType ?? "doctor";
     const owner =
