@@ -25,7 +25,14 @@ test("sin sesión: búsqueda y perfil públicos, reseñas visibles, pero dejar u
   await expect(reviews.getByRole("button", { name: "Enviar reseña" })).toHaveCount(0);
   await expect(reviews.getByLabel("Comentario")).toHaveCount(0);
   await reviews.getByRole("link", { name: "Iniciar sesión" }).click();
-  await expect(page).toHaveURL(/\/login\?tipo=paciente$/);
+  await expect(page).toHaveURL(/\/login\?tipo=paciente&volver=%2Fdoctores%2F/);
+  // After logging in as a patient we come back to the doctor profile, with the form.
+  await page.getByLabel("Correo electrónico").fill("paciente@example.com");
+  await page.getByLabel("Contraseña").fill(DEMO_PASSWORD);
+  await page.getByRole("button", { name: "Iniciar sesión" }).click();
+  await expect(page).toHaveURL(new RegExp(`/doctores/${LUIS.id}`));
+  await expect(page.locator("#profile-section-reviews").getByRole("button", { name: "Enviar reseña" })).toBeVisible();
+  await expect(page.locator("#profile-section-reviews").getByLabel("Tu nombre")).toHaveCount(0);
 
   // The API refuses anonymous reviews too.
   const res = await api.post("/reviews", { data: { doctorId: LUIS.id, comment: "Anónima", patientDisplayName: "Anon" } });
@@ -50,7 +57,8 @@ test("paciente con sesión deja reseña con etiquetas; queda pendiente hasta que
   await page.goto(`/doctors/${LUIS.id}`);
   const reviews = page.locator("#profile-section-reviews");
   await expect(reviews.getByTestId("review-login-required")).toHaveCount(0);
-  await reviews.getByLabel("Tu nombre").fill("Paciente E2E");
+  await expect(reviews.getByLabel("Tu nombre")).toHaveCount(0);
+  await expect(reviews.getByText("inicial de tu apellido")).toBeVisible();
   const picker = reviews.locator(".review-tag-picker");
   await picker.locator('label[data-tag="amable"]').click();
   await picker.locator('label[data-tag="explica_bien"]').click();
@@ -82,6 +90,7 @@ test("paciente con sesión deja reseña con etiquetas; queda pendiente hasta que
   await page.goto(`/doctors/${LUIS.id}`);
   const published = page.locator("#profile-section-reviews .review-list > li", { hasText: comment });
   await expect(published).toBeVisible();
+  await expect(published.locator(".review-head strong")).toHaveText("Juan P.");
   await expect(published.locator('.review-tag[data-tag="amable"]')).toHaveAttribute("data-color", "yellow");
   await expect(published.locator('.review-tag[data-tag="explica_bien"]')).toHaveAttribute("data-color", "violet");
   expect(pageErrors).toEqual([]);

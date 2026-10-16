@@ -238,7 +238,6 @@ export const api = {
   createReview: (body: {
     doctorId: string;
     comment: string;
-    patientDisplayName: string;
     bookingId?: string;
     tags?: string[];
     /** @deprecated unused in UI */

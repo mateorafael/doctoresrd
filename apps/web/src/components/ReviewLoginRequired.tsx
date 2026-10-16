@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useI18n } from "../i18n/context";
 
 /**
@@ -7,10 +7,12 @@ import { useI18n } from "../i18n/context";
  */
 export function ReviewLoginRequired() {
   const { t } = useI18n();
+  const loc = useLocation();
+  const back = encodeURIComponent(`${loc.pathname}${loc.search}#profile-section-reviews`);
   return (
     <p className="review-login-required" data-testid="review-login-required">
       {t("reviewLoginRequired")}.{" "}
-      <Link to="/login?tipo=paciente">{t("reviewLoginLink")}</Link>
+      <Link to={`/login?tipo=paciente&volver=${back}`}>{t("reviewLoginLink")}</Link>
     </p>
   );
 }

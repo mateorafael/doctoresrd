@@ -479,8 +479,23 @@ describe("reviews by logged-in patients", () => {
     const token = await login("patient", DEMO_PATIENT_EMAIL);
     r = await call("/reviews", { token, json: { doctorId: "doc-1", comment: "Excelente doctora" } });
     assert.equal(r.status, 201, JSON.stringify(r.body));
-    assert.equal(r.body.patientDisplayName, "Juan");
+    assert.equal(r.body.patientDisplayName, "Juan P.", "first name + last initial from the account");
     assert.ok(!("patientId" in r.body));
+    // A name sent by the client is ignored.
+    const spoof = await call("/reviews", { token, json: { doctorId: "doc-1", comment: "Otra reseña", patientDisplayName: "Dra. Falsa" } });
+    assert.equal(spoof.status, 201);
+    assert.equal(spoof.body.patientDisplayName, "Juan P.");
+    // Doctors, admins: 403; anonymous: 401 (nothing stored).
+    const admin = signToken({ sub: "admin", role: "admin", email: "admin" });
+    resetAllRateLimitsForTests();
+    const count = reviews.length;
+    const a = await call("/reviews", { token: admin, json: { doctorId: "doc-1", comment: "x" } });
+    assert.equal(a.status, 403);
+    assert.equal(a.body.code, "ACCOUNT_CANNOT_REVIEW");
+    const d = await call("/reviews", { token: signToken({ sub: "doc-2", role: "doctor", email: "d@example.com" }), json: { doctorId: "doc-1", comment: "x" } });
+    assert.equal(d.status, 403);
+    assert.equal(d.body.code, "DOCTOR_CANNOT_REVIEW");
+    assert.equal(reviews.length, count);
     assert.equal(reviews.find((x) => x.id === r.body.id)!.patientId, "pat-1");
 
     const pharmacy = await login("pharmacy", DEMO_PHARMACY_EMAIL);
@@ -515,5 +530,16 @@ describe("persistence mapping for patients / facilities", () => {
     assert.deepEqual(again.patient, rows.patient);
     assert.deepEqual(again.facility, rows.facility);
     assert.equal(getPatient("pat-1")!.cedula, DEMO_PATIENT_CEDULA);
+  });
+});
+
+describe("publicReviewerName", () => {
+  it("first name + last initial", async () => {
+    const { publicReviewerName } = await import("../routes/reviews");
+    assert.equal(publicReviewerName("María Pérez"), "María P.");
+    assert.equal(publicReviewerName("  maría del Carmen  gómez  "), "maría G.");
+    assert.equal(publicReviewerName("Ángel"), "Ángel");
+    assert.equal(publicReviewerName("   "), "Paciente");
+    assert.equal(publicReviewerName("José Ñúñez"), "José Ñ.");
   });
 });
