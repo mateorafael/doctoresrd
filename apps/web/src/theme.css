@@ -530,3 +530,4 @@ body { background-color: var(--paper); }
 .site-bg-video { opacity: 0.1; }
 .review-tag { filter: saturate(0.65); }
 .role-back { display: flex; width: fit-content; margin: 0.5rem 0 0.9rem; }
+.role-card__icon .patient-icon { display: block; }
