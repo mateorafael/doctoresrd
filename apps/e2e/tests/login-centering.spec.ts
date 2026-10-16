@@ -11,7 +11,7 @@ async function gaps(page: import("@playwright/test").Page) {
   return page.evaluate(() => {
     const main = document.querySelector("main.site-main")!.getBoundingClientRect();
     const block = document.querySelector(".login-page")!;
-    const kids = [...block.children].map((c) => c.getBoundingClientRect());
+    const kids = Array.from(block.children).map((c) => c.getBoundingClientRect());
     const top = Math.min(...kids.map((r) => r.top));
     const bottom = Math.max(...kids.map((r) => r.bottom));
     const cs = getComputedStyle(document.querySelector("main.site-main")!);
