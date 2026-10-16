@@ -430,7 +430,11 @@ export type AccessLogAction =
   | "doctor.verify"
   | "doctor.reject"
   /** The admin opened the access-log (audit) screen; patientId set when filtered by a patient's cédula. */
-  | "admin.audit_view";
+  | "admin.audit_view"
+  /** Admin Usuarios: opened a user's detail / ran a search, edited contact data, sent a password reset (entity carries old → new, cédula masked). */
+  | "admin.user_view"
+  | "admin.user_edit"
+  | "admin.user_reset";
 
 /** Access-log row with names resolved (admin audit screen / patient "Quién vio mi historial"). */
 export type AccessLogView = {

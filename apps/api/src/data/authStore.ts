@@ -51,6 +51,9 @@ export type PasswordResetToken = {
 
 export const passwordResetTokens: PasswordResetToken[] = [];
 
+/** doctorId → signup instant (ISO). Filled when a doctor registers and when the DB loads; absent for demo doctors. */
+export const doctorCreatedAt = new Map<string, string>();
+
 let seeded = false;
 
 export function getAdminUsername(): string {
@@ -202,6 +205,7 @@ export async function registerDoctorUser(input: {
   };
 
   doctors.push(profile);
+  doctorCreatedAt.set(id, new Date().toISOString());
   doctorCredentials.push({ doctorId: id, email, passwordHash });
   return profile;
 }

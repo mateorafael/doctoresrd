@@ -2341,6 +2341,7 @@ textarea:focus {
 /* Admin tabs + Reportes list */
 .admin-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.25rem;
   border-bottom: 1px solid var(--border);
   margin: 0.5rem 0 1rem;

@@ -9,6 +9,7 @@ import path from "path";
 import { getAllowedCorsOrigins } from "./config/origins";
 import { trustProxyHops } from "./config/security";
 import { adminRouter } from "./routes/admin";
+import { adminUsersRouter } from "./routes/adminUsers";
 import { passwordForgotRouter } from "./routes/passwordForgot";
 import { authRouter } from "./routes/auth";
 import { accountAuthRouter, facilitiesRouter, patientsRouter } from "./routes/accounts";
@@ -208,6 +209,7 @@ export function createApp(): Express {
   app.use("/reports", reportsRouter);
   app.use("/specialties", specialtiesRouter);
   app.use("/admin", adminAccessLogRouter);
+  app.use("/admin/users", adminUsersRouter);
   app.use("/admin", adminRouter);
   app.use("/billing", billingRouter);
 
