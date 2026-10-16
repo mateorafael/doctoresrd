@@ -34,7 +34,7 @@ describe("Política de Privacidad (/privacidad)", () => {
       "Órdenes de laboratorio",
       "Notas dentales",
       "sin inteligencia artificial",
-      "origen de los datos: Ministerio de Sanidad",
+      "Organización Panamericana de la Salud (OMS/OPS)",
       "En «Usuarios» ve el listado",
       "marcar una orden como procesada",
       "No ven notas, notas dentales",
@@ -65,7 +65,7 @@ describe("Política de Privacidad (/privacidad)", () => {
 
   it("renders the title, effective date and contact email", () => {
     assert.match(html, /<h1>Política de privacidad<\/h1>/);
-    assert.match(html, /16 de octubre de 2026/);
+    assert.match(html, /17 de octubre de 2026/);
     assert.equal(PRIVACY_CONTACT_EMAIL, "privacidad@doctoresrd.com");
     assert.ok(html.includes(`mailto:${PRIVACY_CONTACT_EMAIL}`));
   });

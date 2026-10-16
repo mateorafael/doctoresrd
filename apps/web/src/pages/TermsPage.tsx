@@ -19,7 +19,7 @@ import { PRIVACY_CONTACT_EMAIL } from "./PrivacyPage";
  *   to re-accept (TermsGate) and the API rejects sign-ups with an old version.
  */
 
-export const TERMS_EFFECTIVE_DATE = "16 de octubre de 2026";
+export const TERMS_EFFECTIVE_DATE = "17 de octubre de 2026";
 
 function Mail() {
   return <a href={`mailto:${PRIVACY_CONTACT_EMAIL}`}>{PRIVACY_CONTACT_EMAIL}</a>;
@@ -185,10 +185,11 @@ export function TermsPage() {
           <li>
             Las <strong>sugerencias de códigos</strong> (CIE-10, LOINC, DSM-5) son una ayuda por palabras
             clave, sin inteligencia artificial: el médico decide y confirma cada código y es el único
-            responsable del diagnóstico y de la codificación. El listado de CIE-10 que usamos es la
-            CIE-10-ES (Ministerio de Sanidad de España, modificación clínica) y puede diferir de la
-            edición de la OPS que usa el Ministerio de Salud Pública de la República Dominicana;
-            verifícalo antes de usarlo en documentos oficiales.
+            responsable del diagnóstico y de la codificación. El listado de CIE-10 es la
+            Clasificación Internacional de Enfermedades, décima revisión (CIE-10), de la Organización
+            Mundial de la Salud y la Organización Panamericana de la Salud (OMS/OPS), edición en
+            español; es propiedad de la OMS/OPS y DoctoresRD no la modifica ni la respalda la OMS/OPS.
+            Verifica el código antes de usarlo en documentos oficiales.
           </li>
           <li>
             <strong>Dependientes (menores de 18 años)</strong>: solo la madre, padre o tutor con cuenta de

@@ -27,6 +27,7 @@
  */
 import { Router, type Request, type Response } from "express";
 import { CODED_ITEMS_MAX, CODEABLE_ENTRY_TYPES, type CodedItem, DENTAL_LIMITS, DENTAL_PROCEDURE_LABELS, dentalTeethLabel, isDentalProcedure, normalizeDentalTeeth, insuranceAuditDiff, normalizeInsurances } from "@doctoresrd/shared";
+import { cie10Ready } from "../clinicalCodes/paho";
 import { SUGGEST_TEXT_MAX, resolveCode, suggestCodes } from "../clinicalCodes/search";
 import {
   BLOOD_TYPES,
@@ -462,22 +463,25 @@ function primaryInsurance(p: PatientRecord) {
  * DSM-5 codes for the comment being written. Read-only: nothing is stored or added; the doctor taps to
  * confirm each code, which then travels with the entry (POST /:id/records `codes`) and is audit-logged.
  */
-recordsPatientRouter.post("/code-suggestions", requireRoles("doctor"), (req, res) => {
-  const key = `${req.auth!.role}:${req.auth!.sub}`;
-  if (codeSuggestLimiter.isLimited(key)) {
-    sendRateLimited(res, codeSuggestLimiter.retryAfterSeconds(key), "Demasiadas búsquedas seguidas. Espera un momento.");
-    return;
-  }
-  codeSuggestLimiter.record(key);
-  const text = (req.body ?? {}).text;
-  if (typeof text !== "string" || text.length > SUGGEST_TEXT_MAX) {
-    return fail(res, bad("INVALID_TEXT", `El texto debe tener hasta ${SUGGEST_TEXT_MAX} caracteres.`));
-  }
-  const { suggestions, negated } = suggestCodes(text);
-  res.json({
-    suggestions: suggestions.map(({ system, code, display }) => ({ system, code, display })),
-    negated,
-  });
+recordsPatientRouter.post("/code-suggestions", requireRoles("doctor"), (req, res, next) => {
+  (async () => {
+    const key = `${req.auth!.role}:${req.auth!.sub}`;
+    if (codeSuggestLimiter.isLimited(key)) {
+      sendRateLimited(res, codeSuggestLimiter.retryAfterSeconds(key), "Demasiadas búsquedas seguidas. Espera un momento.");
+      return;
+    }
+    codeSuggestLimiter.record(key);
+    const text = (req.body ?? {}).text;
+    if (typeof text !== "string" || text.length > SUGGEST_TEXT_MAX) {
+      return fail(res, bad("INVALID_TEXT", `El texto debe tener hasta ${SUGGEST_TEXT_MAX} caracteres.`));
+    }
+    await cie10Ready(); // OMS/OPS CIE-10 is read at runtime (cached); never blocks long
+    const { suggestions, negated } = suggestCodes(text);
+    res.json({
+      suggestions: suggestions.map(({ system, code, display }) => ({ system, code, display })),
+      negated,
+    });
+  })().catch(next);
 });
 
 recordsPatientRouter.post("/:id/records", requireRoles("doctor", "laboratory"), (req, res, next) => {
@@ -653,6 +657,7 @@ recordsPatientRouter.post("/:id/records", requireRoles("doctor", "laboratory"), 
     // canonical codes come from the server, never from the client. Never added automatically.
     let auditCodes = "";
     if (body.codes !== undefined && body.codes !== null) {
+      await cie10Ready();
       if (role !== "doctor" || !CODEABLE_ENTRY_TYPES.includes(type)) {
         return fail(res, bad("CODES_NOT_ALLOWED", "Los códigos solo se pueden agregar a notas y procedimientos."));
       }

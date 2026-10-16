@@ -13,20 +13,22 @@ import { MemoryAccessLogRepository, resetAccessLogForTests } from "../data/acces
 import { resetRecordStoreForTests } from "../data/recordStore";
 import { resetAllRateLimitsForTests } from "../services/rateLimit";
 import { resetLoginFailEventsForTests } from "../routes/auth";
-import { applyNegation, canonicalCie, fold, resolveCode, stem, suggestCodes } from "../clinicalCodes/search";
-import { CIE10 } from "../clinicalCodes/data/cie10";
+import { applyNegation, canonicalCie, cie10Size, fold, isCie10Loaded, resolveCode, setCie10List, stem, suggestCodes } from "../clinicalCodes/search";
+import { parseChapterHtml, validateRows } from "../clinicalCodes/paho";
+import { CIE10_SAMPLE as CIE10 } from "./fixtures/cie10Sample";
 import { LOINC } from "../clinicalCodes/data/loinc";
 
 const codesOf = (text: string, system?: string) =>
   suggestCodes(text).suggestions.filter((s) => !system || s.system === system).map((s) => `${s.system}:${s.code}`);
 
+before(() => setCie10List(CIE10));
+
 describe("bundled lists", () => {
-  it("CIE-10: thousands of Spanish codes, unique, 3 to 5 characters, no manual text", () => {
-    assert.ok(CIE10.length > 10000);
+  it("CIE-10 fixture: unique codes of 3 or 4 characters (OMS/OPS format)", () => {
     const codes = new Set(CIE10.map(([c]) => c));
     assert.equal(codes.size, CIE10.length, "no duplicate codes");
     for (const [c, name] of CIE10) {
-      assert.match(c, /^[A-Z][0-9][0-9A-Z]{1,3}$/);
+      assert.match(c, /^[A-Z][0-9][0-9][0-9]?$/);
       assert.ok(name.length >= 3 && name.length < 300, c);
     }
     assert.equal(CIE10.find(([c]) => c === "I10")![1], "Hipertensión esencial (primaria)");
@@ -87,7 +89,7 @@ describe("suggestions: accuracy samples", () => {
     ["diabetes tipo 2 sin complicaciones", ["CIE-10:E11.9"]],
     ["azúcar alta", ["CIE-10:E11.9", "LOINC:1558-6"]],
     ["lumbalgia", ["CIE-10:M54.5"]],
-    ["dolor abdominal", ["CIE-10:R10.9"]],
+    ["dolor abdominal", ["CIE-10:R10.4"]],
     ["dolor de cabeza intenso", ["CIE-10:R51"]],
     ["cefalea", ["CIE-10:R51"]],
     ["infección urinaria", ["CIE-10:N39.0"]],
@@ -95,6 +97,10 @@ describe("suggestions: accuracy samples", () => {
     ["caries dental", ["CIE-10:K02.9"]],
     ["resfriado común", ["CIE-10:J00"]],
     ["dengue", ["CIE-10:A90"]],
+    ["absceso dental", ["CIE-10:K04.7"]],
+    ["gripe", ["CIE-10:J11.1"]],
+    ["diabetes", ["CIE-10:E11.9"]],
+    ["hipertensión", ["CIE-10:I10"]],
     ["ansiedad generalizada", ["CIE-10:F41.1", "DSM-5:F41.1"]],
     ["depresión", ["CIE-10:F32.9"]],
     ["hipotiroidismo", ["CIE-10:E03.9"]],
@@ -160,12 +166,12 @@ describe("suggestions: negation", () => {
   });
   it("'no refiere dolor abdominal pero tiene diarrea' keeps diarrea only", () => {
     const codes = suggestCodes("no refiere dolor abdominal pero tiene diarrea").suggestions.map((s) => s.code);
-    assert.ok(!codes.includes("R10.9"));
+    assert.ok(!codes.includes("R10.4"));
     assert.ok(codes.some((c) => c.startsWith("A09") || c.startsWith("K52") || c.startsWith("R19")), `diarrhea codes: ${codes}`);
   });
   it("negation does not leak across sentences", () => {
     const codes = suggestCodes("Sin fiebre. Dolor abdominal.").suggestions.map((s) => s.code);
-    assert.ok(codes.includes("R10.9"));
+    assert.ok(codes.includes("R10.4"));
     assert.ok(!codes.some((c) => c.startsWith("R50")));
   });
   it("'descarta diabetes' does not suggest diabetes; hypertension still does", () => {
@@ -198,7 +204,7 @@ describe("DSM-5: only codes shared with CIE-10, no manual text", () => {
 
 describe("resolveCode", () => {
   it("accepts codes with/without dot, any case; takes the name from the server", () => {
-    assert.deepEqual(resolveCode("CIE-10", "e119"), { system: "CIE-10", code: "E11.9", display: "Diabetes mellitus tipo 2 sin complicaciones" });
+    assert.deepEqual(resolveCode("CIE-10", "e119"), { system: "CIE-10", code: "E11.9", display: "Diabetes mellitus no insulinodependiente, sin mención de complicación" });
     assert.deepEqual(resolveCode("CIE-10", " E11.9 "), resolveCode("CIE-10", "E119"));
     assert.equal(resolveCode("LOINC", "718-7")!.display, "Hemoglobina en sangre");
   });
@@ -313,7 +319,7 @@ describe("confirm flow: coded note on the record", () => {
   });
 
   it("works for procedures and for corrections of a note", async () => {
-    const p = await note({ type: "medical_procedure", title: "Nebulización", codes: [{ system: "CIE-10", code: "J45.20" }] });
+    const p = await note({ type: "medical_procedure", title: "Nebulización", codes: [{ system: "CIE-10", code: "J45.9" }] });
     assert.equal(p.status, 201, p.text);
     const n = await note({ codes: [{ system: "CIE-10", code: "R05" }] });
     const fix = await note({ amendsEntryId: n.body.id, codes: [{ system: "CIE-10", code: "R05" }, { system: "CIE-10", code: "J00" }] });
@@ -331,7 +337,7 @@ describe("confirm flow: coded note on the record", () => {
       assert.equal(r.status, 400, JSON.stringify(codes));
       assert.ok(["INVALID_CODE", "INVALID_CODES"].includes(r.body.code));
     }
-    const many = Array.from({ length: 11 }, (_, i) => ({ system: "CIE-10", code: ["R05", "J00", "I10", "E119", "R519", "R509", "K30", "N390", "M545", "F419", "J069"][i] }));
+    const many = Array.from({ length: 11 }, (_, i) => ({ system: "CIE-10", code: ["R05", "J00", "I10", "E119", "R51", "R509", "K30", "N390", "M545", "F419", "J069"][i] }));
     const tooMany = await note({ codes: many });
     assert.equal(tooMany.status, 400);
     assert.equal(tooMany.body.code, "INVALID_CODES");

@@ -31,7 +31,7 @@ import {
  * Payments: never name the processor here; always "procesador de pagos".
  */
 
-export const PRIVACY_EFFECTIVE_DATE = "16 de octubre de 2026";
+export const PRIVACY_EFFECTIVE_DATE = "17 de octubre de 2026";
 export const PRIVACY_CONTACT_EMAIL = "privacidad@doctoresrd.com";
 
 const CONTROLLER_LEGAL_NAME = LEGAL_OPERATOR_NAME;
@@ -222,7 +222,7 @@ export function PrivacyPage() {
             <strong>Códigos clínicos sugeridos</strong>: al escribir un comentario, el médico puede ver
             sugerencias de códigos CIE-10, LOINC y DSM-5 obtenidas con una búsqueda por palabras clave
             dentro de DoctoresRD, <strong>sin inteligencia artificial</strong> y sin enviar el texto a
-            terceros. La lista de CIE-10 es la CIE-10-ES (Ministerio de Sanidad de España, modificación clínica; origen de los datos: Ministerio de Sanidad), la de LOINC es un subconjunto de LOINC® (Regenstrief Institute) y la de DSM-5 reutiliza los códigos del capítulo F de la CIE-10. Ninguna sugerencia se agrega sola: el médico confirma cada código y solo los
+            terceros. La lista de CIE-10 es la Clasificación Internacional de Enfermedades, décima revisión (CIE-10), de la Organización Mundial de la Salud y la Organización Panamericana de la Salud (OMS/OPS), que consultamos en el sitio público de la OPS y no modificamos; la de LOINC es un subconjunto de LOINC® (Regenstrief Institute) y la de DSM-5 reutiliza los códigos del capítulo F de la CIE-10. Ninguna sugerencia se agrega sola: el médico confirma cada código y solo los
             confirmados se guardan en la entrada (y quedan en el registro de accesos).
           </li>
           <li>

@@ -21,10 +21,11 @@ describe("CodeSuggestionsView", () => {
     assert.ok(!html.includes("Nota codificada"), "no coded note until the doctor confirms something");
     assert.ok(html.includes("LOINC®"), "LOINC attribution when LOINC codes are suggested");
   });
-  it("CIE-10 suggestions carry the edition notice (Spain ES, may differ from OPS)", () => {
+  it("CIE-10 suggestions carry the OMS/OPS attribution (no Spain notice, no may-differ text)", () => {
     const html = wrap(createElement(CodeSuggestionsView, { suggestions: [R05], negated: [], confirmed: [], onConfirm: noop, onRemove: noop }));
     assert.ok(html.includes('data-testid="cie-notice"'));
-    assert.ok(html.includes("puede diferir de la edición de la OPS"));
+    assert.ok(html.includes("OMS/OPS"));
+    assert.ok(!html.includes("Ministerio de Sanidad") && !html.includes("puede diferir"));
   });
   it("confirmed codes appear as the coded note and are no longer offered", () => {
     const html = wrap(createElement(CodeSuggestionsView, { suggestions: [R05, HBA], negated: [], confirmed: [R05], onConfirm: noop, onRemove: noop }));

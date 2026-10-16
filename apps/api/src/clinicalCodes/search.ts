@@ -7,8 +7,57 @@
  * the display name is the CIE-10 classification title.
  */
 import type { CodeSystem, CodedItem } from "@doctoresrd/shared";
-import { CIE10 } from "./data/cie10";
 import { LOINC } from "./data/loinc";
+
+/** [code without dot, Spanish title] */
+export type Cie10Row = readonly [string, string];
+
+/**
+ * Short built-in list used ONLY while the OMS/OPS CIE-10 could not be loaded (see ./paho.ts): the codes
+ * behind the common-diagnosis aliases, with short names written for DoctoresRD (not the OPS titles).
+ */
+const FALLBACK_CIE10: ReadonlyArray<Cie10Row> = [
+  ["I10", "Hipertensión arterial"],
+  ["E119", "Diabetes mellitus tipo 2"],
+  ["E109", "Diabetes mellitus tipo 1"],
+  ["E785", "Dislipidemia"],
+  ["E669", "Obesidad"],
+  ["J00", "Resfriado común"],
+  ["J069", "Infección respiratoria aguda de vías altas"],
+  ["J029", "Faringitis aguda"],
+  ["J111", "Influenza (gripe)"],
+  ["J459", "Asma"],
+  ["K30", "Dispepsia"],
+  ["R51", "Cefalea"],
+  ["R05", "Tos"],
+  ["R509", "Fiebre"],
+  ["A90", "Dengue"],
+  ["A09", "Diarrea y gastroenteritis"],
+  ["K047", "Absceso dental (periapical)"],
+  ["K029", "Caries dental"],
+  ["K051", "Gingivitis crónica"],
+  ["K083", "Raíz dental retenida"],
+  ["F329", "Episodio depresivo"],
+  ["F419", "Trastorno de ansiedad"],
+  ["N390", "Infección de vías urinarias"],
+  ["M545", "Lumbago"],
+];
+
+let CIE10: ReadonlyArray<Cie10Row> = FALLBACK_CIE10;
+let cie10Loaded = false;
+export function isCie10Loaded(): boolean {
+  return cie10Loaded;
+}
+/** Replaces the active CIE-10 list (the OMS/OPS list once loaded; tests inject their own). */
+export function setCie10List(rows: ReadonlyArray<Cie10Row>): void {
+  CIE10 = rows;
+  cie10Loaded = true;
+  CIE_DOCS = null;
+  DSM_DOCS = null;
+}
+export function cie10Size(): number {
+  return CIE10.length;
+}
 
 export type CodeSuggestion = CodedItem & { score: number };
 export type SuggestResult = {
@@ -191,7 +240,7 @@ export function canonicalCie(code: string): string {
 
 /** Everyday diagnoses get a small ranking prior (the classification lists thousands of rare variants). */
 const FREQUENT = new Set(
-  "I10 E11.9 E78.5 E66.9 J00 J06.9 J02.9 J03.90 J20.9 J45.20 J30.9 A90 B34.9 A09 K29.70 K30 K21.9 R51.9 R05 R50.9 R10.9 R11.2 R42 R06.02 R07.9 M54.5 M25.50 M79.1 N39.0 N76.0 N95.1 L20.9 L50.9 B35.9 H10.9 H66.90 G43.909 F41.9 F41.1 F32.9 F51.01 G47.00 D64.9 E03.9 E05.90 I20.9 I25.10 I50.9 N18.9 K59.00 Z34.90 Z00.00".split(" ")
+  "I10 E11.9 E78.5 E66.9 J00 J06.9 J02.9 J03.9 J20.9 J45.9 J30.4 J11.1 A90 B34.9 A09 K29.7 K30 K21.9 R51 R05 R50.9 R10.4 R11 R42 R06.0 R07.4 M54.5 M25.5 M79.1 N39.0 N76.0 N95.1 L20.9 L50.9 B35.9 H10.9 H66.9 G43.9 F41.9 F41.1 F32.9 F51.0 G47.0 D64.9 E03.9 E05.9 I20.9 I25.1 I50.9 N18.9 K59.0 Z34.9 Z00.0".split(" ")
 );
 /** Extra search words for the most common diagnoses (lay terms / abbreviations the official title lacks). */
 const CIE_ALIASES: Record<string, string> = {
@@ -202,14 +251,17 @@ const CIE_ALIASES: Record<string, string> = {
   "E66.9": "obesidad|sobrepeso",
   "J00": "resfriado|catarro|gripe comun",
   "J06.9": "infeccion respiratoria alta|infeccion respiratoria",
+  "J11.1": "gripe|influenza|gripa",
+  "A90": "dengue|fiebre quebrantahuesos",
+  "A09": "diarrea|gastroenteritis|diarrea aguda",
   "J02.9": "dolor de garganta|amigdalitis",
-  "J45.20": "asma",
+  "J45.9": "asma",
   "K30": "indigestion|dispepsia",
-  "R51.9": "dolor de cabeza|cefalea",
+  "R51": "dolor de cabeza|cefalea",
   "R50.9": "calentura|febril",
   "K04.7": "absceso dental|absceso dentario|absceso periapical|flemon dental",
   "K02.9": "caries|caries dental|carie",
-  "K05.10": "gingivitis cronica|encias inflamadas|sangrado de encias",
+  "K05.1": "gingivitis cronica|encias inflamadas|sangrado de encias",
   "K08.3": "raiz retenida|resto radicular",
   "F32.9": "depresion|deprimido",
   "F41.9": "ansiedad|ansioso",
@@ -267,7 +319,7 @@ function cieDocs(): Doc[] {
 /** DSM-5 ∩ CIE-10: the mental / behavioural chapter (F). Names are the CIE-10 titles. */
 function dsmDocs(): Doc[] {
   return (DSM_DOCS ??= buildDocs(
-    CIE10.filter(([c]) => c.startsWith("F") && c.length >= 4).map(([c, name]) => ({ system: "DSM-5" as const, code: canonicalCie(c), display: name }))
+    CIE10.filter(([c]) => c.startsWith("F")).map(([c, name]) => ({ system: "DSM-5" as const, code: canonicalCie(c), display: name }))
   ));
 }
 function loincDocs(): Doc[] {
@@ -383,7 +435,7 @@ export function resolveCode(system: unknown, code: unknown): CodedItem | null {
     const flat = raw.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
     const row = CIE10.find(([c]) => c === flat);
     if (!row) return null;
-    if (system === "DSM-5" && !(row[0].startsWith("F") && row[0].length >= 4)) return null;
+    if (system === "DSM-5" && !row[0].startsWith("F")) return null;
     return { system, code: canonicalCie(row[0]), display: row[1] };
   }
   return null;
