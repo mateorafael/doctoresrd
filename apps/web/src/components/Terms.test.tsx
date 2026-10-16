@@ -92,7 +92,7 @@ describe("Checkbox «Acepto los Términos de uso y la Política de privacidad»"
   });
 });
 
-describe("Legal texts cover the newer features (2026-10-16)", () => {
+describe("Legal texts cover the newer features (2026-10-17)", () => {
   const t = text(wrap(createElement(TermsPage)));
   it("terms: WhatsApp, insurance, dependents, lab orders, dental notes, code suggestions, reviews, admin", () => {
     for (const s of [
@@ -102,14 +102,15 @@ describe("Legal texts cover the newer features (2026-10-16)", () => {
       "órdenes de laboratorio",
       "notas dentales",
       "sin inteligencia artificial",
-      "CIE-10-ES",
+      "Organización Mundial de la Salud y la Organización Panamericana de la Salud",
       "«María P.»",
       "registro de auditoría",
-      "16 de octubre de 2026",
+      "17 de octubre de 2026",
     ]) assert.ok(t.includes(s), s);
   });
   it("version was bumped so everyone re-accepts", () => {
-    assert.equal(LEGAL_VERSION, "2026-10-16");
+    assert.equal(LEGAL_VERSION, "2026-10-17");
+    assert.ok(!text(wrap(createElement(TermsPage))).includes("Ministerio de Sanidad"));
   });
   it("the gate never blocks the legal pages or /login", () => {
     const g = src("./TermsGate.tsx");

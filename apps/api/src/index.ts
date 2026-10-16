@@ -2,6 +2,7 @@ import "dotenv/config";
 import { useFakeData } from "./db/prisma";
 import { createApp } from "./app";
 import { getAllowedCorsOrigins } from "./config/origins";
+import { ensureCie10 } from "./clinicalCodes/paho";
 import { ensureAuthSeeded } from "./data/authStore";
 import { logger } from "./observability/logger";
 import { pruneOldEvents, recordEvent } from "./observability/events";
@@ -69,6 +70,7 @@ async function main(): Promise<void> {
   // before `prisma migrate deploy`), keep retrying instead of serving an empty
   // site or crash-looping.
   void initDataBackendWithRetry();
+  void ensureCie10(); // warm the OMS/OPS CIE-10 (read from the OPS site, cached)
   app.listen(PORT, () => {
     const gcal = getGoogleCalendarMode();
     const mail = getMailMode();

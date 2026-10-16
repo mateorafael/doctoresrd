@@ -120,7 +120,7 @@ describe("FDI helpers", () => {
 
 describe("dental note: creation (doctor)", () => {
   it("stores teeth, procedure, diagnosis, plan, next visit, signed snapshot; logs record.add", async () => {
-    const r = await addNote(doctorToken(), { nextVisit: "2099-01-15", codes: [{ system: "CIE-10", code: "K02.52" }] });
+    const r = await addNote(doctorToken(), { nextVisit: "2099-01-15", codes: [{ system: "CIE-10", code: "K04.7" }] });
     assert.equal(r.status, 201, JSON.stringify(r.body));
     const e = r.body;
     assert.equal(e.type, "dental_note");
@@ -133,10 +133,10 @@ describe("dental note: creation (doctor)", () => {
     assert.equal(e.data.prescriber.name, getDoctor("doc-1")!.name);
     assert.equal(e.signedByName, getDoctor("doc-1")!.name);
     assert.ok(e.title.startsWith("Obturación — 16"), e.title);
-    assert.equal(e.data.codes[0].code, "K02.52");
+    assert.equal(e.data.codes[0].code, "K04.7");
     const row = accessLog.all().find((x) => x.action === "record.add" && x.entity?.startsWith(`record:${e.id}`));
     assert.ok(row, "logged like any entry");
-    assert.ok(row!.entity!.includes("CIE-10 K02.52"));
+    assert.ok(row!.entity!.includes("CIE-10 K04.7"));
   });
 
   it("'otro' needs a name; most procedures need a tooth; limpieza doesn't", async () => {
