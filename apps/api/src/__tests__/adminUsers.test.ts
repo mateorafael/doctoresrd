@@ -6,7 +6,7 @@ import { cedulaCheckDigitOk, maskCedula } from "@doctoresrd/shared";
 import { createApp } from "../app";
 import { signToken } from "../middleware/auth";
 import { registerDoctorUser } from "../data/authStore";
-import { createUnclaimedPatient, patients, registerFacility, registerPatient } from "../data/accountStore";
+import { createDependent, createUnclaimedPatient, patients, registerFacility, registerPatient } from "../data/accountStore";
 import { MemoryAccessLogRepository, resetAccessLogForTests } from "../data/accessLog";
 import { resetMailHttpClient, setMailHttpClient } from "../services/mail";
 import { resetAllRateLimitsForTests } from "../services/rateLimit";
@@ -333,5 +333,86 @@ describe("admin users: password reset", () => {
       assert.equal((await call(`/admin/users/patient/${p.id}/password-reset`, { json: {} })).status, 200);
     }
     assert.equal((await call(`/admin/users/patient/${p.id}/password-reset`, { json: {} })).status, 429);
+  });
+});
+
+describe("admin users: dependientes que ya cumplieron 18", () => {
+  const ymd = (daysAgo: number, years: number) => {
+    const d = new Date(Date.now() - 4 * 3600_000 - daysAgo * 86_400_000);
+    d.setUTCFullYear(d.getUTCFullYear() - years);
+    return d.toISOString().slice(0, 10);
+  };
+  function mkDep(name: string, birthDate: string, cedula: string | null, guardian: string | null) {
+    return createDependent({ name, birthDate, cedula, guardianPatientId: guardian, guardianDoctorId: null });
+  }
+
+  it("lists only active 18+ dependents, oldest overdue first, cédula masked, with guardian and 18th-birthday date", async () => {
+    const g = await mkPatient({ name: "Tutora Prueba" });
+    n += 1;
+    const tag = `Dep18-${n}`;
+    const old = mkDep(`${tag} Antiguo`, ymd(200, 18), validCedula(5000 + n), g.id);
+    const recent = mkDep(`${tag} Reciente`, ymd(3, 18), null, g.id);
+    const minor = mkDep(`${tag} Menor`, ymd(0, 17), null, g.id);
+    const gone = mkDep(`${tag} Inactivo`, ymd(30, 19), null, g.id);
+    gone.active = false;
+    const res = await call(`/admin/users/dependents-18?q=${encodeURIComponent(tag)}`);
+    assert.equal(res.status, 200);
+    const ids = res.body.items.map((r: { id: string }) => r.id);
+    assert.deepEqual(ids, [old.id, recent.id], "oldest overdue first; minors and inactive excluded");
+    const first = res.body.items[0];
+    assert.equal(first.guardianName, "Tutora Prueba");
+    assert.equal(first.guardianType, "patient");
+    assert.equal(first.cedulaMasked, maskCedula(old.cedula!));
+    assert.doesNotMatch(res.text, new RegExp(old.cedula!), "full cédula never in the list");
+    assert.equal(first.age, 18);
+    assert.ok(first.daysOverdue >= 199 && first.daysOverdue <= 201, String(first.daysOverdue));
+    assert.match(first.turned18On, /^\d{2}\/\d{2}\/\d{4}$/);
+    assert.equal(res.body.items[1].cedulaMasked, null);
+    assert.ok(res.body.counter >= 2);
+    assert.ok(!ids.includes(minor.id));
+    // sort + search by guardian / cédula digits / name
+    const asc = await call(`/admin/users/dependents-18?q=${encodeURIComponent(tag)}&sort=overdue_asc`);
+    assert.deepEqual(asc.body.items.map((r: { id: string }) => r.id), [recent.id, old.id]);
+    const byName = await call(`/admin/users/dependents-18?q=${encodeURIComponent(tag)}&sort=name`);
+    assert.equal(byName.body.items[0].id, old.id);
+    const byGuardian = await call(`/admin/users/dependents-18?q=Tutora%20Prueba`);
+    assert.ok(byGuardian.body.items.some((r: { id: string }) => r.id === old.id));
+    const byCed = await call(`/admin/users/dependents-18?q=${old.cedula}`);
+    assert.deepEqual(byCed.body.items.map((r: { id: string }) => r.id), [old.id]);
+  });
+
+  it("turns 18 on the Dominican calendar day (UTC-4), not the UTC one", async () => {
+    const dr = new Date(Date.now() - 4 * 3600_000);
+    const today = dr.toISOString().slice(0, 10);
+    const bornToday = `${Number(today.slice(0, 4)) - 18}${today.slice(4)}`;
+    const tomorrow = new Date(dr.getTime() + 86_400_000).toISOString().slice(0, 10);
+    const bornTomorrow = `${Number(tomorrow.slice(0, 4)) - 18}${tomorrow.slice(4)}`;
+    n += 1;
+    const a = mkDep(`Hoy18-${n}`, bornToday, null, null);
+    const b = mkDep(`Manana18-${n}`, bornTomorrow, null, null);
+    const res = await call(`/admin/users/dependents-18?q=18-${n}`);
+    const ids = res.body.items.map((r: { id: string }) => r.id);
+    assert.ok(ids.includes(a.id));
+    assert.ok(!ids.includes(b.id));
+    assert.equal(res.body.items.find((r: { id: string }) => r.id === a.id).daysOverdue, 0);
+  });
+
+  it("migrated (regular) accounts do not appear; auth, bad sort and audit", async () => {
+    n += 1;
+    const d = mkDep(`Migrado-${n}`, ymd(10, 18), null, null);
+    d.isDependent = false;
+    assert.ok(!(await call(`/admin/users/dependents-18?q=Migrado-${n}`)).body.items.length);
+    assert.equal((await call("/admin/users/dependents-18", { token: null })).status, 401);
+    assert.equal((await call("/admin/users/dependents-18", { token: signToken({ sub: "p1", role: "patient", email: "a@b.co" }) })).status, 403);
+    assert.equal((await call("/admin/users/dependents-18?sort=x")).status, 400);
+    const seen = log.all().length;
+    await call("/admin/users/dependents-18");
+    await call("/admin/users/dependents-18?q=zzz");
+    const rows = log.all().slice(seen).filter((x) => x.action === "admin.user_view");
+    assert.deepEqual(rows.map((r) => r.entity), ["users:dependents18", "users:dependents18:search"]);
+    assert.ok(rows.every((r) => !String(r.entity).includes("zzz")), "typed text is not recorded");
+    // the existing detail view works for these profiles (guardian shown)
+    const detail = await call(`/admin/users/patient/${patients.find((p) => p.isDependent)!.id}`);
+    assert.equal(detail.status, 200);
   });
 });

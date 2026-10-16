@@ -11,6 +11,7 @@ import {
 import { AdminReportsPanel } from "../components/AdminReportsPanel";
 import { AdminFacilitiesPanel } from "../components/AdminFacilitiesPanel";
 import { AdminUsersPanel } from "../components/AdminUsersPanel";
+import { AdminDependents18Panel } from "../components/AdminDependents18Panel";
 import { AdminAccountResetPanel } from "../components/AdminAccountResetPanel";
 import { AdminAuditPanel } from "../components/AccessLog";
 import { AdminEventsPanel, type LogFilters } from "../components/AdminEventsPanel";
@@ -95,7 +96,7 @@ export function AdminPage() {
   const [detailBusy, setDetailBusy] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get("tab");
-  const tab: "doctors" | "facilities" | "reports" | "log" | "accounts" | "audit" | "users" =
+  const tab: "doctors" | "facilities" | "reports" | "log" | "accounts" | "audit" | "users" | "dependents18" =
     tabParam === "reportes"
       ? "reports"
       : tabParam === "registro"
@@ -108,7 +109,9 @@ export function AdminPage() {
               ? "audit"
               : tabParam === "usuarios"
                 ? "users"
-                : "doctors";
+                : tabParam === "dependientes18"
+                  ? "dependents18"
+                  : "doctors";
   const [health, setHealth] = useState<SystemHealth | null>(null);
   const [healthErr, setHealthErr] = useState<string | null>(null);
   const [eventsSummary, setEventsSummary] = useState<AdminEventsSummary | null>(null);
@@ -117,7 +120,7 @@ export function AdminPage() {
     filters: searchParams.get("q") ? { q: searchParams.get("q") ?? "" } : {},
   }));
 
-  function selectTab(next: "doctors" | "facilities" | "reports" | "log" | "accounts" | "audit" | "users") {
+  function selectTab(next: "doctors" | "facilities" | "reports" | "log" | "accounts" | "audit" | "users" | "dependents18") {
     setSearchParams(
       next === "reports"
         ? { tab: "reportes" }
@@ -131,7 +134,9 @@ export function AdminPage() {
                 ? { tab: "auditoria" }
                 : next === "users"
                   ? { tab: "usuarios" }
-                  : {},
+                  : next === "dependents18"
+                    ? { tab: "dependientes18" }
+                    : {},
       { replace: true }
     );
   }
@@ -526,7 +531,9 @@ export function AdminPage() {
                     ? t("adminAuditTab")
                     : tab === "users"
                       ? t("adminUsersTab")
-                      : t("adminDoctors")}
+                      : tab === "dependents18"
+                        ? t("adminDep18Tab")
+                        : t("adminDoctors")}
         </h1>
         <button type="button" className="btn btn-secondary" onClick={logout}>
           {t("logout")}
@@ -607,9 +614,20 @@ export function AdminPage() {
         >
           {t("adminUsersTab")}
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "dependents18"}
+          className={tab === "dependents18" ? "admin-tab is-active" : "admin-tab"}
+          onClick={() => selectTab("dependents18")}
+        >
+          {t("adminDep18Tab")}
+        </button>
       </div>
 
-      {tab === "users" ? (
+      {tab === "dependents18" ? (
+        <AdminDependents18Panel token={token} onAuthError={logout} />
+      ) : tab === "users" ? (
         <AdminUsersPanel token={token} onAuthError={logout} />
       ) : tab === "audit" ? (
         <AdminAuditPanel token={token} onAuthError={logout} />

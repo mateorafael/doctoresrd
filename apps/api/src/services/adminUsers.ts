@@ -12,6 +12,8 @@ import {
   normalizeCedula,
   parseBirthDate,
   normalizeWhatsapp,
+  isMigratableAge,
+  drAgeFromBirthDate,
 } from "@doctoresrd/shared";
 import { doctors } from "../data/fake";
 import { doctorCreatedAt, doctorCredentials } from "../data/authStore";
@@ -445,4 +447,113 @@ export function planUserEdits(type: AdminUserType, id: string, body: Record<stri
   }
   if (plans.length === 0) throw new UserEditError(400, "NO_CHANGES", "No hay cambios para guardar.");
   return plans;
+}
+
+
+/* ------------------------------------------------------------------ */
+/* Dependientes que ya cumplieron 18 y siguen sin migrar               */
+/* ------------------------------------------------------------------ */
+
+export type OverdueDependentRow = {
+  id: string;
+  name: string;
+  /** DD/MM/AAAA */
+  birthDate: string;
+  age: number;
+  guardianName: string | null;
+  guardianType: "patient" | "doctor" | null;
+  /** Masked (***-****567-8); null when the dependent has no cédula yet. */
+  cedulaMasked: string | null;
+  /** DD/MM/AAAA: the DR calendar day of the 18th birthday. */
+  turned18On: string;
+  turned18Iso: string;
+  /** Whole days since the 18th birthday (DR calendar). */
+  daysOverdue: number;
+};
+
+export type OverdueDependentsQuery = { q?: string; sort?: "overdue_desc" | "overdue_asc" | "name"; page?: number; pageSize?: number; now?: Date };
+
+function isLeap(y: number): boolean {
+  return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+}
+
+/** ISO day (YYYY-MM-DD) of the 18th birthday; a 29 Feb birthday counts from 1 March (same rule as the age check). */
+export function eighteenthBirthdayIso(birthIso: string): string {
+  const y = Number(birthIso.slice(0, 4)) + 18;
+  let mo = birthIso.slice(5, 7);
+  let d = birthIso.slice(8, 10);
+  if (mo === "02" && d === "29" && !isLeap(y)) {
+    mo = "03";
+    d = "01";
+  }
+  return `${y}-${mo}-${d}`;
+}
+
+/**
+ * Active dependents (still linked to a guardian, never migrated) who are 18+ on the Dominican
+ * calendar (UTC-4). Read-only: migration rules are untouched. Cédula is always masked here.
+ */
+export function listOverdueDependents(query: OverdueDependentsQuery): {
+  items: OverdueDependentRow[];
+  total: number;
+  counter: number;
+  page: number;
+  pageSize: number;
+  pages: number;
+} {
+  const now = query.now ?? new Date();
+  const todayDr = new Date(now.getTime() - 4 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const pageSize = Math.min(MAX_USERS_PAGE_SIZE, Math.max(1, Math.floor(query.pageSize ?? DEFAULT_USERS_PAGE_SIZE)));
+  let rows: OverdueDependentRow[] = [];
+  const guardianOf = (p: (typeof patients)[number]): { name: string | null; type: "patient" | "doctor" | null } => {
+    const gp = p.guardianPatientId ? patients.find((x) => x.id === p.guardianPatientId) : undefined;
+    if (gp) return { name: gp.name, type: "patient" };
+    const gd = p.guardianDoctorId ? doctors.find((x) => x.id === p.guardianDoctorId) : undefined;
+    if (gd) return { name: gd.name, type: "doctor" };
+    return { name: null, type: null };
+  };
+  for (const p of patients) {
+    if (p.isDependent !== true || !p.active || !p.birthDate) continue;
+    if (!isMigratableAge(p.birthDate, now)) continue;
+    const age = drAgeFromBirthDate(p.birthDate, now);
+    if (age === null) continue;
+    const t18 = eighteenthBirthdayIso(p.birthDate);
+    const g = guardianOf(p);
+    rows.push({
+      id: p.id,
+      name: p.name,
+      birthDate: isoToDmy(p.birthDate)!,
+      age,
+      guardianName: g.name,
+      guardianType: g.type,
+      cedulaMasked: p.cedula ? maskCedula(p.cedula) : null,
+      turned18On: isoToDmy(t18)!,
+      turned18Iso: t18,
+      daysOverdue: Math.max(0, Math.floor((Date.parse(`${todayDr}T00:00:00Z`) - Date.parse(`${t18}T00:00:00Z`)) / 86_400_000)),
+    });
+  }
+  const counter = rows.length;
+  const q = (query.q ?? "").trim();
+  if (q) {
+    const f = fold(q);
+    const digits = q.replace(/\D/g, "");
+    const byDigits = digits.length >= 3 && /^[\d\s().-]+$/.test(q);
+    const cedulaOf = new Map(patients.map((p) => [p.id, p.cedula ?? ""]));
+    rows = rows.filter(
+      (r) =>
+        fold(r.name).includes(f) ||
+        (r.guardianName ? fold(r.guardianName).includes(f) : false) ||
+        (byDigits && (cedulaOf.get(r.id) ?? "").includes(digits))
+    );
+  }
+  const sort = query.sort ?? "overdue_desc";
+  rows.sort((a, b) => {
+    if (sort === "name") return a.name.localeCompare(b.name, "es") || a.id.localeCompare(b.id);
+    const c = a.turned18Iso.localeCompare(b.turned18Iso);
+    return c !== 0 ? (sort === "overdue_asc" ? -c : c) : a.id.localeCompare(b.id);
+  });
+  const total = rows.length;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(pages, Math.max(1, Math.floor(query.page ?? 1)));
+  return { items: rows.slice((page - 1) * pageSize, page * pageSize), total, counter, page, pageSize, pages };
 }
