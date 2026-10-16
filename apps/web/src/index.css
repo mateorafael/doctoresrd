@@ -199,6 +199,18 @@ img {
 .home-page--idle .filters {
   margin-bottom: 0;
 }
+/* Login (all views: type picker, form, forgot, claim): the whole block is vertically centered
+   in the area between header and footer. It grows with the form (keyboard, register fields)
+   instead of being clipped, and keeps a slight upward bias like the home hero. */
+.site-main:has(> .login-page) {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-bottom: calc(2.5rem + 4vh);
+}
+.login-page {
+  width: 100%;
+}
 .page-head {
   display: flex;
   align-items: center;
