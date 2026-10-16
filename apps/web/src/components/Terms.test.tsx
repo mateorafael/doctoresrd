@@ -92,6 +92,31 @@ describe("Checkbox «Acepto los Términos de uso y la Política de privacidad»"
   });
 });
 
+describe("Legal texts cover the newer features (2026-10-16)", () => {
+  const t = text(wrap(createElement(TermsPage)));
+  it("terms: WhatsApp, insurance, dependents, lab orders, dental notes, code suggestions, reviews, admin", () => {
+    for (const s of [
+      "WhatsApp del médico",
+      "seguro médico",
+      "Dependientes (menores de 18 años)",
+      "órdenes de laboratorio",
+      "notas dentales",
+      "sin inteligencia artificial",
+      "CIE-10-ES",
+      "«María P.»",
+      "registro de auditoría",
+      "16 de octubre de 2026",
+    ]) assert.ok(t.includes(s), s);
+  });
+  it("version was bumped so everyone re-accepts", () => {
+    assert.equal(LEGAL_VERSION, "2026-10-16");
+  });
+  it("the gate never blocks the legal pages or /login", () => {
+    const g = src("./TermsGate.tsx");
+    assert.match(g, /EXEMPT_PATHS = \["\/terminos", "\/privacidad", "\/login"\]/);
+  });
+});
+
 describe("Re-accept gate", () => {
   it("version helper: missing or old version needs acceptance", () => {
     assert.equal(needsTermsAcceptance(null), true);

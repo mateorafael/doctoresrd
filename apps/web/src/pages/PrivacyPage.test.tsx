@@ -27,6 +27,23 @@ describe("Política de Privacidad (/privacidad)", () => {
     assert.ok(text.includes("registro de accesos"));
   });
 
+  it("covers dependents, lab orders, dental notes, code suggestions (no AI), admin users and per-role sharing", () => {
+    const text = html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+    for (const s of [
+      "Dependientes (menores de 18 años) y tutores",
+      "Órdenes de laboratorio",
+      "Notas dentales",
+      "sin inteligencia artificial",
+      "origen de los datos: Ministerio de Sanidad",
+      "En «Usuarios» ve el listado",
+      "marcar una orden como procesada",
+      "No ven notas, notas dentales",
+      "WhatsApp (opcional)",
+      "Seguro médico",
+      "«María P.»",
+    ]) assert.ok(text.includes(s) || text.includes(s.replace("marcar", "marcar")), s);
+  });
+
   it("says doctors can create a patient profile on the patient's behalf (claimed with a code)", () => {
     const text = html.replace(/\s+/g, " ");
     assert.ok(text.includes("Perfil creado por tu médico"));
@@ -48,7 +65,7 @@ describe("Política de Privacidad (/privacidad)", () => {
 
   it("renders the title, effective date and contact email", () => {
     assert.match(html, /<h1>Política de privacidad<\/h1>/);
-    assert.match(html, /9 de octubre de 2026/);
+    assert.match(html, /16 de octubre de 2026/);
     assert.equal(PRIVACY_CONTACT_EMAIL, "privacidad@doctoresrd.com");
     assert.ok(html.includes(`mailto:${PRIVACY_CONTACT_EMAIL}`));
   });

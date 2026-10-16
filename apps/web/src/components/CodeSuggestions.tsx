@@ -66,6 +66,7 @@ export function CodeSuggestionsView({ suggestions, negated, confirmed, loading, 
             </p>
           )}
           <p className="muted small">{t("codesSuggestedHint")}</p>
+          {open.some((s) => s.system === "CIE-10") && <p className="muted small" data-testid="cie-notice">{t("codesCieNotice")}</p>}
           {open.some((s) => s.system === "LOINC") && <p className="muted small">{t("codesLoincNotice")}</p>}
         </div>
       )}
