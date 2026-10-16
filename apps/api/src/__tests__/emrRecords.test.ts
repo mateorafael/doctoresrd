@@ -128,6 +128,7 @@ describe("permission matrix (shared)", () => {
       "medical_procedure",
       "dental_procedure",
       "dental_note",
+      "dental_images",
       "prescription",
       "lab_order",
       "lab_result",
