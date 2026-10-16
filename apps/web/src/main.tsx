@@ -10,9 +10,11 @@ import "./emr.css";
 import "./seo/seo.css";
 import "./theme.css";
 import { installClientErrorReporter } from "./utils/clientErrors";
+import { installRetroFx } from "./utils/retroFx";
 
 // Browser errors → POST /client-errors → /admin → Registro (no personal data).
 installClientErrorReporter();
+installRetroFx();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

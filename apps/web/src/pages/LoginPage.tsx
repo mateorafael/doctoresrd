@@ -53,7 +53,7 @@ export function LoginPage() {
         <p className="muted">{t("loginPageSub")}</p>
         <div className="role-cards">
           <button type="button" className="card role-card role-card--patient" onClick={() => pick("paciente")}>
-            <span className="role-card__icon" aria-hidden>🧑</span>
+            <span className="role-card__icon" aria-hidden>👨</span>
             <strong>{t("roleCardPatient")}</strong>
             <span className="muted small">{t("roleCardPatientDesc")}</span>
           </button>
