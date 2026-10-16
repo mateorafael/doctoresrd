@@ -287,10 +287,6 @@ summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; al
 .slot-btn.selected, .schedule-cell--selected, .schedule-day-pill.is-shown { background: var(--teal); color: var(--ink); border-color: var(--ink); }
 .schedule-grid { border: var(--stroke) solid var(--ink); border-radius: 10px; background: #fff; }
 .schedule-grid thead th { background: var(--ink); color: var(--paper); font-family: var(--font-mono); }
-.schedule-cell--open { background: #c9f3f5; }
-.schedule-cell--booked { background: var(--coral); color: var(--ink); }
-.schedule-cell--off { background: repeating-linear-gradient(45deg, #f3ecd6, #f3ecd6 5px, #e6dcc0 5px, #e6dcc0 10px); }
-.schedule-cell--blocked { background: #ffc9d9; }
 .schedule-swatch { border: 2px solid var(--ink); }
 .plan-option { border: 3px solid var(--ink); border-radius: 10px; background: #fff; box-shadow: var(--shadow-sm); }
 .plan-option.is-selected { background: var(--yellow); box-shadow: 5px 5px 0 var(--ink); }
@@ -378,3 +374,66 @@ hr { border: 0; border-top: 3px solid var(--ink); }
 
 /* Review tags keep their data-color pastel fills (tested); only the stroke becomes ink. */
 .review-tag { border: 2px solid var(--ink); border-radius: 14px; color: var(--ink); font-weight: 600; }
+
+/* =====================================================================
+   PR 2 — dashboards, schedule, records, admin refinements
+   ===================================================================== */
+/* Schedule grid: squarer cells, plain "off", solid accent for open/booked/blocked. */
+.schedule-cell { border-radius: 4px; border-width: 2px; box-shadow: none; }
+.schedule-cell--off { background: #dedcd5; background-image: none; } /* gray = unavailable (copy says "celdas grises") */
+.schedule-cell--off:hover:not(:disabled) { background: var(--yellow); }
+.schedule-cell--open { background: #ff9f2e; } /* orange = open (copy says "horario abierto (naranja)") */
+.schedule-cell--open:hover:not(:disabled) { background: var(--yellow); }
+.schedule-cell--booked { background: #8da2c0; }
+.schedule-cell--blocked { background: var(--magenta); background-image: repeating-linear-gradient(45deg, rgba(17,17,17,.25) 0 3px, transparent 3px 8px); }
+.schedule-cell--selected { outline: 3px solid var(--ink); outline-offset: -3px; background: var(--yellow); }
+.schedule-grid td, .schedule-grid th { border-color: var(--ink); }
+.schedule-grid .schedule-time-col { background: var(--paper-2); color: var(--ink); font-family: var(--font-mono); font-weight: 700; }
+.schedule-grid thead th .muted, .schedule-grid thead th .small { color: var(--paper-2); }
+.schedule-grid thead th.schedule-time-col { background: var(--ink); color: var(--paper); }
+.schedule-legend { font-family: var(--font-mono); font-size: 0.8rem; }
+.schedule-week-label { font-family: var(--font-mono); font-weight: 700; }
+.schedule-day-pill { min-height: 56px; min-width: 44px; }
+
+/* Free-plan / state banners in the doctor area */
+.billing-free .billing-state-on, .billing-state-on {
+  background: #b8f0d2; border: 3px solid var(--ink); border-left-width: 12px; border-left-color: var(--success); border-radius: 8px; padding: 0.55rem 0.8rem; color: var(--ink); font-weight: 600;
+}
+.location-manual-coords summary { color: var(--primary-text); font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; }
+
+/* List-like panels that kept thin pastel borders */
+.review-moderation-item, .admin-urgent, .facility-alert, .admin-report, .tag-history__item, .patient-insurance, .emr-allergies, .record-dispense-confirm, .create-patient, .code-note__item {
+  border: 3px solid var(--ink); border-radius: 10px;
+}
+.review-moderation-item, .admin-report { background: #fff; padding: 0.8rem 1rem; }
+.admin-urgent { background: #ffe0d3; box-shadow: var(--shadow); }
+.admin-filter, .admin-audit-filters, .event-filters { border: 3px solid var(--ink); border-radius: 10px; background: #fff; }
+.facility-verification--pending { background: var(--yellow); border: 3px solid var(--ink); border-left-width: 12px; }
+.facility-verification--rejected { background: #ffc9d9; border: 3px solid var(--ink); border-left-width: 12px; }
+.facility-verification--verified { background: #b8f0d2; border: 3px solid var(--ink); border-left-width: 12px; }
+.record-item { box-shadow: var(--shadow-sm); border-left-width: 10px; }
+.record-item__type { color: var(--ink); border: 2px solid var(--ink); border-radius: 6px; padding: 0.1rem 0.5rem; }
+.record-legend__item { border: 2px solid var(--ink); border-left-width: 8px; border-radius: 6px; background: #fff; font-family: var(--font-mono); font-size: 0.78rem; }
+.record-signed { font-family: var(--font-mono); }
+.table-wrap, .admin-table-wrap, .table-scroll, .schedule-grid-wrap { border-radius: var(--radius); }
+.health-card { box-shadow: var(--shadow-sm); }
+.health-grid dt { font-family: var(--font-mono); text-transform: uppercase; font-size: 0.75rem; color: var(--muted); }
+.event-row--error { border-left: 10px solid var(--danger); }
+.event-row--warn { border-left: 10px solid var(--yellow); }
+.event-unread-dot { background: var(--magenta); border: 2px solid var(--ink); }
+.event-level--warn { background: var(--yellow); color: var(--ink); }
+.event-level--error { background: var(--coral); color: var(--ink); }
+.admin-tab__count { margin-left: 0.35rem; background: var(--yellow); }
+.admin-tab.is-active .admin-tab__count { background: #fff; }
+.odonto-tooth { border-radius: 6px; min-width: 32px; min-height: 44px; font-family: var(--font-mono); background: #fff; cursor: pointer; }
+.odonto-surface { background: #fff; }
+.odonto-selected { background: var(--yellow); border: 3px solid var(--ink); border-radius: 8px; }
+
+/* Empty / loading states */
+.status-empty, .seo-empty { background: #fff; }
+.status-loading { border-style: dashed; }
+
+/* Progress / meters if present */
+progress, meter { appearance: none; height: 1.25rem; border: 3px solid var(--ink); border-radius: 6px; background: #fff; accent-color: var(--teal); }
+.patient-insurance { padding: 0.6rem 0.8rem; margin: 0.6rem 0; background: var(--paper); }
+.review-moderation-item .row-actions, .patient-booking { padding: 0.6rem 0.8rem; }
