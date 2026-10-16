@@ -5,7 +5,7 @@
  * Phase 2+ (types below already fixed so the data model fits): typed, color-coded
  * record entries with a "signed by" line, date and attachments.
  */
-import type { DentalProcedure, DentalTooth } from "./dental";
+import type { DentalImageKind, DentalProcedure, DentalTooth } from "./dental";
 import type { InsurancePolicy } from "./insurance";
 
 /* ------------------------------------------------------------------ */
@@ -495,6 +495,7 @@ export type RecordEntryType =
   | "medical_procedure"
   | "dental_procedure"
   | "dental_note"
+  | "dental_images"
   | "prescription"
   | "lab_order"
   | "lab_result"
@@ -506,6 +507,7 @@ export const RECORD_ENTRY_TYPE_ORDER: readonly RecordEntryType[] = [
   "medical_procedure",
   "dental_procedure",
   "dental_note",
+  "dental_images",
   "prescription",
   "lab_order",
   "lab_result",
@@ -528,6 +530,7 @@ export const RECORD_ENTRY_TYPES: Record<
   medical_procedure: { labelEs: "Procedimiento médico", labelEn: "Medical procedure", color: "#86efac" },
   dental_procedure: { labelEs: "Procedimiento dental", labelEn: "Dental procedure", color: "#f9a8d4" },
   dental_note: { labelEs: "Nota dental", labelEn: "Dental note", color: "#67e8f9" },
+  dental_images: { labelEs: "Imágenes dentales", labelEn: "Dental images", color: "#a5b4fc" },
   prescription: { labelEs: "Receta", labelEn: "Prescription", color: "#fb923c" },
   lab_order: { labelEs: "Orden de laboratorio", labelEn: "Lab order", color: "#c4b5fd" },
   lab_result: { labelEs: "Resultado de laboratorio", labelEn: "Lab result", color: "#9ca3af" },
@@ -560,7 +563,7 @@ export const RECORD_PERMISSIONS: Record<
   patient: { view: "own", add: [], fulfillPrescriptions: false, fulfillLabOrders: false, editMedicalBio: false },
   doctor: {
     view: "all",
-    add: ["note", "medical_procedure", "dental_procedure", "dental_note", "prescription", "lab_order", "lab_result", "vaccination"],
+    add: ["note", "medical_procedure", "dental_procedure", "dental_note", "dental_images", "prescription", "lab_order", "lab_result", "vaccination"],
     fulfillPrescriptions: false,
     fulfillLabOrders: false,
     editMedicalBio: true,
@@ -735,6 +738,15 @@ export type DentalNoteData = {
   nextVisit: string | null;
 };
 
+/** Imágenes dentales: radiographs / photos (files are the entry's attachments), optional FDI teeth. Doctors only. */
+export type DentalImagesData = {
+  kind: "dental_images";
+  patient: { name: string; cedula: string; birthDate: string | null; age: number | null };
+  prescriber: PrescriptionData["prescriber"];
+  imageKind: DentalImageKind;
+  teeth: DentalTooth[];
+};
+
 export type VaccinationData = { kind: "vaccination"; doseLabel: string | null; lot: string | null };
 
 /* Clinical code suggestions (CIE-10 / LOINC / DSM-5): the doctor confirms each one; never added automatically. */
@@ -750,7 +762,7 @@ export const CODED_ITEMS_MAX = 10;
 /** Codes are only attachable to the free-text clinical entries. */
 export const CODEABLE_ENTRY_TYPES: readonly RecordEntryType[] = ["note", "medical_procedure", "dental_procedure", "dental_note"] as const;
 
-export type RecordEntryData = (PrescriptionData | LabOrderData | DentalNoteData | VaccinationData | { kind: "basic" }) & {
+export type RecordEntryData = (PrescriptionData | LabOrderData | DentalNoteData | DentalImagesData | VaccinationData | { kind: "basic" }) & {
   /** Codes the doctor confirmed under the comment (resolved server-side from the bundled lists). */
   codes?: CodedItem[];
 };

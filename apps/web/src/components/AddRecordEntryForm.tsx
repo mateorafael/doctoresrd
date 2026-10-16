@@ -10,6 +10,7 @@ import { emrApi, fileToBase64, type NewRecordEntryBody } from "../api/emr";
 import { useI18n } from "../i18n/context";
 import type { DictKey } from "../i18n/dict";
 import type { PracticeLocation } from "../types";
+import { DENTAL_IMAGE_KINDS, DENTAL_IMAGE_KIND_LABELS, normalizeDentalTeeth, parseFdiList, type DentalImageKind } from "../utils/dental";
 import { drWallClockToIso, toDrWallClock } from "../utils/drTime";
 import { formatDateTime } from "../utils/formatTime";
 import {
@@ -111,6 +112,9 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
       ? { teeth: amendDental.teeth.map((x) => ({ ...x, surfaces: [...x.surfaces] })), procedure: amendDental.procedure, procedureOther: amendDental.procedureOther ?? "", diagnosis: amendDental.diagnosis ?? "", plan: amendDental.plan ?? "", nextVisit: amendDental.nextVisit ?? "" }
       : emptyDentalDraft()
   );
+  const amendImg = amending?.data.kind === "dental_images" ? amending.data : null;
+  const [imageKind, setImageKind] = useState<DentalImageKind>(amendImg?.imageKind ?? "periapical");
+  const [imgTeeth, setImgTeeth] = useState(amendImg ? amendImg.teeth.map((x) => x.tooth).join(", ") : "");
   const [signer, setSigner] = useState(amending && isLab ? amending.signedByName : "");
   const [files, setFiles] = useState<File[]>([]);
   const [codes, setCodes] = useState<CodedItem[]>(() => {
@@ -123,12 +127,13 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
   const isRx = type === "prescription";
   const isOrder = type === "lab_order";
   const isDental = type === "dental_note";
+  const isDentalImages = type === "dental_images";
   /** Doctors get code suggestions under the comment of notes and procedures. */
   const canCode = !isLab && CODEABLE_ENTRY_TYPES.includes(type);
 
   function onFiles(e: ChangeEvent<HTMLInputElement>) {
     const list = Array.from(e.target.files ?? []);
-    if (list.length > RECORD_LIMITS.attachments || list.some((f) => f.size > RECORD_LIMITS.attachmentBytes)) {
+    if (list.length > RECORD_LIMITS.attachments || list.some((f) => f.size > (f.type.startsWith("image/") ? 25 * 1024 * 1024 : RECORD_LIMITS.attachmentBytes))) {
       setError(t("attachmentTooBig"));
       e.target.value = "";
       setFiles([]);
@@ -169,10 +174,25 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
       } else {
         req.occurredAt = drWallClockToIso(date, time);
         if (files.length) {
-          req.attachments = await Promise.all(files.map(async (f) => ({ fileName: f.name, dataBase64: await (isDental ? fileToBase64(f, 2400, 0.9) : fileToBase64(f)) })));
+          req.attachments = await Promise.all(files.map(async (f) => ({ fileName: f.name, dataBase64: await (isDental || isDentalImages ? fileToBase64(f, 2400, 0.9) : fileToBase64(f)) })));
         }
       }
       if (canCode && codes.length) req.codes = codes.map((c) => ({ system: c.system, code: c.code }));
+      if (isDentalImages) {
+        const parsed = normalizeDentalTeeth(parseFdiList(imgTeeth).map((tooth) => ({ tooth, surfaces: [] })));
+        if (!parsed.ok) {
+          setError(parsed.message);
+          setBusy(false);
+          return;
+        }
+        if (!files.length) {
+          setError(t("dentalImagesRequired"));
+          setBusy(false);
+          return;
+        }
+        req.imageKind = imageKind;
+        req.teeth = parsed.value;
+      }
       if (isDental) {
         req.teeth = dental.teeth;
         req.procedure = dental.procedure;
@@ -224,7 +244,7 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
         <div className="record-form__row">
           <label>
             {t("entryTitle")}
-            <input required={!isDental} maxLength={RECORD_LIMITS.title} value={title} onChange={(e) => setTitle(e.target.value)} />
+            <input required={!isDental && !isDentalImages} maxLength={RECORD_LIMITS.title} value={title} onChange={(e) => setTitle(e.target.value)} />
           </label>
           <label className="record-form__date">
             {t("entryOccurredAt")}
@@ -331,6 +351,26 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
         </>
       )}
 
+      {isDentalImages && (
+        <div className="record-form__row" data-testid="dental-images-fields">
+          <label>
+            {t("dentalImageKind")}
+            <select value={imageKind} onChange={(e) => setImageKind(e.target.value as DentalImageKind)}>
+              {DENTAL_IMAGE_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {DENTAL_IMAGE_KIND_LABELS[k][lang]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {t("dentalImageTeeth")}
+            <input value={imgTeeth} onChange={(e) => setImgTeeth(e.target.value)} placeholder="11, 21, 36" inputMode="numeric" maxLength={120} />
+            <span className="muted small">{t("dentalImageTeethHelp")}</span>
+          </label>
+        </div>
+      )}
+
       {isDental && <DentalNoteFields value={dental} onChange={setDental} today={start.date} />}
 
       {type === "vaccination" && (
@@ -361,7 +401,7 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
       {!isRx && !isOrder && (
         <label>
           {t("attachments")}
-          <input type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" onChange={onFiles} />
+          <input type="file" multiple required={isDentalImages} accept="application/pdf,image/jpeg,image/png,image/webp" onChange={onFiles} />
           <span className="muted small">{t("attachmentsHint")}</span>
         </label>
       )}
