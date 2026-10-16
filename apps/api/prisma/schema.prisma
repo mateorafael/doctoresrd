@@ -614,6 +614,7 @@ model AccessLog {
 
 enum RecordEntryType {
   lab_result
+  lab_order
   medical_procedure
   dental_procedure
   prescription

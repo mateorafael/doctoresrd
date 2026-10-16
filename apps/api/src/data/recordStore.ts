@@ -119,7 +119,7 @@ function buildAlert(
 
 function refusalFor(e: RecordEntry | null): FulfillRefusal | null {
   if (!e) return "ENTRY_NOT_FOUND";
-  if (e.type !== "prescription") return "NOT_A_PRESCRIPTION";
+  if (e.type !== "prescription" && e.type !== "lab_order") return "NOT_A_PRESCRIPTION";
   if (e.fulfilledAt) return "ALREADY_DISPENSED";
   if (e.amendedByEntryIds.length) return "PRESCRIPTION_CORRECTED";
   return null;
@@ -249,7 +249,7 @@ export class MemoryRecordRepository implements RecordRepository {
     const amended = this.entries.some((x) => x.amendsEntryId === entryId);
     const refusal: FulfillRefusal | null = !original
       ? "ENTRY_NOT_FOUND"
-      : original.type !== "prescription"
+      : original.type !== "prescription" && original.type !== "lab_order"
         ? "NOT_A_PRESCRIPTION"
         : original.fulfilledAt
           ? "ALREADY_DISPENSED"
@@ -427,7 +427,7 @@ export class PrismaRecordRepository implements RecordRepository {
         // Conditional UPDATE = the atomic claim: Postgres row-locks it, so of two
         // concurrent dispenses exactly one matches "fulfilledAt IS NULL".
         const { count } = await tx.medicalRecordEntry.updateMany({
-          where: { id: entryId, type: "prescription", fulfilledAt: null, amendments: { none: {} } },
+          where: { id: entryId, type: { in: ["prescription", "lab_order"] }, fulfilledAt: null, amendments: { none: {} } },
           data: { fulfilledAt: new Date(by.at), fulfilledByFacilityId: by.facilityId, fulfilledByName: by.name },
         });
         if (count !== 1) return false;

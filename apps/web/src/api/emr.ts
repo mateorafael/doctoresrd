@@ -103,6 +103,11 @@ export type NewRecordEntryBody = {
   /** Prescription. */
   diagnosis?: string;
   medications?: PrescriptionMedication[];
+  /** Lab order. */
+  tests?: Array<{ name: string }>;
+  reason?: string;
+  urgency?: "routine" | "urgent" | "stat";
+  fasting?: boolean;
   /** Vaccination. */
   doseLabel?: string;
   lot?: string;

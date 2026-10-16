@@ -14,7 +14,7 @@ import { useI18n } from "../i18n/context";
 import { StatusMessage } from "./StatusMessage";
 import type { Lang } from "../i18n/dict";
 import { formatDateTime } from "../utils/formatTime";
-import { RECORD_ENTRY_TYPES, isDispensable, isVoidedPrescription, signedByLine, type RecordEntry, type RecordEntryType } from "../utils/emr";
+import { LAB_ORDER_URGENCY_LABELS, RECORD_ENTRY_TYPES, isDispensable, isProcessable, isVoidedPrescription, signedByLine, type RecordEntry, type RecordEntryType } from "../utils/emr";
 
 export function entryTypeLabel(type: RecordEntryType, lang: Lang): string {
   const meta = RECORD_ENTRY_TYPES[type];
@@ -71,7 +71,7 @@ export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOp
     try {
       const updated = await emrApi.fulfillPrescription(token, e.id);
       setConfirming(null);
-      setNotice(t("rxDispensedOk"));
+      setNotice(t(e.type === "lab_order" ? "loProcessedOk" : "rxDispensedOk"));
       onFulfilled?.(updated);
     } catch (err) {
       setConfirming(null);
@@ -132,7 +132,9 @@ export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOp
                   )
                 )}
                 {e.amendsEntryId && <span className="record-badge">{t("entryIsCorrection")}</span>}
-                {e.fulfilledAt && <span className="record-badge record-badge--dispensed">{t("rxDispensed")}</span>}
+                {e.fulfilledAt && (
+                  <span className="record-badge record-badge--dispensed">{e.type === "lab_order" ? t("loProcessed") : t("rxDispensed")}</span>
+                )}
                 <span className="record-item__chevron" aria-hidden>
                   {isOpen ? "▾" : "▸"}
                 </span>
@@ -166,13 +168,13 @@ export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOp
                   {e.fulfilledAt && (
                     <p className="record-note record-note--dispensed" data-testid="dispensed-line">
                       ✔{" "}
-                      {t("rxDispensedBy")
+                      {t(e.type === "lab_order" ? "loProcessedBy" : "rxDispensedBy")
                         .replace("{who}", e.fulfilledByName ?? "—")
                         .replace("{date}", formatDateTime(e.fulfilledAt, lang))}
                     </p>
                   )}
-                  {canFulfill && e.type === "prescription" && !e.fulfilledAt && e.amendedByEntryIds.length > 0 && (
-                    <p className="record-note record-note--warn">{t("rxCorrectedNoDispense")}</p>
+                  {canFulfill && (e.type === "prescription" || e.type === "lab_order") && !e.fulfilledAt && e.amendedByEntryIds.length > 0 && (
+                    <p className="record-note record-note--warn">{t(e.type === "lab_order" ? "loCorrectedNoProcess" : "rxCorrectedNoDispense")}</p>
                   )}
                   <EntryDetails entry={e} />
                   {e.attachments.length > 0 && (
@@ -192,12 +194,12 @@ export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOp
                   )}
                   <p className="record-signed">✔ {t("signedBy").replace("{who}", signedByLine(e))}</p>
                   <div className="record-actions">
-                    {e.type === "prescription" && (
+                    {(e.type === "prescription" || e.type === "lab_order") && (
                       <button type="button" className="btn btn-primary btn-small" onClick={() => void download("pdf", e)}>
-                        {t("downloadPdf")}
+                        {e.type === "lab_order" ? t("loDownloadPdf") : t("downloadPdf")}
                       </button>
                     )}
-                    {canFulfill && isDispensable(e) && confirming !== e.id && (
+                    {canFulfill && (isDispensable(e) || isProcessable(e)) && confirming !== e.id && (
                       <button
                         type="button"
                         className="btn btn-primary btn-small"
@@ -206,7 +208,7 @@ export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOp
                           setConfirming(e.id);
                         }}
                       >
-                        {t("rxDispense")}
+                        {t(e.type === "lab_order" ? "loProcess" : "rxDispense")}
                       </button>
                     )}
                     {onAmend && canAmend?.(e) && (
@@ -215,11 +217,11 @@ export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOp
                       </button>
                     )}
                   </div>
-                  {canFulfill && confirming === e.id && isDispensable(e) && (
-                    <div className="record-dispense-confirm" role="group" aria-label={t("rxDispense")}>
-                      <span>{t("rxDispenseConfirm")}</span>
+                  {canFulfill && confirming === e.id && (isDispensable(e) || isProcessable(e)) && (
+                    <div className="record-dispense-confirm" role="group" aria-label={t(e.type === "lab_order" ? "loProcess" : "rxDispense")}>
+                      <span>{t(e.type === "lab_order" ? "loProcessConfirm" : "rxDispenseConfirm")}</span>
                       <button type="button" className="btn btn-primary btn-small" disabled={busy === e.id} onClick={() => void dispense(e)}>
-                        {busy === e.id ? t("loading") : t("rxDispenseYes")}
+                        {busy === e.id ? t("loading") : t(e.type === "lab_order" ? "loProcessYes" : "rxDispenseYes")}
                       </button>
                       <button type="button" className="btn btn-secondary btn-small" disabled={busy === e.id} onClick={() => setConfirming(null)}>
                         {t("entryCancel")}
@@ -237,7 +239,7 @@ export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOp
 }
 
 function EntryDetails({ entry: e }: { entry: RecordEntry }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const d = e.data;
   return (
     <>
@@ -269,6 +271,30 @@ function EntryDetails({ entry: e }: { entry: RecordEntry }) {
                     {t("medInstructions")}: {m.instructions}
                   </div>
                 )}
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {d.kind === "lab_order" && (
+        <div className="record-rx record-lab-order" data-testid="lab-order-details">
+          <p>
+            <strong>{t("loReason")}:</strong> {d.reason}
+          </p>
+          <p>
+            <strong>{t("loUrgency")}:</strong>{" "}
+            <span className={`lab-urgency lab-urgency--${d.urgency}`}>{LAB_ORDER_URGENCY_LABELS[d.urgency][lang]}</span>
+            {d.fasting ? ` · ${t("loFasting")}` : ""}
+          </p>
+          <p className="small muted">
+            {d.prescriber.specialty ? `${d.prescriber.specialty} · ` : ""}
+            {d.prescriber.institutionName} — {d.prescriber.institutionAddress}
+            {d.prescriber.phone ? ` · ${d.prescriber.phone}` : ""}
+          </p>
+          <ol className="record-rx__meds">
+            {d.tests.map((x, i) => (
+              <li key={i}>
+                <strong>{x.name}</strong>
               </li>
             ))}
           </ol>

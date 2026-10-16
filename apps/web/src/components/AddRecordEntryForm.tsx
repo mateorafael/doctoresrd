@@ -13,6 +13,10 @@ import type { PracticeLocation } from "../types";
 import { drWallClockToIso, toDrWallClock } from "../utils/drTime";
 import { formatDateTime } from "../utils/formatTime";
 import {
+  LAB_ORDER_LIMITS,
+  LAB_ORDER_URGENCIES,
+  LAB_ORDER_URGENCY_LABELS,
+  type LabOrderUrgency,
   PRESCRIPTION_MEDICATION_FIELDS,
   PRESCRIPTION_MEDICATION_REQUIRED,
   RECORD_LIMITS,
@@ -77,7 +81,7 @@ function nowDr(): { date: string; time: string } {
 export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, locations = [], amending, onSaved, onCancel }: Props) {
   const { t, lang } = useI18n();
   const [type, setType] = useState<RecordEntryType>(amending?.type ?? allowedTypes[0]!);
-  const [title, setTitle] = useState(amending?.type === "prescription" ? "" : (amending?.title ?? ""));
+  const [title, setTitle] = useState(amending?.type === "prescription" || amending?.type === "lab_order" ? "" : (amending?.title ?? ""));
   const [body, setBody] = useState(amending?.body ?? "");
   const start = useMemo(nowDr, []);
   const [date, setDate] = useState(start.date);
@@ -89,6 +93,11 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
   const amendRx = amending?.data.kind === "prescription" ? amending.data : null;
   const [diagnosis, setDiagnosis] = useState(amendRx?.diagnosis ?? "");
   const [meds, setMeds] = useState<PrescriptionMedication[]>(amendRx ? amendRx.medications.map((m) => ({ ...m })) : [{ ...EMPTY_MED }]);
+  const amendLo = amending?.data.kind === "lab_order" ? amending.data : null;
+  const [tests, setTests] = useState<string[]>(amendLo ? amendLo.tests.map((x) => x.name) : [""]);
+  const [reason, setReason] = useState(amendLo?.reason ?? "");
+  const [urgency, setUrgency] = useState<LabOrderUrgency>(amendLo?.urgency ?? "routine");
+  const [fasting, setFasting] = useState(amendLo?.fasting ?? false);
   const amendVac = amending?.data.kind === "vaccination" ? amending.data : null;
   const [doseLabel, setDoseLabel] = useState(amendVac?.doseLabel ?? "");
   const [lot, setLot] = useState(amendVac?.lot ?? "");
@@ -98,6 +107,7 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
   const [error, setError] = useState<string | null>(null);
 
   const isRx = type === "prescription";
+  const isOrder = type === "lab_order";
 
   function onFiles(e: ChangeEvent<HTMLInputElement>) {
     const list = Array.from(e.target.files ?? []);
@@ -134,6 +144,11 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
       if (isRx) {
         req.medications = meds;
         if (diagnosis.trim()) req.diagnosis = diagnosis.trim();
+      } else if (isOrder) {
+        req.tests = tests.map((x) => x.trim()).filter(Boolean).map((name) => ({ name }));
+        req.reason = reason.trim();
+        req.urgency = urgency;
+        req.fasting = fasting;
       } else {
         req.occurredAt = drWallClockToIso(date, time);
         if (files.length) {
@@ -179,7 +194,7 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
         </label>
       )}
 
-      {!isRx && (
+      {!isRx && !isOrder && (
         <div className="record-form__row">
           <label>
             {t("entryTitle")}
@@ -237,6 +252,59 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
         </>
       )}
 
+      {isOrder && (
+        <>
+          <p className="muted small">{t("loDatedNow")}</p>
+          <label>
+            {t("loReasonLabel")}
+            <input required maxLength={LAB_ORDER_LIMITS.reason} value={reason} onChange={(e) => setReason(e.target.value)} />
+          </label>
+          <fieldset className="record-meds">
+            <legend>{t("loTests")}</legend>
+            {tests.map((x, i) => (
+              <div key={i} className="record-med" data-test-index={i}>
+                <label>
+                  {t("loTestName")}
+                  <input
+                    name={`test-${i}`}
+                    required={i === 0}
+                    maxLength={LAB_ORDER_LIMITS.test}
+                    placeholder={t("loTestPlaceholder")}
+                    value={x}
+                    onChange={(e) => setTests((p) => p.map((v, j) => (j === i ? e.target.value : v)))}
+                  />
+                </label>
+                {tests.length > 1 && (
+                  <button type="button" className="btn btn-secondary btn-small" onClick={() => setTests((p) => p.filter((_, j) => j !== i))}>
+                    {t("loRemoveTest")}
+                  </button>
+                )}
+              </div>
+            ))}
+            {tests.length < LAB_ORDER_LIMITS.tests && (
+              <button type="button" className="btn btn-secondary btn-small" onClick={() => setTests((p) => [...p, ""])}>
+                + {t("loAddTest")}
+              </button>
+            )}
+          </fieldset>
+          <div className="record-form__row">
+            <label>
+              {t("loUrgencyLabel")}
+              <select value={urgency} onChange={(e) => setUrgency(e.target.value as LabOrderUrgency)}>
+                {LAB_ORDER_URGENCIES.map((u) => (
+                  <option key={u} value={u}>
+                    {LAB_ORDER_URGENCY_LABELS[u][lang]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="record-form__check">
+              <input type="checkbox" checked={fasting} onChange={(e) => setFasting(e.target.checked)} /> {t("loFastingLabel")}
+            </label>
+          </div>
+        </>
+      )}
+
       {type === "vaccination" && (
         <div className="record-form__row">
           <label>
@@ -251,7 +319,7 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
       )}
 
       <label>
-        {isRx ? t("rxExtraInstructions") : type === "lab_result" ? t("entryResult") : t("entryBody")}
+        {isRx ? t("rxExtraInstructions") : isOrder ? t("loNotes") : type === "lab_result" ? t("entryResult") : t("entryBody")}
         <textarea
           rows={isRx ? 2 : 4}
           maxLength={RECORD_LIMITS.body}
@@ -261,7 +329,7 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
         />
       </label>
 
-      {!isRx && (
+      {!isRx && !isOrder && (
         <label>
           {t("attachments")}
           <input type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" onChange={onFiles} />
@@ -291,11 +359,11 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
             <div className="record-form__row">
               <label>
                 {t("institutionName")}
-                <input required={isRx} maxLength={160} value={instName} onChange={(e) => setInstName(e.target.value)} />
+                <input required={isRx || isOrder} maxLength={160} value={instName} onChange={(e) => setInstName(e.target.value)} />
               </label>
               <label>
                 {t("institutionAddress")}
-                <input required={isRx} maxLength={300} value={instAddress} onChange={(e) => setInstAddress(e.target.value)} />
+                <input required={isRx || isOrder} maxLength={300} value={instAddress} onChange={(e) => setInstAddress(e.target.value)} />
               </label>
               <label>
                 {t("institutionPhone")}

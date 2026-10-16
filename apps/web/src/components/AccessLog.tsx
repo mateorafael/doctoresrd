@@ -20,6 +20,7 @@ export const ACCESS_ACTION_LABELS: Record<AccessLogAction, { es: string; en: str
   "record.print": { es: "Imprimió / descargó", en: "Printed / downloaded" },
   "record.attachment_view": { es: "Abrió un archivo adjunto", en: "Opened an attachment" },
   "patient.bio_update": { es: "Actualizó la ficha médica", en: "Updated the medical summary" },
+  "lab_order.fulfill": { es: "Procesó una orden de laboratorio", en: "Processed a lab order" },
   "prescription.fulfill": { es: "Despachó una receta", en: "Dispensed a prescription" },
   "prescription.void": { es: "Anuló una receta despachada", en: "Voided a dispensed prescription" },
   "facility.alert_read": { es: "Leyó una alerta de receta", en: "Read a prescription alert" },

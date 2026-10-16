@@ -128,6 +128,7 @@ describe("permission matrix (shared)", () => {
       "medical_procedure",
       "dental_procedure",
       "prescription",
+      "lab_order",
       "lab_result",
       "vaccination",
     ]);
@@ -140,9 +141,9 @@ describe("permission matrix (shared)", () => {
 
   it("pharmacy views ONLY prescriptions; others view all", () => {
     assert.equal(canViewEntryType("pharmacy", "prescription"), true);
-    for (const t of ["note", "lab_result", "vaccination", "medical_procedure", "dental_procedure"] as const) {
+    for (const t of ["note", "lab_order", "lab_result", "vaccination", "medical_procedure", "dental_procedure"] as const) {
       assert.equal(canViewEntryType("pharmacy", t), false, t);
-      assert.equal(canViewEntryType("laboratory", t), true, t);
+      assert.equal(canViewEntryType("laboratory", t), t === "lab_order" || t === "lab_result", t);
       assert.equal(canViewEntryType("doctor", t), true, t);
       assert.equal(canViewEntryType("patient", t), true, t);
     }
@@ -281,7 +282,9 @@ describe("laboratory: views record, adds ONLY lab results", () => {
     const token = await login("laboratory", DEMO_LAB_EMAIL);
     await lookup(token);
     const view = await call("/patients/pat-1/record", { token });
-    assert.equal(view.body.entries.length, 4);
+    // Labs only see lab orders and lab results (like pharmacies only see prescriptions).
+    assert.ok(view.body.entries.every((x: RecordEntry) => x.type === "lab_order" || x.type === "lab_result"));
+    assert.deepEqual(view.body.visibleTypes, ["lab_order", "lab_result"]);
     assert.deepEqual(view.body.canAddTypes, ["lab_result"]);
     assert.equal(view.body.canEditBio, false);
 
