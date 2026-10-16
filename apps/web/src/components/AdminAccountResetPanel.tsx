@@ -4,14 +4,14 @@ import { ApiError } from "../api/client";
 import { useI18n } from "../i18n/context";
 import { StatusMessage } from "./StatusMessage";
 
-export type ResettableAccountType = "patient" | "pharmacy" | "laboratory";
+export type ResettableAccountType = "patient" | "doctor" | "pharmacy" | "laboratory";
 
-export type AdminResetOutcome = { kind: "emailed"; emailTo: string } | { kind: "link"; resetUrl: string } | { kind: "error"; message: string };
+export type AdminResetOutcome = { kind: "emailed"; emailTo: string } | { kind: "not_sent"; reason: string } | { kind: "error"; message: string };
 
-/** Turns the API answer into what the admin sees (emailed vs. a link to share by hand). */
-export function describeAdminReset(res: { emailed?: boolean; emailTo?: string; resetUrl?: string }): AdminResetOutcome {
+/** Turns the API answer into what the admin sees. The reset link is never shown: it only goes to the user's inbox. */
+export function describeAdminReset(res: { emailed?: boolean; emailTo?: string; reason?: string }): AdminResetOutcome {
   if (res.emailed) return { kind: "emailed", emailTo: res.emailTo ?? "" };
-  return { kind: "link", resetUrl: res.resetUrl ?? "" };
+  return { kind: "not_sent", reason: res.reason ?? "send_failed" };
 }
 
 export async function sendAdminAccountReset(
@@ -36,8 +36,8 @@ export function AdminResetResult({ outcome }: { outcome: AdminResetOutcome }) {
   if (outcome.kind === "emailed")
     return <StatusMessage kind="success">{t("adminResetEmailed").replace("{email}", outcome.emailTo)}</StatusMessage>;
   return (
-    <StatusMessage kind="success">
-      <strong>{t("adminResetLinkLabel")}</strong> <code style={{ wordBreak: "break-all" }}>{outcome.resetUrl}</code>
+    <StatusMessage kind="error">
+      {t(outcome.reason === "invalid_recipient" ? "adminResetNoEmail" : "adminResetNotSent")}
     </StatusMessage>
   );
 }
@@ -71,6 +71,7 @@ export function AdminAccountResetPanel({ token, onAuthError }: { token: string; 
           {t("adminAccountType")}
           <select value={accountType} onChange={(e) => setAccountType(e.target.value as ResettableAccountType)}>
             <option value="patient">{t("roleCardPatient")}</option>
+            <option value="doctor">{t("roleCardDoctor")}</option>
             <option value="pharmacy">{t("roleCardPharmacy")}</option>
             <option value="laboratory">{t("roleCardLab")}</option>
           </select>

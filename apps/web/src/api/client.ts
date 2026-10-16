@@ -454,8 +454,6 @@ export const api = {
       emailed?: boolean;
       emailTo?: string;
       reason?: string;
-      /** Only when the link could not be emailed (or from an older API). */
-      resetUrl?: string;
       expiresAt?: string;
     }>(
       `/admin/doctors/${doctorId}/password-reset`,

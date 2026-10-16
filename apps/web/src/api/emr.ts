@@ -246,9 +246,9 @@ export const emrApi = {
       token
     ),
 
-  /** Admin: email a reset link to a patient / pharmacy / laboratory account. */
-  adminAccountPasswordReset: (token: string, accountType: "patient" | FacilityKind, email: string) =>
-    request<{ ok: boolean; emailed?: boolean; emailTo?: string; reason?: string; resetUrl?: string; expiresAt?: string }>(
+  /** Admin: email a reset link to a patient / doctor / pharmacy / laboratory account (the link is never returned). */
+  adminAccountPasswordReset: (token: string, accountType: "patient" | "doctor" | FacilityKind, email: string) =>
+    request<{ ok: boolean; emailed?: boolean; emailTo?: string; reason?: string; expiresAt?: string }>(
       "/admin/accounts/password-reset",
       post({ accountType, email }),
       token

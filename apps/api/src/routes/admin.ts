@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from "express";
-import { deliverAdminPasswordReset } from "../services/passwordResetEmail";
+import { deliverAdminPasswordReset, type AdminResetDelivery } from "../services/passwordResetEmail";
 import { doctors, getDoctor, toSummary } from "../data/fake";
 import {
   createPasswordReset,
@@ -175,6 +175,33 @@ adminRouter.delete("/doctors/:id", (req, res) => {
   }
 });
 
+/** Audit row for an admin-triggered reset, written BEFORE the link is created (fail closed). */
+async function auditReset(req: Request, res: Response, entity: string): Promise<boolean> {
+  try {
+    const ua = req.headers["user-agent"];
+    await getAccessLog().append({
+      actorType: "admin",
+      actorId: req.auth?.sub ?? "admin",
+      patientId: null,
+      action: "admin.user_reset",
+      entity,
+      ipHash: hashClientIp(getClientIp(req)),
+      userAgent: typeof ua === "string" ? ua : null,
+    });
+    return true;
+  } catch {
+    res.status(503).json({ error: "No pudimos registrar la acción. Intenta de nuevo en unos segundos.", code: "ACCESS_LOG_FAILED" });
+    return false;
+  }
+}
+
+/** What the admin sees: never the reset link (it only goes to the user's inbox). */
+function withoutLink(d: AdminResetDelivery) {
+  return d.emailed
+    ? { emailed: true as const, emailTo: d.emailTo, expiresAt: d.expiresAt }
+    : { emailed: false as const, reason: d.reason, expiresAt: d.expiresAt };
+}
+
 /**
  * Password reset for a doctor: emails the 1 h single-use link when mail is configured
  * ({ ok, emailed: true, emailTo (masked) }); otherwise returns it for the admin to
@@ -182,6 +209,11 @@ adminRouter.delete("/doctors/:id", (req, res) => {
  */
 adminRouter.post("/doctors/:id/password-reset", (req, res, next) => {
   (async () => {
+    if (!getDoctor(req.params.id)) {
+      res.status(404).json({ error: "Doctor not found", code: "DOCTOR_NOT_FOUND" });
+      return;
+    }
+    if (!(await auditReset(req, res, `user:doctor:${req.params.id} password reset`))) return;
     let result;
     try {
       result = createPasswordReset(req.params.id);
@@ -207,7 +239,7 @@ adminRouter.post("/doctors/:id/password-reset", (req, res, next) => {
       req.params.id,
       { action: "password_reset", emailed: delivery.emailed }
     );
-    res.json({ ok: true, ...delivery });
+    res.json({ ok: true, ...withoutLink(delivery) });
   })().catch(next);
 });
 
@@ -497,36 +529,43 @@ adminRouter.get("/events/summary", async (req, res, next) => {
 });
 
 /**
- * EMR phase 1: password-reset link for a patient / pharmacy / laboratory account,
- * found by email (no admin UI yet; same 1 h single-use link as doctors).
+ * Password-reset link for a patient / doctor / pharmacy / laboratory account,
+ * found by email (same 1 h single-use link as "Olvidé mi contraseña"). The link
+ * is emailed to the user and NEVER returned; every request is audit-logged.
  * POST /admin/accounts/password-reset { accountType, email }
  */
 adminRouter.post("/accounts/password-reset", (req, res, next) => {
   (async () => {
     const accountType = String(req.body?.accountType ?? "");
     const email = typeof req.body?.email === "string" ? req.body.email : "";
-    const acct =
-      accountType === "patient"
-        ? findPatientByEmail(email)
-        : accountType === "pharmacy" || accountType === "laboratory"
-          ? findFacilityByEmail(accountType, email)
-          : undefined;
+    const wanted = email.trim().toLowerCase();
+    let acct: { id: string; email?: string | null; name?: string | null } | undefined;
+    if (accountType === "patient") acct = findPatientByEmail(email);
+    else if (accountType === "pharmacy" || accountType === "laboratory") acct = findFacilityByEmail(accountType, email);
+    else if (accountType === "doctor" && wanted) {
+      const cred = doctorCredentials.find((c) => c.email.toLowerCase() === wanted);
+      const doc = cred ? getDoctor(cred.doctorId) : doctors.find((d) => d.email?.toLowerCase() === wanted);
+      if (doc) acct = { id: doc.id, email: cred?.email ?? doc.email ?? null, name: doc.name };
+    }
     if (!acct) {
       res.status(404).json({ error: "Cuenta no encontrada", code: "ACCOUNT_NOT_FOUND" });
       return;
     }
-    const result = createAccountPasswordReset(accountType === "patient" ? "patient" : "facility", acct.id);
+    if (!(await auditReset(req, res, `user:${accountType}:${acct.id} password reset → ${maskEmail(acct.email ?? "")}`))) return;
+    const result = accountType === "doctor" ? createPasswordReset(acct.id) : createAccountPasswordReset(accountType === "patient" ? "patient" : "facility", acct.id);
     const delivery = await deliverAdminPasswordReset({
       to: acct.email ?? null,
       name: acct.name ?? null,
       resetUrl: result.resetUrl,
       expiresAt: result.expiresAt,
+      ...(accountType === "doctor" ? { doctorId: acct.id } : {}),
     });
     adminAction(
-      `Admin ${delivery.emailed ? "envió" : "generó"} un enlace para restablecer la contraseña de una cuenta de ${accountType} (${maskEmail(acct.email ?? "")})`,
-      null,
+      `Admin ${delivery.emailed ? "envió" : "intentó enviar"} un enlace para restablecer la contraseña de una cuenta de ${accountType} (${maskEmail(acct.email ?? "")})`,
+      accountType === "doctor" ? acct.id : null,
       { action: "account_password_reset", accountType, accountId: acct.id, emailed: delivery.emailed }
     );
-    res.json({ ok: true, ...delivery });
+    res.json({ ok: true, ...withoutLink(delivery) });
   })().catch(next);
 });
+

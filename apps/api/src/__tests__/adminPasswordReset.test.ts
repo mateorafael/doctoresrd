@@ -8,7 +8,8 @@ import { after, afterEach, before, describe, it } from "node:test";
 import { createApp } from "../app";
 import { signToken } from "../middleware/auth";
 import { registerDoctorUser } from "../data/authStore";
-import { registerPatient } from "../data/accountStore";
+import { DEMO_LAB_EMAIL, DEMO_PHARMACY_EMAIL, registerPatient } from "../data/accountStore";
+import { MemoryAccessLogRepository, resetAccessLogForTests, type AccessLogRepository } from "../data/accessLog";
 import { resetMailHttpClient, setMailHttpClient } from "../services/mail";
 import { resetAllRateLimitsForTests } from "../services/rateLimit";
 
@@ -17,6 +18,7 @@ const savedEnv = { RESEND_API_KEY: process.env.RESEND_API_KEY, MAIL_FROM: proces
 let server: Server;
 let base = "";
 let n = 0;
+let accessLog = resetAccessLogForTests() as MemoryAccessLogRepository;
 let sent: Array<{ to: string[]; subject: string; text: string; html?: string }> = [];
 
 async function call(path: string, init: { method?: string; token?: string; json?: unknown } = {}) {
@@ -29,7 +31,7 @@ async function call(path: string, init: { method?: string; token?: string; json?
     body: init.json !== undefined ? JSON.stringify(init.json) : undefined,
   });
   const text = await res.text();
-  return { status: res.status, body: text ? JSON.parse(text) : null };
+  return { status: res.status, body: text ? JSON.parse(text) : null, text };
 }
 
 function mailOn(status = 200) {
@@ -66,6 +68,7 @@ after(async () => {
 });
 afterEach(() => {
   sent = [];
+  accessLog = resetAccessLogForTests() as MemoryAccessLogRepository;
   resetMailHttpClient();
   mailOff();
   resetAllRateLimitsForTests();
@@ -94,24 +97,26 @@ describe("admin password reset", () => {
     assert.equal(use.status, 200, JSON.stringify(use.body));
   });
 
-  it("mail not configured: returns the link to share (no 'fake' wording)", async () => {
+  it("mail not configured: reports it was NOT sent and never returns the link", async () => {
     mailOff();
     const doc = await newDoctor();
     const r = await call(`/admin/doctors/${doc.id}/password-reset`, { token: admin, json: {} });
     assert.equal(r.status, 200);
     assert.equal(r.body.emailed, false);
     assert.equal(r.body.reason, "not_configured");
-    assert.match(r.body.resetUrl, /resetToken=/);
+    assert.equal(r.body.resetUrl, undefined, "the link is never exposed to the admin");
+    assert.doesNotMatch(r.text, /resetToken/);
     assert.ok(!/fake/i.test(JSON.stringify(r.body)));
   });
 
-  it("sending fails: falls back to the link", async () => {
+  it("sending fails: says so, still no link", async () => {
     mailOn(403);
     const doc = await newDoctor();
     const r = await call(`/admin/doctors/${doc.id}/password-reset`, { token: admin, json: {} });
     assert.equal(r.body.emailed, false);
     assert.equal(r.body.reason, "send_failed");
-    assert.match(r.body.resetUrl, /resetToken=/);
+    assert.equal(r.body.resetUrl, undefined);
+    assert.doesNotMatch(r.text, /resetToken/);
   });
 
   it("patients / pharmacies / labs: emailed too", async () => {
@@ -124,6 +129,72 @@ describe("admin password reset", () => {
     assert.equal(r.body.emailed, true);
     assert.deepEqual(sent[0]!.to, [email]);
     assert.match(sent[0]!.text, /tipo=paciente&resetToken=/);
+  });
+
+  it("Cuentas: doctors by email, emailed, audit-logged, never the link", async () => {
+    mailOn();
+    const doc = await newDoctor();
+    const email = doc.email!;
+    const before = accessLog.all().length;
+    const r = await call("/admin/accounts/password-reset", { token: admin, json: { accountType: "doctor", email: email.toUpperCase() } });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.emailed, true);
+    assert.equal(r.body.resetUrl, undefined);
+    assert.doesNotMatch(r.text, /resetToken/);
+    assert.deepEqual(sent[sent.length - 1]!.to, [email]);
+    assert.match(sent[sent.length - 1]!.text, /resetToken=/);
+    const rows = accessLog.all().slice(before).filter((x) => x.action === "admin.user_reset");
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]!.actorType, "admin");
+    assert.match(rows[0]!.entity ?? "", new RegExp(`^user:doctor:${doc.id} `));
+    assert.ok(!(rows[0]!.entity ?? "").includes(email), "email masked in the audit row");
+  });
+
+  it("Cuentas: unknown doctor email → 404; mail off → not sent, no link; every type accepted", async () => {
+    mailOn();
+    const missing = await call("/admin/accounts/password-reset", { token: admin, json: { accountType: "doctor", email: "nadie@example.com" } });
+    assert.equal(missing.status, 404);
+    assert.equal(missing.body.code, "ACCOUNT_NOT_FOUND");
+    assert.equal((await call("/admin/accounts/password-reset", { token: admin, json: { accountType: "doctor", email: "" } })).status, 404);
+    assert.equal((await call("/admin/accounts/password-reset", { token: admin, json: { accountType: "admin", email: "x@example.com" } })).status, 404);
+    mailOff();
+    const doc = await newDoctor();
+    const off = await call("/admin/accounts/password-reset", { token: admin, json: { accountType: "doctor", email: doc.email } });
+    assert.equal(off.body.emailed, false);
+    assert.equal(off.body.reason, "not_configured");
+    assert.doesNotMatch(off.text, /resetToken|resetUrl/);
+    for (const kind of ["pharmacy", "laboratory"] as const) {
+      mailOn();
+      const email = kind === "pharmacy" ? DEMO_PHARMACY_EMAIL : DEMO_LAB_EMAIL;
+      const r = await call("/admin/accounts/password-reset", { token: admin, json: { accountType: kind, email } });
+      assert.equal(r.body.emailed, true, kind);
+      assert.equal(r.body.resetUrl, undefined);
+    }
+  });
+
+  it("Cuentas / doctor reset: fail closed when the audit log can't be written; non-admins refused", async () => {
+    mailOn();
+    const doc = await newDoctor();
+    const real = accessLog;
+    resetAccessLogForTests({
+      storage: "memory",
+      async append() {
+        throw new Error("down");
+      },
+      lookupHistory: real.lookupHistory.bind(real),
+      forPatient: real.forPatient.bind(real),
+      hasLookedUp: real.hasLookedUp.bind(real),
+      search: real.search.bind(real),
+    });
+    const before = sent.length;
+    const r = await call("/admin/accounts/password-reset", { token: admin, json: { accountType: "doctor", email: doc.email } });
+    assert.equal(r.status, 503);
+    const r2 = await call(`/admin/doctors/${doc.id}/password-reset`, { token: admin, json: {} });
+    assert.equal(r2.status, 503);
+    assert.equal(sent.length, before, "nothing was emailed");
+    resetAccessLogForTests(real);
+    const ptoken = signToken({ sub: doc.id, role: "doctor", email: doc.email ?? "" });
+    assert.ok([401, 403].includes((await call("/admin/accounts/password-reset", { token: ptoken, json: { accountType: "doctor", email: doc.email } })).status));
   });
 
   it("admins only", async () => {

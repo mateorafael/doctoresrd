@@ -89,7 +89,6 @@ export function AdminPage() {
   const [msg, setMsg] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [emailDraft, setEmailDraft] = useState("");
-  const [resetUrl, setResetUrl] = useState<string | null>(null);
   /** Doctor rejection: null = closed, string = reason being typed. */
   const [rejectNote, setRejectNote] = useState<string | null>(null);
   useEffect(() => setRejectNote(null), [selectedId]);
@@ -203,7 +202,6 @@ export function AdminPage() {
   useEffect(() => {
     if (selected) {
       setEmailDraft(selected.email ?? "");
-      setResetUrl(null);
       setMsg(null);
       setActionErr(null);
     }
@@ -254,14 +252,12 @@ export function AdminPage() {
     setDetailBusy(true);
     setActionErr(null);
     setMsg(null);
-    setResetUrl(null);
     try {
       const res = await api.adminPasswordReset(token, selected.id);
       if (res.emailed) {
         setMsg(t("adminResetEmailed").replace("{email}", res.emailTo ?? ""));
       } else {
-        setResetUrl(res.resetUrl ?? null);
-        setMsg(t("adminResetSent"));
+        setActionErr(t(res.reason === "invalid_recipient" ? "adminResetNoEmail" : "adminResetNotSent"));
       }
     } catch (e) {
       setActionErr(e instanceof ApiError ? e.message : t("errorGeneric"));
@@ -509,14 +505,6 @@ export function AdminPage() {
           >
             {t("adminSendReset")}
           </button>
-          {resetUrl && (
-            <p className="small" style={{ wordBreak: "break-all" }}>
-              <strong>{t("adminResetLinkLabel")}</strong>{" "}
-              <a href={resetUrl} target="_blank" rel="noreferrer">
-                {resetUrl}
-              </a>
-            </p>
-          )}
         </section>
       </div>
     );
