@@ -477,7 +477,8 @@ model Patient {
   /// Null while the profile is "no reclamado" (created by a doctor; can't log in).
   email                 String?   @unique
   /// Dominican cédula, normalized to 11 digits (shown as ###-#######-#). Sensitive.
-  cedula                String    @unique
+  /// Null only for a dependent (menor de 18) that has none yet; unique when present.
+  cedula                String?   @unique
   /// Null while the profile is "no reclamado".
   passwordHash          String?
   name                  String
@@ -503,6 +504,13 @@ model Patient {
   /// Términos de uso + Política de privacidad accepted (LEGAL_VERSION) and when (null = not yet, e.g. unclaimed).
   termsVersion          String?
   termsAcceptedAt       DateTime?
+  /// Dependiente (menor de 18): linked to a guardian, can't log in. "Migrar a cuenta común" at 18+
+  /// clears the flag and both guardian links (the id, and so every record, stays).
+  isDependent           Boolean   @default(false)
+  /// Guardian patient account (null when the guardian is only the doctor who created it).
+  guardianPatientId     String?
+  /// Doctor who created the dependent (also its guardian when there is no guardian patient).
+  guardianDoctorId      String?
   /// Claim / recovery code: bcrypt hash only (single use; a new one replaces it).
   recoveryCodeHash      String?
   recoveryCodeExpiresAt DateTime?
@@ -515,6 +523,7 @@ model Patient {
   reviews       Review[]
   recordEntries MedicalRecordEntry[]
 
+  @@index([guardianPatientId])
   @@map("patients")
 }
 

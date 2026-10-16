@@ -7,6 +7,10 @@ import type {
   AdminFacilityRow,
   ClaimCodeCheck,
   CreateUnclaimedPatientInput,
+  CreateDependentInput,
+  DependentSummary,
+  MigrateDependentInput,
+  MigrateDependentResult,
   RecoveryCodeResult,
   FacilityAlert,
   PatientTagCategory,
@@ -28,6 +32,7 @@ export type AdminUserCounts = {
   total: number;
   patients: number;
   unclaimedPatients: number;
+  dependents: number;
   doctors: number;
   laboratories: number;
   pharmacies: number;
@@ -44,6 +49,7 @@ export type AdminUserRow = {
   exequatur: string | null;
   verificationStatus: string | null;
   claimed: boolean;
+  dependent: boolean;
   active: boolean;
   createdAt: string | null;
 };
@@ -51,6 +57,7 @@ export type AdminUserDetail = AdminUserRow & {
   cedula: string | null;
   birthDateIso: string | null;
   claimedAt: string | null;
+  guardianName: string | null;
   termsAcceptedAt: string | null;
   address: string | null;
   city: string | null;
@@ -62,6 +69,7 @@ export type AdminUsersQuery = {
   type?: AdminUserType | "";
   status?: "verified" | "pending" | "rejected" | "none" | "";
   claimed?: "claimed" | "unclaimed" | "";
+  dependent?: "dependent" | "regular" | "";
   active?: "active" | "inactive" | "";
   sort?: "signup_desc" | "signup_asc";
   q?: string;
@@ -276,7 +284,7 @@ export const emrApi = {
       token
     ),
 
-  lookupPatient: (token: string, query: { cedula: string } | { patientId: string }) =>
+  lookupPatient: (token: string, query: { cedula: string } | { patientId: string } | { dependentId: string }) =>
     request<PatientLookupResult>("/patients/lookup", post(query), token),
   /** Doctors: create a "no reclamado" profile when the cédula isn't found (logged). */
   createUnclaimedPatient: (token: string, body: CreateUnclaimedPatientInput) =>
@@ -285,6 +293,21 @@ export const emrApi = {
   generateRecoveryCode: (token: string, patientId: string) =>
     request<RecoveryCodeResult>(`/patients/${encodeURIComponent(patientId)}/recovery-code`, post({}), token),
   lookupHistory: (token: string) => request<PatientLookupHistoryItem[]>("/patients/lookup/history", {}, token),
+
+  /* Dependientes (menores de 18). */
+  myDependents: (token: string) => request<DependentSummary[]>("/patients/me/dependents", {}, token),
+  createMyDependent: (token: string, body: CreateDependentInput) => request<DependentSummary>("/patients/me/dependents", post(body), token),
+  updateMyDependent: (token: string, id: string, body: { name?: string; cedula?: string; photoBase64?: string | null }) =>
+    request<DependentSummary>(`/patients/me/dependents/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) }, token),
+  myDependentRecord: (token: string, id: string) =>
+    request<PatientRecordView>(`/patients/me/dependents/${encodeURIComponent(id)}/record`, {}, token),
+  migrateMyDependent: (token: string, id: string, body: MigrateDependentInput) =>
+    request<MigrateDependentResult>(`/patients/me/dependents/${encodeURIComponent(id)}/migrate`, post(body), token),
+  /** Doctors: create a dependent inside an opened patient profile (guardian), or with no guardian patient. */
+  createDependentFor: (token: string, guardianPatientId: string | null, body: CreateDependentInput) =>
+    request<DependentSummary>(guardianPatientId ? `/patients/${encodeURIComponent(guardianPatientId)}/dependents` : "/patients/dependents", post(body), token),
+  doctorMigrateDependent: (token: string, id: string, body: MigrateDependentInput) =>
+    request<MigrateDependentResult>(`/patients/dependents/${encodeURIComponent(id)}/migrate`, post(body), token),
 
   /* Phase 2: expediente. Every call below is written to the access log by the API. */
   myRecord: (token: string) => request<PatientRecordView>("/patients/me/record", {}, token),

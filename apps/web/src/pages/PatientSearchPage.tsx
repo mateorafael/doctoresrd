@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, api } from "../api/client";
 import { emrApi, tokenSubject } from "../api/emr";
 import { AddRecordEntryForm } from "../components/AddRecordEntryForm";
+import { CreateDependentForm, DependentsPanel, MigrateDependentForm } from "../components/DependentsPanel";
 import { CreatePatientForm } from "../components/CreatePatientForm";
 import { RecoveryCodePanel } from "../components/RecoveryCodePanel";
 import { MedicalBioCard } from "../components/MedicalBioCard";
@@ -24,6 +25,41 @@ import {
   type PatientRecordView,
   type RecordEntry,
 } from "../utils/emr";
+
+/** Doctor view of a dependent: who the guardian is and, once 18+ (and only for the doctor who created it), the migrate button. */
+export function DependentBanner({ token, patient, onMigrated }: { token: string; patient: PatientLookupResult; onMigrated: () => void }) {
+  const { t } = useI18n();
+  const [migrating, setMigrating] = useState(false);
+  const dep = patient.dependent;
+  if (!dep) return null;
+  return (
+    <section className="card dependents" data-testid="dependent-banner">
+      <p>
+        <span className="badge badge-warn">{t("dependentsBadge")}</span>{" "}
+        {dep.guardianKind === "patient" && dep.guardianName ? t("dependentsOf").replace("{name}", dep.guardianName) : t("dependentsOfDoctor")}
+      </p>
+      {dep.canMigrate && !migrating && (
+        <>
+          <p className="muted small">{t("dependentsDoctorMigrateNote")}</p>
+          <button type="button" className="btn btn-primary btn-small" data-testid="migrate-button" onClick={() => setMigrating(true)}>
+            {t("dependentsMigrate")}
+          </button>
+        </>
+      )}
+      {dep.canMigrate && migrating && (
+        <MigrateDependentForm
+          name={patient.name}
+          migrate={(input) => emrApi.doctorMigrateDependent(token, patient.id, input)}
+          onCancel={() => setMigrating(false)}
+          onDone={() => {
+            setMigrating(false);
+            onMigrated();
+          }}
+        />
+      )}
+    </section>
+  );
+}
 
 /** Doctor, pharmacy or laboratory token (the only roles allowed to search patients). */
 function lookupToken(): string | null {
@@ -73,6 +109,7 @@ export function PatientSearchPage() {
   /** Doctors: the cédula that wasn't found (offer "Crear perfil del paciente"). */
   const [notFoundCedula, setNotFoundCedula] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [creatingDependent, setCreatingDependent] = useState(false);
   const [created, setCreated] = useState(false);
   /** Doctors with no exequátur on file can't search, create or open patients. */
   const [needsExequatur, setNeedsExequatur] = useState(false);
@@ -140,7 +177,7 @@ export function PatientSearchPage() {
     );
   }
 
-  async function run(query: { cedula: string } | { patientId: string }) {
+  async function run(query: { cedula: string } | { patientId: string } | { dependentId: string }) {
     if (!token) return;
     setBusy(true);
     setError(null);
@@ -252,6 +289,25 @@ export function PatientSearchPage() {
 
       {error && <StatusMessage kind="error">{error}</StatusMessage>}
 
+      {tab === "search" && role === "doctor" && token && !needsExequatur && !result && (
+        <section className="card" data-testid="doctor-dependent-standalone">
+          {creatingDependent ? (
+            <CreateDependentForm
+              create={(input) => emrApi.createDependentFor(token, null, input)}
+              onCancel={() => setCreatingDependent(false)}
+              onCreated={(d) => {
+                setCreatingDependent(false);
+                void run({ patientId: d.id });
+              }}
+            />
+          ) : (
+            <button type="button" className="btn btn-secondary" onClick={() => setCreatingDependent(true)}>
+              + {t("dependentsAddNoGuardian")}
+            </button>
+          )}
+        </section>
+      )}
+
       {notFoundCedula && tab === "search" && !creating && (
         <section className="card" data-testid="patient-not-found">
           <StatusMessage kind="empty">{t("createPatientNotFound")}</StatusMessage>
@@ -285,7 +341,7 @@ export function PatientSearchPage() {
               <h2 className="section-title">{result.name}</h2>
               <dl className="emr-facts">
                 <dt>{t("cedula")}</dt>
-                <dd>{result.cedula}</dd>
+                <dd>{result.cedula || t("dependentsNoCedula")}</dd>
                 <dt>{t("birthDate")}</dt>
                 <dd>
                   {result.birthDate ?? t("notSpecified")}
@@ -332,7 +388,23 @@ export function PatientSearchPage() {
 
           {record && <PatientTagHistory changes={record.tagHistory ?? []} />}
 
-          {role === "doctor" && record && token && (
+          {role === "doctor" && token && (record?.patient ?? result).dependent && (
+            <DependentBanner
+              token={token}
+              patient={record?.patient ?? result}
+              onMigrated={() => void run({ patientId: result.id })}
+            />
+          )}
+          {role === "doctor" && token && !(record?.patient ?? result).dependent && (
+            <DependentsPanel
+              key={`deps-${result.id}`}
+              load={async () => (await emrApi.patientRecord(token, result.id)).patient.dependents ?? []}
+              create={(input) => emrApi.createDependentFor(token, result.id, input)}
+              onOpen={(d) => void run({ dependentId: d.id })}
+              addLabel={t("dependentsAddForGuardian")}
+            />
+          )}
+          {role === "doctor" && record && token && !(record.patient.dependent) && (
             <RecoveryCodePanel token={token} patientId={result.id} claimed={record.patient.claimed !== false} />
           )}
 

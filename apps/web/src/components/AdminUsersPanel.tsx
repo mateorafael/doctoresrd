@@ -43,7 +43,14 @@ export function AdminUserCounters({ counts }: { counts: AdminUserCounts | null }
       key: "patients",
       label: t("adminUsersCountPatients"),
       n: counts?.patients ?? null,
-      sub: counts && counts.unclaimedPatients > 0 ? t("adminUsersCountUnclaimed").replace("{n}", String(counts.unclaimedPatients)) : undefined,
+      sub: counts
+        ? [
+            counts.unclaimedPatients > 0 ? t("adminUsersCountUnclaimed").replace("{n}", String(counts.unclaimedPatients)) : "",
+            counts.dependents > 0 ? t("adminUsersCountDependents").replace("{n}", String(counts.dependents)) : "",
+          ]
+            .filter(Boolean)
+            .join(" · ") || undefined
+        : undefined,
     },
     { key: "doctors", label: t("adminUsersCountDoctors"), n: counts?.doctors ?? null },
     { key: "labs", label: t("adminUsersCountLabs"), n: counts?.laboratories ?? null },
@@ -73,7 +80,8 @@ export function AdminUsersList({ rows, onOpen }: { rows: AdminUserRow[]; onOpen:
             <strong>{u.name}</strong>
             <span className="badge">{t(USER_TYPE_LABEL[u.type])}</span>
             {u.verificationStatus && <span className={`emr-status emr-status--${u.verificationStatus}`}>{t(STATUS_LABEL[u.verificationStatus] ?? "adminUsersNoExequatur")}</span>}
-            {u.type === "patient" && !u.claimed && <span className="badge">{t("adminUsersClaimedNo")}</span>}
+            {u.dependent && <span className="badge badge-warn" data-dependent-badge>{t("adminUsersDependent")}</span>}
+            {u.type === "patient" && !u.claimed && !u.dependent && <span className="badge">{t("adminUsersClaimedNo")}</span>}
             {!u.active && <span className="badge">{t("adminUsersActiveNo")}</span>}
           </div>
           <p className="small muted admin-user__meta">
@@ -162,6 +170,14 @@ export function AdminUserFilters({
           <option value="">{t("adminUsersAll")}</option>
           <option value="claimed">{t("adminUsersClaimedYes")}</option>
           <option value="unclaimed">{t("adminUsersClaimedNo")}</option>
+        </select>
+      </label>
+      <label>
+        {t("adminUsersDependent")}
+        <select value={draft.dependent ?? ""} onChange={set("dependent")}>
+          <option value="">{t("adminUsersAll")}</option>
+          <option value="dependent">{t("adminUsersDependent")}</option>
+          <option value="regular">{t("adminUsersRegular")}</option>
         </select>
       </label>
       <label>
@@ -293,7 +309,8 @@ export function AdminUserDetailView({
             <div className="admin-facility__head">
               <span className="badge">{t(USER_TYPE_LABEL[detail.type])}</span>
               {detail.verificationStatus && <span className={`emr-status emr-status--${detail.verificationStatus}`}>{t(STATUS_LABEL[detail.verificationStatus] ?? "adminUsersNoExequatur")}</span>}
-              {detail.type === "patient" && !detail.claimed && <span className="badge">{t("adminUsersClaimedNo")}</span>}
+              {detail.dependent && <span className="badge badge-warn">{t("adminUsersDependent")}</span>}
+              {detail.type === "patient" && !detail.claimed && !detail.dependent && <span className="badge">{t("adminUsersClaimedNo")}</span>}
               <span className="badge">{detail.active ? t("adminUsersActiveYes") : t("adminUsersActiveNo")}</span>
             </div>
             <dl className="admin-facility__ids small">
@@ -329,6 +346,12 @@ export function AdminUserDetailView({
                   <dd>{[detail.address, detail.city].filter(Boolean).join(", ") || "—"}</dd>
                   <dt>{t("adminUsersLicense")}</dt>
                   <dd>{detail.licenseNumber ?? "—"}</dd>
+                </>
+              )}
+              {detail.dependent && (
+                <>
+                  <dt>{t("adminUsersGuardian")}</dt>
+                  <dd>{detail.guardianName ?? "—"}</dd>
                 </>
               )}
               <dt>{t("adminUsersCreated")}</dt>
@@ -386,7 +409,7 @@ export function AdminUserDetailView({
   );
 }
 
-const EMPTY: AdminUsersQuery = { q: "", type: "", status: "", claimed: "", active: "", sort: "signup_desc" };
+const EMPTY: AdminUsersQuery = { q: "", type: "", status: "", claimed: "", dependent: "", active: "", sort: "signup_desc" };
 
 /** Admin "Usuarios" tab. */
 export function AdminUsersPanel({ token, onAuthError }: { token: string; onAuthError: () => void }) {

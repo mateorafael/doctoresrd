@@ -5,13 +5,15 @@ import { emrApi, fileToBase64 } from "../api/emr";
 import { MedicalBioCard } from "../components/MedicalBioCard";
 import { PatientTags } from "../components/PatientTags";
 import { PatientTagHistory } from "../components/PatientTagHistory";
+import { DependentsPanel } from "../components/DependentsPanel";
+import { DependentRecordView } from "../components/DependentRecordView";
 import { RecordEntryList } from "../components/MedicalRecord";
 import { RecordTypeLegend } from "../components/RecordTypeLegend";
 import { StatusMessage } from "../components/StatusMessage";
 import { clearAccountSession, getAccountToken } from "../auth/accountSession";
 import { useI18n } from "../i18n/context";
 import { formatDate } from "../utils/formatTime";
-import type { PatientRecordView, PatientSelf } from "../utils/emr";
+import type { DependentSummary, PatientRecordView, PatientSelf } from "../utils/emr";
 
 /** /paciente — the patient's private profile (photo + phone editable) and "Mi historial médico". */
 export function PatientProfilePage() {
@@ -25,6 +27,7 @@ export function PatientProfilePage() {
   const [busy, setBusy] = useState(false);
   const [record, setRecord] = useState<PatientRecordView | null>(null);
   const [recordError, setRecordError] = useState<string | null>(null);
+  const [openDependent, setOpenDependent] = useState<DependentSummary | null>(null);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -159,6 +162,19 @@ export function PatientProfilePage() {
             {record && token && <RecordEntryList entries={record.entries} token={token} />}
             <RecordTypeLegend />
           </section>
+
+          {token && openDependent ? (
+            <DependentRecordView token={token} dep={openDependent} onBack={() => setOpenDependent(null)} />
+          ) : (
+            token && (
+              <DependentsPanel
+                load={() => emrApi.myDependents(token)}
+                create={(input) => emrApi.createMyDependent(token, input)}
+                migrate={(id, input) => emrApi.migrateMyDependent(token, id, input)}
+                onOpen={setOpenDependent}
+              />
+            )
+          )}
         </>
       )}
     </div>

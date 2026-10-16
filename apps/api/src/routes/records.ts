@@ -67,6 +67,7 @@ import {
   applyPatientTagChange,
   getFacility,
   getPatient,
+  isGuardianPatientOf,
   toPatientLookup,
   updatePatientBio,
   type PatientRecord,
@@ -171,11 +172,12 @@ async function resolveAccess(req: Request, res: Response, patientId: string): Pr
       fail(res, { status: 401, code: "UNAUTHORIZED", error: "Tu sesión ya no es válida. Inicia sesión de nuevo." });
       return null;
     }
-    if (me.id !== patientId) {
-      fail(res, NOT_FOUND);
-      return null;
-    }
-    return me;
+    if (me.id === patientId) return me;
+    // A guardian patient opens the record of their own dependents (menores de 18) — audited like any view.
+    const dep = getPatient(patientId);
+    if (dep && dep.active && isGuardianPatientOf(me.id, dep)) return dep;
+    fail(res, NOT_FOUND);
+    return null;
   }
   const gate = lookupGate(role, sub);
   if (!gate.ok) {
@@ -209,12 +211,12 @@ function visibleTypesFor(role: Role): RecordEntryType[] | "all" {
   return v === "all" || v === "own" ? "all" : [...v];
 }
 
-async function buildView(role: Role, p: PatientRecord): Promise<PatientRecordView> {
+async function buildView(role: Role, p: PatientRecord, viewerId: string): Promise<PatientRecordView> {
   const visible = visibleTypesFor(role);
   const entries = await getRecordStore().listForPatient(p.id, visible);
   const tagHistory = await getPatientTagHistory().forPatient(p.id, TAG_HISTORY_LIMIT);
   return {
-    patient: toPatientLookup(p),
+    patient: toPatientLookup(p, new Date(), { role, id: viewerId }),
     entries,
     visibleTypes: visible,
     canAddTypes: addableEntryTypes(role),
@@ -233,13 +235,18 @@ async function sendRecord(req: Request, res: Response, patientId: string): Promi
   const p = await resolveAccess(req, res, patientId);
   if (!p) return;
   if (!(await audit(req, res, "record.view", p.id, `patient:${p.id}`))) return;
-  const view = await buildView(req.auth!.role as Role, p);
+  const view = await buildView(req.auth!.role as Role, p, req.auth!.sub);
   res.setHeader("Cache-Control", "no-store");
   res.json(view);
 }
 
 recordsPatientRouter.get("/me/record", requirePatientAuth, (req, res, next) => {
   sendRecord(req, res, req.auth!.sub).catch(next);
+});
+
+/** Guardian patient: a dependent's record (resolveAccess only lets the guardian in; every view is logged). */
+recordsPatientRouter.get("/me/dependents/:id/record", requirePatientAuth, (req, res, next) => {
+  sendRecord(req, res, String(req.params.id).slice(0, 100)).catch(next);
 });
 
 recordsPatientRouter.get("/:id/record", professional, (req, res, next) => {
@@ -483,7 +490,7 @@ recordsPatientRouter.post("/:id/records", requireRoles("doctor", "laboratory"), 
         kind: "prescription",
         patient: {
           name: p.name,
-          cedula: formatCedula(p.cedula),
+          cedula: formatCedula(p.cedula ?? ""),
           birthDate: p.birthDate,
           age: ageFromBirthDate(p.birthDate, now),
         },
@@ -537,7 +544,7 @@ recordsPatientRouter.post("/:id/records", requireRoles("doctor", "laboratory"), 
         amendsEntryId
           ? {
               patientName: p.name,
-              patientCedulaMasked: maskCedula(p.cedula),
+              patientCedulaMasked: p.cedula ? maskCedula(p.cedula) : "Sin cédula",
               doctorName: author.signedByName,
               voidAudit: auditInput(req, "prescription.void", p.id, `record:${amendsEntryId}`),
             }
@@ -607,7 +614,7 @@ recordsPatientRouter.patch("/:id/bio", requireRoles("doctor"), (req, res, next) 
     const d = getDoctor(req.auth!.sub)!;
     updatePatientBio(p, patch, d.name);
     res.setHeader("Cache-Control", "no-store");
-    res.json(toPatientLookup(p));
+    res.json(toPatientLookup(p, new Date(), { role: "doctor", id: req.auth!.sub }));
   })().catch(next);
 });
 
@@ -656,7 +663,7 @@ function tagRoute(action: "add" | "remove") {
       }
       applyPatientTagChange(p, field, value, action, d.name);
       res.setHeader("Cache-Control", "no-store");
-      res.status(action === "add" ? 201 : 200).json({ patient: toPatientLookup(p), change });
+      res.status(action === "add" ? 201 : 200).json({ patient: toPatientLookup(p, new Date(), { role: "doctor", id: req.auth!.sub }), change });
     })().catch(next);
   };
 }
@@ -682,6 +689,13 @@ recordsPatientRouter.post("/:id/recovery-code", requireRoles("doctor"), (req, re
     const p = await resolveAccess(req, res, String(req.params.id).slice(0, 100));
     if (!p) return;
     const doctorId = req.auth!.sub;
+    if (p.isDependent) {
+      res.status(409).json({
+        error: "Un dependiente no tiene cuenta: al cumplir 18 se migra a cuenta común y ahí se genera su código.",
+        code: "DEPENDENT_NOT_MIGRATED",
+      });
+      return;
+    }
     if (recoveryCodeLimiter.isLimited(doctorId)) {
       sendRateLimited(res, recoveryCodeLimiter.retryAfterSeconds(doctorId), "Generaste muchos códigos hoy. Inténtalo mañana.");
       return;
@@ -695,7 +709,7 @@ recordsPatientRouter.post("/:id/recovery-code", requireRoles("doctor"), (req, re
       code: formatRecoveryCode(code),
       expiresAt: state.expiresAt,
       patientName: p.name,
-      cedula: formatCedula(p.cedula),
+      cedula: formatCedula(p.cedula ?? ""),
       purpose: isPatientClaimed(p) ? "recovery" : "claim",
     };
     log.info({ actor: `doctor:${doctorId}`, patient: p.id }, "recovery code generated");

@@ -34,6 +34,8 @@ export const ACCESS_ACTION_LABELS: Record<AccessLogAction, { es: string; en: str
   "doctor.verify": { es: "Verificó un exequátur", en: "Verified an exequátur" },
   "doctor.reject": { es: "Rechazó un exequátur", en: "Rejected an exequátur" },
   "admin.audit_view": { es: "Consultó el registro de accesos", en: "Viewed the access log" },
+  "dependent.update": { es: "Editó un dependiente", en: "Edited a dependent" },
+  "dependent.migrate": { es: "Migró un dependiente a cuenta común", en: "Migrated a dependent to a regular account" },
   "admin.user_view": { es: "Consultó un usuario", en: "Viewed a user" },
   "admin.user_edit": { es: "Editó datos de un usuario", en: "Edited a user's data" },
   "admin.user_reset": { es: "Envió un restablecimiento de contraseña", en: "Sent a password reset" },

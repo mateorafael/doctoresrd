@@ -295,7 +295,9 @@ async function checkClaimCode(req: Request, res: Response): Promise<(ClaimInput 
     return null;
   }
   const code = normalizeRecoveryCode(b.code);
-  const p = findPatientByCedula(cedula);
+  const found = findPatientByCedula(cedula);
+  // A dependiente can't claim anything until it is migrated to a regular account (18+).
+  const p = found && !found.isDependent ? found : undefined;
   const state = await checkRecoveryCode(p, code ?? "INVALID");
   if (!code || !state || !p) {
     claimCedulaLimiter.record(cedulaKey);
