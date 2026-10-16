@@ -7,6 +7,7 @@
  * Phase 4: a dispensed receta can be corrected too; it then shows "Anulada"
  * (the correction is the valid one) and the pharmacy that dispensed it is alerted.
  */
+import { CodedNote } from "./CodeSuggestions";
 import { useState } from "react";
 import { ApiError } from "../api/client";
 import { emrApi, saveBlob } from "../api/emr";
@@ -316,6 +317,7 @@ function EntryDetails({ entry: e }: { entry: RecordEntry }) {
         </p>
       )}
       {e.body && <p className="record-item__text">{e.body}</p>}
+      <CodedNote codes={d.codes} />
     </>
   );
 }

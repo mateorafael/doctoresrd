@@ -26,6 +26,8 @@
  *    no clinical data is returned / nothing is changed.
  */
 import { Router, type Request, type Response } from "express";
+import { CODED_ITEMS_MAX, CODEABLE_ENTRY_TYPES, type CodedItem } from "@doctoresrd/shared";
+import { SUGGEST_TEXT_MAX, resolveCode, suggestCodes } from "../clinicalCodes/search";
 import {
   BLOOD_TYPES,
   PRESCRIPTION_MEDICATION_FIELDS,
@@ -105,6 +107,8 @@ export const recordFilesRouter = Router();
 /** Record opens / downloads per account: 120 / 10 min; adds: 60 / 10 min. */
 export const recordViewLimiter = createLimiter(120, 10 * 60 * 1000);
 export const recordAddLimiter = createLimiter(60, 10 * 60 * 1000);
+/** Typing in the comment box asks for suggestions (debounced on the client). */
+export const codeSuggestLimiter = createLimiter(600, 10 * 60 * 1000);
 
 type Role = Exclude<AccountRole, "admin">;
 type Fail = { status: number; code: string; error: string };
@@ -447,6 +451,29 @@ function resolveAuthor(req: Request, body: Record<string, unknown>, type: Record
   };
 }
 
+/**
+ * POST /patients/code-suggestions { text } — doctors. Keyword suggestions (no AI) of CIE-10 / LOINC /
+ * DSM-5 codes for the comment being written. Read-only: nothing is stored or added; the doctor taps to
+ * confirm each code, which then travels with the entry (POST /:id/records `codes`) and is audit-logged.
+ */
+recordsPatientRouter.post("/code-suggestions", requireRoles("doctor"), (req, res) => {
+  const key = `${req.auth!.role}:${req.auth!.sub}`;
+  if (codeSuggestLimiter.isLimited(key)) {
+    sendRateLimited(res, codeSuggestLimiter.retryAfterSeconds(key), "Demasiadas búsquedas seguidas. Espera un momento.");
+    return;
+  }
+  codeSuggestLimiter.record(key);
+  const text = (req.body ?? {}).text;
+  if (typeof text !== "string" || text.length > SUGGEST_TEXT_MAX) {
+    return fail(res, bad("INVALID_TEXT", `El texto debe tener hasta ${SUGGEST_TEXT_MAX} caracteres.`));
+  }
+  const { suggestions, negated } = suggestCodes(text);
+  res.json({
+    suggestions: suggestions.map(({ system, code, display }) => ({ system, code, display })),
+    negated,
+  });
+});
+
 recordsPatientRouter.post("/:id/records", requireRoles("doctor", "laboratory"), (req, res, next) => {
   (async () => {
     const { sub, role } = req.auth!;
@@ -572,6 +599,29 @@ recordsPatientRouter.post("/:id/records", requireRoles("doctor", "laboratory"), 
       }
     }
 
+    // Codes the doctor confirmed under the comment. Resolved against the bundled lists: names and
+    // canonical codes come from the server, never from the client. Never added automatically.
+    let auditCodes = "";
+    if (body.codes !== undefined && body.codes !== null) {
+      if (role !== "doctor" || !CODEABLE_ENTRY_TYPES.includes(type)) {
+        return fail(res, bad("CODES_NOT_ALLOWED", "Los códigos solo se pueden agregar a notas y procedimientos."));
+      }
+      if (!Array.isArray(body.codes) || body.codes.length > CODED_ITEMS_MAX) {
+        return fail(res, bad("INVALID_CODES", `Puedes confirmar hasta ${CODED_ITEMS_MAX} códigos por entrada.`));
+      }
+      const codes: CodedItem[] = [];
+      for (const c of body.codes as unknown[]) {
+        const raw = (c ?? {}) as Record<string, unknown>;
+        const item = resolveCode(raw.system, raw.code);
+        if (!item) return fail(res, bad("INVALID_CODE", "Uno de los códigos no es válido."));
+        if (!codes.some((x) => x.system === item.system && x.code === item.code)) codes.push(item);
+      }
+      if (codes.length) {
+        data = { ...data, codes };
+        auditCodes = ` codes:${codes.map((x) => `${x.system} ${x.code}`).join(";")}`;
+      }
+    }
+
     const id = newRecordEntryId();
     recordAddLimiter.record(key);
     let result: CreateResult;
@@ -593,7 +643,7 @@ recordsPatientRouter.post("/:id/records", requireRoles("doctor", "laboratory"), 
           amendsEntryId,
         },
         attachments,
-        auditInput(req, "record.add", p.id, `record:${id}`),
+        auditInput(req, "record.add", p.id, `record:${id}${auditCodes}`),
         amendsEntryId
           ? {
               patientName: p.name,

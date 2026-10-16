@@ -393,3 +393,63 @@ test.describe("Órdenes de laboratorio", () => {
     expect((await again.json()).code).toBe("ALREADY_PROCESSED");
   });
 });
+
+test.describe("Códigos CIE-10 / LOINC / DSM-5 (sugerencias sin IA)", () => {
+  test("el médico escribe un comentario, confirma un código y queda la nota codificada debajo; sin confirmar no se agrega nada", async ({ page }) => {
+    const mark = uniq();
+    await loginDoctorUi(page, DOCTORS.maria.email);
+    await searchDemoPatient(page);
+    await page.getByRole("button", { name: "+ Agregar entrada" }).click();
+    const form = page.getByRole("form", { name: "Agregar entrada" });
+    await form.getByLabel("Título").fill(`Consulta ${mark}`);
+    await form.getByLabel("Descripción").fill("Paciente con tos persistente, sin fiebre. Solicito hemoglobina glicosilada.");
+    // Suggestions appear (debounced) but nothing is confirmed on its own.
+    const cough = form.getByRole("button", { name: "Confirmar código CIE-10 R05" });
+    await expect(cough).toBeVisible();
+    await expect(form.getByRole("button", { name: /Confirmar código CIE-10 R50/ })).toHaveCount(0);
+    await expect(form.getByText("Ignorado por estar negado: fiebre")).toBeVisible();
+    await expect(form.locator(".code-note")).toHaveCount(0);
+    // Tap to confirm: the coded note shows right under the comment.
+    await cough.click();
+    await form.getByRole("button", { name: "Confirmar código LOINC 4548-4" }).click();
+    const draft = form.locator(".code-note");
+    await expect(draft).toContainText("R05");
+    await expect(draft).toContainText("Tos");
+    await expect(draft).toContainText("4548-4");
+    await expect(form.getByRole("button", { name: "Confirmar código CIE-10 R05" })).toHaveCount(0);
+    // Remove one, keep the other.
+    await draft.getByRole("button", { name: "Quitar código 4548-4" }).click();
+    await expect(draft).not.toContainText("4548-4");
+    await form.getByRole("button", { name: "Firmar y guardar" }).click();
+    await expect(page.getByText("Entrada guardada en el expediente.")).toBeVisible();
+    const entry = page.locator('.record-item[data-entry-type="note"]', { hasText: `Consulta ${mark}` }).first();
+    await entry.locator(".record-item__head").click();
+    const coded = entry.getByTestId("coded-note");
+    await expect(coded).toContainText("CIE-10");
+    await expect(coded).toContainText("R05");
+    await expect(coded).not.toContainText("R50");
+    await expect(coded).not.toContainText("4548-4");
+    // It sits right under the comment text.
+    const order = await entry.evaluate((el) => {
+      const text = el.querySelector(".record-item__text")!;
+      return text.nextElementSibling?.getAttribute("data-testid");
+    });
+    expect(order).toBe("coded-note");
+  });
+
+  test("sin confirmar ningún código la nota se guarda sin códigos", async ({ page }) => {
+    const mark = uniq();
+    await loginDoctorUi(page, DOCTORS.maria.email);
+    await searchDemoPatient(page);
+    await page.getByRole("button", { name: "+ Agregar entrada" }).click();
+    const form = page.getByRole("form", { name: "Agregar entrada" });
+    await form.getByLabel("Título").fill(`Sin códigos ${mark}`);
+    await form.getByLabel("Descripción").fill("Hipertensión arterial en control");
+    await expect(form.getByRole("button", { name: "Confirmar código CIE-10 I10" })).toBeVisible();
+    await form.getByRole("button", { name: "Firmar y guardar" }).click();
+    await expect(page.getByText("Entrada guardada en el expediente.")).toBeVisible();
+    const entry = page.locator('.record-item[data-entry-type="note"]', { hasText: `Sin códigos ${mark}` }).first();
+    await entry.locator(".record-item__head").click();
+    await expect(entry.getByTestId("coded-note")).toHaveCount(0);
+  });
+});

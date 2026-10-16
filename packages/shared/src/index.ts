@@ -583,6 +583,10 @@ export {
   drAgeFromBirthDate,
   isDependentAge,
   isMigratableAge,
+  CODE_SYSTEMS,
+  isCodeSystem,
+  CODED_ITEMS_MAX,
+  CODEABLE_ENTRY_TYPES,
 } from "./emr";
 export type {
   AccountRole,
@@ -617,6 +621,8 @@ export type {
   LabOrderTest,
   LabOrderUrgency,
   RecordEntryData,
+  CodeSystem,
+  CodedItem,
   RecordAttachmentMeta,
   PatientRecordView,
   AdminFacilityRow,

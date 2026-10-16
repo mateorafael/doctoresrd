@@ -787,3 +787,71 @@ a.role-card:focus-visible,
 .lab-urgency--urgent { color: #b45309; }
 .lab-urgency--stat { color: #b91c1c; }
 .record-form__check { display: flex; align-items: center; gap: 0.5rem; }
+
+/* CIE-10 / LOINC / DSM-5 suggestions + "Nota codificada" under the comment. */
+.code-suggest {
+  display: grid;
+  gap: 0.6rem;
+}
+.code-suggest__box {
+  border: 1px dashed var(--border, #cbd5e1);
+  border-radius: 10px;
+  padding: 0.6rem 0.75rem;
+}
+.code-suggest__title {
+  margin: 0 0 0.4rem;
+}
+.code-suggest__list,
+.code-note__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.code-chip {
+  max-width: 100%;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  text-align: left;
+  min-height: 40px;
+  padding: 0.35rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid #93c5fd;
+  background: #eff6ff;
+  color: #1e3a8a;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.85rem;
+}
+.code-chip:hover,
+.code-chip:focus-visible {
+  background: #dbeafe;
+}
+.code-chip__system {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #475569;
+}
+.code-note {
+  border-left: 4px solid #93c5fd;
+  background: #f1f5f9;
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  margin-top: 0.4rem;
+}
+.code-note__title {
+  display: block;
+  font-size: 0.85rem;
+  margin-bottom: 0.25rem;
+}
+.code-note__list {
+  display: grid;
+  gap: 0.2rem;
+}
+.code-note__item {
+  font-size: 0.9rem;
+}
