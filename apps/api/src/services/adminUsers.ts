@@ -11,6 +11,7 @@ import {
   maskCedula,
   normalizeCedula,
   parseBirthDate,
+  normalizeWhatsapp,
 } from "@doctoresrd/shared";
 import { doctors } from "../data/fake";
 import { doctorCreatedAt, doctorCredentials } from "../data/authStore";
@@ -233,8 +234,11 @@ export type AdminUserDetail = AdminUserRow & {
   city: string | null;
   licenseNumber: string | null;
   specialty: string | null;
+  /** Doctors: WhatsApp (digits with country code) and whether it is shown on the public profile. */
+  whatsapp: string | null;
+  whatsappPublic: boolean;
   /** Which fields the admin may edit for this type. */
-  editable: Array<"cedula" | "birthDate" | "phone" | "email">;
+  editable: Array<"cedula" | "birthDate" | "phone" | "email" | "whatsapp" | "whatsappPublic">;
 };
 
 export function findUser(type: AdminUserType, id: string): Internal | undefined {
@@ -256,7 +260,14 @@ export function getUserDetail(type: AdminUserType, id: string): AdminUserDetail 
     city: null,
     licenseNumber: null,
     specialty: null,
-    editable: type === "patient" ? ["cedula", "birthDate", "phone", "email"] : type === "doctor" ? ["email"] : ["phone", "email"],
+    whatsapp: null,
+    whatsappPublic: false,
+    editable:
+      type === "patient"
+        ? ["cedula", "birthDate", "phone", "email"]
+        : type === "doctor"
+          ? ["email", "whatsapp", "whatsappPublic"]
+          : ["phone", "email"],
   };
   if (type === "patient") {
     const p = patients.find((x) => x.id === id)!;
@@ -272,6 +283,8 @@ export function getUserDetail(type: AdminUserType, id: string): AdminUserDetail 
   } else if (type === "doctor") {
     const d = doctors.find((x) => x.id === id)!;
     detail.specialty = d.specialtyNameEs ?? d.specialtyName ?? null;
+    detail.whatsapp = d.whatsappNumber ?? null;
+    detail.whatsappPublic = Boolean(d.whatsappNumber && d.whatsappPublic);
   } else {
     const f = facilities.find((x) => x.id === id)!;
     detail.address = f.address || null;
@@ -299,8 +312,13 @@ export class UserEditError extends Error {
   }
 }
 
+/** Audit rows keep only the last 4 digits of a phone number. */
+function maskPhoneDigits(d: string): string {
+  return `…${d.slice(-4)}`;
+}
+
 export type PlannedEdit = {
-  field: "cedula" | "birthDate" | "phone" | "email";
+  field: "cedula" | "birthDate" | "phone" | "email" | "whatsapp" | "whatsappPublic";
   /** For the audit row: cédula masked, the rest as stored. */
   oldAudit: string;
   newAudit: string;
@@ -325,7 +343,7 @@ export function planUserEdits(type: AdminUserType, id: string, body: Record<stri
   const detail = getUserDetail(type, id);
   if (!detail) throw new UserEditError(404, "USER_NOT_FOUND", "Usuario no encontrado.");
   const allowed = new Set<string>(detail.editable);
-  const known = ["cedula", "birthDate", "phone", "email"];
+  const known = ["cedula", "birthDate", "phone", "email", "whatsapp", "whatsappPublic"];
   const sent = known.filter((k) => k in body);
   if (sent.length === 0) throw new UserEditError(400, "NO_CHANGES", "No hay cambios para guardar.");
   for (const k of sent) {
@@ -375,6 +393,26 @@ export function planUserEdits(type: AdminUserType, id: string, body: Record<stri
           else facility!.phone = phone;
         },
       });
+    }
+  }
+  if ("whatsapp" in body || "whatsappPublic" in body) {
+    const d = doctors.find((x) => x.id === id)!;
+    let nextNumber = d.whatsappNumber;
+    if ("whatsapp" in body) {
+      const parsed = normalizeWhatsapp(body.whatsapp);
+      if (!parsed.ok) throw new UserEditError(400, "INVALID_WHATSAPP", "El WhatsApp no es válido: usa un número dominicano (809, 829, 849) o internacional con + y código de país.");
+      nextNumber = parsed.value;
+    }
+    if ("whatsappPublic" in body && typeof body.whatsappPublic !== "boolean") throw new UserEditError(400, "INVALID_WHATSAPP_PUBLIC", "El valor de «público» no es válido.");
+    const nextPublic = !nextNumber ? false : "whatsappPublic" in body ? body.whatsappPublic === true : Boolean(d.whatsappPublic);
+    if ("whatsappPublic" in body && body.whatsappPublic === true && !nextNumber) throw new UserEditError(400, "WHATSAPP_REQUIRED", "Falta el número de WhatsApp para mostrarlo públicamente.");
+    if (nextNumber !== d.whatsappNumber) {
+      plans.push({ field: "whatsapp", oldAudit: d.whatsappNumber ? maskPhoneDigits(d.whatsappNumber) : "—", newAudit: nextNumber ? maskPhoneDigits(nextNumber) : "—", apply: () => void (d.whatsappNumber = nextNumber) });
+    }
+    if (nextPublic !== Boolean(d.whatsappNumber && d.whatsappPublic)) {
+      plans.push({ field: "whatsappPublic", oldAudit: d.whatsappPublic ? "público" : "privado", newAudit: nextPublic ? "público" : "privado", apply: () => void (d.whatsappPublic = nextPublic) });
+    } else if (nextNumber !== d.whatsappNumber && !nextNumber) {
+      plans.push({ field: "whatsappPublic", oldAudit: d.whatsappPublic ? "público" : "privado", newAudit: "privado", apply: () => void (d.whatsappPublic = false) });
     }
   }
   if ("email" in body) {

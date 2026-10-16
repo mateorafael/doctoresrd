@@ -1,3 +1,4 @@
+import { WhatsappFields, whatsappDraftError, whatsappDraftFrom, type WhatsappDraft } from "../components/WhatsappFields";
 import { Link, useNavigate } from "react-router-dom";
 import { FREE_MODE } from "../utils/freeMode";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -133,6 +134,7 @@ export function DoctorAreaPage() {
   const [publicationsUrl, setPublicationsUrl] = useState(() => profileUrlDraftsFrom(doctor).publicationsUrl);
   const [instagramUrl, setInstagramUrl] = useState(() => profileUrlDraftsFrom(doctor).instagramUrl);
   const [urlErrors, setUrlErrors] = useState<ProfileUrlErrors>({});
+  const [whatsapp, setWhatsapp] = useState<WhatsappDraft>(() => whatsappDraftFrom(doctor));
   const setUrlDrafts = (d: ProfileUrlDrafts) => {
     setWebsiteUrl(d.websiteUrl);
     setPublicationsUrl(d.publicationsUrl);
@@ -616,13 +618,20 @@ export function DoctorAreaPage() {
       return;
     }
     setUrlErrors({});
+    const waErr = whatsappDraftError(whatsapp);
+    if (waErr) {
+      setProfileErr(t(waErr));
+      document.getElementById("profile-whatsapp")?.focus();
+      return;
+    }
     setProfileBusy(true);
     try {
       const updated = await api.updateMyProfile(
-        { name, ...links.values, bio, gender, education: edu.entries, languages, specialtyId, subspecialtyId },
+        { name, ...links.values, whatsappNumber: whatsapp.number.trim(), whatsappPublic: whatsapp.isPublic && Boolean(whatsapp.number.trim()), bio, gender, education: edu.entries, languages, specialtyId, subspecialtyId },
         token
       );
       setDoctor(updated);
+      setWhatsapp(whatsappDraftFrom(updated));
       setUrlDrafts(profileUrlDraftsFrom(updated));
       setEducationRows(educationToDraftRows(updated.education));
       try {
@@ -1342,6 +1351,7 @@ export function DoctorAreaPage() {
             onValidityChange={(bad) => setUrlErrors((prev) => ({ ...prev, instagramUrl: bad }))}
           />
           <p className="muted small url-field__hint">{t("urlHint")}</p>
+          <WhatsappFields value={whatsapp} onChange={setWhatsapp} />
           <label>
             {t("specialty")}
             <select

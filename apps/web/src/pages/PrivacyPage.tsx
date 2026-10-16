@@ -234,6 +234,13 @@ export function PrivacyPage() {
             consultorios (nombre, dirección, ciudad, coordenadas y teléfono) y horarios.
           </li>
           <li>
+            <strong>WhatsApp (opcional)</strong>: los médicos pueden guardar su número de WhatsApp en su
+            perfil. Si marcan «Mostrar mi WhatsApp en mi perfil público», el número se publica en su
+            perfil junto al botón «Escribir por WhatsApp», y cualquier visitante puede verlo y
+            escribirles; si no lo marcan, el número es privado (solo lo ven el médico y el
+            administrador de DoctoresRD). Pueden quitarlo o dejar de mostrarlo cuando quieran.
+          </li>
+          <li>
             <strong>Exequátur</strong>: número y especialidad, para verificar tu habilitación
             profesional; la verificación tiene fecha de vencimiento.
           </li>

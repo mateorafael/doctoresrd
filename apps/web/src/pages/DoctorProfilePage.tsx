@@ -1,3 +1,4 @@
+import { WhatsappButton } from "../components/WhatsappButton";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { FREE_MODE } from "../utils/freeMode";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -385,6 +386,7 @@ export function DoctorProfilePage() {
                   publicationsUrl={doctor.publicationsUrl}
                   instagramUrl={doctor.instagramUrl}
                 />
+                <WhatsappButton number={doctor.whatsappNumber} doctorName={doctor.name} />
               </div>
             </div>
           </header>

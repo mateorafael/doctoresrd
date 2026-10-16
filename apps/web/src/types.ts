@@ -58,6 +58,9 @@ export type DoctorSummary = {
   websiteUrl?: string;
   publicationsUrl?: string;
   instagramUrl?: string;
+  /** Doctor-owned (/doctors/me) or public only when the doctor chose to show it. */
+  whatsappNumber?: string;
+  whatsappPublic?: boolean;
   ratingsAvg: number;
   ratingsCount: number;
   isBoosted: boolean;

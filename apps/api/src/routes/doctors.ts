@@ -24,6 +24,7 @@ import {
   sortBookingsForList,
   toDrWallClock,
   toPublicDoctor,
+  normalizeWhatsapp,
 } from "@doctoresrd/shared";
 import { Router } from "express";
 import {
@@ -416,6 +417,33 @@ doctorsRouter.post("/me/profile", requireDoctorAuth, (req, res) => {
     }
     nextUrls[key] = parsedUrl.value;
   }
+  // WhatsApp (optional): digits with country code; public only when the doctor ticks the box.
+  let nextWhatsapp: string | undefined;
+  let whatsappTouched = false;
+  const waKey = "whatsappNumber" in updates ? "whatsappNumber" : "whatsapp" in updates ? "whatsapp" : null;
+  if (waKey) {
+    const parsedWa = normalizeWhatsapp(updates[waKey]);
+    if (!parsedWa.ok) {
+      res.status(400).json({
+        error: "WhatsApp inválido: escribe un número dominicano (809, 829 o 849) o uno internacional con + y el código de país, por ejemplo +1 809 555 1234.",
+        code: parsedWa.code,
+        field: "whatsappNumber",
+      });
+      return;
+    }
+    nextWhatsapp = parsedWa.value;
+    whatsappTouched = true;
+  }
+  if ("whatsappPublic" in updates && typeof updates.whatsappPublic !== "boolean") {
+    res.status(400).json({ error: "El campo «mostrar WhatsApp públicamente» no es válido.", code: "INVALID_WHATSAPP_PUBLIC", field: "whatsappPublic" });
+    return;
+  }
+  const finalWhatsapp = whatsappTouched ? nextWhatsapp : doc.whatsappNumber;
+  const finalWhatsappPublic = !finalWhatsapp ? false : "whatsappPublic" in updates ? updates.whatsappPublic === true : Boolean(doc.whatsappPublic);
+  if ("whatsappPublic" in updates && updates.whatsappPublic === true && !finalWhatsapp) {
+    res.status(400).json({ error: "Escribe tu número de WhatsApp para poder mostrarlo en tu perfil.", code: "WHATSAPP_REQUIRED", field: "whatsappNumber" });
+    return;
+  }
   if (typeof updates.name === "string" && (!updates.name.trim() || updates.name.trim().length > PROFILE_NAME_MAX)) {
     res.status(400).json({ error: `Escribe tu nombre (máximo ${PROFILE_NAME_MAX} caracteres).`, code: "INVALID_NAME" });
     return;
@@ -527,6 +555,10 @@ doctorsRouter.post("/me/profile", requireDoctorAuth, (req, res) => {
   if (nextHours) doc.hours = nextHours;
   for (const [key, value] of Object.entries(nextUrls) as [ProfileUrlField, string | undefined][]) {
     doc[key] = value;
+  }
+  if (whatsappTouched || "whatsappPublic" in updates) {
+    doc.whatsappNumber = finalWhatsapp;
+    doc.whatsappPublic = finalWhatsappPublic;
   }
   res.json(withLocationLabel(doc));
 });

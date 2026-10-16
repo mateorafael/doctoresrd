@@ -5,6 +5,7 @@
  * with the admin actions (password-reset email, edit cédula / birth date / phone /
  * email). The API audits every view and edit; the reset link is never shown here.
  */
+import { formatWhatsappDisplay, normalizeWhatsapp } from "../utils/whatsapp";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError } from "../api/client";
 import {
@@ -223,9 +224,10 @@ export function AdminUserDetailView({
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ cedula: "", birthDate: "", phone: "", email: "" });
+  const [form, setForm] = useState({ cedula: "", birthDate: "", phone: "", email: "", whatsapp: "", whatsappPublic: false });
 
-  const fill = (d: AdminUserDetail) => setForm({ cedula: d.cedula ?? "", birthDate: d.birthDate ?? "", phone: d.phone ?? "", email: d.email ?? "" });
+  const fill = (d: AdminUserDetail) =>
+    setForm({ cedula: d.cedula ?? "", birthDate: d.birthDate ?? "", phone: d.phone ?? "", email: d.email ?? "", whatsapp: d.whatsapp ? formatWhatsappDisplay(d.whatsapp) : "", whatsappPublic: d.whatsappPublic });
   const fail = useCallback(
     (err: unknown) => {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) return onAuthError();
@@ -258,6 +260,11 @@ export function AdminUserDetailView({
     if (detail.editable.includes("birthDate") && form.birthDate.trim() !== (detail.birthDate ?? "")) edit.birthDate = form.birthDate.trim();
     if (detail.editable.includes("phone") && form.phone.trim() !== (detail.phone ?? "")) edit.phone = form.phone.trim();
     if (detail.editable.includes("email") && form.email.trim().toLowerCase() !== (detail.email ?? "")) edit.email = form.email.trim();
+    if (detail.editable.includes("whatsapp")) {
+      const same = normalizeWhatsapp(form.whatsapp);
+      if (!(same.ok && (same.value ?? null) === detail.whatsapp)) edit.whatsapp = form.whatsapp.trim();
+    }
+    if (detail.editable.includes("whatsappPublic") && form.whatsappPublic !== detail.whatsappPublic) edit.whatsappPublic = form.whatsappPublic;
     setError(null);
     setMsg(null);
     if (Object.keys(edit).length === 0) return setMsg(t("adminUsersNoChanges"));
@@ -289,7 +296,7 @@ export function AdminUserDetailView({
     }
   }
 
-  const can = (f: "cedula" | "birthDate" | "phone" | "email") => detail?.editable.includes(f) ?? false;
+  const can = (f: "cedula" | "birthDate" | "phone" | "email" | "whatsapp" | "whatsappPublic") => detail?.editable.includes(f) ?? false;
   const canReset = detail && (detail.type !== "patient" || detail.claimed) && Boolean(detail.email);
 
   return (
@@ -338,6 +345,10 @@ export function AdminUserDetailView({
                   <dd>{detail.exequatur ?? t("adminUsersNoExequatur")}</dd>
                   <dt>{t("adminUsersSpecialty")}</dt>
                   <dd>{detail.specialty ?? "—"}</dd>
+                  <dt>WhatsApp</dt>
+                  <dd data-testid="admin-whatsapp">
+                    {detail.whatsapp ? `${formatWhatsappDisplay(detail.whatsapp)} · ${detail.whatsappPublic ? t("whatsappPublicYes") : t("whatsappPublicNo")}` : "—"}
+                  </dd>
                 </>
               )}
               {(detail.type === "pharmacy" || detail.type === "laboratory") && (
@@ -391,6 +402,17 @@ export function AdminUserDetailView({
                 {t("email")}
                 <input type="email" maxLength={254} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} autoCapitalize="none" autoCorrect="off" spellCheck={false} />
               </label>
+            )}
+            {can("whatsapp") && (
+              <>
+                <label>
+                  WhatsApp
+                  <input type="tel" maxLength={32} placeholder="+1 809 555 1234" value={form.whatsapp} onChange={(e) => setForm({ ...form, whatsapp: e.target.value })} />
+                </label>
+                <label className="record-form__check">
+                  <input type="checkbox" checked={form.whatsappPublic} onChange={(e) => setForm({ ...form, whatsappPublic: e.target.checked })} /> {t("whatsappShowPublic")}
+                </label>
+              </>
             )}
             <button type="submit" className="btn btn-primary" disabled={busy}>
               {busy ? t("loading") : t("adminUsersSave")}

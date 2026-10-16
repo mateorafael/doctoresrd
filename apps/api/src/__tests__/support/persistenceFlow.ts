@@ -109,6 +109,8 @@ export async function writePhase(
     education: [{ institution: "Universidad Autónoma de Santo Domingo (UASD)", title: "Doctora en Medicina", startYear: 2008, endYear: 2014 }],
     websiteUrl: "miclinica-prueba.com",
     instagramUrl: "@draprueba",
+    whatsappNumber: "(829) 555-0188",
+    whatsappPublic: true,
   });
   const photo = await doc.ok("POST", "/doctors/me/photo", { mimeType: "image/png", dataBase64: TINY_PNG });
   const photoUrl = String(photo.photoUrl);
@@ -228,6 +230,8 @@ export async function verifyPhase(baseUrl: string, s: FlowState, log: (msg: stri
   assert.equal((me.education as Json[])[0]!.startYear, 2008);
   assert.equal(me.websiteUrl, "https://www.miclinica-prueba.com");
   assert.equal(me.instagramUrl, "https://www.instagram.com/draprueba");
+  assert.equal(me.whatsappNumber, "18295550188", "WhatsApp survives a restart (normalized digits)");
+  assert.equal(me.whatsappPublic, true);
   assert.equal(me.photoUrl, s.photoUrl);
   assert.equal(me.verificationStatus, "pending", "exequátur submitted with the plan");
   assert.equal(me.exequaturNumber, `EX-${s.stamp}`.slice(0, 20));

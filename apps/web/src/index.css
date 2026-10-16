@@ -3508,3 +3508,39 @@ label,
 .privacy-consent-note {
   margin: 0;
 }
+
+/* Public profile: WhatsApp button (green, prominent on mobile) */
+.whatsapp-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  padding: 0.7rem 1.1rem;
+  border-radius: 10px;
+  background: #1fa855;
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+  min-height: 44px;
+}
+.whatsapp-cta:hover,
+.whatsapp-cta:focus-visible {
+  background: #168a45;
+  color: #fff;
+}
+@media (max-width: 640px) {
+  .whatsapp-cta {
+    display: flex;
+    width: 100%;
+    min-height: 52px;
+    font-size: 1.05rem;
+  }
+}
+.whatsapp-fields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.4rem;
+}

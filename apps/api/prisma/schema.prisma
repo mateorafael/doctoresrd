@@ -79,6 +79,9 @@ model Doctor {
   websiteUrl                    String?
   publicationsUrl               String?
   instagramUrl                  String?
+  /// WhatsApp, digits with country code (18095551234); shown publicly only when whatsappPublic
+  whatsappNumber                String?
+  whatsappPublic                Boolean       @default(false)
   bio                           String?
   /// Formación: ordered JSON list of { institution, title?, startYear?, endYear? }
   education                     Json          @default("[]")
