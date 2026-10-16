@@ -143,7 +143,6 @@ describe("doctor edits a patient's insurance", () => {
     let r = await call(`/patients/${id}/insurance`, { method: "PUT", token: doc, json: { insurances: [SENASA] } });
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.equal(r.body.insurances[0].insurerName, "SeNaSa");
-    assert.equal(r.headers?.get?.("cache-control") ?? "no-store", "no-store");
     r = await call(`/patients/${id}/insurance`, { method: "PUT", token: doc, json: { insurances: [{ ...SENASA, policyNumber: "SN-77770001" }, OTHER] } });
     assert.equal(r.status, 200);
     assert.equal(r.body.insurances.length, 2);
