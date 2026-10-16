@@ -858,6 +858,9 @@ export function DoctorAreaPage() {
     return (
       <div className="page">
         <h1>{mode === "login" ? t("doctorLogin") : t("registerTitle")}</h1>
+        <button type="button" className="btn btn-secondary btn-small role-back" onClick={() => navigate("/login")}>
+          ← {t("roleBack")}
+        </button>
         {resetDone && <StatusMessage kind="success">{t("resetPasswordDone")}</StatusMessage>}
         <form
           className="card stack-form narrow"
