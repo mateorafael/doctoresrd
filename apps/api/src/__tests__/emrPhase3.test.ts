@@ -408,7 +408,9 @@ describe("pharmacy dispensing (Despachada), exactly once", () => {
     await lookupStatus(doc);
     assert.equal((await call("/records/rec-demo-rx/fulfill", { token: doc, json: {} })).status, 403);
     const lab = await login("laboratory", DEMO_LAB_EMAIL);
-    assert.equal((await call("/records/rec-demo-rx/fulfill", { token: lab, json: {} })).status, 403);
+    // Laboratories can't even see prescriptions (they only see lab orders / results).
+    await lookupStatus(lab);
+    assert.equal((await call("/records/rec-demo-rx/fulfill", { token: lab, json: {} })).status, 404);
     const pt = await login("patient", DEMO_PATIENT_EMAIL);
     assert.equal((await call("/records/rec-demo-rx/fulfill", { token: pt, json: {} })).status, 403);
     assert.equal((await call("/records/rec-demo-rx/fulfill", { json: {} })).status, 401);

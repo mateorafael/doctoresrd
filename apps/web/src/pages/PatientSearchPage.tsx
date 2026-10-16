@@ -427,7 +427,7 @@ export function PatientSearchPage() {
               )}
             </div>
             <p className="muted small">
-              {record?.visibleTypes !== "all" && record ? `${t("recordPharmacyOnly")} ` : ""}
+              {record?.visibleTypes !== "all" && record ? `${t(role === "laboratory" ? "recordLabOnly" : "recordPharmacyOnly")} ` : ""}
               {t("recordLoggedNote")}
             </p>
             {saved && <StatusMessage kind="success">{saved}</StatusMessage>}
@@ -459,7 +459,7 @@ export function PatientSearchPage() {
                 entries={record.entries}
                 token={token}
                 canAmend={(e) =>
-                  record.canAddTypes.includes(e.type) && e.authorType === role && e.authorId === me && !adding && !amending
+                  record.canAddTypes.includes(e.type) && !(e.type === "lab_order" && e.fulfilledAt) && e.authorType === role && e.authorId === me && !adding && !amending
                 }
                 onAmend={(e) => {
                   setSaved(null);

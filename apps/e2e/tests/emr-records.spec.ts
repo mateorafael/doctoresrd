@@ -143,7 +143,10 @@ test.describe("Expediente: laboratorio", () => {
     await loginAccount(page, "lab", "laboratorio@example.com");
     await expect(page).toHaveURL(/\/laboratorio$/);
     await searchDemoPatient(page);
-    // Lab sees the whole record but can't edit the bio.
+    // Lab only sees lab orders and results (not notes / prescriptions) and can't edit the bio.
+    await expect(page.getByText(/solo ves las órdenes de laboratorio/)).toBeVisible();
+    const labTypes = await page.locator(".record-item").evaluateAll((els) => els.map((e) => e.getAttribute("data-entry-type")));
+    for (const ty of labTypes) expect(["lab_order", "lab_result"]).toContain(ty);
     await expect(page.getByRole("button", { name: /Editar (tipo de sangre|etiquetas)/ })).toHaveCount(0);
     await expect(page.getByTestId("tag-history")).toBeVisible();
 
@@ -167,10 +170,12 @@ test.describe("Expediente: laboratorio", () => {
       entry.getByRole("button", { name: /lipidos\.pdf/ }).click(),
     ]);
     expect(download.suggestedFilename()).toBe("lipidos.pdf");
-    // No "Corregir" on entries signed by others.
-    const doctorEntry = page.locator('.record-item[data-entry-type="note"]').first();
-    await doctorEntry.locator(".record-item__head").click();
-    await expect(doctorEntry.getByRole("button", { name: "Corregir" })).toHaveCount(0);
+    // The lab may correct its own result, but never a doctor's order.
+    await expect(entry.getByRole("button", { name: "Corregir" })).toHaveCount(1);
+    for (const order of await page.locator('.record-item[data-entry-type="lab_order"]').all()) {
+      await order.locator(".record-item__head").click();
+      await expect(order.getByRole("button", { name: "Corregir" })).toHaveCount(0);
+    }
   });
 });
 
@@ -331,5 +336,60 @@ test.describe("Expediente: paciente", () => {
       rx.getByRole("button", { name: "Descargar receta (PDF)" }).click(),
     ]);
     expect(download.suggestedFilename()).toMatch(/\.pdf$/);
+  });
+});
+
+test.describe("Órdenes de laboratorio", () => {
+  test("el médico crea una orden; el laboratorio la ve y la procesa una sola vez", async ({ page, api }) => {
+    const reason = `Control ${uniq()}`;
+    // Doctor creates the order in the UI.
+    await loginDoctorUi(page, DOCTORS.maria.email);
+    await searchDemoPatient(page);
+    await page.getByRole("button", { name: "+ Agregar entrada" }).click();
+    const form = page.getByRole("form", { name: "Agregar entrada" });
+    await form.getByLabel("Tipo de entrada").selectOption("lab_order");
+    await form.getByLabel("Motivo o diagnóstico").fill(reason);
+    await form.getByLabel("Estudio", { exact: true }).first().fill("Hemograma completo");
+    await form.getByRole("button", { name: "+ Agregar estudio" }).click();
+    await form.getByLabel("Estudio", { exact: true }).nth(1).fill("Perfil lipídico");
+    await form.getByLabel("Urgencia").selectOption("urgent");
+    await form.getByLabel("Paciente en ayunas").check();
+    await form.getByRole("button", { name: "Firmar y guardar" }).click();
+    await expect(page.getByText("Entrada guardada en el expediente.")).toBeVisible();
+    const order = page.locator('.record-item[data-entry-type="lab_order"]', { hasText: "Hemograma completo, Perfil lipídico" }).first();
+    await order.locator(".record-item__head").click();
+    await expect(order.getByTestId("lab-order-details")).toContainText(reason);
+    await expect(order.getByTestId("lab-order-details")).toContainText("Urgente");
+    const [pdf] = await Promise.all([page.waitForEvent("download"), order.getByRole("button", { name: "Descargar orden (PDF)" }).click()]);
+    expect(pdf.suggestedFilename()).toMatch(/^orden-laboratorio-/);
+    await page.evaluate(() => localStorage.clear());
+
+    // The pharmacy never sees it.
+    await loginAccount(page, "pharmacy", "farmacia@example.com");
+    await searchDemoPatient(page);
+    await expect(page.locator('.record-item[data-entry-type="lab_order"]')).toHaveCount(0);
+    await page.evaluate(() => localStorage.clear());
+
+    // The lab sees it and processes it once.
+    await loginAccount(page, "lab", "laboratorio@example.com");
+    await expect(page).toHaveURL(/\/laboratorio$/);
+    await searchDemoPatient(page);
+    const lo = page.locator('.record-item[data-entry-type="lab_order"]', { hasText: "Hemograma completo, Perfil lipídico" }).first();
+    await lo.locator(".record-item__head").click();
+    await lo.getByRole("button", { name: "Marcar como procesada" }).click();
+    await expect(lo.getByText(/Solo se puede marcar una vez/)).toBeVisible();
+    await lo.getByRole("button", { name: "Sí, procesada" }).click();
+    await expect(page.getByText("Orden marcada como procesada.")).toBeVisible();
+    await expect(lo.locator(".record-badge--dispensed")).toHaveText("Procesada");
+    await expect(lo.getByTestId("dispensed-line")).toContainText("Procesada por Laboratorio Clínico Duarte");
+    await expect(lo.getByRole("button", { name: "Marcar como procesada" })).toHaveCount(0);
+
+    // Second attempt via the API is refused.
+    const labLogin = await api.post("/auth/laboratory/login", { data: { email: "laboratorio@example.com", password: DEMO_PASSWORD } });
+    const token = (await labLogin.json()).token as string;
+    const id = await lo.getAttribute("data-entry-id");
+    const again = await api.post(`/records/${id}/fulfill`, { headers: { Authorization: `Bearer ${token}` }, data: {} });
+    expect(again.status()).toBe(409);
+    expect((await again.json()).code).toBe("ALREADY_PROCESSED");
   });
 });

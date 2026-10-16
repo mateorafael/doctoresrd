@@ -781,3 +781,9 @@ a.role-card:focus-visible,
 .admin-user-counter { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
 .admin-user-counter__n { font-size: 1.6rem; line-height: 1.1; }
 .admin-user__meta { overflow-wrap: anywhere; margin: 0.25rem 0; }
+
+/* Lab orders: urgency chips */
+.lab-urgency { font-weight: 600; }
+.lab-urgency--urgent { color: #b45309; }
+.lab-urgency--stat { color: #b91c1c; }
+.record-form__check { display: flex; align-items: center; gap: 0.5rem; }

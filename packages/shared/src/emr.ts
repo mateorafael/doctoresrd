@@ -437,6 +437,7 @@ export type AccessLogAction =
   | "admin.audit_view"
   /** Dependientes (menores de 18): a guardian edited the dependent / migrated it to a regular account. */
   | "dependent.update"
+  | "lab_order.fulfill"
   | "dependent.migrate"
   /** Admin Usuarios: opened a user's detail / ran a search, edited contact data, sent a password reset (entity carries old → new, cédula masked). */
   | "admin.user_view"
@@ -484,6 +485,7 @@ export type RecordEntryType =
   | "medical_procedure"
   | "dental_procedure"
   | "prescription"
+  | "lab_order"
   | "lab_result"
   | "vaccination";
 
@@ -493,6 +495,7 @@ export const RECORD_ENTRY_TYPE_ORDER: readonly RecordEntryType[] = [
   "medical_procedure",
   "dental_procedure",
   "prescription",
+  "lab_order",
   "lab_result",
   "vaccination",
 ] as const;
@@ -513,6 +516,7 @@ export const RECORD_ENTRY_TYPES: Record<
   medical_procedure: { labelEs: "Procedimiento médico", labelEn: "Medical procedure", color: "#86efac" },
   dental_procedure: { labelEs: "Procedimiento dental", labelEn: "Dental procedure", color: "#f9a8d4" },
   prescription: { labelEs: "Receta", labelEn: "Prescription", color: "#fb923c" },
+  lab_order: { labelEs: "Orden de laboratorio", labelEn: "Lab order", color: "#c4b5fd" },
   lab_result: { labelEs: "Resultado de laboratorio", labelEn: "Lab result", color: "#9ca3af" },
   vaccination: { labelEs: "Vacuna", labelEn: "Vaccination", color: "#fde047" },
 };
@@ -524,23 +528,32 @@ export const PRESCRIPTION_DISPENSED_COLOR = "#5eead4";
  * (amendsEntryId), so the record is append-only.
  *
  * Pharmacy: ONLY prescriptions plus basic patient info (confirmed by Rafael).
- * Laboratory: views the record, adds ONLY lab results.
+ * Laboratory: ONLY lab orders (órdenes) and lab results plus basic patient info; adds ONLY
+ * lab results and marks an order "Procesada" once.
  * Doctor (verified exequátur + active plan): any type, and edits the medical bio.
  * Patient: own full record, read-only.
  */
 export const RECORD_PERMISSIONS: Record<
   Exclude<AccountRole, "admin">,
-  { view: readonly RecordEntryType[] | "all" | "own"; add: readonly RecordEntryType[]; fulfillPrescriptions: boolean; editMedicalBio: boolean }
+  {
+    view: readonly RecordEntryType[] | "all" | "own";
+    add: readonly RecordEntryType[];
+    fulfillPrescriptions: boolean;
+    /** Laboratories mark a lab order "Procesada" (once). */
+    fulfillLabOrders: boolean;
+    editMedicalBio: boolean;
+  }
 > = {
-  patient: { view: "own", add: [], fulfillPrescriptions: false, editMedicalBio: false },
+  patient: { view: "own", add: [], fulfillPrescriptions: false, fulfillLabOrders: false, editMedicalBio: false },
   doctor: {
     view: "all",
-    add: ["note", "medical_procedure", "dental_procedure", "prescription", "lab_result", "vaccination"],
+    add: ["note", "medical_procedure", "dental_procedure", "prescription", "lab_order", "lab_result", "vaccination"],
     fulfillPrescriptions: false,
+    fulfillLabOrders: false,
     editMedicalBio: true,
   },
-  pharmacy: { view: ["prescription"], add: [], fulfillPrescriptions: true, editMedicalBio: false },
-  laboratory: { view: "all", add: ["lab_result"], fulfillPrescriptions: false, editMedicalBio: false },
+  pharmacy: { view: ["prescription"], add: [], fulfillPrescriptions: true, fulfillLabOrders: false, editMedicalBio: false },
+  laboratory: { view: ["lab_order", "lab_result"], add: ["lab_result"], fulfillPrescriptions: false, fulfillLabOrders: true, editMedicalBio: false },
 };
 
 function permsFor(role: string | null | undefined) {
@@ -653,9 +666,36 @@ export type PrescriptionData = {
   diagnosis: string | null;
 };
 
+export const LAB_ORDER_URGENCIES = ["routine", "urgent", "stat"] as const;
+export type LabOrderUrgency = (typeof LAB_ORDER_URGENCIES)[number];
+export const LAB_ORDER_URGENCY_LABELS: Record<LabOrderUrgency, { es: string; en: string }> = {
+  routine: { es: "Rutina", en: "Routine" },
+  urgent: { es: "Urgente", en: "Urgent" },
+  stat: { es: "Inmediata (STAT)", en: "Immediate (STAT)" },
+};
+export function isLabOrderUrgency(v: unknown): v is LabOrderUrgency {
+  return typeof v === "string" && (LAB_ORDER_URGENCIES as readonly string[]).includes(v);
+}
+export const LAB_ORDER_LIMITS = { tests: 30, test: 200, reason: 500 } as const;
+
+/** One requested test (e.g. "Hemograma completo"). */
+export type LabOrderTest = { name: string };
+
+/** Everything printed on the lab order, frozen at signing time. */
+export type LabOrderData = {
+  kind: "lab_order";
+  patient: { name: string; cedula: string; birthDate: string | null; age: number | null };
+  prescriber: PrescriptionData["prescriber"];
+  tests: LabOrderTest[];
+  /** Reason for the order / diagnóstico (required). */
+  reason: string;
+  urgency: LabOrderUrgency;
+  fasting: boolean;
+};
+
 export type VaccinationData = { kind: "vaccination"; doseLabel: string | null; lot: string | null };
 
-export type RecordEntryData = PrescriptionData | VaccinationData | { kind: "basic" };
+export type RecordEntryData = PrescriptionData | LabOrderData | VaccinationData | { kind: "basic" };
 
 export type RecordAttachmentMeta = { id: string; fileName: string; mimeType: string; byteSize: number };
 
@@ -696,7 +736,7 @@ export type PatientRecordView = {
   visibleTypes: RecordEntryType[] | "all";
   canAddTypes: RecordEntryType[];
   canEditBio: boolean;
-  /** Pharmacy (verified + paying) may mark prescriptions dispensed. */
+  /** Pharmacy marks prescriptions dispensed; laboratory marks lab orders processed (verified + paying). */
   canFulfill: boolean;
   /** Doctors (verified + paying) add / remove the header tags; everyone else: read-only. */
   canEditTags: boolean;
@@ -753,6 +793,11 @@ export type PatientTagChange = {
  */
 export function isVoidedPrescription(e: Pick<RecordEntry, "type" | "fulfilledAt" | "amendedByEntryIds">): boolean {
   return e.type === "prescription" && Boolean(e.fulfilledAt) && e.amendedByEntryIds.length > 0;
+}
+
+/** May this lab order still be marked "Procesada"? (not yet processed, never corrected) */
+export function isProcessable(e: Pick<RecordEntry, "type" | "fulfilledAt" | "amendedByEntryIds">): boolean {
+  return e.type === "lab_order" && !e.fulfilledAt && e.amendedByEntryIds.length === 0;
 }
 
 /** May this prescription still be dispensed? (not yet dispensed, never corrected) */

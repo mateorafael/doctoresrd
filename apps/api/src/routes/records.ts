@@ -9,7 +9,7 @@
  *   POST  /patients/:id/tags/remove               doctor: remove a header tag { category, tag }
  *   POST  /patients/:id/recovery-code             doctor: single-use claim / recovery code (shown once)
  *   GET   /records/:entryId/pdf                   prescription PDF (whoever may view it)
- *   POST  /records/:entryId/fulfill               pharmacy: mark a prescription "Despachada" (once)
+ *   POST  /records/:entryId/fulfill               pharmacy: prescription "Despachada" (once) | laboratory: lab order "Procesada" (once)
  *   GET   /records/:entryId/attachments/:attId    attachment bytes (whoever may view the entry)
  *
  * Rules (RECORD_PERMISSIONS in @doctoresrd/shared):
@@ -41,6 +41,10 @@ import {
   formatDrDateTime,
   formatRnc,
   isDispensable,
+  isProcessable,
+  isLabOrderUrgency,
+  LAB_ORDER_LIMITS,
+  type LabOrderTest,
   maskCedula,
   isRecordEntryType,
   PATIENT_TAG_FIELD,
@@ -88,6 +92,7 @@ import { requirePatientAuth, requireRoles } from "../middleware/auth";
 import { moduleLogger } from "../observability/logger";
 import { sniffImageMime } from "../services/media";
 import { renderPrescriptionPdf } from "../services/prescriptionPdf";
+import { renderLabOrderPdf } from "../services/labOrderPdf";
 import { clientKey, createLimiter, sendRateLimited } from "../services/rateLimit";
 import { getClientIp, hashClientIp } from "../services/reviewSecurity";
 import { lookupGate } from "./patientLookup";
@@ -222,7 +227,7 @@ async function buildView(role: Role, p: PatientRecord, viewerId: string): Promis
     canAddTypes: addableEntryTypes(role),
     canEditBio: canEditMedicalBio(role),
     // The gate (verified + paying) already passed to get here.
-    canFulfill: role === "pharmacy",
+    canFulfill: role === "pharmacy" || role === "laboratory",
     canEditTags: role === "doctor",
     tagHistory,
   };
@@ -299,6 +304,21 @@ export function parseMedications(raw: unknown): PrescriptionMedication[] | Fail 
       med[k] = v ?? "";
     }
     out.push(med);
+  }
+  return out;
+}
+
+/** Tests of a lab order, or an error. */
+export function parseLabTests(raw: unknown): LabOrderTest[] | Fail {
+  if (!Array.isArray(raw) || raw.length === 0) return bad("TESTS_REQUIRED", "Agrega al menos un estudio a la orden.");
+  if (raw.length > LAB_ORDER_LIMITS.tests) return bad("TOO_MANY_TESTS", `Máximo ${LAB_ORDER_LIMITS.tests} estudios por orden.`);
+  const out: LabOrderTest[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i];
+    const name = line(typeof item === "string" ? item : (item as { name?: unknown } | null)?.name, LAB_ORDER_LIMITS.test);
+    if (name === "invalid" || !name) return bad("INVALID_TEST", `Estudio ${i + 1}: escribe el nombre del estudio.`, { index: i });
+    if (out.some((o) => o.name.toLowerCase() === name.toLowerCase())) continue;
+    out.push({ name });
   }
   return out;
 }
@@ -393,10 +413,10 @@ function resolveAuthor(req: Request, body: Record<string, unknown>, type: Record
     const specialty =
       [d.specialtyNameEs ?? d.specialtyName, d.subspecialtyNameEs ?? d.subspecialtyName].filter(Boolean).join(" — ") || null;
     const exequatur = d.exequaturNumber?.trim() || null;
-    if (type === "prescription" && (!institutionName || !institutionAddress)) {
+    if ((type === "prescription" || type === "lab_order") && (!institutionName || !institutionAddress)) {
       return bad(
         "INSTITUTION_REQUIRED",
-        "La receta necesita el nombre y la dirección del centro: elige un consultorio o escríbelos."
+        `${type === "lab_order" ? "La orden" : "La receta"} necesita el nombre y la dirección del centro: elige un consultorio o escríbelos.`
       );
     }
     return {
@@ -464,6 +484,13 @@ recordsPatientRouter.post("/:id/records", requireRoles("doctor", "laboratory"), 
       }
       // Phase 4: a dispensed receta may be corrected too — the correction voids it
       // ("Anulada") and the dispensing pharmacy is alerted (see below).
+      if (orig.type === "lab_order" && orig.fulfilledAt) {
+        return fail(res, {
+          status: 409,
+          code: "LAB_ORDER_PROCESSED",
+          error: `Esta orden ya fue procesada${orig.fulfilledByName ? ` por ${orig.fulfilledByName}` : ""}: crea una orden nueva en lugar de corregirla.`,
+        });
+      }
       amendsEntryId = orig.id;
     }
 
@@ -499,6 +526,32 @@ recordsPatientRouter.post("/:id/records", requireRoles("doctor", "laboratory"), 
         diagnosis,
       };
       title = title ?? meds.map((m) => `${m.name} ${m.concentration}`).join(", ").slice(0, RECORD_LIMITS.title);
+    } else if (type === "lab_order") {
+      // An order is dated when it is signed.
+      occurredAt = now.toISOString();
+      const tests = parseLabTests(body.tests);
+      if (!Array.isArray(tests)) return fail(res, tests);
+      const reason = line(body.reason, LAB_ORDER_LIMITS.reason);
+      if (reason === "invalid" || !reason) return fail(res, bad("REASON_REQUIRED", "Escribe el motivo o diagnóstico de la orden."));
+      const urgency = body.urgency === undefined || body.urgency === null || body.urgency === "" ? "routine" : body.urgency;
+      if (!isLabOrderUrgency(urgency)) return fail(res, bad("INVALID_URGENCY", "La urgencia debe ser rutina, urgente o inmediata."));
+      if (body.fasting !== undefined && typeof body.fasting !== "boolean") return fail(res, bad("INVALID_FASTING", "El campo «en ayunas» no es válido."));
+      if (body.attachments) return fail(res, bad("ATTACHMENTS_NOT_ALLOWED", "Las órdenes no llevan archivos adjuntos."));
+      data = {
+        kind: "lab_order",
+        patient: {
+          name: p.name,
+          cedula: formatCedula(p.cedula ?? ""),
+          birthDate: p.birthDate,
+          age: ageFromBirthDate(p.birthDate, now),
+        },
+        prescriber: author.prescriber!,
+        tests,
+        reason,
+        urgency,
+        fasting: body.fasting === true,
+      };
+      title = title ?? tests.map((x) => x.name).join(", ").slice(0, RECORD_LIMITS.title);
     } else {
       const when = parseOccurredAt(body.occurredAt, now);
       if (typeof when !== "string") return fail(res, when);
@@ -744,8 +797,17 @@ recordFilesRouter.get("/:entryId/pdf", anyAccount, (req, res, next) => {
   (async () => {
     const e = await entryForViewer(req, res);
     if (!e) return;
-    if (e.type !== "prescription") return fail(res, bad("NOT_A_PRESCRIPTION", "Solo las recetas se descargan en PDF."));
+    if (e.type !== "prescription" && e.type !== "lab_order") return fail(res, bad("NOT_A_PRESCRIPTION", "Solo las recetas y órdenes se descargan en PDF."));
     if (!(await audit(req, res, "record.print", e.patientId, `record:${e.id}`))) return;
+    if (e.type === "lab_order") {
+      const pdf = await renderLabOrderPdf(e);
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `attachment; filename="orden-laboratorio-${e.occurredAt.slice(0, 10)}-${e.id}.pdf"`);
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.end(pdf);
+      return;
+    }
     const store = getRecordStore();
     const correctedBy = e.amendedByEntryIds.length ? await store.get(e.amendedByEntryIds[e.amendedByEntryIds.length - 1]!) : null;
     const corrects = e.amendsEntryId ? await store.get(e.amendsEntryId) : null;
@@ -798,7 +860,26 @@ const FULFILL_REFUSED: Record<string, (e: RecordEntry | null) => Fail> = {
   }),
 };
 
-recordFilesRouter.post("/:entryId/fulfill", requireRoles("pharmacy"), (req, res, next) => {
+function labOrderRefusal(code: string, e: RecordEntry | null): Fail {
+  switch (code) {
+    case "ENTRY_NOT_FOUND":
+      return { status: 404, code: "ENTRY_NOT_FOUND", error: "No encontramos esa orden." };
+    case "NOT_A_PRESCRIPTION":
+      return { status: 400, code: "NOT_A_LAB_ORDER", error: "Solo las órdenes de laboratorio se pueden procesar." };
+    case "PRESCRIPTION_CORRECTED":
+      return { status: 409, code: "LAB_ORDER_CORRECTED", error: "Esta orden fue corregida por el médico: procesa la orden corregida." };
+    default:
+      return {
+        status: 409,
+        code: "ALREADY_PROCESSED",
+        error: `Esta orden ya fue procesada${e?.fulfilledByName ? ` por ${e.fulfilledByName}` : ""}${
+          e?.fulfilledAt ? ` el ${formatDrDateTime(e.fulfilledAt, "es")}` : ""
+        }`.replace(/\.?$/, "."),
+      };
+  }
+}
+
+recordFilesRouter.post("/:entryId/fulfill", requireRoles("pharmacy", "laboratory"), (req, res, next) => {
   (async () => {
     const { sub, role } = req.auth!;
     const key = `${role}:${sub}`;
@@ -809,21 +890,32 @@ recordFilesRouter.post("/:entryId/fulfill", requireRoles("pharmacy"), (req, res,
     // Same checks as viewing it: verified + paying pharmacy, looked-up patient.
     const e = await entryForViewer(req, res);
     if (!e) return;
-    const quick = e.type !== "prescription" ? "NOT_A_PRESCRIPTION" : e.fulfilledAt ? "ALREADY_DISPENSED" : !isDispensable(e) ? "PRESCRIPTION_CORRECTED" : null;
-    if (quick) return fail(res, FULFILL_REFUSED[quick]!(e));
+    // Pharmacies dispense prescriptions; laboratories process lab orders (never the other way).
+    const wanted = role === "laboratory" ? "lab_order" : "prescription";
+    const isOrder = wanted === "lab_order";
+    const refused = (code: string, entry: RecordEntry | null) => fail(res, isOrder ? labOrderRefusal(code, entry) : FULFILL_REFUSED[code]!(entry));
+    const quick =
+      e.type !== wanted
+        ? "NOT_A_PRESCRIPTION"
+        : e.fulfilledAt
+          ? "ALREADY_DISPENSED"
+          : !(isOrder ? isProcessable(e) : isDispensable(e))
+            ? "PRESCRIPTION_CORRECTED"
+            : null;
+    if (quick) return refused(quick, e);
     const f = getFacility(sub)!;
     recordAddLimiter.record(key);
     try {
       const updated = await getRecordStore().fulfill(
         e.id,
         { facilityId: f.id, name: f.name, at: new Date().toISOString() },
-        auditInput(req, "prescription.fulfill", e.patientId, `record:${e.id}`)
+        auditInput(req, isOrder ? "lab_order.fulfill" : "prescription.fulfill", e.patientId, `record:${e.id}`)
       );
-      log.info({ actor: key, patientId: e.patientId, entryId: e.id }, "prescription dispensed");
+      log.info({ actor: key, patientId: e.patientId, entryId: e.id }, isOrder ? "lab order processed" : "prescription dispensed");
       res.setHeader("Cache-Control", "no-store");
       res.json(updated);
     } catch (err) {
-      if (err instanceof FulfillError) return fail(res, FULFILL_REFUSED[err.code]!(err.entry));
+      if (err instanceof FulfillError) return refused(err.code, err.entry);
       log.error({ err: { message: (err as Error)?.message }, actor: key }, "dispense failed (not marked, not logged)");
       fail(res, LOG_FAILED);
     }
