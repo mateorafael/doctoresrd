@@ -26,6 +26,12 @@ const TITLES: Record<AccountRole, { login: DictKey; register: DictKey }> = {
  * the login / sign-up form for patients, pharmacies and labs. "Doctor" goes to
  * the existing doctor portal (/doctor), which also hosts the hidden admin login.
  */
+/** `?volver=/doctores/..`: only same-site paths (no protocol-relative or absolute URLs). */
+export function safeReturnPath(v: string | null): string | null {
+  if (!v || v.length > 200 || !/^\/(?!\/)[A-Za-z0-9/_\-.%?=&#]*$/.test(v)) return null;
+  return v;
+}
+
 export function LoginPage() {
   const { t } = useI18n();
   const [params, setParams] = useSearchParams();
@@ -35,6 +41,8 @@ export function LoginPage() {
   const pick = (tipo: string | null) => {
     const next = new URLSearchParams();
     if (tipo) next.set("tipo", tipo);
+    const back = safeReturnPath(params.get("volver"));
+    if (back) next.set("volver", back);
     setParams(next);
   };
 
@@ -106,7 +114,8 @@ function AccountForm({ role, titles, onBack }: { role: AccountRole; titles: { lo
   function done(res: AccountAuthResponse) {
     const name = "patient" in res ? res.patient.name : res.facility.name;
     setAccountSession(res.token, res.role, name);
-    navigate(profilePathFor(res.role), { replace: true });
+    const back = res.role === "patient" ? safeReturnPath(new URLSearchParams(window.location.search).get("volver")) : null;
+    navigate(back ?? profilePathFor(res.role), { replace: true });
   }
 
   async function onSubmit(e: FormEvent) {

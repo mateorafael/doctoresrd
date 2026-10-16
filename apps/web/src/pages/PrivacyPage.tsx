@@ -203,8 +203,8 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong>Reseñas</strong>: para dejar una reseña debes iniciar sesión con tu cuenta de
-            paciente; la reseña queda vinculada a tu cuenta, pero esa vinculación nunca se publica.
-            Guardamos calificación, comentario, etiquetas, el nombre que elijas mostrar y, de forma
+            paciente; la reseña queda vinculada a tu cuenta, pero esa vinculación nunca se publica; públicamente solo se muestran tu nombre de pila y la inicial de tu apellido.
+            Guardamos calificación, comentario, etiquetas, el nombre público derivado de tu cuenta y, de forma
             opcional, el número de reserva, además de una huella cifrada (hash) de tu IP para evitar
             abusos. Las reseñas enviadas antes de este requisito, sin cuenta, se siguen mostrando.
           </li>
@@ -299,7 +299,7 @@ export function PrivacyPage() {
             cuando un administrador aprueba su exequátur): nombre, foto, portada,
             especialidad, biografía, formación, idiomas, enlaces, consultorios con dirección y
             teléfono, horarios disponibles, el sello de &ldquo;exequátur verificado&rdquo; y las
-            reseñas aprobadas (con el nombre que el paciente eligió mostrar). Nada del expediente
+            reseñas aprobadas (con el nombre de pila y la inicial del apellido de la cuenta del paciente, por ejemplo «María P.»; las reseñas antiguas conservan el nombre que se mostró entonces). Nada del expediente
             médico ni de los pacientes es público.
           </li>
           <li>

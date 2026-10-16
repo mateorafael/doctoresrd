@@ -115,7 +115,6 @@ export function DoctorProfilePage() {
   // Hide the phone "Reservar cita" bar while the booking card itself is on screen.
   const [bookingCardVisible, setBookingCardVisible] = useState(false);
 
-  const [reviewName, setReviewName] = useState("");
   const [reviewComment, setReviewComment] = useState("");
   const [reviewTags, setReviewTags] = useState<string[]>([]);
   const [reviewBusy, setReviewBusy] = useState(false);
@@ -244,7 +243,6 @@ export function DoctorProfilePage() {
         {
           doctorId: id,
           comment: reviewComment,
-          patientDisplayName: reviewName,
           tags: reviewTags,
         },
         // Only logged-in patients can review; the token links the review to the account.
@@ -253,7 +251,6 @@ export function DoctorProfilePage() {
       // Pending reviews stay off the public list until the doctor accepts.
       setReviewMsg(`${t("reviewThanks")} ${t("reviewPendingNote")}`);
       setReviewComment("");
-      setReviewName("");
       setReviewTags([]);
     } catch (err) {
       setReviewErr(err instanceof ApiError ? err.message : t("errorGeneric"));
@@ -539,14 +536,7 @@ export function DoctorProfilePage() {
             <>
             <p className="muted small">{t("reviewPendingNote")}</p>
             <form className="stack-form" onSubmit={onReview}>
-              <label>
-                {t("yourName")}
-                <input
-                  required
-                  value={reviewName}
-                  onChange={(e) => setReviewName(e.target.value)}
-                />
-              </label>
+              <p className="muted small">{t("reviewNameFromAccount")}</p>
               <fieldset className="tag-fieldset review-tag-picker">
                 <legend>{t("reviewTags")}</legend>
                 {REVIEW_TAG_OPTIONS.map((tagId) => (

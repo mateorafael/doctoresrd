@@ -30,6 +30,16 @@ export const reviewLimiter = rateLimitByIp({
   message: "Enviaste demasiadas reseñas seguidas. Intenta más tarde.",
 });
 
+/** "María del Carmen Pérez Gómez" → "María G."; a single word stays as is. */
+export function publicReviewerName(full: string): string {
+  const parts = full.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "Paciente";
+  const first = parts[0]!.slice(0, 30);
+  if (parts.length === 1) return first;
+  const initial = Array.from(parts[parts.length - 1]!)[0]!.toLocaleUpperCase("es");
+  return `${first} ${initial}.`;
+}
+
 reviewsRouter.post("/", reviewLimiter, (req, res) => {
   // Reviews require a logged-in patient account (phase 4): the review is linked
   // to the account (patientId, never public). Older anonymous reviews stay
@@ -40,6 +50,13 @@ reviewsRouter.post("/", reviewLimiter, (req, res) => {
   if (auth && (auth.role === "pharmacy" || auth.role === "laboratory")) {
     res.status(403).json({
       error: "Las farmacias y laboratorios no pueden dejar reseñas. Inicia sesión como paciente.",
+      code: "ACCOUNT_CANNOT_REVIEW",
+    });
+    return;
+  }
+  if (auth && auth.role === "admin") {
+    res.status(403).json({
+      error: "Las cuentas de administrador no pueden dejar reseñas. Inicia sesión como paciente.",
       code: "ACCOUNT_CANNOT_REVIEW",
     });
     return;
@@ -61,12 +78,12 @@ reviewsRouter.post("/", reviewLimiter, (req, res) => {
   }
 
   const { doctorId, stars, comment, bookingId, tags } = req.body ?? {};
-  // The display name defaults to the patient's first name.
-  const patientDisplayName = req.body?.patientDisplayName || patient.name.trim().split(/\s+/)[0];
+  // The public name always comes from the account (first name + last initial); a name sent by the client is ignored.
+  const patientDisplayName = publicReviewerName(patient.name);
 
-  if (!doctorId || !comment || !patientDisplayName) {
+  if (!doctorId || !comment) {
     res.status(400).json({
-      error: "Se requieren doctorId, comentario y nombre del paciente",
+      error: "Se requieren doctorId y comentario",
       code: "MISSING_FIELDS",
     });
     return;
@@ -74,13 +91,11 @@ reviewsRouter.post("/", reviewLimiter, (req, res) => {
 
   if (
     typeof comment !== "string" ||
-    typeof patientDisplayName !== "string" ||
     comment.length > REVIEW_COMMENT_MAX ||
-    patientDisplayName.trim().length > REVIEW_NAME_MAX ||
     (bookingId !== undefined && bookingId !== null && String(bookingId).length > 100)
   ) {
     res.status(400).json({
-      error: `La reseña puede tener hasta ${REVIEW_COMMENT_MAX} caracteres y el nombre hasta ${REVIEW_NAME_MAX}.`,
+      error: `La reseña puede tener hasta ${REVIEW_COMMENT_MAX} caracteres.`,
       code: "REVIEW_TOO_LONG",
     });
     return;

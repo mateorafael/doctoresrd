@@ -21,8 +21,18 @@ describe("reviews require a patient login", () => {
   it("shows the prompt with a link to the patient login", () => {
     const html = wrap(createElement(ReviewLoginRequired));
     assert.ok(html.includes("Inicia sesión como paciente para dejar una reseña"));
-    assert.match(html, /href="\/login\?tipo=paciente"/);
+    assert.match(html, /href="\/login\?tipo=paciente&amp;volver=%2F%23profile-section-reviews"/, "returns to the profile after login");
     assert.ok(html.includes('data-testid="review-login-required"'));
+  });
+});
+
+describe("safeReturnPath (login ?volver=)", () => {
+  it("accepts same-site paths only", async () => {
+    const { safeReturnPath } = await import("../pages/LoginPage");
+    assert.equal(safeReturnPath("/doctores/doc-1/luis#profile-section-reviews"), "/doctores/doc-1/luis#profile-section-reviews");
+    for (const bad of ["//evil.com", "https://evil.com", "javascript:alert(1)", "/\\evil.com", "evil", "", null, "/" + "a".repeat(250)]) {
+      assert.equal(safeReturnPath(bad as string | null), null, String(bad));
+    }
   });
 });
 
