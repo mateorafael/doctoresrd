@@ -15,6 +15,7 @@ import {
 } from "@doctoresrd/shared";
 import { doctors } from "../data/fake";
 import { doctorCreatedAt, doctorCredentials } from "../data/authStore";
+import { maskPolicyNumber } from "@doctoresrd/shared";
 import { facilities, findPatientByCedula, isPatientClaimed, patients } from "../data/accountStore";
 
 export type AdminUserType = "patient" | "doctor" | "laboratory" | "pharmacy";
@@ -237,6 +238,8 @@ export type AdminUserDetail = AdminUserRow & {
   /** Doctors: WhatsApp (digits with country code) and whether it is shown on the public profile. */
   whatsapp: string | null;
   whatsappPublic: boolean;
+  /** Patients: seguro médico (principal first), policy number masked. */
+  insurances: Array<{ insurerName: string; plan: string | null; policyMasked: string; expiresOn: string | null; notes: string | null }>;
   /** Which fields the admin may edit for this type. */
   editable: Array<"cedula" | "birthDate" | "phone" | "email" | "whatsapp" | "whatsappPublic">;
 };
@@ -262,6 +265,7 @@ export function getUserDetail(type: AdminUserType, id: string): AdminUserDetail 
     specialty: null,
     whatsapp: null,
     whatsappPublic: false,
+    insurances: [],
     editable:
       type === "patient"
         ? ["cedula", "birthDate", "phone", "email"]
@@ -280,6 +284,7 @@ export function getUserDetail(type: AdminUserType, id: string): AdminUserDetail 
       detail.editable = ["cedula", "birthDate", "phone"];
     }
     detail.termsAcceptedAt = p.termsAcceptedAt ?? null;
+    detail.insurances = (p.insurances ?? []).map((i) => ({ insurerName: i.insurerName, plan: i.plan, policyMasked: maskPolicyNumber(i.policyNumber), expiresOn: i.expiresOn, notes: i.notes }));
   } else if (type === "doctor") {
     const d = doctors.find((x) => x.id === id)!;
     detail.specialty = d.specialtyNameEs ?? d.specialtyName ?? null;

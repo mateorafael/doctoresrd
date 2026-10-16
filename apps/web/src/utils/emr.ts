@@ -5,6 +5,7 @@
  * Phase 2+ (types below already fixed so the data model fits): typed, color-coded
  * record entries with a "signed by" line, date and attachments.
  */
+import type { InsurancePolicy } from "./insurance";
 
 /* ------------------------------------------------------------------ */
 /* Roles                                                               */
@@ -211,6 +212,8 @@ export type PatientSelf = {
   allergies: string[];
   /** Medicamentos continuos (chronic / long-term medications). */
   continuousMedications: string[];
+  /** Seguro médico: [principal, secundario?]. */
+  insurances: InsurancePolicy[];
   createdAt: string;
 };
 
@@ -227,6 +230,8 @@ export type PatientLookupResult = {
   medicalConditions: string[];
   allergies: string[];
   continuousMedications: string[];
+  /** Seguro médico (principal first). Basic info: also visible to pharmacies and labs, read-only. */
+  insurances: InsurancePolicy[];
   /** Last medical-bio change ("Actualizado por Dr. X"), when known. */
   bioUpdatedAt: string | null;
   bioUpdatedByName: string | null;
@@ -248,6 +253,8 @@ export type CreateUnclaimedPatientInput = {
   phone: string;
   /** Optional photo (base64, no data: prefix). JPG / PNG / WebP ≤ 5 MB, checked by magic bytes. */
   photoBase64?: string | null;
+  /** Optional seguro médico (principal first, max 2). */
+  insurances?: InsurancePolicy[];
   /** The doctor confirmed name + date of birth with the patient. Must be true. */
   confirmed: true;
 };
@@ -411,6 +418,8 @@ export type AccessLogAction =
   | "record.print"
   | "record.attachment_view"
   | "patient.bio_update"
+  /** Seguro médico changed (patient or doctor); old → new with the policy number masked. */
+  | "patient.insurance_update"
   /** Phase 3: */
   | "prescription.fulfill"
   /** Phase 4: a correction voided a dispensed receta (the pharmacy was alerted). */
@@ -653,7 +662,14 @@ export const PRESCRIPTION_MEDICATION_REQUIRED: readonly (keyof PrescriptionMedic
  */
 export type PrescriptionData = {
   kind: "prescription";
-  patient: { name: string; cedula: string; birthDate: string | null; age: number | null };
+  patient: {
+    name: string;
+    cedula: string;
+    birthDate: string | null;
+    age: number | null;
+    /** Primary insurance at signing time (printed on the PDF when present). */
+    insurance?: { insurerName: string; plan: string | null; policyNumber: string } | null;
+  };
   prescriber: {
     name: string;
     specialty: string | null;
@@ -684,7 +700,14 @@ export type LabOrderTest = { name: string };
 /** Everything printed on the lab order, frozen at signing time. */
 export type LabOrderData = {
   kind: "lab_order";
-  patient: { name: string; cedula: string; birthDate: string | null; age: number | null };
+  patient: {
+    name: string;
+    cedula: string;
+    birthDate: string | null;
+    age: number | null;
+    /** Primary insurance at signing time (printed on the PDF when present). */
+    insurance?: { insurerName: string; plan: string | null; policyNumber: string } | null;
+  };
   prescriber: PrescriptionData["prescriber"];
   tests: LabOrderTest[];
   /** Reason for the order / diagnóstico (required). */
@@ -921,6 +944,8 @@ export type CreateDependentInput = {
   /** Optional (minors often have none); when given: 11 digits, check digit, unique. */
   cedula?: string | null;
   photoBase64?: string | null;
+  /** Optional seguro médico (principal first, max 2). */
+  insurances?: InsurancePolicy[];
 };
 
 /** POST …/dependents/:id/migrate: cédula + email required; answers with a claim code (shown once). */

@@ -19,6 +19,14 @@ describe("Política de Privacidad (/privacidad)", () => {
     assert.ok(text.includes("sin cuenta, se siguen mostrando"));
   });
 
+  it("describes the optional seguro médico data, who can edit it and who sees it", () => {
+    const text = html.replace(/\s+/g, " ");
+    assert.ok(text.includes("Seguro médico</strong>") || text.includes("Seguro médico"));
+    assert.ok(text.includes("número de afiliado o póliza"));
+    assert.ok(text.includes("farmacias y laboratorios"));
+    assert.ok(text.includes("registro de accesos"));
+  });
+
   it("says doctors can create a patient profile on the patient's behalf (claimed with a code)", () => {
     const text = html.replace(/\s+/g, " ");
     assert.ok(text.includes("Perfil creado por tu médico"));

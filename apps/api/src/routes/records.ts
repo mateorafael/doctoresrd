@@ -26,7 +26,7 @@
  *    no clinical data is returned / nothing is changed.
  */
 import { Router, type Request, type Response } from "express";
-import { CODED_ITEMS_MAX, CODEABLE_ENTRY_TYPES, type CodedItem } from "@doctoresrd/shared";
+import { CODED_ITEMS_MAX, CODEABLE_ENTRY_TYPES, type CodedItem, insuranceAuditDiff, normalizeInsurances } from "@doctoresrd/shared";
 import { SUGGEST_TEXT_MAX, resolveCode, suggestCodes } from "../clinicalCodes/search";
 import {
   BLOOD_TYPES,
@@ -456,6 +456,11 @@ function resolveAuthor(req: Request, body: Record<string, unknown>, type: Record
  * DSM-5 codes for the comment being written. Read-only: nothing is stored or added; the doctor taps to
  * confirm each code, which then travels with the entry (POST /:id/records `codes`) and is audit-logged.
  */
+function primaryInsurance(p: PatientRecord) {
+  const i = p.insurances?.[0];
+  return i ? { insurerName: i.insurerName, plan: i.plan, policyNumber: i.policyNumber } : null;
+}
+
 recordsPatientRouter.post("/code-suggestions", requireRoles("doctor"), (req, res) => {
   const key = `${req.auth!.role}:${req.auth!.sub}`;
   if (codeSuggestLimiter.isLimited(key)) {
@@ -547,6 +552,7 @@ recordsPatientRouter.post("/:id/records", requireRoles("doctor", "laboratory"), 
           cedula: formatCedula(p.cedula ?? ""),
           birthDate: p.birthDate,
           age: ageFromBirthDate(p.birthDate, now),
+          insurance: primaryInsurance(p),
         },
         prescriber: author.prescriber!,
         medications: meds,
@@ -571,6 +577,7 @@ recordsPatientRouter.post("/:id/records", requireRoles("doctor", "laboratory"), 
           cedula: formatCedula(p.cedula ?? ""),
           birthDate: p.birthDate,
           age: ageFromBirthDate(p.birthDate, now),
+          insurance: primaryInsurance(p),
         },
         prescriber: author.prescriber!,
         tests,
@@ -716,6 +723,34 @@ recordsPatientRouter.patch("/:id/bio", requireRoles("doctor"), (req, res, next) 
     if (!(await audit(req, res, "patient.bio_update", p.id, `patient:${p.id}`))) return;
     const d = getDoctor(req.auth!.sub)!;
     updatePatientBio(p, patch, d.name);
+    res.setHeader("Cache-Control", "no-store");
+    res.json(toPatientLookup(p, new Date(), { role: "doctor", id: req.auth!.sub }));
+  })().catch(next);
+});
+
+/* ------------------------------------------------------------------ */
+/* Seguro médico (doctors): replaces the list (principal + secundario)  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * PUT /patients/:id/insurance { insurances: [...] } — any verified doctor with exequátur who can open the
+ * record (also unclaimed patients and dependents). Logged fail-closed BEFORE the change (who, old → new,
+ * policy number masked); an unchanged list writes nothing.
+ */
+recordsPatientRouter.put("/:id/insurance", (req, _res, next) => (req.params.id === "me" ? next("route") : next()), requireRoles("doctor"), (req, res, next) => {
+  (async () => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    if (!("insurances" in body)) return fail(res, bad("NOTHING_TO_UPDATE", "No hay cambios."));
+    const ins = normalizeInsurances(body.insurances);
+    if (!ins.ok) return fail(res, bad(ins.code, ins.message, { index: ins.index }));
+    const p = await resolveAccess(req, res, String(req.params.id).slice(0, 100));
+    if (!p) return;
+    const before = p.insurances ?? [];
+    const diff = insuranceAuditDiff(before, ins.value);
+    if (diff !== "insurance sin cambios") {
+      if (!(await audit(req, res, "patient.insurance_update", p.id, `patient:${p.id} ${diff}`))) return;
+      p.insurances = ins.value;
+    }
     res.setHeader("Cache-Control", "no-store");
     res.json(toPatientLookup(p, new Date(), { role: "doctor", id: req.auth!.sub }));
   })().catch(next);

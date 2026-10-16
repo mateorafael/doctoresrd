@@ -8,6 +8,7 @@ import { CreatePatientForm } from "../components/CreatePatientForm";
 import { RecoveryCodePanel } from "../components/RecoveryCodePanel";
 import { MedicalBioCard } from "../components/MedicalBioCard";
 import { PatientTags } from "../components/PatientTags";
+import { PatientInsurance } from "../components/InsuranceEditor";
 import { PatientTagEditor } from "../components/PatientTagEditor";
 import { PatientTagHistory } from "../components/PatientTagHistory";
 import { RecordEntryList } from "../components/MedicalRecord";
@@ -349,6 +350,17 @@ export function PatientSearchPage() {
                 </dd>
               </dl>
               <PatientTags patient={record?.patient ?? result} />
+              <PatientInsurance
+                key={`ins-${result.id}`}
+                insurances={result.insurances}
+                save={
+                  role === "doctor" && token
+                    ? async (list) => {
+                        setResult(await emrApi.updatePatientInsurance(token, result.id, list));
+                      }
+                    : undefined
+                }
+              />
               {record?.canEditTags && token && !editingTags && (
                 <button type="button" className="btn btn-secondary btn-small tag-edit-button" onClick={() => setEditingTags(true)}>
                   ✎ {t("tagsEdit")}

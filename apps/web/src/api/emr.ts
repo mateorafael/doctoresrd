@@ -1,6 +1,7 @@
 /** EMR phase 1 API calls (patients, pharmacies, laboratories, Buscar Paciente). */
 import { request, requestBlob } from "./client";
 import { LEGAL_VERSION } from "../utils/legal";
+import type { InsurancePolicy } from "../utils/insurance";
 import type {
   AccessLogPage,
   CodeSystem,
@@ -68,6 +69,7 @@ export type AdminUserDetail = AdminUserRow & {
   /** Doctors: WhatsApp digits with country code, and whether the public profile shows it. */
   whatsapp: string | null;
   whatsappPublic: boolean;
+  insurances: Array<{ insurerName: string; plan: string | null; policyMasked: string; expiresOn: string | null; notes: string | null }>;
   editable: Array<"cedula" | "birthDate" | "phone" | "email" | "whatsapp" | "whatsappPublic">;
 };
 export type AdminUsersQuery = {
@@ -304,6 +306,12 @@ export const emrApi = {
   /** Doctors: single-use claim / recovery code, shown once (replaces the previous one). */
   generateRecoveryCode: (token: string, patientId: string) =>
     request<RecoveryCodeResult>(`/patients/${encodeURIComponent(patientId)}/recovery-code`, post({}), token),
+  /** Patient: replace my own seguro médico list (principal first). */
+  updateMyInsurance: (token: string, insurances: InsurancePolicy[]) =>
+    request<PatientSelf>("/patients/me/insurance", { method: "PUT", body: JSON.stringify({ insurances }) }, token),
+  /** Doctors: replace a patient's seguro médico list (logged: who, old → new, number masked). */
+  updatePatientInsurance: (token: string, patientId: string, insurances: InsurancePolicy[]) =>
+    request<PatientLookupResult>(`/patients/${encodeURIComponent(patientId)}/insurance`, { method: "PUT", body: JSON.stringify({ insurances }) }, token),
   lookupHistory: (token: string) => request<PatientLookupHistoryItem[]>("/patients/lookup/history", {}, token),
 
   /* Dependientes (menores de 18). */

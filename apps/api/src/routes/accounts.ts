@@ -26,6 +26,7 @@ import {
   type AccountAuthResponse,
   type FacilityKind,
 } from "@doctoresrd/shared";
+import { insuranceAuditDiff, normalizeInsurances } from "@doctoresrd/shared";
 import {
   applyPatientClaim,
   checkRecoveryCode,
@@ -542,6 +543,41 @@ patientsRouter.patch("/me", requirePatientAuth, (req, res) => {
     p.phone = phone;
   }
   res.json(toPatientSelf(p));
+});
+
+/**
+ * PUT /patients/me/insurance { insurances: [...] } — the patient keeps their own seguro médico
+ * (principal + secundario). Logged (actor = patient; old → new, policy number masked).
+ */
+patientsRouter.put("/me/insurance", requirePatientAuth, (req, res, next) => {
+  (async () => {
+    const p = currentPatient(req, res);
+    if (!p) return;
+    const b = req.body ?? {};
+    if (!("insurances" in b)) return bad(res, "NOTHING_TO_UPDATE", "No hay cambios.");
+    const ins = normalizeInsurances(b.insurances);
+    if (!ins.ok) return bad(res, ins.code, ins.message);
+    const diff = insuranceAuditDiff(p.insurances ?? [], ins.value);
+    if (diff !== "insurance sin cambios") {
+      try {
+        await getAccessLog().append({
+          actorType: "patient",
+          actorId: p.id,
+          patientId: p.id,
+          action: "patient.insurance_update",
+          entity: `patient:${p.id} ${diff}`,
+          ipHash: hashClientIp(getClientIp(req)),
+          userAgent: typeof req.headers["user-agent"] === "string" ? req.headers["user-agent"] : null,
+        });
+      } catch {
+        res.status(503).json({ error: "No pudimos registrar el cambio. Intenta de nuevo en unos segundos.", code: "ACCESS_LOG_FAILED" });
+        return;
+      }
+      p.insurances = ins.value;
+    }
+    res.setHeader("Cache-Control", "no-store");
+    res.json(toPatientSelf(p));
+  })().catch(next);
 });
 
 patientsRouter.post("/me/photo", requirePatientAuth, (req, res, next) => {

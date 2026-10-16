@@ -88,7 +88,7 @@ describe("DependentBanner (doctor)", () => {
     age: 18,
     bloodType: null,
     medicalConditions: [],
-    allergies: [],
+    allergies: [], insurances: [],
     continuousMedications: [],
     bioUpdatedAt: null,
     bioUpdatedByName: null,

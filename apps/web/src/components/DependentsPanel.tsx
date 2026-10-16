@@ -19,6 +19,7 @@ import {
   type MigrateDependentInput,
   type MigrateDependentResult,
 } from "../utils/emr";
+import { InsuranceFields, draftsToPolicies, type InsuranceDraft } from "./InsuranceEditor";
 import { StatusMessage } from "./StatusMessage";
 
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
@@ -49,6 +50,7 @@ export function CreateDependentForm({
 }) {
   const { t } = useI18n();
   const [f, setF] = useState({ name: "", birthDate: "", cedula: "" });
+  const [ins, setIns] = useState<InsuranceDraft[]>([]);
   const [photo, setPhoto] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -75,9 +77,12 @@ export function CreateDependentForm({
     setError(null);
     const bad = validateDependentForm(f);
     if (bad) return setError(t(bad));
+    const insR = draftsToPolicies(ins);
+    if (!insR.ok) return setError(insR.error);
     setBusy(true);
     try {
       const d = await create({
+        insurances: insR.value,
         name: f.name.trim(),
         birthDate: f.birthDate,
         cedula: f.cedula.trim() || null,
@@ -112,6 +117,8 @@ export function CreateDependentForm({
         {t("dependentsPhoto")}
         <input type="file" accept={PHOTO_TYPES.join(",")} onChange={onPhoto} />
       </label>
+      <h4 className="section-title">{t("insuranceFormHelp")}</h4>
+      <InsuranceFields value={ins} onChange={setIns} disabled={busy} />
       {error && <StatusMessage kind="error">{error}</StatusMessage>}
       <div className="form-actions">
         <button type="submit" className="btn btn-primary" disabled={busy}>

@@ -112,6 +112,7 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
     const photo = await patient.ok("POST", "/patients/me/photo", {
       dataBase64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
     });
+    await patient.ok("PUT", "/patients/me/insurance", { insurances: [{ insurerId: "senasa", plan: "Contributivo", policyNumber: "SN-4455667", expiresOn: "2031-01-31" }] });
     const far = await api.ok("POST", "/auth/pharmacy/register", { acceptTerms: true,
       email: `far-${stamp}@example.test`,
       password,
@@ -134,6 +135,7 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
     const me = await api.withToken(String(pLogin.token)).ok("GET", "/patients/me");
     assert.equal(me.birthDate, "1991-03-04");
     assert.equal(me.photoUrl, photo.photoUrl);
+    assert.equal((me.insurances as Array<Record<string, unknown>>)[0]!.policyNumber, "SN-4455667", "seguro médico survives a restart");
     const media = await fetch(`${BASE}${new URL(String(photo.photoUrl)).pathname}`);
     assert.equal(media.status, 200);
     const fLogin = await api.ok("POST", "/auth/pharmacy/login", { email: `far-${stamp}@example.test`, password });
