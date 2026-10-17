@@ -56,6 +56,14 @@ export type AdminUserRow = {
   active: boolean;
   createdAt: string | null;
 };
+export type AdminPurgePreview = {
+  type: AdminUserType;
+  id: string;
+  name: string;
+  dependents: Array<{ id: string; name: string }>;
+  counts: { bookings: number; reviews: number; dependents: number };
+};
+
 export type AdminUserDetail = AdminUserRow & {
   cedula: string | null;
   birthDateIso: string | null;
@@ -272,6 +280,15 @@ export const emrApi = {
     request<AdminUserDetail>(`/admin/users/${type}/${encodeURIComponent(id)}`, {}, token),
   adminUserEdit: (token: string, type: AdminUserType, id: string, edit: AdminUserEdit) =>
     request<AdminUserDetail>(`/admin/users/${type}/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(edit) }, token),
+  adminUserPurgePreview: (token: string, type: AdminUserType, id: string) =>
+    request<AdminPurgePreview>(`/admin/users/${type}/${encodeURIComponent(id)}/purge-preview`, {}, token),
+  /** Permanent: deletes the account and ALL its data (the API re-checks the typed confirmation). */
+  adminUserPurge: (token: string, type: AdminUserType, id: string, body: { confirm: string; deleteDependents?: boolean }) =>
+    request<{ ok: true; counts: Record<string, number> }>(
+      `/admin/users/${type}/${encodeURIComponent(id)}`,
+      { method: "DELETE", body: JSON.stringify(body) },
+      token
+    ),
   adminUserPasswordReset: (token: string, type: AdminUserType, id: string) =>
     request<{ ok: boolean; emailed: boolean; emailTo?: string; reason?: string }>(
       `/admin/users/${type}/${encodeURIComponent(id)}/password-reset`,

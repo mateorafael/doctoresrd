@@ -531,3 +531,10 @@ body { background-color: var(--paper); }
 .review-tag { filter: saturate(0.65); }
 .role-back { display: flex; width: fit-content; margin: 0.5rem 0 0.9rem; }
 .role-card__icon .patient-icon { display: block; }
+
+/* Admin: "Eliminar usuario completamente" (danger zone + modal) */
+.purge-zone { border-color: var(--danger); }
+.purge-dialog { border-color: var(--danger); box-shadow: var(--shadow-lg) var(--shadow-lg) 0 var(--danger); }
+.purge-dialog h2 { color: var(--danger); }
+.purge-dialog__warn { border: var(--stroke-sm) solid var(--danger); background: #fbeae6; padding: 0.5rem 0.75rem; margin: 0; }
+.purge-dialog__actions { display: flex; gap: 0.75rem; justify-content: flex-end; flex-wrap: wrap; }

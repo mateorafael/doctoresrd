@@ -70,6 +70,14 @@ export interface EventRepository {
   countSince(since: Date, level: EventLevel): Promise<number>;
   lastAt(level: EventLevel): Promise<string | null>;
   pruneOlderThan(cutoff: Date): Promise<number>;
+  /** Admin purge: events about / by the deleted accounts. `tx` = the purge's Prisma transaction. */
+  purgeSubjects(ids: string[], tx?: unknown): Promise<number>;
+}
+
+export function eventTouchesSubjects(e: AppEvent, ids: ReadonlySet<string>): boolean {
+  if ((e.doctorId && ids.has(e.doctorId)) || (e.actorId && ids.has(e.actorId))) return true;
+  const d = e.details as Record<string, unknown> | null | undefined;
+  return Boolean(d && ["userId", "patientId", "facilityId", "doctorId"].some((k) => typeof d[k] === "string" && ids.has(d[k] as string)));
 }
 
 export const DEFAULT_PAGE_SIZE = 50;
@@ -113,6 +121,13 @@ export class MemoryEventRepository implements EventRepository {
 
   async insert(event: AppEvent): Promise<void> {
     this.insertSync(event);
+  }
+
+  async purgeSubjects(ids: string[]): Promise<number> {
+    const set = new Set(ids);
+    const before = this.buf.length;
+    this.buf = this.buf.filter((e) => !eventTouchesSubjects(e, set));
+    return before - this.buf.length;
   }
 
   insertSync(event: AppEvent): void {
@@ -278,6 +293,21 @@ export class PrismaEventRepository implements EventRepository {
   async pruneOlderThan(cutoff: Date): Promise<number> {
     await this.fallback.pruneOlderThan(cutoff);
     const res = await this.table.deleteMany({ where: { createdAt: { lt: cutoff } } });
+    return res.count;
+  }
+
+  async purgeSubjects(ids: string[], tx?: unknown): Promise<number> {
+    await this.fallback.purgeSubjects(ids);
+    const t = ((tx as { eventLog?: EventLogDelegate } | undefined)?.eventLog ?? this.table) as EventLogDelegate;
+    const res = await t.deleteMany({
+      where: {
+        OR: [
+          { doctorId: { in: ids } },
+          { actorId: { in: ids } },
+          ...ids.flatMap((id) => ["userId", "patientId", "facilityId", "doctorId"].map((k) => ({ details: { path: [k], equals: id } }))),
+        ],
+      },
+    });
     return res.count;
   }
 }

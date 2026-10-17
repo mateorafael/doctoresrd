@@ -538,6 +538,90 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
     }
   });
 
+  it("admin 'Eliminar usuario completamente': patient / lab / doctor are removed in one transaction, append-only triggers stay on", async () => {
+    if (!child) await startApi();
+    const api = new Api(BASE);
+    const login = await api.ok("POST", "/auth/admin/login", { username: ADMIN_USER, password: ADMIN_PASS });
+    const admin = api.withToken(String(login.token));
+    const stamp = (Date.now() + 7).toString().slice(-8);
+    const cedula = `224${stamp}`.padEnd(11, "4").slice(0, 11);
+    const password = "Contraseña-DB-2026";
+    const pat = await api.ok("POST", "/auth/patient/register", { acceptTerms: true, email: `purge-${stamp}@example.test`, cedula, password, name: "Paciente Purga DB" }, "192.0.2.30");
+    const patientId = String((pat.patient as Record<string, unknown>).id);
+    const labReg = await api.ok("POST", "/auth/laboratory/register", { acceptTerms: true, email: `purge-lab-${stamp}@example.test`, password, name: "Laboratorio Purga DB", address: "Calle 2", phone: "809-555-0002", rnc: "00112345678", licenseNumber: "LAB-PG-1" }, "192.0.2.31");
+    const labId = String((labReg.facility as Record<string, unknown>).id);
+    const lab = api.withToken(String(labReg.token));
+    await lab.ok("POST", "/facilities/me/billing/checkout", {});
+    await approveFacility(api, labId);
+    await lab.ok("POST", "/patients/lookup", { cedula });
+    const pdf = Buffer.from("%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n", "latin1");
+    const first = await lab.ok("POST", `/patients/${patientId}/records`, { type: "lab_result", title: "Hemograma", body: "Normal", attachments: [{ fileName: "h.pdf", dataBase64: pdf.toString("base64") }] });
+    await lab.ok("POST", `/patients/${patientId}/records`, { type: "lab_result", title: "Hemograma (corregido)", body: "x", amendsEntryId: first.id });
+
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { PrismaClient } = require("@prisma/client") as typeof import("@prisma/client");
+    const prisma = new PrismaClient({ datasourceUrl: DB_URL });
+    try {
+      // wrong confirmation: nothing happens
+      const bad = await admin.call("DELETE", `/admin/users/laboratory/${labId}`, { confirm: "nope" });
+      assert.equal(bad.status, 400);
+      assert.equal(await prisma.medicalRecordEntry.count({ where: { patientId } }), 2);
+
+      // 1) laboratory: its authored results (amend chain + attachment) go, the patient stays
+      const rl = await admin.call("DELETE", `/admin/users/laboratory/${labId}`, { confirm: "Laboratorio Purga DB" });
+      assert.equal(rl.status, 200, rl.text);
+      assert.equal(await prisma.facility.count({ where: { id: labId } }), 0);
+      assert.equal(await prisma.medicalRecordEntry.count({ where: { patientId } }), 0);
+      assert.equal(await prisma.recordAttachment.count({ where: { entryId: String(first.id) } }), 0);
+      assert.equal(await prisma.patient.count({ where: { id: patientId } }), 1);
+
+      // 2) patient: profile + all their rows; the audit rows stay (ids / masked values only)
+      const lab2 = await api.ok("POST", "/auth/laboratory/register", { acceptTerms: true, email: `purge-lab2-${stamp}@example.test`, password, name: "Laboratorio Dos DB", address: "Calle 3", phone: "809-555-0003", rnc: "00112345679", licenseNumber: "LAB-PG-2" }, "192.0.2.32");
+      const lab2Id = String((lab2.facility as Record<string, unknown>).id);
+      const l2 = api.withToken(String(lab2.token));
+      await l2.ok("POST", "/facilities/me/billing/checkout", {});
+      await approveFacility(api, lab2Id);
+      await l2.ok("POST", "/patients/lookup", { cedula });
+      const e2 = await l2.ok("POST", `/patients/${patientId}/records`, { type: "lab_result", title: "Otro", body: "y", attachments: [{ fileName: "o.pdf", dataBase64: pdf.toString("base64") }] });
+      assert.ok(await prisma.accessLog.count({ where: { patientId } }) > 0);
+      const rp = await admin.call("DELETE", `/admin/users/patient/${patientId}`, { confirm: cedula });
+      assert.equal(rp.status, 200, rp.text);
+      assert.equal(await prisma.patient.count({ where: { id: patientId } }), 0);
+      assert.equal(await prisma.medicalRecordEntry.count({ where: { patientId } }), 0);
+      assert.equal(await prisma.recordAttachment.count({ where: { entryId: String(e2.id) } }), 0);
+      assert.equal(await prisma.accessLog.count({ where: { patientId } }), 0);
+      const audit = await prisma.accessLog.findMany({ where: { action: "admin.user_delete", entity: { contains: patientId } }, orderBy: { createdAt: "asc" } });
+      assert.deepEqual(audit.map((a) => /DELETE (\w+)/.exec(a.entity ?? "")![1]), ["start", "done"]);
+      for (const a of audit) {
+        assert.equal(a.patientId, null);
+        assert.ok(!(a.entity ?? "").includes(cedula) && !(a.entity ?? "").includes("Purga DB"));
+      }
+      // the guards are back on right after the purge transaction (the setting was transaction-local)
+      await assert.rejects(prisma.accessLog.deleteMany({ where: { action: "admin.user_delete" } }), /append-only/);
+
+      // 3) doctor with bookings, reviews, slots, photo and payment events: gone, no FK error
+      const state = await writePhase(BASE);
+      assert.ok(await prisma.booking.count({ where: { doctorId: state.doctorId } }) > 0);
+      const hb = await admin.call("DELETE", `/admin/doctors/${state.doctorId}`);
+      assert.equal(hb.status, 409, "the old delete still refuses a doctor with bookings");
+      const rd = await admin.call("DELETE", `/admin/users/doctor/${state.doctorId}`, { confirm: state.email });
+      assert.equal(rd.status, 200, rd.text);
+      for (const t of ["doctor", "booking", "review", "slot", "scheduleBlock", "paymentEvent", "mediaAsset"] as const) {
+        const where = t === "doctor" ? { id: state.doctorId } : { doctorId: state.doctorId };
+        assert.equal(await (prisma[t] as unknown as { count(a: unknown): Promise<number> }).count({ where }), 0, t);
+      }
+      assert.equal(await prisma.patient.count({ where: { email: `paciente-${state.stamp}@example.test` } }), 1, "their patient stays");
+      await stopApi();
+      await startApi();
+      assert.equal((await api.call("GET", `/doctors/${state.doctorId}`)).status, 404);
+      assert.equal(await prisma.patient.count({ where: { id: patientId } }), 0, "nothing came back after a restart");
+      assert.equal(await prisma.facility.count({ where: { id: labId } }), 0);
+    } finally {
+      await prisma.$disconnect();
+    }
+  });
+
+
   it("answers 503 SERVICE_STARTING until the stores are loaded", async () => {
     // Covered implicitly by startApi() waiting for ok=true; here: /health shape.
     if (!child) await startApi();

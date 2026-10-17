@@ -39,6 +39,11 @@ export interface MediaStore {
   readonly storage: "disk" | "database";
   save(input: MediaSaveInput): Promise<SavedMedia>;
   get(id: string): Promise<{ mimeType: string; data: Buffer } | null>;
+  /**
+   * Admin purge: removes every image owned by these accounts (`urls` = the profile
+   * photo / cover URLs, used by the disk store). `tx` = the purge's Prisma transaction.
+   */
+  purgeOwned?(owners: Array<{ ownerType: MediaOwnerType; ownerId: string }>, urls: string[], tx?: unknown): Promise<number>;
 }
 
 /** The only image types accepted and served (no SVG: it can carry scripts). */
@@ -126,6 +131,29 @@ export class DiskMediaStore implements MediaStore {
   async get(): Promise<null> {
     return null;
   }
+  async purgeOwned(owners: Array<{ ownerType: MediaOwnerType; ownerId: string }>, urls: string[]): Promise<number> {
+    const dir = path.join(process.cwd(), "uploads");
+    const names = new Set<string>();
+    for (const u of urls) {
+      const m = /\/uploads\/([^/?#]+)$/.exec(u);
+      if (m) names.add(decodeURIComponent(m[1]!));
+    }
+    if (fs.existsSync(dir)) {
+      for (const file of fs.readdirSync(dir)) {
+        if (owners.some((o) => o.ownerType === "doctor" && (file.startsWith(`${o.ownerId}-`) || file.startsWith(`cover-${o.ownerId}-`)))) names.add(file);
+      }
+    }
+    let n = 0;
+    for (const name of names) {
+      if (name.includes("..") || name.includes("/") || name.includes("\\")) continue;
+      const p = path.join(dir, name);
+      if (fs.existsSync(p)) {
+        fs.unlinkSync(p);
+        n++;
+      }
+    }
+    return n;
+  }
 }
 
 type MediaDelegate = {
@@ -167,6 +195,11 @@ export class PrismaMediaStore implements MediaStore {
   async get(id: string): Promise<{ mimeType: string; data: Buffer } | null> {
     const row = await this.table.findUnique({ where: { id }, select: { mimeType: true, data: true } } as unknown);
     return row ? { mimeType: row.mimeType, data: Buffer.from(row.data) } : null;
+  }
+  async purgeOwned(owners: Array<{ ownerType: MediaOwnerType; ownerId: string }>, _urls: string[], tx?: unknown): Promise<number> {
+    const t = ((tx as { mediaAsset?: MediaDelegate } | undefined)?.mediaAsset ?? this.table) as MediaDelegate;
+    const res = (await t.deleteMany({ where: { OR: owners.map((o) => ({ ownerType: o.ownerType, ownerId: o.ownerId })) } })) as { count?: number };
+    return res.count ?? 0;
   }
 }
 

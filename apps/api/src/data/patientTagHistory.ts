@@ -28,6 +28,8 @@ export interface PatientTagHistoryRepository {
   record(change: NewTagChange, audit: AccessLogInput): Promise<PatientTagChange>;
   /** Newest first. */
   forPatient(patientId: string, limit: number): Promise<PatientTagChange[]>;
+  /** Admin purge: rows of the deleted patients and rows written by the deleted doctors. */
+  purge(patientIds: string[], doctorIds: string[], tx?: unknown): Promise<number>;
 }
 
 export function toTagChange(c: NewTagChange): PatientTagChange {
@@ -60,6 +62,12 @@ export class MemoryPatientTagHistoryRepository implements PatientTagHistoryRepos
     return { ...row };
   }
 
+  async purge(patientIds: string[], doctorIds: string[]): Promise<number> {
+    const before = this.rows.length;
+    this.rows = this.rows.filter((r) => !patientIds.includes(r.patientId) && !doctorIds.includes(r.doctorId));
+    return before - this.rows.length;
+  }
+
   async forPatient(patientId: string, limit: number): Promise<PatientTagChange[]> {
     return this.rows
       .filter((r) => r.patientId === patientId)
@@ -74,7 +82,7 @@ export type TagHistoryPrisma = {
   $transaction<T>(
     fn: (tx: { accessLog: { create(a: { data: Row }): Promise<unknown> }; patientTagChange: { create(a: { data: Row }): Promise<unknown> } }) => Promise<T>
   ): Promise<T>;
-  patientTagChange: { findMany(a: Row): Promise<Row[]> };
+  patientTagChange: { findMany(a: Row): Promise<Row[]>; deleteMany(a: Row): Promise<{ count: number }> };
 };
 
 function rowToChange(r: Row): PatientTagChange {
@@ -102,6 +110,12 @@ export class PrismaPatientTagHistoryRepository implements PatientTagHistoryRepos
       await tx.patientTagChange.create({ data: { ...row, createdAt: new Date(row.createdAt) } });
     });
     return row;
+  }
+
+  async purge(patientIds: string[], doctorIds: string[], tx?: unknown): Promise<number> {
+    const t = ((tx as TagHistoryPrisma | undefined) ?? this.db).patientTagChange;
+    const r = await t.deleteMany({ where: { OR: [{ patientId: { in: patientIds } }, { doctorId: { in: doctorIds } }] } });
+    return r.count;
   }
 
   async forPatient(patientId: string, limit: number): Promise<PatientTagChange[]> {

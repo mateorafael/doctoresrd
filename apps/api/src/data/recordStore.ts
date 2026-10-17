@@ -27,6 +27,7 @@ import {
   type RecordEntryType,
 } from "@doctoresrd/shared";
 import { seedDemoInMemory, useFakeData } from "../config/dataMode";
+import { ANON_FACILITY_NAME, type PurgeSpec, type RecordPurgeCounts } from "./userPurge";
 import { getAccessLog, toAccessLogEntry, type AccessLogInput } from "./accessLog";
 import { newEntityId } from "./ids";
 
@@ -152,6 +153,13 @@ export interface RecordRepository {
    * `audit` with it (both or neither). Throws FulfillError when refused.
    */
   fulfill(entryId: string, by: FulfillInput, audit: AccessLogInput): Promise<RecordEntry>;
+  /**
+   * Admin "Eliminar usuario completamente": removes the deleted patients' whole
+   * record and everything the deleted authors wrote (attachments, alerts, amend
+   * links included) and anonymizes pharmacy / lab fulfilment markers. `tx` = the
+   * purge's Prisma transaction (database mode).
+   */
+  purgeUsers(spec: PurgeSpec, tx?: unknown): Promise<RecordPurgeCounts>;
 }
 
 export function newRecordEntryId(): string {
@@ -302,6 +310,34 @@ export class MemoryRecordRepository implements RecordRepository {
   count(): number {
     return this.entries.length;
   }
+
+  async purgeUsers(spec: PurgeSpec): Promise<RecordPurgeCounts> {
+    const patients = new Set(spec.patientIds);
+    const authors = new Set(spec.authorIds);
+    const gone = new Set(this.entries.filter((e) => patients.has(e.patientId) || authors.has(e.authorId)).map((e) => e.id));
+    const facilityIds = new Set(spec.facilities.map((f) => f.id));
+    const before = { entries: this.entries.length, files: this.files.size, alerts: this.alerts.length };
+    this.entries = this.entries
+      .filter((e) => !gone.has(e.id))
+      .map((e) => (e.amendsEntryId && gone.has(e.amendsEntryId) ? (Object.freeze({ ...clone(e), amendsEntryId: null }) as MemEntry) : e));
+    for (const [id, f] of [...this.files]) if (gone.has(f.entryId)) this.files.delete(id);
+    this.alerts = this.alerts.filter(
+      (a) => !(facilityIds.has(a.facilityId) || patients.has(a.patientId) || gone.has(a.entryId) || gone.has(a.correctionEntryId))
+    );
+    let anonymized = 0;
+    this.entries = this.entries.map((e) => {
+      if (!e.fulfilledByFacilityId || !facilityIds.has(e.fulfilledByFacilityId)) return e;
+      const kind = spec.facilities.find((f) => f.id === e.fulfilledByFacilityId)!.kind;
+      anonymized++;
+      return Object.freeze({ ...clone(e), fulfilledByFacilityId: null, fulfilledByName: ANON_FACILITY_NAME[kind] }) as MemEntry;
+    });
+    return {
+      entries: before.entries - this.entries.length,
+      attachments: before.files - this.files.size,
+      alerts: before.alerts - this.alerts.length,
+      anonymizedFulfilments: anonymized,
+    };
+  }
 }
 
 function clone<T>(v: T): T {
@@ -397,6 +433,10 @@ function rowToEntry(r: Row): RecordEntry {
 export class PrismaRecordRepository implements RecordRepository {
   readonly storage = "database" as const;
   constructor(private readonly db: RecordPrisma) {}
+
+  async purgeUsers(spec: PurgeSpec, tx?: unknown): Promise<RecordPurgeCounts> {
+    return prismaPurgeUsers((tx ?? this.db) as PurgeDb, spec);
+  }
 
   async listForPatient(patientId: string, types: readonly RecordEntryType[] | "all"): Promise<RecordEntry[]> {
     const rows = await this.db.medicalRecordEntry.findMany({
@@ -653,6 +693,41 @@ export function seedDemoRecords(repo: MemoryRecordRepository): void {
     amendsEntryId: null,
     createdAt: "2026-04-10T13:20:00.000Z",
   });
+}
+
+type PurgeDb = {
+  medicalRecordEntry: {
+    findMany(a: Row): Promise<Row[]>;
+    updateMany(a: Row): Promise<{ count: number }>;
+    deleteMany(a: Row): Promise<{ count: number }>;
+  };
+  recordAttachment: { deleteMany(a: Row): Promise<{ count: number }> };
+  facilityAlert: { deleteMany(a: Row): Promise<{ count: number }> };
+};
+
+async function prismaPurgeUsers(db: PurgeDb, spec: PurgeSpec): Promise<RecordPurgeCounts> {
+  const facilityIds = spec.facilities.map((f) => f.id);
+  const rows = await db.medicalRecordEntry.findMany({
+    where: { OR: [{ patientId: { in: spec.patientIds } }, { authorId: { in: spec.authorIds } }] },
+    select: { id: true },
+  });
+  const ids = rows.map((r) => String(r.id));
+  const alerts = await db.facilityAlert.deleteMany({
+    where: { OR: [{ facilityId: { in: facilityIds } }, { patientId: { in: spec.patientIds } }, { entryId: { in: ids } }, { correctionEntryId: { in: ids } }] },
+  });
+  const attachments = await db.recordAttachment.deleteMany({ where: { entryId: { in: ids } } });
+  // Amend links first (FK is RESTRICT): afterwards the entries can go in any order.
+  await db.medicalRecordEntry.updateMany({ where: { OR: [{ id: { in: ids } }, { amendsEntryId: { in: ids } }] }, data: { amendsEntryId: null } });
+  const entries = await db.medicalRecordEntry.deleteMany({ where: { id: { in: ids } } });
+  let anonymized = 0;
+  for (const f of spec.facilities) {
+    const r = await db.medicalRecordEntry.updateMany({
+      where: { fulfilledByFacilityId: f.id },
+      data: { fulfilledByFacilityId: null, fulfilledByName: ANON_FACILITY_NAME[f.kind] },
+    });
+    anonymized += r.count;
+  }
+  return { entries: entries.count, attachments: attachments.count, alerts: alerts.count, anonymizedFulfilments: anonymized };
 }
 
 let repo: RecordRepository | null = null;

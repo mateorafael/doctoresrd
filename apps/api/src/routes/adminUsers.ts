@@ -8,6 +8,8 @@
  *   GET   /admin/users/:type/:id
  *   PATCH /admin/users/:type/:id            { cedula?, birthDate?, phone?, email? }
  *   POST  /admin/users/:type/:id/password-reset
+ *   GET   /admin/users/:type/:id/purge-preview   what "Eliminar completamente" would remove
+ *   DELETE /admin/users/:type/:id                { confirm, deleteDependents? }  permanent, see services/userPurge.ts
  *
  * Admin token only. Every detail view, search, edit and reset is written FIRST to the
  * append-only access log (old → new values, cédula masked); if that row can't be
@@ -36,6 +38,7 @@ import {
   type AdminUserQuery,
   type AdminUserType,
 } from "../services/adminUsers";
+import { auditEntity, confirmationMatches, executePurge, planPurge, PurgeError } from "../services/userPurge";
 import type { AccessLogAction } from "@doctoresrd/shared";
 
 const log = moduleLogger("admin-users");
@@ -243,5 +246,102 @@ adminUsersRouter.post("/:type/:id/password-reset", writeLimit, (req, res, next) 
     });
     if (delivery.emailed) res.json({ ok: true, emailed: true, emailTo: delivery.emailTo, expiresAt: delivery.expiresAt });
     else res.json({ ok: true, emailed: false, reason: delivery.reason, expiresAt: delivery.expiresAt });
+  })().catch(next);
+});
+
+adminUsersRouter.get("/:type/:id/purge-preview", readLimit, (req, res, next) => {
+  (async () => {
+    const type = parseType(req.params.type);
+    if (!type) return bad(res, 404, "USER_NOT_FOUND", "Usuario no encontrado.");
+    const id = req.params.id!;
+    let plan;
+    try {
+      // Preview always counts the dependents (the UI offers to delete them too).
+      plan = planPurge(type, id, { deleteDependents: true });
+    } catch (err) {
+      if (err instanceof PurgeError) return bad(res, err.status, err.code, err.message);
+      throw err;
+    }
+    if (!(await audit(req, res, "admin.user_view", `user:${type}:${id}:purge-preview`))) return;
+    res.setHeader("Cache-Control", "no-store");
+    res.json({
+      type,
+      id,
+      name: plan.name,
+      dependents: plan.dependents,
+      counts: { bookings: plan.bookingIds.length, reviews: plan.reviewCount, dependents: plan.dependents.length },
+    });
+  })().catch(next);
+});
+
+/**
+ * Permanent, total deletion of one account and all its data. Admin only, rate-limited,
+ * needs the typed confirmation (name / cédula / email / RNC). The audit row (ids, role,
+ * counts, masked values only) is written BEFORE anything is deleted and is kept; if it
+ * can't be written nothing happens.
+ */
+adminUsersRouter.delete("/:type/:id", writeLimit, (req, res, next) => {
+  (async () => {
+    const type = parseType(req.params.type);
+    if (!type) return bad(res, 404, "USER_NOT_FOUND", "Usuario no encontrado.");
+    const id = req.params.id!;
+    const body = req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {};
+    const deleteDependents = body.deleteDependents === true;
+    let plan;
+    try {
+      plan = planPurge(type, id, { deleteDependents });
+    } catch (err) {
+      if (err instanceof PurgeError) {
+        res.status(err.status).json({ error: err.message, code: err.code, ...(err.extra ?? {}) });
+        return;
+      }
+      throw err;
+    }
+    if (!confirmationMatches(plan, body.confirm)) {
+      return bad(res, 400, "CONFIRMATION_MISMATCH", "La confirmación no coincide. Escribe el nombre, la cédula o el correo exacto del usuario.");
+    }
+    if (!(await audit(req, res, "admin.user_delete", auditEntity(plan, "start")))) return;
+    let result;
+    try {
+      // Re-plan right before executing (the audit write awaited).
+      plan = planPurge(type, id, { deleteDependents });
+      result = await executePurge(plan);
+    } catch (err) {
+      log.error({ err: { message: (err as Error)?.message }, type, id }, "admin user purge failed");
+      try {
+        await getAccessLog().append({
+          actorType: "admin",
+          actorId: req.auth?.sub ?? "admin",
+          patientId: null,
+          action: "admin.user_delete",
+          entity: auditEntity(plan, "failed"),
+        });
+      } catch {
+        /* best effort */
+      }
+      if (err instanceof PurgeError) {
+        res.status(err.status).json({ error: err.message, code: err.code, ...(err.extra ?? {}) });
+        return;
+      }
+      return bad(res, 500, "PURGE_FAILED", "No se pudo eliminar el usuario. No se borró nada; intenta de nuevo.");
+    }
+    const summary = Object.entries(result.counts).map(([k, v]) => `${k}=${v}`).join(" ");
+    try {
+      await getAccessLog().append({
+        actorType: "admin",
+        actorId: req.auth?.sub ?? "admin",
+        patientId: null,
+        action: "admin.user_delete",
+        entity: auditEntity(plan, "done", summary),
+      });
+    } catch (err) {
+      log.error({ err: { message: (err as Error)?.message } }, "admin user purge completion audit failed");
+    }
+    recordEvent({
+      type: "admin.action",
+      summary: `Admin eliminó completamente un usuario (${type})`,
+      details: { action: "user_delete", userType: type, deletedUserId: id, counts: result.counts },
+    });
+    res.json({ ok: true, deleted: result.deleted, counts: result.counts });
   })().catch(next);
 });
