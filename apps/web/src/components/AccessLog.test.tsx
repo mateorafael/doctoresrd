@@ -5,8 +5,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { I18nProvider } from "../i18n/context";
-import type { AccessLogView } from "../utils/emr";
-import { ACCESS_ACTION_LABELS, AccessLogTable, AdminAuditPanel, actionLabel } from "./AccessLog";
+import type { AccessLogPage, AccessLogView } from "../utils/emr";
+import { ACCESS_ACTION_LABELS, AccessLogTable, AdminAuditPanel, RecordAccessLogSection, actionLabel } from "./AccessLog";
 
 const wrap = (el: ReturnType<typeof createElement>) =>
   renderToStaticMarkup(createElement(MemoryRouter, null, createElement(I18nProvider, null, el)));
@@ -54,5 +54,15 @@ describe("AccessLogTable", () => {
     const html = wrap(createElement(AdminAuditPanel, { token: "t", onAuthError: () => {} }));
     for (const s of ["Cédula", "Tipo de actor", "ID del actor", "Acción", "Desde", "Hasta"]) assert.ok(html.includes(s), s);
     assert.match(html, /type="date"/);
+  });
+});
+
+describe("RecordAccessLogSection (doctor / admin read-only)", () => {
+  it("renders the titled read-only section (no form, no buttons besides the pager)", () => {
+    const html = wrap(createElement(RecordAccessLogSection, { load: () => new Promise<AccessLogPage>(() => {}) }));
+    assert.ok(html.includes("Accesos al expediente"));
+    assert.ok(html.includes("Solo lectura"));
+    assert.ok(html.includes('data-testid="record-access-log"'));
+    assert.ok(!html.includes("<form"));
   });
 });

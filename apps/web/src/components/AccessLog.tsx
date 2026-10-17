@@ -256,3 +256,51 @@ export function MyAccessLog({ token, onAuthError }: { token: string; onAuthError
     </>
   );
 }
+
+/**
+ * "Accesos al expediente": who opened a patient's record (read-only; same table as the patient's
+ * "Quién vio mi historial"). Used in the doctor's record view and the admin patient detail.
+ */
+export function RecordAccessLogSection({
+  load,
+  refreshKey,
+  onAuthError,
+}: {
+  load: (page: number) => Promise<AccessLogPage>;
+  refreshKey?: unknown;
+  onAuthError?: () => void;
+}) {
+  const { t } = useI18n();
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState<AccessLogPage | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    setError(null);
+    load(page)
+      .then((d) => live && setData(d))
+      .catch((err) => {
+        if (!live) return;
+        if (err instanceof ApiError && err.status === 401 && onAuthError) return onAuthError();
+        setError(err instanceof ApiError ? err.message : t("errorGeneric"));
+      });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, refreshKey]);
+
+  return (
+    <section className="card record-access-log" aria-labelledby="record-access-title" data-testid="record-access-log">
+      <h2 id="record-access-title" className="section-title">
+        {t("recordAccessTitle")}
+      </h2>
+      <p className="muted small">{t("recordAccessHelp")}</p>
+      {error && <StatusMessage kind="error">{error}</StatusMessage>}
+      {!data && !error && <StatusMessage kind="loading">{t("loading")}</StatusMessage>}
+      {data && (data.items.length === 0 ? <p className="muted">{t("recordAccessEmpty")}</p> : <AccessLogTable items={data.items} showPatient={false} />)}
+      {data && data.total > data.pageSize && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
+    </section>
+  );
+}

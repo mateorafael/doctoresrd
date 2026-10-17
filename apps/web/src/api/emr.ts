@@ -268,6 +268,12 @@ export const emrApi = {
     for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== "") qs.set(k, String(v));
     return request<AccessLogPage>(`/admin/access-log?${qs.toString()}`, {}, token);
   },
+  /** Doctor: "Accesos al expediente" of a patient they can open (same gate as the record; read-only). */
+  patientAccessLog: (token: string, patientId: string, page = 1) =>
+    request<AccessLogPage>(`/patients/${encodeURIComponent(patientId)}/access-log?page=${page}`, {}, token),
+  /** Admin: same view inside the patient detail (read-only). */
+  adminPatientAccessLog: (token: string, patientId: string, page = 1) =>
+    request<AccessLogPage>(`/admin/users/patient/${encodeURIComponent(patientId)}/access-log?page=${page}`, {}, token),
   /** Patient: "Quién vio mi historial" (own views excluded). */
   myAccessLog: (token: string, page = 1) => request<AccessLogPage>(`/patients/me/access-log?page=${page}`, {}, token),
 

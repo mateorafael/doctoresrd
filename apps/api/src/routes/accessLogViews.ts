@@ -208,3 +208,17 @@ patientAccessLogRouter.get("/me/access-log", requirePatientAuth, (req, res, next
     res.json(body);
   })().catch(next);
 });
+
+/**
+ * One page of the patient-facing view of a patient's access log (everything except the patient's own
+ * views; no IP hash / user agent). Shared by the doctor and admin read-only viewers.
+ */
+export async function patientAccessLogPage(req: Request, patientId: string): Promise<AccessLogPage> {
+  const { page, pageSize } = pageParams(req, 25);
+  const { items, total } = await getAccessLog().search(
+    { patientId, excludeActor: { actorType: "patient", actorId: patientId } },
+    (page - 1) * pageSize,
+    pageSize
+  );
+  return { items: items.map((e) => toView(e, false)), total, page, pageSize };
+}
