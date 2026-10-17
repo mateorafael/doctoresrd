@@ -18,6 +18,7 @@
  */
 import { Router, type Request, type Response } from "express";
 import { getAccessLog } from "../data/accessLog";
+import { patientAccessLogPage } from "./accessLogViews";
 import { createPasswordReset } from "../data/authStore";
 import { createAccountPasswordReset, isPatientClaimed, patients } from "../data/accountStore";
 import { requireAdminAuth } from "../middleware/auth";
@@ -170,6 +171,16 @@ adminUsersRouter.get("/:type/:id", readLimit, (req, res, next) => {
     if (!(await audit(req, res, "admin.user_view", `user:${type}:${detail.id}`))) return;
     res.setHeader("Cache-Control", "no-store");
     res.json(detail);
+  })().catch(next);
+});
+
+/** Read-only: who opened this patient's profile/record (same data the patient and the doctors see). */
+adminUsersRouter.get("/patient/:id/access-log", readLimit, (req, res, next) => {
+  (async () => {
+    const detail = getUserDetail("patient", req.params.id!);
+    if (!detail) return bad(res, 404, "USER_NOT_FOUND", "Usuario no encontrado.");
+    res.setHeader("Cache-Control", "no-store");
+    res.json(await patientAccessLogPage(req, detail.id));
   })().catch(next);
 });
 

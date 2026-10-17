@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, api } from "../api/client";
 import { emrApi, tokenSubject } from "../api/emr";
+import { RecordAccessLogSection } from "../components/AccessLog";
 import { AddRecordEntryForm } from "../components/AddRecordEntryForm";
 import { CreateDependentForm, DependentsPanel, MigrateDependentForm } from "../components/DependentsPanel";
 import { CreatePatientForm } from "../components/CreatePatientForm";
@@ -399,6 +400,13 @@ export function PatientSearchPage() {
           />
 
           {record && <PatientTagHistory changes={record.tagHistory ?? []} />}
+
+          {role === "doctor" && token && record && (
+            <RecordAccessLogSection
+              load={(pg) => emrApi.patientAccessLog(token, record.patient.id, pg)}
+              refreshKey={`${record.patient.id}:${record.entries.length}`}
+            />
+          )}
 
           {role === "doctor" && token && (record?.patient ?? result).dependent && (
             <DependentBanner

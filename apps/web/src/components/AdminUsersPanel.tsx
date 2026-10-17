@@ -5,6 +5,7 @@
  * with the admin actions (password-reset email, edit cédula / birth date / phone /
  * email). The API audits every view and edit; the reset link is never shown here.
  */
+import { RecordAccessLogSection } from "./AccessLog";
 import { formatWhatsappDisplay, normalizeWhatsapp } from "../utils/whatsapp";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError } from "../api/client";
@@ -391,6 +392,8 @@ export function AdminUserDetailView({
               )}
             </dl>
           </div>
+
+          {detail.type === "patient" && <RecordAccessLogSection load={(pg) => emrApi.adminPatientAccessLog(token, detail.id, pg)} onAuthError={onAuthError} />}
 
           <form className="card stack-form narrow" onSubmit={onSave} aria-labelledby="admin-user-edit-title">
             <h3 id="admin-user-edit-title">{t("adminUsersEdit")}</h3>

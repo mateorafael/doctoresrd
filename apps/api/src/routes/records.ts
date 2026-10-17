@@ -81,6 +81,7 @@ import {
 } from "../data/accountStore";
 import { getPatientTagHistory } from "../data/patientTagHistory";
 import { getAccessLog } from "../data/accessLog";
+import { patientAccessLogPage } from "./accessLogViews";
 import { getDoctor } from "../data/fake";
 import {
   FulfillError,
@@ -260,6 +261,20 @@ recordsPatientRouter.get("/me/record", requirePatientAuth, (req, res, next) => {
 /** Guardian patient: a dependent's record (resolveAccess only lets the guardian in; every view is logged). */
 recordsPatientRouter.get("/me/dependents/:id/record", requirePatientAuth, (req, res, next) => {
   sendRecord(req, res, String(req.params.id).slice(0, 100)).catch(next);
+});
+
+/**
+ * Doctor: who has opened this patient's record ("Accesos al expediente"). Same gate as viewing the record
+ * (verified + plan, patient looked up first, so the creating doctor included); read-only and NOT itself logged.
+ */
+recordsPatientRouter.get("/:id/access-log", requireRoles("doctor"), (req, res, next) => {
+  (async () => {
+    if (viewLimited(req, res)) return;
+    const p = await resolveAccess(req, res, String(req.params.id).slice(0, 100));
+    if (!p) return;
+    res.setHeader("Cache-Control", "no-store");
+    res.json(await patientAccessLogPage(req, p.id));
+  })().catch(next);
 });
 
 recordsPatientRouter.get("/:id/record", professional, (req, res, next) => {
