@@ -168,8 +168,10 @@ export function PrivacyPage() {
             de paciente en tu nombre cuando tu cédula aún no está registrada (cédula, nombre, fecha
             de nacimiento y, si lo das, teléfono). El médico debe confirmar contigo el nombre y la
             fecha de nacimiento antes de guardarlo, y queda registrado quién lo creó. Ese perfil
-            &ldquo;no reclamado&rdquo; no tiene correo ni contraseña: nadie puede entrar a él hasta
-            que lo reclames.
+            &ldquo;no reclamado&rdquo; no tiene correo ni contraseña: tú no podrás iniciar sesión hasta
+            que lo reclames, pero el médico que lo creó puede usarlo en tus consultas desde el
+            primer momento. Reclamarlo después no le quita ese acceso ni borra tu historial; si no
+            quieres que ese médico siga viéndolo, escríbenos (ver sección 1).
           </li>
           <li>
             <strong>Códigos de reclamo y recuperación</strong>: tu médico puede generar un código de
