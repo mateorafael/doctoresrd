@@ -452,7 +452,9 @@ export type AccessLogAction =
   /** Admin Usuarios: opened a user's detail / ran a search, edited contact data, sent a password reset (entity carries old → new, cédula masked). */
   | "admin.user_view"
   | "admin.user_edit"
-  | "admin.user_reset";
+  | "admin.user_reset"
+  /** Admin deleted a user completely (entity: id, role, counts, masked values only). */
+  | "admin.user_delete";
 
 /** Access-log row with names resolved (admin audit screen / patient "Quién vio mi historial"). */
 export type AccessLogView = {

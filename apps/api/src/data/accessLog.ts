@@ -62,6 +62,13 @@ export interface AccessLogRepository {
   hasLookedUp(actorType: AccountRole, actorId: string, patientId: string): Promise<boolean>;
   /** Filtered page, newest first, plus the total count. */
   search(filters: AccessLogFilters, offset: number, limit: number): Promise<{ items: AccessLogEntry[]; total: number }>;
+  /**
+   * Admin purge: deletes the rows ABOUT the deleted patients and redacts the free-text
+   * `entity` of earlier admin edits of the deleted accounts (`redactPrefixes`, e.g.
+   * "user:patient:pat-1 "). Rows where a deleted user was only the ACTOR stay
+   * (ids only). `tx` = the purge's Prisma transaction (database mode).
+   */
+  purge?(patientIds: string[], redactPrefixes: string[], tx?: unknown): Promise<{ deleted: number; redacted: number }>;
 }
 
 const USER_AGENT_MAX = 300;
@@ -119,6 +126,20 @@ export class MemoryAccessLogRepository implements AccessLogRepository {
     return { items: all.slice(offset, offset + limit).map((r) => ({ ...r })), total: all.length };
   }
 
+  async purge(patientIds: string[], redactPrefixes: string[]): Promise<{ deleted: number; redacted: number }> {
+    const ids = new Set(patientIds);
+    const before = this.rows.length;
+    this.rows = this.rows.filter((r) => !(r.patientId && ids.has(r.patientId)));
+    let redacted = 0;
+    this.rows = this.rows.map((r) => {
+      const p = r.action === "admin.user_edit" && r.entity ? redactPrefixes.find((x) => r.entity!.startsWith(x)) : undefined;
+      if (!p || r.entity === `${p}[datos eliminados]`) return r;
+      redacted++;
+      return Object.freeze({ ...r, entity: `${p}[datos eliminados]` }) as AccessLogEntry;
+    });
+    return { deleted: before - this.rows.length, redacted };
+  }
+
   /** Tests: every row, oldest first (read-only copies). */
   all(): AccessLogEntry[] {
     return this.rows.map((r) => ({ ...r }));
@@ -131,6 +152,8 @@ export type AccessLogDelegate = {
   findMany(args: Record<string, unknown>): Promise<Array<Record<string, unknown>>>;
   groupBy(args: Record<string, unknown>): Promise<Array<Record<string, unknown>>>;
   count?(args: Record<string, unknown>): Promise<number>;
+  deleteMany?(args: Record<string, unknown>): Promise<{ count: number }>;
+  updateMany?(args: Record<string, unknown>): Promise<{ count: number }>;
 };
 
 function prismaWhere(f: AccessLogFilters): Record<string, unknown> {
@@ -200,6 +223,20 @@ export class PrismaAccessLogRepository implements AccessLogRepository {
   async forPatient(patientId: string, limit: number): Promise<AccessLogEntry[]> {
     const rows = await this.table.findMany({ where: { patientId }, orderBy: { createdAt: "desc" }, take: limit });
     return rows.map(rowToEntry);
+  }
+
+  async purge(patientIds: string[], redactPrefixes: string[], tx?: unknown): Promise<{ deleted: number; redacted: number }> {
+    const t = ((tx as { accessLog?: AccessLogDelegate } | undefined)?.accessLog ?? this.table) as Required<AccessLogDelegate>;
+    const del = await t.deleteMany({ where: { patientId: { in: patientIds } } });
+    let redacted = 0;
+    for (const p of redactPrefixes) {
+      const r = await t.updateMany({
+        where: { action: "admin.user_edit", entity: { startsWith: p, not: `${p}[datos eliminados]` } },
+        data: { entity: `${p}[datos eliminados]` },
+      });
+      redacted += r.count;
+    }
+    return { deleted: del.count, redacted };
   }
 
   async search(filters: AccessLogFilters, offset: number, limit: number): Promise<{ items: AccessLogEntry[]; total: number }> {

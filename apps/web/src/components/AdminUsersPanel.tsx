@@ -22,6 +22,7 @@ import { useI18n } from "../i18n/context";
 import type { DictKey } from "../i18n/dict";
 import { formatDrDateTime } from "../utils/drTime";
 import { StatusMessage } from "./StatusMessage";
+import { AdminPurgeUser } from "./AdminPurgeUser";
 
 export const USER_TYPE_LABEL: Record<AdminUserType, DictKey> = {
   patient: "adminUsersCountPatients",
@@ -440,6 +441,8 @@ export function AdminUserDetailView({
               {t("adminUsersSendReset")}
             </button>
           </div>
+
+          <AdminPurgeUser token={token} detail={detail} onDeleted={onBack} onAuthError={onAuthError} />
         </>
       )}
     </section>

@@ -41,6 +41,7 @@ export const ACCESS_ACTION_LABELS: Record<AccessLogAction, { es: string; en: str
   "admin.user_view": { es: "Consultó un usuario", en: "Viewed a user" },
   "admin.user_edit": { es: "Editó datos de un usuario", en: "Edited a user's data" },
   "admin.user_reset": { es: "Envió un restablecimiento de contraseña", en: "Sent a password reset" },
+  "admin.user_delete": { es: "Eliminó un usuario completamente", en: "Deleted a user completely" },
 };
 
 export const ACTOR_TYPE_LABELS: Record<AccountRole, { es: string; en: string }> = {

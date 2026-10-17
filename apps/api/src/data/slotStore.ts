@@ -429,3 +429,21 @@ function ensureSeededOpenSlotsOnce(): void {
 }
 
 ensureSeededOpenSlotsOnce();
+
+/** Admin purge: drops every slot of a deleted doctor. */
+export function deleteAllSlotsForDoctor(doctorId: string): number {
+  let n = 0;
+  for (const [id, s] of [...slotsById]) {
+    if (s.doctorId === doctorId) {
+      slotsById.delete(id);
+      n++;
+    }
+  }
+  return n;
+}
+
+/** Admin purge: a deleted patient's booking frees its slot again (no-op when the slot is gone). */
+export function reopenSlot(slotId: string): void {
+  const s = slotsById.get(slotId);
+  if (s && s.status === "booked") slotsById.set(slotId, { ...s, status: "open" });
+}
