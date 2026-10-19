@@ -12,23 +12,23 @@ function qs(params: Record<string, string | number | undefined | null>): string 
   return s ? `?${s}` : "";
 }
 
-describe("search query string (radiusMiles=0)", () => {
-  it("includes radiusMiles=0 (Sin límite) instead of dropping falsy 0", () => {
+describe("search query string (radiusKm=0)", () => {
+  it("includes radiusKm=0 (Sin límite) instead of dropping falsy 0", () => {
     const s = qs({
       lat: 18.47,
       lng: -69.94,
-      radiusMiles: 0,
+      radiusKm: 0,
     });
-    assert.match(s, /radiusMiles=0/);
+    assert.match(s, /radiusKm=0/);
     assert.match(s, /lat=18\.47/);
   });
 
   it("omits undefined radius while keeping other filters", () => {
     const s = qs({
       specialty: "cardiology",
-      radiusMiles: undefined,
+      radiusKm: undefined,
     });
     assert.match(s, /specialty=cardiology/);
-    assert.doesNotMatch(s, /radiusMiles/);
+    assert.doesNotMatch(s, /radiusKm/);
   });
 });

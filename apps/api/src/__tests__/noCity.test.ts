@@ -135,7 +135,7 @@ describe("GET /doctors without city", () => {
     await withApp(async (call) => {
       const r = await call(
         "GET",
-        `/?lat=${PIANTINI.lat}&lng=${PIANTINI.lng}&radiusMiles=5`
+        `/?lat=${PIANTINI.lat}&lng=${PIANTINI.lng}&radiusKm=5`
       );
       assert.equal(r.status, 200);
       const ids = r.json.map((d: any) => d.id);
@@ -153,7 +153,7 @@ describe("GET /doctors without city", () => {
     await withApp(async (call) => {
       const r = await call(
         "GET",
-        `/?lat=${PIANTINI.lat}&lng=${PIANTINI.lng}&radiusMiles=5`
+        `/?lat=${PIANTINI.lat}&lng=${PIANTINI.lng}&radiusKm=5`
       );
       assert.ok(r.json.map((d: any) => d.id).includes("doc-2"));
     });
@@ -165,7 +165,7 @@ describe("GET /doctors without city", () => {
     await withApp(async (call) => {
       const near = await call(
         "GET",
-        `/?lat=${PIANTINI.lat}&lng=${PIANTINI.lng}&radiusMiles=5`
+        `/?lat=${PIANTINI.lat}&lng=${PIANTINI.lng}&radiusKm=5`
       );
       assert.ok(!near.json.map((d: any) => d.id).includes("doc-6"));
       const all = await call("GET", "/");

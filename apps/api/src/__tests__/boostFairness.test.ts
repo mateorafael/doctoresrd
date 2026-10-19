@@ -46,28 +46,28 @@ describe("sortDoctorsByBoostFairness", () => {
         isBoosted: false,
         scheduleFullness: 0.5,
         ratingsAvg: 4.0,
-        distanceMiles: 1,
+        distanceKm: 1,
       },
       {
         id: "y",
         isBoosted: false,
         scheduleFullness: 0.5,
         ratingsAvg: 4.8,
-        distanceMiles: 10,
+        distanceKm: 10,
       },
       {
         id: "z",
         isBoosted: false,
         scheduleFullness: 0.5,
         ratingsAvg: 4.8,
-        distanceMiles: 2,
+        distanceKm: 2,
       },
       {
         id: "w",
         isBoosted: false,
         scheduleFullness: 0.2,
         ratingsAvg: 3.0,
-        distanceMiles: 50,
+        distanceKm: 50,
       },
     ]);
     // Lower fullness first (w), then among equal fullness: closer first (x, z, y)
@@ -84,14 +84,14 @@ describe("sortDoctorsByBoostFairness", () => {
         isBoosted: false,
         scheduleFullness: 0.4,
         ratingsAvg: 2.0,
-        distanceMiles: 5,
+        distanceKm: 5,
       },
       {
         id: "high-stars",
         isBoosted: false,
         scheduleFullness: 0.4,
         ratingsAvg: 5.0,
-        distanceMiles: 5,
+        distanceKm: 5,
       },
     ]);
     // Same fullness + distance → stable by id, not by ratingsAvg

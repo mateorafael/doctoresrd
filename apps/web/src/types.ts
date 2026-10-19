@@ -205,8 +205,8 @@ export type DoctorSearchParams = {
   lat?: number;
   /** User search origin longitude. */
   lng?: number;
-  /** Search radius in miles (API defaults to 5 when lat/lng present). */
-  radiusMiles?: number;
+  /** Search radius in km (API defaults to 10 km when lat/lng present; 0 = unlimited). */
+  radiusKm?: number;
 };
 
 export type PlanInterval = "monthly" | "yearly";

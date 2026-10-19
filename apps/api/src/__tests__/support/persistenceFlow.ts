@@ -255,7 +255,7 @@ export async function verifyPhase(baseUrl: string, s: FlowState, log: (msg: stri
   const card = found.find((d: Json) => d.id === s.doctorId);
   assert.ok(card, "still in search after restart");
   assert.equal(card.isBoosted, true, "boost survived");
-  const near = await api.ok("GET", `/doctors?lat=18.4719&lng=-69.9408&radiusMiles=5&specialty=spec-cardiology`);
+  const near = await api.ok("GET", `/doctors?lat=18.4719&lng=-69.9408&radiusKm=5&specialty=spec-cardiology`);
   assert.ok(near.some((d: Json) => d.id === s.doctorId), "found by location radius + specialty");
 
   const status = await doc.ok("GET", "/billing/status");

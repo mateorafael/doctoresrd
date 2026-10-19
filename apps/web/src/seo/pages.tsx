@@ -8,7 +8,7 @@ import { Link, Navigate, useParams } from "react-router-dom";
 import { api } from "../api/client";
 import { FREE_MODE } from "../utils/freeMode";
 import { SPECIALTY_CATALOG } from "../../../../packages/shared/src/specialtiesCatalog";
-import { CITY_BY_SLUG, cityRadiusMiles, type CitySeo } from "./cities";
+import { CITY_BY_SLUG, cityRadiusKm, type CitySeo } from "./cities";
 import {
   otherCities,
   relatedSpecialties,
@@ -110,7 +110,7 @@ async function fetchLiveDoctors(spec: SpecialtySeo, city?: CitySeo): Promise<Seo
       specialty: spec.id,
       lat: c.lat,
       lng: c.lng,
-      radiusMiles: cityRadiusMiles(city),
+      radiusKm: cityRadiusKm(city),
     });
     for (const d of list) if (d.specialtyId === spec.id && !seen.has(d.id)) seen.set(d.id, toSeoDoctor(d));
   }

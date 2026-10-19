@@ -3,23 +3,19 @@ import { useI18n } from "../i18n/context";
 
 export const TYPEWRITER_PHRASES = {
   es: [
-    "Historial y récords médicos",
-    "Perfil médico profesional",
-    "Perfil de paciente",
-    "Perfil de laboratorios y farmacias",
-    "Notas médicas y dentales",
-    "Prescripciones",
-    "Órdenes de laboratorio",
+    "Historial y récords médicos.",
+    "Perfil médico profesional.",
+    "Perfil de laboratorios y farmacias.",
+    "Prescripciones.",
+    "Órdenes de laboratorio.",
     "No importa en dónde estés.",
   ],
   en: [
-    "Medical history and records",
-    "Professional doctor profile",
-    "Patient profile",
-    "Lab and pharmacy profiles",
-    "Medical and dental notes",
-    "Prescriptions",
-    "Lab orders",
+    "Medical history and records.",
+    "Professional doctor profile.",
+    "Lab and pharmacy profiles.",
+    "Prescriptions.",
+    "Lab orders.",
     "No matter where you are.",
   ],
 } as const;
@@ -85,7 +81,7 @@ export function HeroTypewriter() {
   const shown = phase === "static" ? full : full.slice(0, len);
 
   return (
-    <p className="hero-typer" aria-label={phrases.join(", ")} aria-live="off" role="text">
+    <p className="hero-typer" aria-label={phrases.join(" ")} aria-live="off" role="text">
       <span className="hero-typer__prompt" aria-hidden="true">&gt;</span>
       <span className="hero-typer__text" aria-hidden="true">{shown}</span>
       <span className={`hero-typer__cursor${reduced ? " hero-typer__cursor--still" : ""}`} aria-hidden="true">

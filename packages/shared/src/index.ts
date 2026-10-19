@@ -310,24 +310,45 @@ export type SlotRecord = {
   status: SlotStatus;
 };
 
-/** Default doctor search radius (miles) when lat/lng are provided. */
-export const DEFAULT_SEARCH_RADIUS_MILES = 5;
+/** Kilometres per statute mile (only used to read legacy `radiusMiles` queries). */
+export const KM_PER_MILE = 1.609344;
+
+/** Default doctor search radius (km) when lat/lng are provided. */
+export const DEFAULT_SEARCH_RADIUS_KM = 10;
 
 /**
- * Finite search radius choices in the UI (miles).
- * Order: 5 (default), 10, 15, 100.
+ * Finite search radius choices in the UI (km).
+ * Order: 5, 10 (default), 25, 50, 100.
  */
-export const SEARCH_RADIUS_OPTIONS_MILES = [5, 10, 15, 100] as const;
+export const SEARCH_RADIUS_OPTIONS_KM = [5, 10, 25, 50, 100] as const;
 
 /**
  * Sentinel for "Sin límite": no distance exclusion.
- * When lat/lng are present, radiusMiles=0 means unlimited (sort by distance only).
+ * When lat/lng are present, radiusKm=0 means unlimited (sort by distance only).
  */
-export const SEARCH_RADIUS_UNLIMITED_MILES = 0;
+export const SEARCH_RADIUS_UNLIMITED_KM = 0;
 
 /** True when radius means no distance filter (0 or negative). */
-export function isUnlimitedSearchRadius(radiusMiles: number | undefined | null): boolean {
-  return radiusMiles !== undefined && radiusMiles !== null && !Number.isNaN(radiusMiles) && radiusMiles <= 0;
+export function isUnlimitedSearchRadius(radiusKm: number | undefined | null): boolean {
+  return radiusKm !== undefined && radiusKm !== null && !Number.isNaN(radiusKm) && radiusKm <= 0;
+}
+
+/**
+ * Search radius in km from a /doctors query: `radiusKm` (current) wins; a legacy
+ * `radiusMiles` (old cached web bundles) is converted once (mi × 1.609344).
+ * undefined = not given / not a number.
+ */
+export function radiusKmFromQuery(q: { radiusKm?: unknown; radiusMiles?: unknown }): number | undefined {
+  const num = (v: unknown) => {
+    if (v === undefined || v === null || v === "") return undefined;
+    const n = Number(Array.isArray(v) ? v[0] : v);
+    return Number.isNaN(n) ? undefined : n;
+  };
+  const km = num(q.radiusKm);
+  if (km !== undefined) return km;
+  const mi = num(q.radiusMiles);
+  if (mi !== undefined) return mi <= 0 ? mi : mi * KM_PER_MILE;
+  return undefined;
 }
 
 export const DEFAULT_SLOT_LENGTH_MINUTES = 30;

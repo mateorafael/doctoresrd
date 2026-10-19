@@ -68,7 +68,7 @@ test.describe("Inicio y búsqueda", () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test("búsqueda por radio con ubicación simulada (Santiago, 5 millas)", async ({ page, context, pageErrors }) => {
+  test("búsqueda por radio con ubicación simulada (Santiago, 5 km)", async ({ page, context, pageErrors }) => {
     await context.grantPermissions(["geolocation"]);
     await context.setGeolocation({ latitude: 19.4517, longitude: -70.697 }); // Santiago de los Caballeros
     await page.goto("/");

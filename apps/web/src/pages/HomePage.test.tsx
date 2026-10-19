@@ -51,10 +51,12 @@ describe("HomePage before any search (item 21: the search box alone)", () => {
 
   it("shows the hero typewriter with all phrases in its aria-label (aria-live off)", async () => {
     const { TYPEWRITER_PHRASES, HOLD_MS, TYPE_MS, ERASE_MS } = await import("../components/HeroTypewriter");
-    assert.match(html, /<p class="hero-typer" aria-label="Historial y récords médicos, Perfil médico profesional, Perfil de paciente, Perfil de laboratorios y farmacias, Notas médicas y dentales, Prescripciones, Órdenes de laboratorio, No importa en dónde estés\." aria-live="off"/);
-    assert.equal(TYPEWRITER_PHRASES.es.length, 8);
+    assert.match(html, /<p class="hero-typer" aria-label="Historial y récords médicos\. Perfil médico profesional\. Perfil de laboratorios y farmacias\. Prescripciones\. Órdenes de laboratorio\. No importa en dónde estés\." aria-live="off"/);
+    assert.deepEqual([...TYPEWRITER_PHRASES.es], ["Historial y récords médicos.", "Perfil médico profesional.", "Perfil de laboratorios y farmacias.", "Prescripciones.", "Órdenes de laboratorio.", "No importa en dónde estés."]);
+    assert.deepEqual([...TYPEWRITER_PHRASES.en], ["Medical history and records.", "Professional doctor profile.", "Lab and pharmacy profiles.", "Prescriptions.", "Lab orders.", "No matter where you are."]);
     assert.equal(TYPEWRITER_PHRASES.en.at(-1), "No matter where you are.");
-    assert.equal(TYPEWRITER_PHRASES.en[0], "Medical history and records");
+    assert.equal(TYPEWRITER_PHRASES.en[0], "Medical history and records.");
+    for (const l of ["es", "en"] as const) for (const p of TYPEWRITER_PHRASES[l]) assert.ok(p.endsWith("."), p);
     assert.equal(HOLD_MS, 1000);
     assert.ok(TYPE_MS >= 40 && TYPE_MS <= 60 && ERASE_MS >= 25 && ERASE_MS <= 35);
   });

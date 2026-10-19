@@ -166,7 +166,7 @@ export function pointInCity(city: CitySeo, p: { lat?: number | null; lng?: numbe
   return city.centers.some((c) => distanceKm(c, { lat: p.lat!, lng: p.lng! }) <= city.radiusKm);
 }
 
-/** Radius in miles for the API's `radiusMiles` search param. */
-export function cityRadiusMiles(city: CitySeo): number {
-  return Math.ceil((city.radiusKm / KM_PER_MILE) * 10) / 10;
+/** Radius in km for the API's `radiusKm` search param (no unit conversion). */
+export function cityRadiusKm(city: CitySeo): number {
+  return city.radiusKm;
 }

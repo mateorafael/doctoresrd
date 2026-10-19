@@ -59,7 +59,7 @@ async function main() {
     },
   });
   const ssr = await import(pathToFileURL(join(ssrDir, "entry-server.mjs")).href);
-  const { render, injectHead, injectRoot, seoDataScript, SPECIALTIES_SEO, CITIES_SEO, cityRadiusMiles, toSeoDoctor } = ssr;
+  const { render, injectHead, injectRoot, seoDataScript, SPECIALTIES_SEO, CITIES_SEO, cityRadiusKm, toSeoDoctor } = ssr;
 
   // ---- data (best effort)
   let apiOk = true;
@@ -78,7 +78,7 @@ async function main() {
     if (apiOk) {
       for (const c of city.centers) {
         try {
-          const list = await getJson(`/doctors?lat=${c.lat}&lng=${c.lng}&radiusMiles=${cityRadiusMiles(city)}`);
+          const list = await getJson(`/doctors?lat=${c.lat}&lng=${c.lng}&radiusKm=${cityRadiusKm(city)}`);
           for (const d of Array.isArray(list) ? list : []) found.set(d.id, d);
         } catch (e) {
           console.warn(`[prerender] city ${city.slug}: ${e.message}`);

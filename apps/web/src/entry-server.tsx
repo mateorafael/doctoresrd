@@ -12,7 +12,7 @@ import { SeoServerProvider, type SeoServerState } from "./seo/useSeo";
 
 export { renderHeadHtml, injectHead, injectRoot, seoDataScript, NOINDEX_ROBOTS } from "./seo/meta";
 export { SPECIALTIES_SEO } from "./seo/specialties";
-export { CITIES_SEO, pointInCity, cityRadiusMiles } from "./seo/cities";
+export { CITIES_SEO, pointInCity, cityRadiusKm } from "./seo/cities";
 export { specialtyIndexable } from "./seo/content";
 export { toSeoDoctor } from "./seo/pages";
 export { SITE_URL } from "./seo/site";

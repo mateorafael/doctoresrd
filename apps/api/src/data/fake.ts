@@ -610,14 +610,14 @@ export function getLocationsForDoctor(doctorId: string): PracticeLocation[] {
   return doc?.locations ?? [];
 }
 
-/** Haversine distance in miles. */
-export function distanceMiles(
+/** Haversine distance in km (mean Earth radius 6371.0088 km). */
+export function distanceKm(
   lat1: number,
   lng1: number,
   lat2: number,
   lng2: number
 ): number {
-  const R = 3958.8;
+  const R = 6371.0088;
   const toRad = (d: number) => (d * Math.PI) / 180;
   const dLat = toRad(lat2 - lat1);
   const dLng = toRad(lng2 - lng1);

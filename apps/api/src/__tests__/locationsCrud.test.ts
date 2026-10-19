@@ -143,7 +143,7 @@ describe("POST /doctors/me/locations (add consultorio)", () => {
       const b = await call("POST", "/me/locations", { name: "B", address: "Y", lat: "18,5", lng: "-69,9" });
       assert.equal(b.status, 201);
       assert.deepEqual([b.json.lat, b.json.lng], [18.5, -69.9]);
-      const near = await call("GET", "/?lat=18.4735&lng=-69.8845&radiusMiles=5", undefined, null);
+      const near = await call("GET", "/?lat=18.4735&lng=-69.8845&radiusKm=5", undefined, null);
       assert.equal(near.status, 200);
     });
   });
