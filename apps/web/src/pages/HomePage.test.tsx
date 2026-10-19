@@ -48,4 +48,14 @@ describe("HomePage before any search (item 21: the search box alone)", () => {
       assert.ok(!keys.some((k) => k.startsWith("homeHero")));
     }
   });
+
+  it("shows the hero typewriter with all phrases in its aria-label (aria-live off)", async () => {
+    const { TYPEWRITER_PHRASES, HOLD_MS, TYPE_MS, ERASE_MS } = await import("../components/HeroTypewriter");
+    assert.match(html, /<p class="hero-typer" aria-label="Historial y récords médicos, Perfil médico profesional, Perfil de paciente, Perfil de laboratorios y farmacias, Notas médicas y dentales, Prescripciones, Órdenes de laboratorio, No importa en dónde estés\." aria-live="off"/);
+    assert.equal(TYPEWRITER_PHRASES.es.length, 8);
+    assert.equal(TYPEWRITER_PHRASES.en.at(-1), "No matter where you are.");
+    assert.equal(TYPEWRITER_PHRASES.en[0], "Medical history and records");
+    assert.equal(HOLD_MS, 1000);
+    assert.ok(TYPE_MS >= 40 && TYPE_MS <= 60 && ERASE_MS >= 25 && ERASE_MS <= 35);
+  });
 });
