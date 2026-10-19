@@ -521,7 +521,7 @@ export function isRecordEntryType(v: unknown): v is RecordEntryType {
 }
 
 /**
- * Color-coded, expandable entries. Prescriptions (recetas) are ORANGE. A
+ * Color-coded, expandable entries. Prescriptions (recetas) are brand blue. A
  * dispensed prescription will also show "Despachada por X" (phase 3, teal).
  */
 export const RECORD_ENTRY_TYPES: Record<
@@ -533,7 +533,7 @@ export const RECORD_ENTRY_TYPES: Record<
   dental_procedure: { labelEs: "Procedimiento dental", labelEn: "Dental procedure", color: "#f9a8d4" },
   dental_note: { labelEs: "Nota dental", labelEn: "Dental note", color: "#67e8f9" },
   dental_images: { labelEs: "Imágenes dentales", labelEn: "Dental images", color: "#a5b4fc" },
-  prescription: { labelEs: "Receta", labelEn: "Prescription", color: "#fb923c" },
+  prescription: { labelEs: "Receta", labelEn: "Prescription", color: "#3b82f6" },
   lab_order: { labelEs: "Orden de laboratorio", labelEn: "Lab order", color: "#c4b5fd" },
   lab_result: { labelEs: "Resultado de laboratorio", labelEn: "Lab result", color: "#9ca3af" },
   vaccination: { labelEs: "Vacuna", labelEn: "Vaccination", color: "#fde047" },

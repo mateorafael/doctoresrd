@@ -22,7 +22,7 @@ export function buildPasswordResetEmail(input: { to: string; name?: string | nul
     html: [
       '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#111827;line-height:1.5">',
       ...lines.map((l) => `<p>${e(l)}</p>`),
-      `<p><a href="${e(input.resetUrl)}" style="display:inline-block;background:#ea580c;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Restablecer contraseña</a></p>`,
+      `<p><a href="${e(input.resetUrl)}" style="display:inline-block;background:#1d4ed8;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Restablecer contraseña</a></p>`,
       `<p style="color:#6b7280;font-size:13px">${e(tail)}</p>`,
       '<p style="color:#6b7280">DoctoresRD</p>',
       "</div>",

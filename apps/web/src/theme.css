@@ -133,7 +133,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; al
   font-family: var(--font); font-weight: 600; text-transform: none; letter-spacing: 0;
   border: 1px solid #bfdbfe; border-radius: 999px; color: #1e40af; background: var(--primary-soft); padding: 0.1rem 0.6rem; font-size: 0.75rem;
 }
-.badge-boost { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
+.badge-boost { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
 .badge-urgent { background: #fef2f2; color: #991b1b; border-color: #fecaca; }
 .badge-warn { background: #fffbeb; color: #92400e; border-color: #fde68a; }
 .badge-inactive, .badge-cancelled { background: #f1f5f9; color: #475569; border-color: var(--border); }
@@ -144,7 +144,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; al
 .li-chip-list li, .seo-chips li { background: #f8fafc; }
 .patient-tag--allergy, .emr-chip--allergy { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
 .patient-tag--medication { background: var(--primary-soft); border-color: #bfdbfe; color: #1e40af; }
-.patient-tag--condition { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+.patient-tag--condition { background: #eef2ff; border-color: #c7d2fe; color: #3730a3; }
 .patient-tag--none { background: #fff; }
 .emr-chip--blood { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
 
@@ -249,7 +249,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; al
 .exequatur-seal, .verified-seal { filter: none; }
 .review-list > li { border: 1px solid var(--border); border-radius: 12px; background: #fff; padding: 0.9rem 1.1rem; }
 .stars { color: #cbd5e1; }
-.stars .star.on, .stars .star.half { color: #f59e0b; -webkit-text-stroke: 0; }
+.stars .star.on, .stars .star.half { color: #2563eb; -webkit-text-stroke: 0; }
 .profile-booking { border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow-lg); background: #fff; }
 .profile-mobile-cta { background: rgba(255, 255, 255, 0.96); border-top: 1px solid var(--border); backdrop-filter: blur(8px); }
 .review-tag { border: 1px solid var(--border); border-radius: 999px; color: #334155; font-weight: 500; filter: none; }

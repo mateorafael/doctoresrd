@@ -87,13 +87,13 @@ export function buildProblemReportEmail(
     `<tr><td style="padding:4px 12px 4px 0;color:#6b7280;vertical-align:top;white-space:nowrap">${e(k)}</td><td style="padding:4px 0;word-break:break-word">${e(v)}</td></tr>`;
   const html = `<!doctype html>
 <html lang="es"><body style="margin:0;padding:24px;background:#f9fafb;font-family:Arial,Helvetica,sans-serif;color:#111827">
-<div style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:12px;padding:24px;border-top:4px solid #EA580C">
+<div style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:12px;padding:24px;border-top:4px solid #1d4ed8">
 <h1 style="font-size:20px;margin:0 0 16px">Reporte: ${e(typeLabel)}</h1>
-<p style="background:#fff7ed;border-left:4px solid #EA580C;padding:12px;margin:0 0 16px;white-space:pre-wrap">${e(report.description)}</p>
+<p style="background:#eff6ff;border-left:4px solid #1d4ed8;padding:12px;margin:0 0 16px;white-space:pre-wrap">${e(report.description)}</p>
 <table style="border-collapse:collapse;margin:12px 0;font-size:14px">
 ${fields.map(row).join("\n")}
 </table>
-<p><a href="${e(adminUrl)}" style="display:inline-block;background:#EA580C;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:8px">Abrir Reportes en el admin</a></p>
+<p><a href="${e(adminUrl)}" style="display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:8px">Abrir Reportes en el admin</a></p>
 <p style="color:#6b7280;font-size:13px">${report.contactEmail ? "Responde a este correo para contestarle directamente a quien reportó." : "Quien reportó no dejó correo de contacto."}</p>
 </div></body></html>`;
 
