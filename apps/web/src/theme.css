@@ -397,3 +397,36 @@ progress, meter { appearance: none; height: 0.75rem; border: 1px solid var(--bor
 .site-main { padding-top: 1rem; }
 .li-chip-list li, .lang-combo__group, .lang-combo__code, .event-level, .edu-row-num { text-transform: none; letter-spacing: 0; }
 .cover-preview { border: 1px solid var(--border); border-radius: 12px; background: var(--primary-soft); }
+
+/* Home hero typewriter (">Phrase_"): fixed height so nothing shifts while it types. */
+.hero-typer {
+  margin: 0 auto 1.75rem;
+  height: 3rem;
+  line-height: 3rem;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  white-space: nowrap;
+  overflow: hidden;
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: clamp(1.35rem, 1rem + 1.8vw, 2.25rem);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--text, #0f172a);
+}
+.hero-typer__prompt,
+.hero-typer__cursor {
+  font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  color: var(--primary, #2563eb);
+  font-weight: 600;
+}
+.hero-typer__prompt { margin-right: 0.4em; }
+.hero-typer__cursor { margin-left: 0.06em; animation: hero-typer-blink 1s steps(1, end) infinite; }
+.hero-typer__cursor--still { animation: none; }
+@keyframes hero-typer-blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .hero-typer__cursor { animation: none; }
+}
+@media (max-width: 640px) {
+  .hero-typer { height: 2.25rem; line-height: 2.25rem; font-size: 1.05rem; margin: 0.5rem auto 1rem; }
+}

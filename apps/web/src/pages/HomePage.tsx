@@ -6,6 +6,7 @@ import {
   SEARCH_RADIUS_UNLIMITED_MILES,
 } from "../utils/searchRadius";
 import { api, ApiError } from "../api/client";
+import { HeroTypewriter } from "../components/HeroTypewriter";
 import { LanguageCombobox } from "../components/LanguageCombobox";
 import { StatusMessage } from "../components/StatusMessage";
 import { useI18n } from "../i18n/context";
@@ -161,6 +162,7 @@ export function HomePage() {
     <div className={`page home-page${idle ? " home-page--idle" : ""}`}>
       {/* Item 21: the search card speaks for itself; keep a heading for screen readers / SEO. */}
       <h1 className="visually-hidden">{t("searchTitle")}</h1>
+      {idle && <HeroTypewriter />}
 
       <form className="filters card" onSubmit={onSubmit}>
         <div className="filter-grid">
