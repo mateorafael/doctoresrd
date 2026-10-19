@@ -18,6 +18,7 @@ import {
   type InsurancePolicy,
 } from "../utils/insurance";
 import { StatusMessage } from "./StatusMessage";
+import { Icon } from "./Icon";
 
 export type InsuranceDraft = {
   insurerId: string;
@@ -178,7 +179,7 @@ export function PatientInsurance({
           {saved && <StatusMessage kind="success">{t("insuranceSaved")}</StatusMessage>}
           {save && (
             <button type="button" className="btn btn-secondary btn-small" onClick={open} data-testid="insurance-edit">
-              ✎ {t(list.length ? "insuranceEdit" : "insuranceAdd")}
+              <Icon name="pencil" /> {t(list.length ? "insuranceEdit" : "insuranceAdd")}
             </button>
           )}
         </>

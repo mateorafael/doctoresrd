@@ -27,6 +27,7 @@ import {
   type PatientRecordView,
   type RecordEntry,
 } from "../utils/emr";
+import { Icon } from "../components/Icon";
 
 /** Doctor view of a dependent: who the guardian is and, once 18+ (and only for the doctor who created it), the migrate button. */
 export function DependentBanner({ token, patient, onMigrated }: { token: string; patient: PatientLookupResult; onMigrated: () => void }) {
@@ -364,7 +365,7 @@ export function PatientSearchPage() {
               />
               {record?.canEditTags && token && !editingTags && (
                 <button type="button" className="btn btn-secondary btn-small tag-edit-button" onClick={() => setEditingTags(true)}>
-                  ✎ {t("tagsEdit")}
+                  <Icon name="pencil" /> {t("tagsEdit")}
                 </button>
               )}
             </div>

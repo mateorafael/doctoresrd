@@ -12,6 +12,7 @@ import { useI18n } from "../i18n/context";
 import { FREE_MODE } from "../utils/freeMode";
 import type { DictKey } from "../i18n/dict";
 import { normalizeCedula, normalizeRnc, type AccountAuthResponse } from "../utils/emr";
+import { Icon } from "../components/Icon";
 
 /** URL ?tipo= values (Spanish, shareable) ↔ account roles. */
 const TIPO_TO_ROLE: Record<string, AccountRole> = { paciente: "patient", farmacia: "pharmacy", laboratorio: "laboratory" };
@@ -59,17 +60,17 @@ export function LoginPage() {
             <span className="muted small">{t("roleCardPatientDesc")}</span>
           </button>
           <Link to="/doctor" className="card role-card role-card--doctor">
-            <span className="role-card__icon" aria-hidden>🩺</span>
+            <span className="role-card__icon" aria-hidden><Icon name="stethoscope" size={26} /></span>
             <strong>{t("roleCardDoctor")}</strong>
             <span className="muted small">{t("roleCardDoctorDesc")}</span>
           </Link>
           <button type="button" className="card role-card role-card--pharmacy" onClick={() => pick("farmacia")}>
-            <span className="role-card__icon" aria-hidden>💊</span>
+            <span className="role-card__icon" aria-hidden><Icon name="pill" size={26} /></span>
             <strong>{t("roleCardPharmacy")}</strong>
             <span className="muted small">{t("roleCardPharmacyDesc")}</span>
           </button>
           <button type="button" className="card role-card role-card--lab" onClick={() => pick("laboratorio")}>
-            <span className="role-card__icon" aria-hidden>🧪</span>
+            <span className="role-card__icon" aria-hidden><Icon name="flask" size={26} /></span>
             <strong>{t("roleCardLab")}</strong>
             <span className="muted small">{t("roleCardLabDesc")}</span>
           </button>

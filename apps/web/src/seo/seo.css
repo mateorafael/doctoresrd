@@ -49,7 +49,7 @@
   color: #78716c;
 }
 .seo-breadcrumbs a {
-  color: #9a3412;
+  color: #1e40af;
 }
 .seo-link-grid {
   list-style: none;
@@ -69,7 +69,7 @@
 }
 .seo-link-grid a {
   font-weight: 600;
-  color: #9a3412;
+  color: #1e40af;
 }
 .seo-chips {
   list-style: none;
@@ -86,7 +86,7 @@
   border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--border);
-  color: #9a3412;
+  color: #1e40af;
   font-size: 0.92rem;
   min-height: 32px;
 }
@@ -148,7 +148,7 @@
   margin: 0;
 }
 .seo-specialty-list a {
-  color: #9a3412;
+  color: #1e40af;
 }
 .seo-doctor-card h3 a {
   color: inherit;
@@ -166,7 +166,7 @@
   margin-top: 0.5rem;
 }
 .seo-page a {
-  color: #c2410c;
+  color: #1d4ed8;
 }
 .seo-page a.btn-primary {
   color: #fff;

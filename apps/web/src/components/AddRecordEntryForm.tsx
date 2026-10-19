@@ -31,6 +31,7 @@ import { entryTypeLabel } from "./MedicalRecord";
 import { CodeSuggestions } from "./CodeSuggestions";
 import { DentalNoteFields, emptyDentalDraft, type DentalDraft } from "./DentalNoteFields";
 import { StatusMessage } from "./StatusMessage";
+import { Icon } from "./Icon";
 
 const EMPTY_MED: PrescriptionMedication = {
   name: "",
@@ -222,7 +223,7 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
       )}
       {amending?.type === "prescription" && amending.fulfilledAt && (
         <p className="record-note record-note--voided" role="alert" data-testid="amend-dispensed-warning">
-          ⚠ {t("amendDispensedWarning").replace("{who}", amending.fulfilledByName ?? "—")}
+          <Icon name="alert" /> {t("amendDispensedWarning").replace("{who}", amending.fulfilledByName ?? "—")}
         </p>
       )}
       {error && <StatusMessage kind="error">{error}</StatusMessage>}

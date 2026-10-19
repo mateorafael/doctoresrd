@@ -1,5 +1,6 @@
 import { coerceEducation } from "../utils/education";
 import { formatEducationYears } from "../utils/educationDraft";
+import { Icon } from "./Icon";
 
 type Props = {
   /** doctor.education (structured entries; legacy strings are tolerated). */
@@ -18,7 +19,7 @@ export function EducationList({ education, lang }: Props) {
         return (
           <li key={`${i}-${entry.institution}`}>
             <span className="li-edu-icon" aria-hidden>
-              🎓
+              <Icon name="graduation" />
             </span>
             <div className="li-edu-text">
               <strong className="li-edu-institution">{entry.institution}</strong>

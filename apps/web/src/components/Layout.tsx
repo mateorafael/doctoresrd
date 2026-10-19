@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useI18n } from "../i18n/context";
-import { SoundToggle } from "./SoundToggle";
 import { Logo } from "./Logo";
 import { ReportProblemButton } from "./ReportProblem";
 import { TermsGate } from "./TermsGate";
@@ -9,7 +8,6 @@ import {
   DOCTOR_AUTH_EVENT,
   isDoctorLoggedIn,
 } from "../auth/doctorSession";
-import { HERO_POSTER, shouldLoadHeroVideo } from "../utils/heroVideo";
 import { clearAccountSession, getAccountRole, getSessionRole, navItemsFor, subscribeSession } from "../auth/accountSession";
 
 export function Layout() {
@@ -19,12 +17,6 @@ export function Layout() {
   // Phones: the nav collapses behind a menu button (see .nav-toggle in index.css).
   const [menuOpen, setMenuOpen] = useState(false);
   const { pathname } = useLocation();
-  // Hero video only after mount on wide screens without Save-Data: prerendered HTML and phones get the poster (QA I-13).
-  const [heroVideo, setHeroVideo] = useState(false);
-  useEffect(() => {
-    setHeroVideo(shouldLoadHeroVideo(window as unknown as Parameters<typeof shouldLoadHeroVideo>[0]));
-  }, []);
-
   useEffect(() => {
     setMenuOpen(false);
   }, [pathname]);
@@ -61,17 +53,6 @@ export function Layout() {
 
   return (
     <div className="app-shell">
-      <video
-        className="site-bg-video"
-        autoPlay
-        muted
-        loop
-        playsInline
-        aria-hidden
-        poster={HERO_POSTER}
-        src={heroVideo ? "/bg-hero.mp4" : undefined}
-      />
-      <div className="site-bg-scrim" aria-hidden />
       <header className="site-header">
         <div className="header-inner">
           <Logo to="/" />
@@ -132,9 +113,6 @@ export function Layout() {
           <Link to="/especialidades" className="site-footer__specialties">
             {t("footerSpecialties")}
           </Link>
-        </p>
-        <p className="site-footer__sound">
-          <SoundToggle />
         </p>
       </footer>
       <TermsGate sessionKey={role} />

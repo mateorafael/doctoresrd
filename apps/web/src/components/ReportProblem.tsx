@@ -33,6 +33,7 @@ import {
 } from "../utils/reportProblem";
 import { StatusMessage } from "./StatusMessage";
 import { useDialogFocus } from "./useDialogFocus";
+import { Icon } from "./Icon";
 
 /** Optional prefill (e.g. from the error screen: type page_error + request id). */
 export type ReportPrefill = Partial<Pick<ReportDraft, "type" | "description">>;
@@ -70,7 +71,7 @@ export function ReportProblemButton({ className }: { className?: string }) {
       onClick={() => ctx?.openReportProblem()}
       aria-haspopup="dialog"
     >
-      <span aria-hidden>⚑</span> {t("reportProblem")}
+      <Icon name="flag" /> {t("reportProblem")}
     </button>
   );
 }

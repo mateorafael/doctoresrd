@@ -5,6 +5,7 @@
  */
 import { useI18n } from "../i18n/context";
 import type { PatientLookupResult } from "../utils/emr";
+import { Icon } from "./Icon";
 
 type Tags = Partial<Pick<PatientLookupResult, "allergies" | "continuousMedications" | "medicalConditions">>;
 
@@ -22,13 +23,13 @@ export function PatientTags({ patient }: { patient: Tags }) {
       )}
       {allergies.map((a) => (
         <li key={`a-${a}`} className="patient-tag patient-tag--allergy" data-tag="allergy" title={t("tagAllergy")}>
-          <span aria-hidden>⚠</span> <span className="visually-hidden">{t("tagAllergy")}: </span>
+          <Icon name="alert" /> <span className="visually-hidden">{t("tagAllergy")}: </span>
           {a}
         </li>
       ))}
       {meds.map((m) => (
         <li key={`m-${m}`} className="patient-tag patient-tag--medication" data-tag="medication" title={t("tagMedication")}>
-          <span aria-hidden>💊</span> <span className="visually-hidden">{t("tagMedication")}: </span>
+          <Icon name="pill" /> <span className="visually-hidden">{t("tagMedication")}: </span>
           {m}
         </li>
       ))}

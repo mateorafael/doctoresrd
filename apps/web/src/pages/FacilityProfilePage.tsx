@@ -11,6 +11,7 @@ import type { DictKey } from "../i18n/dict";
 import { formatDate } from "../utils/formatTime";
 import { formatDrDate } from "../utils/drTime";
 import { formatRnc, normalizeRnc, type FacilityKind } from "../utils/emr";
+import { Icon } from "../components/Icon";
 
 const SUB_LABEL: Record<string, DictKey> = {
   active: "subActive",
@@ -151,7 +152,7 @@ export function FacilityProfilePage({ kind }: { kind: FacilityKind }) {
         <>
           <section className="card emr-profile" aria-label={me.name}>
             <div className="emr-profile__photo">
-              {me.photoUrl ? <img src={me.photoUrl} alt="" /> : <span aria-hidden>{kind === "pharmacy" ? "💊" : "🧪"}</span>}
+              {me.photoUrl ? <img src={me.photoUrl} alt="" /> : <span aria-hidden><Icon name={kind === "pharmacy" ? "pill" : "flask"} size={28} /></span>}
               <label className="btn btn-secondary btn-small">
                 {t("changePhoto")}
                 <input type="file" accept="image/jpeg,image/png,image/webp" onChange={onPhoto} disabled={busy} hidden />
