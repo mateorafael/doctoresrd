@@ -5,7 +5,6 @@ export type Lang = "es" | "en";
 export const dict = {
   es: {
     appName: "DoctoresRD",
-    footerCredit: "Hecho por Mateo & Co., S.R.L.",
     privacyPolicy: "Política de privacidad",
     privacyConsentPrefix: "Al continuar aceptas la",
     navSearch: "Buscar",
@@ -650,7 +649,6 @@ export const dict = {
   },
   en: {
     appName: "DoctoresRD",
-    footerCredit: "Hecho por Mateo & Co., S.R.L.",
     privacyPolicy: "Privacy Policy",
     privacyConsentPrefix: "By continuing you accept the",
     navSearch: "Search",

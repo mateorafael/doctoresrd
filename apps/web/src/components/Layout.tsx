@@ -98,7 +98,6 @@ export function Layout() {
         <Outlet />
       </main>
       <footer className="site-footer">
-        <p>{t("footerCredit")}</p>
         <p className="site-footer__links">
           <ReportProblemButton />
           <span aria-hidden> · </span>

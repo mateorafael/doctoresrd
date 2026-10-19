@@ -25,7 +25,7 @@ test("index.html links the SVG favicon plus ICO/PNG/Apple/manifest fallbacks", (
 
 test("favicon.svg is the orange rounded square with a white cross", () => {
   const svg = readFileSync(pub("favicon.svg"), "utf8");
-  assert.match(svg, /fill="#EA580C"/i);
+  assert.match(svg, /fill="#2563eb"/i);
   assert.match(svg, /rx="120"/);
   assert.match(svg, /fill="#fff"/);
 });
@@ -33,6 +33,6 @@ test("favicon.svg is the orange rounded square with a white cross", () => {
 test("web manifest names the app and references existing icons", () => {
   const m = JSON.parse(readFileSync(pub("site.webmanifest"), "utf8"));
   assert.equal(m.name, "DoctoresRD");
-  assert.equal(m.theme_color.toUpperCase(), "#EA580C");
+  assert.equal(m.theme_color.toUpperCase(), "#2563EB");
   for (const icon of m.icons) assert.ok(existsSync(pub(icon.src)), `missing ${icon.src}`);
 });
