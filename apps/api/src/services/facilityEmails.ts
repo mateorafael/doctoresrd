@@ -31,7 +31,7 @@ function html(paragraphs: string[], cta?: { label: string; url: string }): strin
     '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#111827;line-height:1.5">',
     ...paragraphs.map((p) => `<p>${e(p)}</p>`),
     cta
-      ? `<p><a href="${e(cta.url)}" style="display:inline-block;background:#ea580c;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">${e(cta.label)}</a></p>`
+      ? `<p><a href="${e(cta.url)}" style="display:inline-block;background:#1d4ed8;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">${e(cta.label)}</a></p>`
       : "",
     '<p style="color:#6b7280">DoctoresRD</p>',
     "</div>",

@@ -61,7 +61,7 @@ export function buildCancellationEmail(input: CancellationEmailInput): MailMessa
   const bookUrl = input.rebookUrl ?? "https://www.doctoresrd.com";
   const html = `<!doctype html>
 <html lang="es"><body style="margin:0;padding:24px;background:#f9fafb;font-family:Arial,Helvetica,sans-serif;color:#111827">
-<div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:12px;padding:24px;border-top:4px solid #f97316">
+<div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:12px;padding:24px;border-top:4px solid #2563eb">
 <h1 style="font-size:20px;margin:0 0 16px">Tu cita fue cancelada</h1>
 <p>Hola, ${e(input.patientName)}:</p>
 <p>${e(input.doctorName)} canceló tu cita en DoctoresRD.</p>
@@ -71,8 +71,8 @@ ${row("Fecha", date)}
 ${row("Hora", `${time} (hora de República Dominicana)`)}
 ${input.location ? row("Lugar", input.location) : ""}
 </table>
-${reason ? `<p style="background:#fff7ed;border-left:4px solid #f97316;padding:12px;margin:16px 0"><strong>Mensaje del médico:</strong><br>${e(reason).replace(/\n/g, "<br>")}</p>` : ""}
-<p><a href="${e(bookUrl)}" style="display:inline-block;background:#f97316;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:8px">Reservar otro horario</a></p>
+${reason ? `<p style="background:#eff6ff;border-left:4px solid #2563eb;padding:12px;margin:16px 0"><strong>Mensaje del médico:</strong><br>${e(reason).replace(/\n/g, "<br>")}</p>` : ""}
+<p><a href="${e(bookUrl)}" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:8px">Reservar otro horario</a></p>
 <p style="color:#6b7280;font-size:13px">Disculpa las molestias.<br>DoctoresRD</p>
 </div></body></html>`;
 
@@ -109,14 +109,14 @@ function emailShell(title: string, intro: string[], rows: Array<[string, string]
     `<tr><td style="padding:4px 12px 4px 0;color:#6b7280">${e(label)}</td><td style="padding:4px 0"><strong>${e(value)}</strong></td></tr>`;
   return `<!doctype html>
 <html lang="es"><body style="margin:0;padding:24px;background:#f9fafb;font-family:Arial,Helvetica,sans-serif;color:#111827">
-<div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:12px;padding:24px;border-top:4px solid #f97316">
+<div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:12px;padding:24px;border-top:4px solid #2563eb">
 <h1 style="font-size:20px;margin:0 0 16px">${e(title)}</h1>
 ${intro.map((p) => `<p>${e(p)}</p>`).join("\n")}
 <table style="border-collapse:collapse;margin:12px 0">
 ${rows.map(row).join("\n")}
 </table>
 ${outro.map((p) => `<p style="color:#374151">${e(p)}</p>`).join("\n")}
-${cta ? `<p><a href="${e(cta.url)}" style="display:inline-block;background:#f97316;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:8px">${e(cta.label)}</a></p>` : ""}
+${cta ? `<p><a href="${e(cta.url)}" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:8px">${e(cta.label)}</a></p>` : ""}
 <p style="color:#6b7280;font-size:13px">DoctoresRD</p>
 </div></body></html>`;
 }

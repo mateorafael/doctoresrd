@@ -61,7 +61,7 @@ export function renderPrescriptionPdf(entry: RecordEntry, opts: PrescriptionPdfO
 
   const W = doc.page.width - doc.page.margins.left - doc.page.margins.right;
   const L = doc.page.margins.left;
-  const orange = "#c2410c";
+  const brand = "#1d4ed8";
   const grey = "#4b5563";
   const t = (s: unknown) => pdfSafe(s);
 
@@ -75,11 +75,11 @@ export function renderPrescriptionPdf(entry: RecordEntry, opts: PrescriptionPdfO
   if (data.prescriber.specialty) doc.text(t(data.prescriber.specialty), { width: W });
   if (data.prescriber.exequatur) doc.text(t(`Exequátur: ${data.prescriber.exequatur}`), { width: W });
   doc.moveDown(0.5);
-  doc.moveTo(L, doc.y).lineTo(L + W, doc.y).lineWidth(2).strokeColor(orange).stroke();
+  doc.moveTo(L, doc.y).lineTo(L + W, doc.y).lineWidth(2).strokeColor(brand).stroke();
   doc.moveDown(0.6);
 
   // Title + date/time.
-  doc.font("Helvetica-Bold").fontSize(13).fillColor(orange).text("RECETA MÉDICA", { width: W });
+  doc.font("Helvetica-Bold").fontSize(13).fillColor(brand).text("RECETA MÉDICA", { width: W });
   doc
     .font("Helvetica")
     .fontSize(10)
@@ -161,7 +161,7 @@ export function renderPrescriptionPdf(entry: RecordEntry, opts: PrescriptionPdfO
   doc.moveDown(0.8);
 
   // Rx.
-  doc.font("Helvetica-Bold").fontSize(20).fillColor(orange).text("Rx", { width: W });
+  doc.font("Helvetica-Bold").fontSize(20).fillColor(brand).text("Rx", { width: W });
   doc.moveDown(0.2);
   data.medications.forEach((m, i) => {
     if (doc.y > doc.page.height - doc.page.margins.bottom - 140) doc.addPage();

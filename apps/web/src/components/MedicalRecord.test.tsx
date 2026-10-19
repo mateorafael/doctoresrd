@@ -78,8 +78,8 @@ function render(entries: RecordEntry[], open: string[] = []): string {
 }
 
 describe("RecordEntryList (expediente)", () => {
-  it("prescriptions are orange; every type has its own color", () => {
-    assert.equal(RECORD_ENTRY_TYPES.prescription.color, "#fb923c");
+  it("prescriptions are blue; every type has its own color", () => {
+    assert.equal(RECORD_ENTRY_TYPES.prescription.color, "#3b82f6");
     const colors = Object.values(RECORD_ENTRY_TYPES).map((m) => m.color);
     assert.equal(new Set(colors).size, colors.length);
     assert.equal(RECORD_ENTRY_TYPES.prescription.labelEs, "Receta");
@@ -89,7 +89,7 @@ describe("RecordEntryList (expediente)", () => {
     const html = render([rx, lab]);
     assert.equal((html.match(/aria-expanded="false"/g) ?? []).length, 2);
     assert.ok(html.indexOf("rec-rx") < html.indexOf("rec-lab"), "keeps the (newest-first) order");
-    assert.match(html, /border-left-color:#fb923c/);
+    assert.match(html, /border-left-color:#3b82f6/);
     assert.ok(html.includes("Receta"));
     assert.ok(html.includes("Resultado de laboratorio"));
     assert.ok(html.includes("Por Dra. María Fernández"));

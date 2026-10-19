@@ -29,7 +29,7 @@ export type LocationMapProps = {
  * Custom blue SVG marker: sidesteps Leaflet's default icon, whose image
  * URLs break under Vite's bundling (the classic "missing marker" bug).
  */
-const orangePin = L.divIcon({
+const brandPin = L.divIcon({
   className: "drd-map-pin",
   html:
     '<svg xmlns="http://www.w3.org/2000/svg" width="34" height="46" viewBox="0 0 34 46" aria-hidden="true">' +
@@ -95,7 +95,7 @@ export default function LocationMap({ pin, focusKey, onPinChange, ariaLabel, pin
             position={[pin.lat, pin.lng]}
             draggable
             autoPan
-            icon={orangePin}
+            icon={brandPin}
             title={pinTitle}
             alt={pinTitle}
             eventHandlers={handlers}
