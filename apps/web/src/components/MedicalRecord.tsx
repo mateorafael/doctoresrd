@@ -17,6 +17,7 @@ import type { Lang } from "../i18n/dict";
 import { formatDate, formatDateTime } from "../utils/formatTime";
 import { DENTAL_IMAGE_KIND_LABELS, DENTAL_PROCEDURE_LABELS, dentalTeethLabel } from "../utils/dental";
 import { LAB_ORDER_URGENCY_LABELS, RECORD_ENTRY_TYPES, isDispensable, isProcessable, isVoidedPrescription, signedByLine, type RecordEntry, type RecordEntryType } from "../utils/emr";
+import { Icon } from "./Icon";
 
 export function entryTypeLabel(type: RecordEntryType, lang: Lang): string {
   const meta = RECORD_ENTRY_TYPES[type];
@@ -145,7 +146,7 @@ export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOp
                 <div className="record-item__body" id={`entry-${e.id}`}>
                   {voided && (
                     <p className="record-note record-note--voided" role="alert" data-testid="voided-note">
-                      ⚠{" "}
+                      <Icon name="alert" />{" "}
                       {t("entryVoidedNote").replace(
                         "{date}",
                         latestCorrection ? formatDateTime(latestCorrection.createdAt, lang) : "—"
@@ -169,7 +170,7 @@ export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOp
                   )}
                   {e.fulfilledAt && (
                     <p className="record-note record-note--dispensed" data-testid="dispensed-line">
-                      ✔{" "}
+                      <Icon name="check" />{" "}
                       {t(e.type === "lab_order" ? "loProcessedBy" : "rxDispensedBy")
                         .replace("{who}", e.fulfilledByName ?? "—")
                         .replace("{date}", formatDateTime(e.fulfilledAt, lang))}
@@ -189,12 +190,12 @@ export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOp
                           className="btn btn-secondary btn-small"
                           onClick={() => void download("file", e, a.id, a.fileName)}
                         >
-                          📎 {a.fileName} ({Math.max(1, Math.round(a.byteSize / 1024))} KB)
+                          <Icon name="paperclip" /> {a.fileName} ({Math.max(1, Math.round(a.byteSize / 1024))} KB)
                         </button>
                       ))}
                     </div>
                   )}
-                  <p className="record-signed">✔ {t("signedBy").replace("{who}", signedByLine(e))}</p>
+                  <p className="record-signed"><Icon name="check" /> {t("signedBy").replace("{who}", signedByLine(e))}</p>
                   <div className="record-actions">
                     {(e.type === "prescription" || e.type === "lab_order" || e.type === "dental_note" || e.type === "dental_images") && (
                       <button type="button" className="btn btn-primary btn-small" onClick={() => void download("pdf", e)}>

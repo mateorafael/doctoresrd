@@ -12,6 +12,7 @@ import { useI18n } from "../i18n/context";
 import { formatDateTime } from "../utils/formatTime";
 import type { FacilityAlert } from "../utils/emr";
 import { StatusMessage } from "./StatusMessage";
+import { Icon } from "./Icon";
 
 type ListProps = {
   alerts: FacilityAlert[];
@@ -33,7 +34,7 @@ export function FacilityAlertList({ alerts, busyId = null, onMarkRead }: ListPro
           data-testid="facility-alert"
         >
           <p>
-            <strong>⚠ {t("facilityAlertVoided").replace("{doctor}", a.doctorName)}</strong>
+            <strong><Icon name="alert" /> {t("facilityAlertVoided").replace("{doctor}", a.doctorName)}</strong>
           </p>
           <p>{t("facilityAlertPatient").replace("{name}", a.patientName).replace("{cedula}", a.patientCedulaMasked)}</p>
           <p>

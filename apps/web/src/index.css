@@ -1,35 +1,39 @@
 :root {
-  /* Neo-brutalist + retro tokens (redesign). Names kept so every existing rule inherits them. */
-  --paper: #eee5d0;
-  --paper-2: #e2d6bb;
-  --ink: #181512;
-  --teal: #7fb0aa;
-  --magenta: #c98f8b;
-  --yellow: #dcc078;
-  --coral: #c98062;
-  --bg: var(--paper);
+  /* Clean healthcare-SaaS tokens. Legacy names (paper/ink/teal/...) are kept as aliases so every rule inherits them. */
+  --bg: #f8fafc;
   --surface: #ffffff;
-  --text: #181512;
-  --muted: #4a4339; /* >= 7:1 on paper */
-  --border: #181512;
-  --primary: #7fb0aa;
-  --primary-hover: #68998f;
-  --primary-soft: #dbe6e0;
-  /* Link / accent TEXT: dark teal, >= 4.5:1 on white, paper and --primary-soft. */
-  --primary-text: #2c5853;
-  --accent: #c98062;
-  --danger: #9c2f26;
-  --success: #3d6b45;
-  --radius: 10px;
-  --stroke: 1.2px;
+  --text: #0f172a;
+  --muted: #475569; /* 7.6:1 on white */
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-soft: #eff6ff;
+  /* Link / accent TEXT: >= 4.5:1 on white and on --primary-soft. */
+  --primary-text: #1d4ed8;
+  --accent: #0d9488;
+  --danger: #b91c1c;
+  --success: #15803d;
+  --warning: #b45309;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --stroke: 1px;
   --stroke-sm: 1px;
-  --shadow: 2px 2px 0 var(--ink);
-  --shadow-sm: 1.5px 1.5px 0 var(--ink);
-  --shadow-lg: 3px 3px 0 var(--ink);
-  --font: "Space Grotesk Variable", "Space Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
-  --font-display: "Fraunces Variable", "Fraunces", Georgia, "Times New Roman", serif;
-  --font-mono: "Space Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --focus: #b5573b;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-lg: 0 12px 32px -12px rgba(15, 23, 42, 0.18), 0 2px 6px rgba(15, 23, 42, 0.05);
+  --font: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-display: var(--font);
+  --font-mono: var(--font);
+  --focus: #2563eb;
+  /* legacy aliases */
+  --paper: var(--bg);
+  --paper-2: #f1f5f9;
+  --ink: var(--text);
+  --teal: var(--primary);
+  --magenta: #e2e8f0;
+  --yellow: #eff6ff;
+  --coral: #dbeafe;
 }
 
 * {
@@ -63,25 +67,6 @@ img {
   flex-direction: column;
   position: relative;
   isolation: isolate;
-}
-
-.site-bg-video {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  opacity: 0.25;
-  pointer-events: none;
-  z-index: 0;
-}
-
-.site-bg-scrim {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  background: transparent;
 }
 
 .site-header,
@@ -130,14 +115,14 @@ img {
   color: var(--text);
 }
 .wordmark__rd {
-  color: var(--primary-text); /* #EA580C */
+  color: var(--primary-text); /* #2563eb */
 }
-/* Dark backgrounds: keep orange, but the lighter #FB923C for contrast. */
+/* Dark backgrounds: keep orange, but the lighter #60a5fa for contrast. */
 .wordmark--on-dark .wordmark__doctores {
   color: #fff;
 }
 .wordmark--on-dark .wordmark__rd {
-  color: var(--accent); /* #FB923C */
+  color: var(--accent); /* #60a5fa */
 }
 .logo-mark {
   display: inline-grid;
@@ -286,7 +271,7 @@ textarea {
 input:focus,
 select:focus,
 textarea:focus {
-  outline: 2px solid #FDBA74;
+  outline: 2px solid #93c5fd;
   border-color: var(--primary);
 }
 
@@ -307,13 +292,13 @@ textarea:focus {
   opacity: 0.6;
   cursor: not-allowed;
 }
-/* #C2410C keeps white button text at 5.2:1 (WCAG AA); brand #EA580C on white text is 3.6:1. */
+/* #1d4ed8 keeps white button text at 5.2:1 (WCAG AA); brand #2563eb on white text is 3.6:1. */
 .btn-primary {
   background: var(--primary-hover);
   color: #fff;
 }
 .btn-primary:hover:not(:disabled) {
-  background: #9a3412;
+  background: #1e40af;
   text-decoration: none;
 }
 .btn-secondary {
@@ -371,7 +356,7 @@ textarea:focus {
   font-size: 1.25rem;
   flex-shrink: 0;
   overflow: hidden;
-  border: 2px solid #FFEDD5;
+  border: 2px solid #dbeafe;
 }
 .avatar img {
   width: 100%;
@@ -565,7 +550,7 @@ textarea:focus {
 .slot-btn.selected {
   border-color: var(--primary);
   background: var(--primary-soft);
-  outline: 2px solid #FDBA74;
+  outline: 2px solid #93c5fd;
 }
 
 .success-card {
@@ -640,7 +625,7 @@ textarea:focus {
   border-radius: var(--radius) var(--radius) 0 0;
   background:
     radial-gradient(circle at 18% 30%, rgba(255, 255, 255, 0.28), transparent 42%),
-    linear-gradient(125deg, #C2410C 0%, #EA580C 42%, #FB923C 100%);
+    linear-gradient(125deg, #1d4ed8 0%, #2563eb 42%, #60a5fa 100%);
   background-size: cover;
   background-position: center;
 }
@@ -678,7 +663,7 @@ textarea:focus {
   font-size: 3rem;
   font-weight: 700;
   border: 4px solid #fff;
-  box-shadow: 0 0 0 1px #FFEDD5, var(--shadow-lg);
+  box-shadow: 0 0 0 1px #dbeafe, var(--shadow-lg);
   position: relative;
 }
 /* Item 9: the wrapper holds the seal's position; the seal itself is a button with a tooltip.
@@ -834,7 +819,7 @@ textarea:focus {
   height: 100%;
   display: grid;
   place-items: center;
-  background: linear-gradient(145deg, #EA580C, #9A3412);
+  background: linear-gradient(145deg, #2563eb, #1e40af);
   color: #fff;
   font-size: 2.6rem;
   font-weight: 700;
@@ -974,7 +959,7 @@ textarea:focus {
   color: var(--primary-hover);
   font-weight: 600;
   font-size: 0.9rem;
-  border: 1px solid #FFEDD5;
+  border: 1px solid #dbeafe;
   text-transform: uppercase;
 }
 
@@ -1102,10 +1087,10 @@ textarea:focus {
   font-weight: 600;
   font-size: 0.9rem;
   text-decoration: none;
-  border: 1px solid #FFEDD5;
+  border: 1px solid #dbeafe;
 }
 .slot-chip:hover {
-  background: #FFEDD5;
+  background: #dbeafe;
   text-decoration: none;
 }
 .booking-cta {
@@ -1118,9 +1103,9 @@ textarea:focus {
   color: var(--primary-text);
 }
 .badge-boost {
-  background: #FFF7ED;
-  color: #9A3412;
-  border: 1px solid #FFEDD5;
+  background: #eff6ff;
+  color: #1e40af;
+  border: 1px solid #dbeafe;
 }
 
 @media (max-width: 860px) {
@@ -1396,7 +1381,7 @@ textarea:focus {
   vertical-align: middle;
 }
 .schedule-grid thead th {
-  background: #fff7ed;
+  background: #eff6ff;
   font-size: 0.85rem;
   padding: 0.4rem 0.25rem;
 }
@@ -1419,12 +1404,12 @@ textarea:focus {
 .schedule-cell:disabled { cursor: not-allowed; opacity: 0.95; }
 .schedule-cell--off { background: #f3f4f6; }
 .schedule-cell--off:hover:not(:disabled) { background: #e5e7eb; }
-.schedule-cell--open { background: #fdba74; }
-.schedule-cell--open:hover:not(:disabled) { background: #fb923c; }
+.schedule-cell--open { background: #93c5fd; }
+.schedule-cell--open:hover:not(:disabled) { background: #60a5fa; }
 .schedule-cell--booked { background: #94a3b8; }
 .schedule-cell--selected {
-  background: #ea580c;
-  box-shadow: inset 0 0 0 2px #9a3412;
+  background: #2563eb;
+  box-shadow: inset 0 0 0 2px #1e40af;
 }
 .schedule-week--book .schedule-cell--off {
   cursor: not-allowed;
@@ -1520,8 +1505,8 @@ textarea:focus {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
-  background: #fff7ed;
-  border: 1px solid #fed7aa;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
   border-radius: 8px;
   padding: 0.85rem;
 }
@@ -1561,7 +1546,7 @@ textarea:focus {
 .block-panel {
   margin-top: 1.25rem;
   padding-top: 1rem;
-  border-top: 1px solid #fed7aa;
+  border-top: 1px solid #bfdbfe;
 }
 .block-panel h3 {
   margin: 0 0 0.35rem;
@@ -1787,7 +1772,7 @@ textarea:focus {
   padding: 0.2rem 0.2rem 0.2rem 0.7rem;
   border-radius: 999px;
   background: var(--primary-soft);
-  border: 1px solid #fed7aa;
+  border: 1px solid #bfdbfe;
   color: var(--primary-hover);
   font-weight: 600;
   font-size: 0.88rem;
@@ -1814,7 +1799,7 @@ textarea:focus {
 }
 .lang-chip__remove:hover,
 .lang-chip__remove:focus-visible {
-  background: #fed7aa;
+  background: #bfdbfe;
 }
 
 /* Public profile: language names, not codes */
@@ -2162,7 +2147,7 @@ textarea:focus {
   overflow: hidden;
 }
 .url-input:focus-within {
-  outline: 2px solid #FDBA74;
+  outline: 2px solid #93c5fd;
   border-color: var(--primary);
 }
 .url-input__prefix {
@@ -2226,7 +2211,7 @@ textarea:focus {
   text-decoration: underline;
 }
 .link-button:focus-visible {
-  outline: 2px solid #fdba74;
+  outline: 2px solid #93c5fd;
   border-radius: 4px;
 }
 .report-problem-link {
@@ -2580,7 +2565,7 @@ label,
   color: var(--primary-hover);
 }
 .schedule-day-pill:focus-visible {
-  outline: 2px solid #fdba74;
+  outline: 2px solid #93c5fd;
   outline-offset: 1px;
 }
 
@@ -3092,7 +3077,7 @@ label,
     background: #f3f4f6;
   }
   .schedule-cell--open:hover:not(:disabled) {
-    background: #fdba74;
+    background: #93c5fd;
   }
 }
 

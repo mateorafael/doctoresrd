@@ -128,7 +128,7 @@ describe("Reportar problema form", () => {
     assert.match(html, /<footer[\s\S]*Reportar problema[\s\S]*<\/footer>/);
     assert.match(html, /aria-haspopup="dialog"/);
     // Footer credit (the SSR output may or may not escape the ampersand).
-    assert.match(html, /<footer[\s\S]*Hecho con ❤️ por Mateo &(?:amp;)? Co\., S\.R\.L\.[\s\S]*<\/footer>/);
+    assert.match(html, /<footer[\s\S]*Hecho por Mateo &(?:amp;)? Co\., S\.R\.L\.[\s\S]*<\/footer>/);
     assert.doesNotMatch(html, /made with/);
   });
 });

@@ -220,7 +220,7 @@ export function DoctorProfilePage() {
     const items: { key: string; title: string; desc: string; icon: string }[] = [];
     const recomendado = featuredTags.find((t) => t.id === "recomendado");
     if (recomendado) {
-      items.push({ key: "rated", title: t("highlyRated"), desc: t("highlyRatedDesc"), icon: "♥" });
+      items.push({ key: "rated", title: t("highlyRated"), desc: t("highlyRatedDesc"), icon: "★" });
     }
     const punctual = featuredTags.find((t) => t.id === "puntualidad");
     if (punctual) {

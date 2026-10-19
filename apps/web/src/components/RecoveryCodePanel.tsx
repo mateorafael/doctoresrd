@@ -5,6 +5,7 @@ import { useI18n } from "../i18n/context";
 import { formatDate } from "../utils/formatTime";
 import type { RecoveryCodeResult } from "../utils/emr";
 import { StatusMessage } from "./StatusMessage";
+import { Icon } from "./Icon";
 
 /**
  * Doctor view of a patient: "Generar código de recuperación". The code is shown
@@ -57,7 +58,7 @@ export function RecoveryCodePanel({ token, patientId, claimed }: { token: string
       )}
       {!result && (
         <button type="button" className="btn btn-secondary btn-small" disabled={busy} onClick={() => void generate()}>
-          🔑 {busy ? t("loading") : t("recoveryCodeButton")}
+          <Icon name="key" /> {busy ? t("loading") : t("recoveryCodeButton")}
         </button>
       )}
       {error && <StatusMessage kind="error">{error}</StatusMessage>}
@@ -78,7 +79,7 @@ export function RecoveryCodePanel({ token, patientId, claimed }: { token: string
           <p className="muted small">{t("recoveryCodeOnce")}</p>
           <div className="form-actions">
             <button type="button" className="btn btn-primary btn-small" onClick={print}>
-              🖨 {t("recoveryCodePrint")}
+              <Icon name="printer" /> {t("recoveryCodePrint")}
             </button>
             <button type="button" className="btn btn-secondary btn-small" onClick={() => setResult(null)}>
               {t("recoveryCodeHide")}

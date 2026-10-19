@@ -7,7 +7,6 @@ import { adminQueueTitleKey, adminVerificationQueue, canAdminApprove, isMissingE
 import { reportTypeOptions } from "./reportProblem";
 import { VERIFICATION_REJECTION_REASON_KEYS, verificationSubmitLabelKey } from "./billingState";
 import { bookingPrefill } from "./bookingPrefill";
-import { shouldLoadHeroVideo, HERO_VIDEO_MIN_WIDTH_QUERY } from "./heroVideo";
 
 describe("I-08 one word for appointments", () => {
   it("doctor area heading says «Mis citas» like the patient area", () => {
@@ -40,20 +39,11 @@ describe("I-11 booking prefill for a logged-in patient", () => {
   });
 });
 
-describe("I-13 hero video only on wide screens without Save-Data", () => {
-  const env = (wide: boolean, saveData?: boolean) => ({
-    matchMedia: (q: string) => ({ matches: q === HERO_VIDEO_MIN_WIDTH_QUERY && wide }),
-    navigator: { connection: saveData === undefined ? undefined : { saveData } },
-  });
-  it("desktop loads it", () => assert.equal(shouldLoadHeroVideo(env(true)), true));
-  it("phone width does not", () => assert.equal(shouldLoadHeroVideo(env(false)), false));
-  it("Save-Data does not", () => assert.equal(shouldLoadHeroVideo(env(true, true)), false));
-  it("no window (SSR/prerender) does not", () => assert.equal(shouldLoadHeroVideo(undefined), false));
-  it("Layout uses a poster and no static <source> (prerendered HTML must not start the download)", () => {
+describe("I-13 no background video (clean design)", () => {
+  it("Layout renders no <video> and the app has no sound toggle", () => {
     const src = readFileSync(new URL("../components/Layout.tsx", import.meta.url), "utf8");
-    assert.match(src, /poster=\{HERO_POSTER\}/);
-    assert.ok(!src.includes('<source src="/bg-hero.mp4"'));
-    assert.ok(readFileSync(new URL("../../public/bg-hero-poster.jpg", import.meta.url)).length > 1000);
+    assert.ok(!src.includes("<video"));
+    assert.ok(!src.includes("SoundToggle"));
   });
 });
 

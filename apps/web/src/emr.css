@@ -381,7 +381,7 @@ a.role-card:focus-visible,
   min-width: 0;
 }
 .record-med {
-  border-left: 4px solid #fb923c;
+  border-left: 4px solid #60a5fa;
   padding-left: 0.75rem;
   display: flex;
   flex-direction: column;
