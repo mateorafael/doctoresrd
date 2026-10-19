@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { SPECIALTY_CATALOG } from "../../../../packages/shared/src/specialtiesCatalog";
 import { render } from "../entry-server";
-import { CITIES_SEO, cityRadiusMiles, pointInCity } from "./cities";
+import { CITIES_SEO, cityRadiusKm, pointInCity } from "./cities";
 import {
   doctorMeta,
   homeMeta,
@@ -111,7 +111,7 @@ describe("cities", () => {
     assert.ok(!pointInCity(sd, { lat: 19.4517, lng: -70.697 }));
     assert.ok(pointInCity(pc, { lat: 18.58, lng: -68.4 })); // Bávaro
     assert.ok(!pointInCity(sd, {}));
-    assert.ok(cityRadiusMiles(sd) > 15 && cityRadiusMiles(sd) < 16);
+    assert.equal(cityRadiusKm(sd), sd.radiusKm); // km straight through, no mile conversion
   });
 });
 

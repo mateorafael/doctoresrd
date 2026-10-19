@@ -6,9 +6,10 @@ import {
   featuredReviewTags,
   doctorSpeaksLanguage,
   sanitizeLanguageList,
-  DEFAULT_SEARCH_RADIUS_MILES,
+  DEFAULT_SEARCH_RADIUS_KM,
   doctorLocationLabel,
   isUnlimitedSearchRadius,
+  radiusKmFromQuery,
   isGender,
   parseGenderInput,
   parseEducationInput,
@@ -31,7 +32,7 @@ import {
   approvedReviews,
   bookings,
   doctors,
-  distanceMiles,
+  distanceKm,
   getDoctor,
   getLocationsForDoctor,
   isPubliclyListed,
@@ -158,7 +159,7 @@ doctorsRouter.get("/", (req, res) => {
     ? String(req.query.q ?? req.query.name).toLowerCase().trim()
     : undefined;
   // There is no city filter: legacy `?city=` is ignored. Where a doctor practices
-  // is expressed by consultorio coordinates (lat/lng + radiusMiles below).
+  // is expressed by consultorio coordinates (lat/lng + radiusKm below).
   const specialty = req.query.specialty
     ? String(req.query.specialty).toLowerCase()
     : undefined;
@@ -187,13 +188,14 @@ doctorsRouter.get("/", (req, res) => {
     lng !== undefined &&
     !Number.isNaN(lat) &&
     !Number.isNaN(lng);
-  // When the client sends a search origin, default to 5 miles (not unlimited).
-  const radiusMiles =
-    req.query.radiusMiles !== undefined
-      ? Number(req.query.radiusMiles)
-      : hasOriginCoords
-        ? DEFAULT_SEARCH_RADIUS_MILES
-        : undefined;
+  // Radius is in km everywhere (radiusKm; a legacy radiusMiles is converted once).
+  // When the client sends a search origin, default to 10 km (not unlimited).
+  const radiusGiven = req.query.radiusKm !== undefined || req.query.radiusMiles !== undefined;
+  const radiusKm = radiusGiven
+    ? (radiusKmFromQuery({ radiusKm: req.query.radiusKm, radiusMiles: req.query.radiusMiles }) ?? Number.NaN)
+    : hasOriginCoords
+      ? DEFAULT_SEARCH_RADIUS_KM
+      : undefined;
 
   refreshScheduleFullness();
 
@@ -224,17 +226,17 @@ doctorsRouter.get("/", (req, res) => {
   if (language) {
     list = list.filter((d) => doctorSpeaksLanguage(d.languages, language));
   }
-  // radiusMiles <= 0 ("Sin límite") keeps lat/lng for sorting but does not exclude by distance.
+  // radiusKm <= 0 ("Sin límite") keeps lat/lng for sorting but does not exclude by distance.
   if (
     hasOriginCoords &&
-    radiusMiles !== undefined &&
-    !Number.isNaN(radiusMiles) &&
-    !isUnlimitedSearchRadius(radiusMiles)
+    radiusKm !== undefined &&
+    !Number.isNaN(radiusKm) &&
+    !isUnlimitedSearchRadius(radiusKm)
   ) {
     list = list.filter((d) =>
       d.locations.some((loc) => {
         if (loc.lat == null || loc.lng == null) return false;
-        return distanceMiles(lat!, lng!, loc.lat, loc.lng) <= radiusMiles;
+        return distanceKm(lat!, lng!, loc.lat, loc.lng) <= radiusKm;
       })
     );
   }
@@ -253,7 +255,7 @@ doctorsRouter.get("/", (req, res) => {
     if (hasOrigin) {
       for (const loc of d.locations) {
         if (loc.lat == null || loc.lng == null) continue;
-        const m = distanceMiles(lat!, lng!, loc.lat, loc.lng);
+        const m = distanceKm(lat!, lng!, loc.lat, loc.lng);
         if (dist === undefined || m < dist) {
           dist = m;
           nearestLocationId = loc.id;
@@ -263,7 +265,7 @@ doctorsRouter.get("/", (req, res) => {
     return {
       ...d,
       isBoosted: isBoostActive(d.isBoosted, d.boostExpiresAt, now),
-      distanceMiles: dist,
+      distanceKm: dist,
       nearestLocationId,
       exequaturVerified: d.verificationStatus === "verified",
     };

@@ -11,7 +11,7 @@ export type SearchOrigin = {
   lng?: number;
   /** Soft status note (never a hard error). */
   locationNoteKey: LocationNoteKey;
-  /** Send radiusMiles only when coords exist; unlimited (0) still applies then. */
+  /** Send radiusKm only when coords exist; unlimited (0) still applies then. */
   applyRadius: boolean;
 };
 
@@ -56,10 +56,10 @@ export function shouldBlockSearchForMissingGeo(_args: {
 /**
  * Radius query value for the API. Preserves 0 (Sin límite); must not treat 0 as falsy.
  */
-export function radiusMilesForApi(
-  radiusMiles: number,
+export function radiusKmForApi(
+  radiusKm: number,
   applyRadius: boolean
 ): number | undefined {
   if (!applyRadius) return undefined;
-  return radiusMiles;
+  return radiusKm;
 }

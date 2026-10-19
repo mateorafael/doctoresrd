@@ -169,7 +169,7 @@ export async function request<T>(
 function qs(params: Record<string, string | number | undefined | null>): string {
   const sp = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) {
-    // Keep numeric 0 (radiusMiles=0 / Sin límite); only skip empty/absent values.
+    // Keep numeric 0 (radiusKm=0 / Sin límite); only skip empty/absent values.
     if (v === undefined || v === null || v === "") continue;
     sp.set(k, String(v));
   }
@@ -192,7 +192,7 @@ export const api = {
         language: params.language,
         lat: params.lat,
         lng: params.lng,
-        radiusMiles: params.radiusMiles,
+        radiusKm: params.radiusKm,
       })}`
     ),
 

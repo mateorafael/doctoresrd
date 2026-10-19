@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  radiusMilesForApi,
+  radiusKmForApi,
   searchOriginFromGeo,
   shouldBlockSearchForMissingGeo,
 } from "./searchPolicy";
-import { SEARCH_RADIUS_UNLIMITED_MILES } from "./searchRadius";
+import { SEARCH_RADIUS_UNLIMITED_KM } from "./searchRadius";
 
 describe("searchOriginFromGeo", () => {
   it("uses coords and applies radius when geo is ok", () => {
@@ -53,22 +53,22 @@ describe("shouldBlockSearchForMissingGeo", () => {
   });
 });
 
-describe("radiusMilesForApi", () => {
+describe("radiusKmForApi", () => {
   it("preserves unlimited sentinel 0 (Sin límite) when radius applies", () => {
     assert.equal(
-      radiusMilesForApi(SEARCH_RADIUS_UNLIMITED_MILES, true),
+      radiusKmForApi(SEARCH_RADIUS_UNLIMITED_KM, true),
       0
     );
-    assert.equal(radiusMilesForApi(0, true), 0);
+    assert.equal(radiusKmForApi(0, true), 0);
   });
 
   it("omits radius when geo coords are absent", () => {
-    assert.equal(radiusMilesForApi(5, false), undefined);
-    assert.equal(radiusMilesForApi(0, false), undefined);
+    assert.equal(radiusKmForApi(5, false), undefined);
+    assert.equal(radiusKmForApi(0, false), undefined);
   });
 
   it("passes finite presets when radius applies", () => {
-    assert.equal(radiusMilesForApi(5, true), 5);
-    assert.equal(radiusMilesForApi(100, true), 100);
+    assert.equal(radiusKmForApi(5, true), 5);
+    assert.equal(radiusKmForApi(100, true), 100);
   });
 });

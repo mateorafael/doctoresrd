@@ -18,8 +18,8 @@ export type RankableDoctor = {
   scheduleFullness: number;
   /** @deprecated Unused in ranking; kept optional for callers that still pass it. */
   ratingsAvg?: number;
-  /** Optional distance in miles from search origin; Infinity if unknown. */
-  distanceMiles?: number;
+  /** Optional distance in km from search origin; Infinity if unknown. */
+  distanceKm?: number;
   /**
    * True when verificationStatus === "verified".
    * Pending / none / rejected are treated as not verified.
@@ -28,7 +28,7 @@ export type RankableDoctor = {
 };
 
 export type SortDoctorsOptions = {
-  /** Prefer closer doctors among non-boosted when true and distanceMiles set. */
+  /** Prefer closer doctors among non-boosted when true and distanceKm set. */
   useDistance?: boolean;
 };
 
@@ -66,8 +66,8 @@ export function sortDoctorsByBoostFairness<T extends RankableDoctor>(
     if (fullness !== 0) return fullness;
 
     if (useDistance) {
-      const da = a.distanceMiles ?? Number.POSITIVE_INFINITY;
-      const db = b.distanceMiles ?? Number.POSITIVE_INFINITY;
+      const da = a.distanceKm ?? Number.POSITIVE_INFINITY;
+      const db = b.distanceKm ?? Number.POSITIVE_INFINITY;
       if (da !== db) return da - db;
     }
 

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
-  DEFAULT_SEARCH_RADIUS_MILES,
-  SEARCH_RADIUS_OPTIONS_MILES,
-  SEARCH_RADIUS_UNLIMITED_MILES,
+  DEFAULT_SEARCH_RADIUS_KM,
+  SEARCH_RADIUS_OPTIONS_KM,
+  SEARCH_RADIUS_UNLIMITED_KM,
 } from "../utils/searchRadius";
 import { api, ApiError } from "../api/client";
 import { HeroTypewriter } from "../components/HeroTypewriter";
@@ -13,7 +13,7 @@ import { useI18n } from "../i18n/context";
 import type { Gender, PublicDoctorSummary, Specialty } from "../types";
 import { resolveUserLocation } from "../utils/geolocation";
 import {
-  radiusMilesForApi,
+  radiusKmForApi,
   searchOriginFromGeo,
 } from "../utils/searchPolicy";
 import { doctorSpecialtyLine } from "../utils/specialtyLabels";
@@ -46,7 +46,7 @@ export function HomePage() {
   const [subspecialty, setSubspecialty] = useState("");
   const [gender, setGender] = useState<"" | Gender>("");
   const [language, setLanguage] = useState("");
-  const [radiusMiles, setRadiusMiles] = useState(DEFAULT_SEARCH_RADIUS_MILES);
+  const [radiusKm, setRadiusKm] = useState(DEFAULT_SEARCH_RADIUS_KM);
 
   const selectedSpec = specialties.find((s) => s.id === specialty);
   const resultsRef = useRef<HTMLElement | null>(null);
@@ -93,7 +93,7 @@ export function HomePage() {
         lat: origin.lat,
         lng: origin.lng,
         // Preserve 0 = Sin límite; omit radius entirely without coords.
-        radiusMiles: radiusMilesForApi(radiusMiles, origin.applyRadius),
+        radiusKm: radiusKmForApi(radiusKm, origin.applyRadius),
       });
       setDoctors(list);
     } catch (e) {
@@ -102,7 +102,7 @@ export function HomePage() {
     } finally {
       setLoading(false);
     }
-  }, [nameQ, specialty, subspecialty, gender, language, radiusMiles, t]);
+  }, [nameQ, specialty, subspecialty, gender, language, radiusKm, t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -136,7 +136,7 @@ export function HomePage() {
     setSubspecialty("");
     setGender("");
     setLanguage("");
-    setRadiusMiles(DEFAULT_SEARCH_RADIUS_MILES);
+    setRadiusKm(DEFAULT_SEARCH_RADIUS_KM);
     setUserLat(null);
     setUserLng(null);
     setLocationNote(null);
@@ -152,7 +152,7 @@ export function HomePage() {
 
   function radiusLabel(n: number) {
     if (n <= 0) return t("radiusUnlimited");
-    return lang === "es" ? `${n} millas` : `${n} miles`;
+    return `${n} km`;
   }
 
   // Before any search the page is just the search card, centered in the hero area.
@@ -177,18 +177,18 @@ export function HomePage() {
             />
           </label>
           <label>
-            {t("radiusMiles")}
+            {t("radiusKm")}
             <select
-              value={radiusMiles}
-              onChange={(e) => setRadiusMiles(Number(e.target.value))}
+              value={radiusKm}
+              onChange={(e) => setRadiusKm(Number(e.target.value))}
               aria-label={t("radiusNearYou")}
             >
-              {SEARCH_RADIUS_OPTIONS_MILES.map((n) => (
+              {SEARCH_RADIUS_OPTIONS_KM.map((n) => (
                 <option key={n} value={n}>
                   {radiusLabel(n)}
                 </option>
               ))}
-              <option value={SEARCH_RADIUS_UNLIMITED_MILES}>
+              <option value={SEARCH_RADIUS_UNLIMITED_KM}>
                 {t("radiusUnlimited")}
               </option>
             </select>
@@ -265,7 +265,7 @@ export function HomePage() {
             <p className="muted small" role="status">
               {locationNote}
               {userLat != null && userLng != null
-                ? ` · ${radiusLabel(radiusMiles)}`
+                ? ` · ${radiusLabel(radiusKm)}`
                 : null}
             </p>
           )}
