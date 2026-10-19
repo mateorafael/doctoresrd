@@ -5,8 +5,8 @@ import { Link } from "react-router-dom";
 export const BRAND_NAME = "DoctoresRD";
 
 /**
- * "DoctoresRD" wordmark: "Doctores" in the text color, "RD" in brand orange (#EA580C; the
- * `wordmark--on-dark` variant uses the lighter #FB923C for contrast on dark backgrounds).
+ * "DoctoresRD" wordmark: "Doctores" in the text color, "RD" in brand blue (#2563eb; the
+ * `wordmark--on-dark` variant uses the lighter #93c5fd for contrast on dark backgrounds).
  * The two coloured halves are aria-hidden and a single visually hidden "DoctoresRD" carries the
  * accessible text, so assistive tech never reads the split.
  */
@@ -31,7 +31,7 @@ type LogoProps = {
   className?: string;
 };
 
-/** Orange "+" square + wordmark. The single logo used by every header. */
+/** Blue "+" square + wordmark. The single logo used by every header. */
 export function Logo({ to, suffix, onDark, className }: LogoProps) {
   const cls = `logo${className ? ` ${className}` : ""}`;
   const content = (

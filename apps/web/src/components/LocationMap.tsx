@@ -26,14 +26,14 @@ export type LocationMapProps = {
 };
 
 /**
- * Custom orange SVG marker: sidesteps Leaflet's default icon, whose image
+ * Custom blue SVG marker: sidesteps Leaflet's default icon, whose image
  * URLs break under Vite's bundling (the classic "missing marker" bug).
  */
 const orangePin = L.divIcon({
   className: "drd-map-pin",
   html:
     '<svg xmlns="http://www.w3.org/2000/svg" width="34" height="46" viewBox="0 0 34 46" aria-hidden="true">' +
-    '<path d="M17 1C8.2 1 1 8 1 16.8 1 28.5 17 45 17 45s16-16.5 16-28.2C33 8 25.8 1 17 1z" fill="#EA580C" stroke="#9A3412" stroke-width="2"/>' +
+    '<path d="M17 1C8.2 1 1 8 1 16.8 1 28.5 17 45 17 45s16-16.5 16-28.2C33 8 25.8 1 17 1z" fill="#2563eb" stroke="#1e40af" stroke-width="2"/>' +
     '<circle cx="17" cy="16.5" r="6" fill="#fff"/></svg>',
   iconSize: [34, 46],
   iconAnchor: [17, 45],

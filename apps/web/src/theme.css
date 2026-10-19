@@ -395,3 +395,5 @@ progress, meter { appearance: none; height: 0.75rem; border: 1px solid var(--bor
 .record-item, .record-legend__item, .patient-tag, .emr-chip { filter: none; }
 .patient-tag .icon, .emr-chip .icon { margin-right: 0.15rem; }
 .site-main { padding-top: 1rem; }
+.li-chip-list li, .lang-combo__group, .lang-combo__code, .event-level, .edu-row-num { text-transform: none; letter-spacing: 0; }
+.cover-preview { border: 1px solid var(--border); border-radius: 12px; background: var(--primary-soft); }
