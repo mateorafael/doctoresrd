@@ -343,7 +343,7 @@ describe("admin users: dependientes que ya cumplieron 18", () => {
     return d.toISOString().slice(0, 10);
   };
   function mkDep(name: string, birthDate: string, cedula: string | null, guardian: string | null) {
-    return createDependent({ name, birthDate, cedula, guardianPatientId: guardian, guardianDoctorId: null });
+    return createDependent({ name, birthDate, cedula, guardianPatientId: guardian, guardianDoctorId: null, legacyNoGuardian: !guardian });
   }
 
   it("lists only active 18+ dependents, oldest overdue first, cédula masked, with guardian and 18th-birthday date", async () => {

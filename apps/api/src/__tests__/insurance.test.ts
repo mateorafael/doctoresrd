@@ -266,9 +266,11 @@ describe("insurance when a doctor creates a patient", () => {
     assert.equal(r.body.code, "INVALID_INSURANCE");
     assert.equal(accessLog.all().filter((x) => x.action === "patient.create").length, 0);
   });
-  it("dependent created by a doctor keeps the insurance", async () => {
+  it("dependent created by a doctor (from the tutor's record) keeps the insurance", async () => {
     const y = new Date().getUTCFullYear() - 8;
-    const r = await call("/patients/dependents", { token: doctorToken(), json: { name: "Menor Seguro", birthDate: `${y}-05-05`, insurances: [OTHER] } });
+    const g = await call("/patients/unclaimed", { token: doctorToken(), json: { cedula: CED, name: "Rosa Pérez", birthDate: "1980-01-02", phone: "809-555-0100", confirmed: true } });
+    assert.equal(g.status, 201, JSON.stringify(g.body));
+    const r = await call(`/patients/${g.body.id}/dependents`, { token: doctorToken(), json: { name: "Menor Seguro", birthDate: `${y}-05-05`, insurances: [OTHER] } });
     assert.equal(r.status, 201, JSON.stringify(r.body));
     const rec = await call(`/patients/${r.body.id}/record`, { token: doctorToken() });
     assert.equal(rec.status, 200);

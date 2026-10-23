@@ -17,7 +17,7 @@ import {
 } from "@doctoresrd/shared";
 import { createApp } from "../app";
 import { signToken } from "../middleware/auth";
-import { getPatient, patients, registerPatient, resetAccountsForTests } from "../data/accountStore";
+import { createDependent, getPatient, guardianError, patients, registerPatient, resetAccountsForTests } from "../data/accountStore";
 import { MemoryAccessLogRepository, resetAccessLogForTests, type AccessLogInput } from "../data/accessLog";
 import { resetRecordStoreForTests } from "../data/recordStore";
 import { resetPatientTagHistoryForTests } from "../data/patientTagHistory";
@@ -273,11 +273,36 @@ describe("doctor", () => {
     assert.equal((await call(`/patients/${dep.id}/record`, { token: doc2 })).status, 200);
   });
 
-  it("a doctor can be the guardian (no patient guardian); only that doctor migrates; the claim code can't be issued while a dependent", async () => {
+  it("no standalone dependents: POST /patients/dependents is gone, a tutor is required", async () => {
     const doc = doctorToken();
     const r = await call("/patients/dependents", { token: doc, json: { name: "Menor Sin Tutor", birthDate: drBirth(12) } });
-    assert.equal(r.status, 201, JSON.stringify(r.body));
-    const dep = getPatient(r.body.id)!;
+    assert.equal(r.status, 410);
+    assert.equal(r.body.code, "TUTOR_REQUIRED");
+    assert.equal(patients.filter((p) => p.isDependent).length, 0);
+    assert.throws(() => createDependent({ name: "X Y Z", birthDate: drBirth(5), cedula: null, guardianPatientId: null, guardianDoctorId: "doc-1" }), /TUTOR_REQUIRED/);
+    assert.equal(guardianError("nope"), "GUARDIAN_NOT_FOUND");
+  });
+
+  it("the tutor must be an adult and not a dependent", async () => {
+    const g = await guardian();
+    const doc = doctorToken();
+    assert.equal((await call("/patients/lookup", { token: doc, json: { cedula: getPatient(g.id)!.cedula } })).status, 200);
+    const dep = await call(`/patients/${g.id}/dependents`, { token: doc, json: { name: "Hijo Uno", birthDate: drBirth(6) } });
+    assert.equal(dep.status, 201, JSON.stringify(dep.body));
+    const nested = await call(`/patients/${dep.body.id}/dependents`, { token: doc, json: { name: "Nieto", birthDate: drBirth(1) } });
+    assert.equal(nested.status, 409);
+    getPatient(g.id)!.birthDate = drBirth(16);
+    const minor = await call(`/patients/${g.id}/dependents`, { token: doc, json: { name: "Hijo Dos", birthDate: drBirth(2) } });
+    assert.equal(minor.status, 409);
+    assert.equal(minor.body.code, "GUARDIAN_NOT_ADULT");
+    const self = await call("/patients/me/dependents", { token: g.token, json: { name: "Hijo Tres", birthDate: drBirth(2) } });
+    assert.equal(self.body.code, "GUARDIAN_NOT_ADULT");
+  });
+
+  it("legacy doctor-guardian dependent: only that doctor migrates; the claim code can't be issued while a dependent", async () => {
+    const doc = doctorToken();
+    const dep = createDependent({ name: "Menor Sin Tutor", birthDate: drBirth(12), cedula: null, guardianPatientId: null, guardianDoctorId: "doc-1", legacyNoGuardian: true });
+    await log.append({ actorType: "doctor", actorId: "doc-1", patientId: dep.id, action: "patient.lookup", entity: `patient:${dep.id}` });
     assert.equal(dep.guardianPatientId ?? null, null);
     assert.equal(dep.guardianDoctorId, "doc-1");
     const rec = await call(`/patients/${dep.id}/record`, { token: doc });
@@ -309,7 +334,8 @@ describe("Migrar a cuenta común", () => {
     assert.equal(list.body[0].canMigrate, false);
 
     const doc = doctorToken();
-    const d2 = await call("/patients/dependents", { token: doc, json: { name: "Menor Doctor", birthDate: drBirth(17, 1) } });
+    const d2 = { body: createDependent({ name: "Menor Doctor", birthDate: drBirth(17, 1), cedula: null, guardianPatientId: null, guardianDoctorId: "doc-1", legacyNoGuardian: true }) };
+    await log.append({ actorType: "doctor", actorId: "doc-1", patientId: d2.body.id, action: "patient.lookup", entity: `patient:${d2.body.id}` });
     const e2 = await call(`/patients/dependents/${d2.body.id}/migrate`, { token: doc, json: { cedula: nextCedula(), email: "m2@example.com" } });
     assert.equal(e2.status, 409);
     assert.equal(e2.body.code, "DEPENDENT_UNDER_18");
@@ -381,8 +407,8 @@ describe("Migrar a cuenta común", () => {
 
   it("the creating doctor migrates a doctor-guardian dependent (18+); other doctors can't", async () => {
     const doc = doctorToken();
-    const r = await call("/patients/dependents", { token: doc, json: { name: "Joven Doctor", birthDate: drBirth(17, 1) } });
-    const dep = getPatient(r.body.id)!;
+    const dep = createDependent({ name: "Joven Doctor", birthDate: drBirth(17, 1), cedula: null, guardianPatientId: null, guardianDoctorId: "doc-1", legacyNoGuardian: true });
+    await log.append({ actorType: "doctor", actorId: "doc-1", patientId: dep.id, action: "patient.lookup", entity: `patient:${dep.id}` });
     dep.birthDate = drBirth(18);
     const ced = nextCedula();
     const view = await call(`/patients/${dep.id}/record`, { token: doc });

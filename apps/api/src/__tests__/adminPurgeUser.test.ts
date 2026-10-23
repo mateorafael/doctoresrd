@@ -193,7 +193,7 @@ describe("admin purge: doctor", () => {
     records.insert(entry({ id: "rec-by-other", patientId: p.id, authorId: "doc-1" }));
     const bk = addBooking(d.id, p.id, "confirmed");
     reviews.push({ id: "rev-doc-purge", doctorId: d.id, comment: "ok", patientDisplayName: "P", createdAt: new Date().toISOString(), status: "approved" });
-    const dep = createDependent({ name: "Dep Del Doctor", birthDate: "2018-01-01", cedula: null, guardianPatientId: null, guardianDoctorId: d.id });
+    const dep = createDependent({ name: "Dep Del Doctor", birthDate: "2018-01-01", cedula: null, guardianPatientId: null, guardianDoctorId: d.id, legacyNoGuardian: true });
     const dtok = signToken({ sub: d.id, role: "doctor", email: "x@y.co" });
     assert.equal((await call("/doctors/me", { token: dtok })).status, 200);
     const r = await del("doctor", d.id, { confirm: "Dr. Purga Total" });

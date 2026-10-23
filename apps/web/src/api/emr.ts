@@ -372,9 +372,9 @@ export const emrApi = {
     request<PatientRecordView>(`/patients/me/dependents/${encodeURIComponent(id)}/record`, {}, token),
   migrateMyDependent: (token: string, id: string, body: MigrateDependentInput) =>
     request<MigrateDependentResult>(`/patients/me/dependents/${encodeURIComponent(id)}/migrate`, post(body), token),
-  /** Doctors: create a dependent inside an opened patient profile (guardian), or with no guardian patient. */
-  createDependentFor: (token: string, guardianPatientId: string | null, body: CreateDependentInput) =>
-    request<DependentSummary>(guardianPatientId ? `/patients/${encodeURIComponent(guardianPatientId)}/dependents` : "/patients/dependents", post(body), token),
+  /** Doctors: create a dependent only inside an opened adult patient's profile (that patient is the tutor). */
+  createDependentFor: (token: string, guardianPatientId: string, body: CreateDependentInput) =>
+    request<DependentSummary>(`/patients/${encodeURIComponent(guardianPatientId)}/dependents`, post(body), token),
   doctorMigrateDependent: (token: string, id: string, body: MigrateDependentInput) =>
     request<MigrateDependentResult>(`/patients/dependents/${encodeURIComponent(id)}/migrate`, post(body), token),
 
