@@ -1,3 +1,4 @@
+import { ReferPatientButton } from "../components/Referrals";
 import { WhatsappButton } from "../components/WhatsappButton";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { FREE_MODE } from "../utils/freeMode";
@@ -384,6 +385,7 @@ export function DoctorProfilePage() {
                   instagramUrl={doctor.instagramUrl}
                 />
                 <WhatsappButton number={doctor.whatsappNumber} doctorName={doctor.name} />
+                <ReferPatientButton doctorId={doctor.id} doctorName={doctor.name} />
               </div>
             </div>
           </header>
