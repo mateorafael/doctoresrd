@@ -14,9 +14,12 @@ export type ReferralRow = {
   toDoctorId: string;
   patientId: string;
   note: string;
-  signaturePng: Buffer;
+  /** Old drawn signature; null for click-to-sign referrals. */
+  signaturePng: Buffer | null;
   signerName: string;
   signerExequatur: string;
+  signerSpecialty: string | null;
+  signedAt: string | null;
   readAt: string | null;
   createdAt: string;
 };
@@ -90,9 +93,11 @@ function fromDb(r: any): ReferralRow {
     toDoctorId: String(r.toDoctorId),
     patientId: String(r.patientId),
     note: String(r.note),
-    signaturePng: Buffer.from(r.signaturePng),
+    signaturePng: r.signaturePng ? Buffer.from(r.signaturePng) : null,
     signerName: String(r.signerName),
     signerExequatur: String(r.signerExequatur),
+    signerSpecialty: r.signerSpecialty ?? null,
+    signedAt: r.signedAt ? new Date(r.signedAt).toISOString() : null,
     readAt: r.readAt ? new Date(r.readAt).toISOString() : null,
     createdAt: new Date(r.createdAt).toISOString(),
   };
@@ -110,7 +115,7 @@ export class PrismaReferralRepository implements ReferralRepository {
         const log = toAccessLogEntry({ ...a, now });
         await tx.accessLog.create({ data: { ...log, createdAt: new Date(log.createdAt) } });
       }
-      await tx.referral.create({ data: { ...input, id, createdAt: now } });
+      await tx.referral.create({ data: { ...input, signedAt: input.signedAt ? new Date(input.signedAt) : null, id, createdAt: now } });
     });
     return { ...input, id, readAt: null, createdAt: now.toISOString() };
   }

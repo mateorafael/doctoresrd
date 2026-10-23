@@ -746,10 +746,13 @@ model Referral {
   toDoctorId      String
   patientId       String
   note            String
-  /// Drawn e-signature, PNG bytes.
-  signaturePng    Bytes
+  /// Old drawn e-signature, PNG bytes (null for click-to-sign referrals).
+  signaturePng    Bytes?
   signerName      String
   signerExequatur String
+  /// Click-to-sign: specialty snapshot + when the doctor clicked "Firmar".
+  signerSpecialty String?
+  signedAt        DateTime?
   readAt          DateTime?
   createdAt       DateTime  @default(now())
 

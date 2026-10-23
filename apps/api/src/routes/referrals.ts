@@ -116,18 +116,28 @@ referralsRouter.get("/can-refer/:doctorId", requireDoctor, (req, res) => {
   res.json({ canRefer: Boolean(to && to.id !== me && isPubliclyListed(to)) });
 });
 
-/** Last drawn signature + printed name / exequátur, to reuse. */
-referralsRouter.get("/signature", requireDoctor, (req, res, next) => {
-  (async () => {
-    const me = getDoctor(req.auth!.sub);
-    const last = await getReferralStore().lastSent(req.auth!.sub);
-    res.json({
-      signatureDataUrl: last ? `data:image/png;base64,${last.signaturePng.toString("base64")}` : null,
-      signerName: last?.signerName ?? me?.name ?? "",
-      signerExequatur: last?.signerExequatur ?? me?.exequaturNumber ?? "",
-    });
-  })().catch(next);
+/** Who signs (click-to-sign preview): the doctor's own profile. No saved image is reused. */
+export function signerSnapshot(doctorId: string): { signerName: string; signerExequatur: string; signerSpecialty: string | null } {
+  const me = getDoctor(doctorId);
+  return {
+    signerName: cleanText(me?.name ?? "", 120),
+    signerExequatur: cleanText(me?.exequaturNumber ?? "", 40),
+    signerSpecialty: me?.specialtyNameEs ?? me?.specialtyName ?? null,
+  };
+}
+
+referralsRouter.get("/signature", requireDoctor, (req, res) => {
+  res.json(signerSnapshot(req.auth!.sub));
 });
+
+/** The click time must be a real, recent instant (not future, at most 12 h old). */
+export function validSignedAt(v: unknown, now = new Date()): string | null {
+  if (typeof v !== "string" || v.length > 40) return null;
+  const t = Date.parse(v);
+  if (!Number.isFinite(t)) return null;
+  if (t > now.getTime() + 2 * 60_000 || t < now.getTime() - 12 * 3600_000) return null;
+  return new Date(t).toISOString();
+}
 
 referralsRouter.post("/", requireDoctor, (req, res, next) => {
   (async () => {
@@ -149,12 +159,12 @@ referralsRouter.post("/", requireDoctor, (req, res, next) => {
     const note = cleanText(b.note, REFERRAL_NOTE_MAX + 1);
     if (note.length < 10) return bad(res, 400, "NOTE_REQUIRED", "Escribe una nota sobre el paciente y el motivo de la referencia.");
     if (note.length > REFERRAL_NOTE_MAX) return bad(res, 400, "NOTE_TOO_LONG", `La nota no puede pasar de ${REFERRAL_NOTE_MAX} caracteres.`);
-    const signerName = cleanText(b.signerName, 120);
-    const signerExequatur = cleanText(b.signerExequatur, 40);
-    if (signerName.length < 3) return bad(res, 400, "SIGNER_NAME_REQUIRED", "Escribe tu nombre como firma.");
-    if (!signerExequatur) return bad(res, 400, "SIGNER_EXEQUATUR_REQUIRED", "Escribe tu número de exequátur.");
-    const signaturePng = decodeSignaturePng(b.signaturePng);
-    if (!signaturePng) return bad(res, 400, "SIGNATURE_REQUIRED", "Firma en el recuadro antes de enviar.");
+    // Click-to-sign: the snapshot comes from the doctor's own profile, never from the body.
+    const signedAt = b.signed === true ? validSignedAt(b.signedAt) : null;
+    if (!signedAt) return bad(res, 400, "SIGNATURE_REQUIRED", "Firma la referencia (botón «Firmar») antes de enviar. / Sign the referral before sending.");
+    const { signerName, signerExequatur, signerSpecialty } = signerSnapshot(fromId);
+    if (signerName.length < 3) return bad(res, 400, "SIGNER_NAME_REQUIRED", "Tu perfil no tiene nombre completo.");
+    if (!signerExequatur) return bad(res, 400, "SIGNER_EXEQUATUR_REQUIRED", "Agrega tu número de exequátur en tu perfil antes de firmar.");
 
     const cedula = normalizeCedula(b.cedula);
     if (!cedula) return bad(res, 400, "INVALID_CEDULA", "La cédula debe tener 11 dígitos (formato ###-#######-#).");
@@ -175,7 +185,7 @@ referralsRouter.post("/", requireDoctor, (req, res, next) => {
     let row: ReferralRow;
     try {
       row = await getReferralStore().create(
-        { fromDoctorId: fromId, toDoctorId: to.id, patientId: patient.id, note, signaturePng, signerName, signerExequatur },
+        { fromDoctorId: fromId, toDoctorId: to.id, patientId: patient.id, note, signaturePng: null, signerName, signerExequatur, signerSpecialty, signedAt },
         (id): AccessLogInput[] => [
           { ...base, actorType: "doctor", actorId: fromId, action: "referral.send", entity: `referral:${id}:to:${to.id}` },
           { ...base, actorType: "doctor", actorId: to.id, action: "referral.received", entity: `referral:${id}:from:${fromId}` },
@@ -251,9 +261,11 @@ referralsRouter.get("/:id", requireDoctor, (req, res, next) => {
     const body: ReferralDetail = {
       ...summary(row),
       note: row.note,
-      signatureDataUrl: `data:image/png;base64,${row.signaturePng.toString("base64")}`,
+      signatureDataUrl: row.signaturePng ? `data:image/png;base64,${row.signaturePng.toString("base64")}` : null,
       signerName: row.signerName,
       signerExequatur: row.signerExequatur,
+      signerSpecialty: row.signerSpecialty,
+      signedAt: row.signedAt,
       ...(isReceiver && p?.cedula ? { patientCedula: p.cedula } : {}),
     };
     res.json(body);
@@ -279,6 +291,8 @@ referralsRouter.get("/:id/pdf", requireDoctor, (req, res, next) => {
         signaturePng: row.signaturePng,
         signerName: row.signerName,
         signerExequatur: row.signerExequatur,
+        signerSpecialty: row.signerSpecialty,
+        signedAt: row.signedAt,
       },
       { compress: req.query.compress !== "0" }
     );

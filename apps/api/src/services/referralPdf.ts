@@ -7,6 +7,7 @@ import PDFDocument from "pdfkit";
 import { formatDrDateTime } from "@doctoresrd/shared";
 import { brandLogoJpeg } from "./brandLogo";
 import { pdfSafe } from "./prescriptionPdf";
+import { signatureFontTtf } from "./signatureFont";
 
 export type ReferralPdfData = {
   createdAt: string;
@@ -15,9 +16,13 @@ export type ReferralPdfData = {
   patientName: string;
   patientCedulaMasked: string;
   note: string;
-  signaturePng: Buffer;
+  /** Old drawn signature (referrals before click-to-sign). */
+  signaturePng: Buffer | null;
   signerName: string;
   signerExequatur: string;
+  signerSpecialty?: string | null;
+  /** Click-to-sign instant; when set the PDF stamps the electronic signature block. */
+  signedAt?: string | null;
 };
 
 export function renderReferralPdf(data: ReferralPdfData, opts: { compress?: boolean } = {}): Promise<Buffer> {
@@ -78,17 +83,31 @@ export function renderReferralPdf(data: ReferralPdfData, opts: { compress?: bool
   // Signature block (kept together on one page).
   if (doc.y > doc.page.height - doc.page.margins.bottom - 140) doc.addPage();
   const sy = doc.y;
-  try {
-    doc.image(data.signaturePng, L, sy, { fit: [220, 80] });
-  } catch {
-    /* unreadable image: the printed name below still identifies the signer */
+  if (data.signedAt) {
+    // Click-to-sign: the name in a script font (Great Vibes, embedded), no image.
+    try {
+      doc.registerFont("Signature", signatureFontTtf());
+      doc.font("Signature").fontSize(30).fillColor("#0f2a6b").text(data.signerName, L, sy + 30, { width: 320, lineBreak: false });
+    } catch {
+      doc.font("Helvetica-Oblique").fontSize(20).fillColor("#0f2a6b").text(t(data.signerName), L, sy + 40, { width: 320 });
+    }
+  } else if (data.signaturePng) {
+    try {
+      doc.image(data.signaturePng, L, sy, { fit: [220, 80] });
+    } catch {
+      /* unreadable image: the printed name below still identifies the signer */
+    }
   }
   doc.y = sy + 84;
   doc.moveTo(L, doc.y).lineTo(L + 240, doc.y).lineWidth(0.8).strokeColor(ink).stroke();
   doc.moveDown(0.3);
   doc.font("Helvetica-Bold").fontSize(10.5).fillColor(ink).text(t(data.signerName), L, doc.y, { width: 300 });
+  if (data.signerSpecialty) doc.font("Helvetica").fontSize(9.5).fillColor(grey).text(t(data.signerSpecialty), { width: 300 });
   doc.font("Helvetica").fontSize(9.5).fillColor(grey).text(t(`Exequátur: ${data.signerExequatur}`), { width: 300 });
-  doc.text("Firma electrónica registrada en DoctoresRD", { width: 300 });
+  if (data.signedAt) {
+    doc.text(t(`Firmado: ${formatDrDateTime(data.signedAt, "es", "long")} (hora RD)`), { width: 320 });
+    doc.font("Helvetica-Oblique").text("Firmado electrónicamente en DoctoresRD", { width: 320 });
+  } else doc.text("Firma electrónica registrada en DoctoresRD", { width: 300 });
 
   doc.end();
   return done;

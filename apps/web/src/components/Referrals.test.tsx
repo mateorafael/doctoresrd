@@ -14,6 +14,7 @@ import {
   canShowReferButton,
   recordDeepLink,
   referralDraftError,
+  SignatureStamp,
 } from "./Referrals";
 import type { ReferralDetail, ReferralSummary } from "../utils/emr";
 
@@ -36,6 +37,8 @@ const detail: ReferralDetail = {
   signatureDataUrl: "data:image/png;base64,AAAA",
   signerName: "Dra. Ana Peña",
   signerExequatur: "123-45",
+  signerSpecialty: null,
+  signedAt: null,
   patientCedula: "001-1234567-8",
 };
 
@@ -56,13 +59,27 @@ describe("who sees 'Referir paciente'", () => {
 });
 
 describe("referral form validation", () => {
-  const ok = { cedula: "001-1234567-8", note: "Paciente con dolor torácico", signature: "data:image/png;base64,x", signerName: "Ana", signerExequatur: "1" };
-  it("requires cédula, note, signature, name and exequátur", () => {
+  const ok = { cedula: "001-1234567-8", note: "Paciente con dolor torácico", signedAt: "2026-10-23T20:00:00.000Z" as string | null };
+  it("requires cédula, note and a click-to-sign", () => {
     assert.equal(referralDraftError(ok), null);
     assert.equal(referralDraftError({ ...ok, cedula: "12" }), "errCedula");
     assert.equal(referralDraftError({ ...ok, note: "corta" }), "errNote");
-    assert.equal(referralDraftError({ ...ok, signature: null }), "errSignature");
-    assert.equal(referralDraftError({ ...ok, signerExequatur: " " }), "errSigner");
+    assert.equal(referralDraftError({ ...ok, signedAt: null }), "errSignature");
+  });
+  it("form: no drawing pad, 'Firmar' button, send disabled until signed", () => {
+    const src = readFileSync(new URL("./Referrals.tsx", import.meta.url), "utf8");
+    assert.ok(!src.includes("<canvas"), "drawing pad removed");
+    assert.match(src, /disabled=\{busy \|\| !signedAt\}/);
+    assert.match(src, /data-testid="esign-sign"/);
+    assert.match(src, /data-testid="esign-clear"/);
+    assert.match(src, /signed: true, signedAt/);
+  });
+  it("signature block: script name, printed name, specialty, exequátur, DR time, note", () => {
+    const html = wrap(createElement(SignatureStamp, { name: "Dr. Luis Báez", specialty: "Medicina interna", exequatur: "67890", signedAt: "2026-10-23T21:15:00.000Z" }));
+    assert.ok(html.includes('class="esign-script"') && html.includes("Dr. Luis Báez"));
+    assert.ok(html.includes("Medicina interna") && html.includes("67890"));
+    assert.ok(html.includes("5:15") && html.includes("hora RD"), html);
+    assert.ok(html.includes("Firmado electrónicamente"));
   });
 });
 
@@ -83,7 +100,11 @@ describe("inbox / sent / detail", () => {
     const html = wrap(createElement(ReferralDetailView, { detail, mode: "received", onBack: () => undefined, onPdf: () => undefined }));
     assert.ok(html.includes(`href="${recordDeepLink("pat-1")}"`));
     assert.ok(html.includes('href="/doctores/doc-1/ana-pena" target="_blank" rel="noopener noreferrer"'));
-    assert.ok(html.includes('src="data:image/png;base64,AAAA"'));
+    assert.ok(html.includes('src="data:image/png;base64,AAAA"'), "old referral: drawn image fallback");
+    const clicked = wrap(createElement(ReferralDetailView, { detail: { ...detail, signatureDataUrl: null, signedAt: "2026-10-23T21:15:00.000Z", signerSpecialty: "Cardiología" }, mode: "received", onBack: () => undefined }));
+    assert.ok(clicked.includes("esign-block") && clicked.includes("Firmado electrónicamente") && !clicked.includes("<img"));
+    const bare = wrap(createElement(ReferralDetailView, { detail: { ...detail, signatureDataUrl: null }, mode: "received", onBack: () => undefined }));
+    assert.ok(!bare.includes("<img") && bare.includes("Dra. Ana Peña"));
     assert.ok(html.includes("Descargar PDF") && html.includes("Dolor torácico"));
   });
   it("sender detail is read-only and never links the full cédula", () => {

@@ -1022,10 +1022,10 @@ export type CreateReferralInput = {
   toDoctorId: string;
   cedula: string;
   note: string;
-  /** PNG, base64 (with or without the data:image/png;base64, prefix). */
-  signaturePng: string;
-  signerName: string;
-  signerExequatur: string;
+  /** Click-to-sign: true once the doctor pressed "Firmar" (no drawing). */
+  signed: boolean;
+  /** When the doctor clicked "Firmar" (ISO). The server checks it is recent. */
+  signedAt: string;
 };
 
 export type ReferralDoctorRef = { id: string; name: string; specialty: string | null; profilePath: string };
@@ -1045,10 +1045,13 @@ export type ReferralSummary = {
 
 export type ReferralDetail = ReferralSummary & {
   note: string;
-  /** data:image/png;base64,… */
-  signatureDataUrl: string;
+  /** Old drawn signature (data:image/png;base64,…); null for click-to-sign referrals. */
+  signatureDataUrl: string | null;
   signerName: string;
   signerExequatur: string;
+  /** Click-to-sign snapshot (null on referrals signed before it existed). */
+  signerSpecialty: string | null;
+  signedAt: string | null;
   /** Full cédula — receiving doctor only (the referral gave them access). */
   patientCedula?: string;
 };

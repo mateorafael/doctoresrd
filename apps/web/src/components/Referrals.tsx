@@ -3,7 +3,7 @@
  * these components only hide what the API would refuse anyway.
  */
 import { ModalPortal } from "./ModalPortal";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, request, requestBlob } from "../api/client";
 import { saveBlob, tokenSubject } from "../api/emr";
@@ -32,10 +32,15 @@ export const REFERRAL_STRINGS = {
     note: "Nota para el médico",
     notePh: "Motivo de la referencia, hallazgos relevantes y lo que esperas de la consulta.",
     signature: "Firma",
-    signHint: "Firma con el dedo o el ratón dentro del recuadro.",
+    signHint: "Pulsa «Firmar» para estampar tu firma electrónica con tu nombre y datos.",
+    signBtn: "Firmar",
+    unsigned: "Sin firmar",
+    signedElectronically: "Firmado electrónicamente",
+    signedOn: "Firmado el {date} (hora RD)",
+    unsign: "Quitar firma",
+    sendNeedsSign: "Firma la referencia para poder enviarla.",
+    noExequatur: "Agrega tu número de exequátur en tu perfil para poder firmar.",
     clear: "Borrar",
-    reuse: "Usando tu última firma.",
-    signAgain: "Firmar de nuevo",
     signerName: "Nombre impreso",
     exequatur: "Exequátur",
     send: "Enviar referencia",
@@ -46,7 +51,6 @@ export const REFERRAL_STRINGS = {
     errCedula: "La cédula debe tener 11 dígitos.",
     errNote: "Escribe una nota (mínimo 10 caracteres).",
     errSignature: "Falta la firma.",
-    errSigner: "Escribe tu nombre y tu exequátur.",
     tabReceived: "Pacientes referidos",
     tabSent: "Referidos enviados",
     emptyReceived: "Todavía no te han referido pacientes.",
@@ -71,10 +75,15 @@ export const REFERRAL_STRINGS = {
     note: "Note for the doctor",
     notePh: "Reason for the referral, relevant findings and what you expect from the visit.",
     signature: "Signature",
-    signHint: "Sign with your finger or mouse inside the box.",
+    signHint: "Click “Sign” to stamp your electronic signature with your name and details.",
+    signBtn: "Sign",
+    unsigned: "Not signed",
+    signedElectronically: "Signed electronically",
+    signedOn: "Signed on {date} (DR time)",
+    unsign: "Remove signature",
+    sendNeedsSign: "Sign the referral to send it.",
+    noExequatur: "Add your exequátur number to your profile to be able to sign.",
     clear: "Clear",
-    reuse: "Using your last signature.",
-    signAgain: "Sign again",
     signerName: "Printed name",
     exequatur: "Exequátur",
     send: "Send referral",
@@ -85,7 +94,6 @@ export const REFERRAL_STRINGS = {
     errCedula: "The cédula must have 11 digits.",
     errNote: "Write a note (at least 10 characters).",
     errSignature: "The signature is missing.",
-    errSigner: "Enter your name and exequátur.",
     tabReceived: "Referred patients",
     tabSent: "Sent referrals",
     emptyReceived: "No patients have been referred to you yet.",
@@ -120,7 +128,7 @@ export const referralsApi = {
   canRefer: (token: string, doctorId: string) =>
     request<{ canRefer: boolean }>(`/referrals/can-refer/${encodeURIComponent(doctorId)}`, {}, token),
   signature: (token: string) =>
-    request<{ signatureDataUrl: string | null; signerName: string | null; signerExequatur: string | null }>("/referrals/signature", {}, token),
+    request<SignerInfo>("/referrals/signature", {}, token),
   create: (token: string, body: CreateReferralInput) =>
     request<ReferralDetail & { emailSent: boolean }>("/referrals", { method: "POST", body: JSON.stringify(body) }, token),
   received: (token: string) => request<ReferralInbox>("/referrals/received", {}, token),
@@ -129,77 +137,6 @@ export const referralsApi = {
   get: (token: string, id: string) => request<ReferralDetail>(`/referrals/${encodeURIComponent(id)}`, {}, token),
   pdf: (token: string, id: string) => requestBlob(`/referrals/${encodeURIComponent(id)}/pdf`, token),
 };
-
-/** Canvas signature pad → PNG data URL (null while empty). */
-export function SignaturePad({ onChange, label }: { onChange: (png: string | null) => void; label: string }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const drawing = useRef(false);
-  const dirty = useRef(false);
-  const { rt } = useReferralT();
-
-  useEffect(() => {
-    const c = ref.current;
-    const ctx = c?.getContext("2d");
-    if (!c || !ctx) return;
-    ctx.lineWidth = 2.2;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = "#0f2a5c";
-  }, []);
-
-  const pos = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const c = ref.current!;
-    const r = c.getBoundingClientRect();
-    return { x: ((e.clientX - r.left) * c.width) / r.width, y: ((e.clientY - r.top) * c.height) / r.height };
-  };
-  const clear = () => {
-    const c = ref.current;
-    c?.getContext("2d")?.clearRect(0, 0, c.width, c.height);
-    dirty.current = false;
-    onChange(null);
-  };
-  return (
-    <div className="signature-pad">
-      <canvas
-        ref={ref}
-        width={560}
-        height={180}
-        aria-label={label}
-        data-testid="signature-canvas"
-        style={{ width: "100%", maxWidth: 560, height: "auto", aspectRatio: "560 / 180", border: "1px dashed #93b4f5", borderRadius: 10, background: "#fff", touchAction: "none", cursor: "crosshair" }}
-        onPointerDown={(e) => {
-          const ctx = ref.current?.getContext("2d");
-          if (!ctx) return;
-          drawing.current = true;
-          ref.current!.setPointerCapture(e.pointerId);
-          const p = pos(e);
-          ctx.beginPath();
-          ctx.moveTo(p.x, p.y);
-          ctx.lineTo(p.x + 0.1, p.y + 0.1);
-          ctx.stroke();
-          dirty.current = true;
-        }}
-        onPointerMove={(e) => {
-          if (!drawing.current) return;
-          const ctx = ref.current?.getContext("2d");
-          const p = pos(e);
-          ctx?.lineTo(p.x, p.y);
-          ctx?.stroke();
-        }}
-        onPointerUp={() => {
-          drawing.current = false;
-          if (dirty.current) onChange(ref.current!.toDataURL("image/png"));
-        }}
-      />
-      <div className="row-between">
-        <span className="muted small">{rt("signHint")}</span>
-        <button type="button" className="btn btn-secondary btn-small" onClick={clear}>
-          {rt("clear")}
-        </button>
-      </div>
-    </div>
-  );
-}
 
 /** Public doctor profile: "Referir paciente" (+ modal form). Renders nothing for anyone else. */
 export function ReferPatientButton({ doctorId, doctorName }: { doctorId: string; doctorName: string }) {
@@ -246,49 +183,56 @@ export function ReferPatientButton({ doctorId, doctorName }: { doctorId: string;
   );
 }
 
-export function referralDraftError(d: { cedula: string; note: string; signature: string | null; signerName: string; signerExequatur: string }): ReferralKey | null {
+export type SignerInfo = { signerName: string; signerExequatur: string; signerSpecialty: string | null };
+
+export function referralDraftError(d: { cedula: string; note: string; signedAt: string | null }): ReferralKey | null {
   if (!normalizeCedula(d.cedula)) return "errCedula";
   if (d.note.trim().length < 10) return "errNote";
-  if (!d.signature) return "errSignature";
-  if (!d.signerName.trim() || !d.signerExequatur.trim()) return "errSigner";
+  if (!d.signedAt) return "errSignature";
   return null;
+}
+
+/**
+ * Electronic signature block (no drawing): the name in a script font, a line, then the
+ * printed name, specialty, exequátur and the signing time in DR time.
+ * Shared by the form (after "Firmar"), the detail view, and mirrored in the PDF.
+ */
+export function SignatureStamp({ name, specialty, exequatur, signedAt }: { name: string; specialty: string | null; exequatur: string; signedAt: string }) {
+  const { rt, l } = useReferralT();
+  return (
+    <div className="esign-block" data-testid="esign-block">
+      <div className="esign-script" aria-hidden="true">{name}</div>
+      <div className="esign-line" />
+      <p className="esign-name"><strong>{name}</strong></p>
+      {specialty && <p className="esign-meta">{specialty}</p>}
+      <p className="esign-meta">{rt("exequatur")}: {exequatur}</p>
+      <p className="esign-meta">{rt("signedOn", { date: formatDateTime(signedAt, l) })}</p>
+      <p className="esign-note">✓ {rt("signedElectronically")}</p>
+    </div>
+  );
 }
 
 export function ReferralForm({ token, doctorId, doctorName, onCancel, onSent }: { token: string; doctorId: string; doctorName: string; onCancel: () => void; onSent: (emailSent: boolean) => void }) {
   const { rt } = useReferralT();
   const [cedula, setCedula] = useState("");
   const [note, setNote] = useState("");
-  const [signerName, setSignerName] = useState("");
-  const [signerExequatur, setSignerExequatur] = useState("");
-  const [lastSignature, setLastSignature] = useState<string | null>(null);
-  const [reuse, setReuse] = useState(false);
-  const [drawn, setDrawn] = useState<string | null>(null);
+  const [signer, setSigner] = useState<SignerInfo | null>(null);
+  const [signedAt, setSignedAt] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    referralsApi.signature(token).then(
-      (s) => {
-        if (s.signatureDataUrl) {
-          setLastSignature(s.signatureDataUrl);
-          setReuse(true);
-        }
-        if (s.signerName) setSignerName(s.signerName);
-        if (s.signerExequatur) setSignerExequatur(s.signerExequatur);
-      },
-      () => undefined
-    );
+    referralsApi.signature(token).then(setSigner, () => undefined);
   }, [token]);
 
-  const signature = reuse ? lastSignature : drawn;
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const err = referralDraftError({ cedula, note, signature, signerName, signerExequatur });
+    const err = referralDraftError({ cedula, note, signedAt });
     if (err) return setError(rt(err));
     setBusy(true);
     setError(null);
     try {
-      const r = await referralsApi.create(token, { toDoctorId: doctorId, cedula, note: note.trim(), signaturePng: signature!, signerName: signerName.trim(), signerExequatur: signerExequatur.trim() });
+      const r = await referralsApi.create(token, { toDoctorId: doctorId, cedula, note: note.trim(), signed: true, signedAt: signedAt! });
       onSent(r.emailSent);
     } catch (x) {
       setError(x instanceof ApiError ? x.message : String(x));
@@ -308,38 +252,35 @@ export function ReferralForm({ token, doctorId, doctorName, onCancel, onSent }: 
         {rt("note")}
         <textarea rows={5} maxLength={REFERRAL_NOTE_MAX} placeholder={rt("notePh")} value={note} onChange={(e) => setNote(e.target.value)} required />
       </label>
-      <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+      <fieldset className="esign-area" data-testid="esign-area">
         <legend>{rt("signature")}</legend>
-        {reuse && lastSignature ? (
-          <div className="signature-reuse">
-            <img src={lastSignature} alt={rt("signature")} style={{ maxWidth: 280, background: "#fff", border: "1px solid #dbe6fb", borderRadius: 8 }} />
-            <div className="row-between">
-              <span className="muted small">{rt("reuse")}</span>
-              <button type="button" className="btn btn-secondary btn-small" onClick={() => setReuse(false)}>
-                {rt("signAgain")}
-              </button>
-            </div>
-          </div>
+        {signedAt && signer ? (
+          <>
+            <SignatureStamp name={signer.signerName} specialty={signer.signerSpecialty} exequatur={signer.signerExequatur} signedAt={signedAt} />
+            <button type="button" className="btn btn-secondary btn-small" onClick={() => setSignedAt(null)} data-testid="esign-clear">
+              {rt("unsign")}
+            </button>
+          </>
         ) : (
-          <SignaturePad label={rt("signature")} onChange={setDrawn} />
+          <div className="esign-empty">
+            <span className="muted small">{rt("unsigned")} · {rt("signHint")}</span>
+            {signer && !signer.signerExequatur ? (
+              <StatusMessage kind="error">{rt("noExequatur")}</StatusMessage>
+            ) : (
+              <button type="button" className="btn btn-primary" disabled={!signer} onClick={() => setSignedAt(new Date().toISOString())} data-testid="esign-sign">
+                ✍ {rt("signBtn")}
+              </button>
+            )}
+          </div>
         )}
       </fieldset>
-      <div className="form-row" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 12 }}>
-        <label>
-          {rt("signerName")}
-          <input value={signerName} onChange={(e) => setSignerName(e.target.value)} required />
-        </label>
-        <label>
-          {rt("exequatur")}
-          <input value={signerExequatur} onChange={(e) => setSignerExequatur(e.target.value)} required />
-        </label>
-      </div>
       {error && <StatusMessage kind="error">{error}</StatusMessage>}
       <div className="row-between" style={{ marginTop: 12 }}>
         <button type="button" className="btn btn-secondary" onClick={onCancel}>
           {rt("cancel")}
         </button>
-        <button type="submit" className="btn btn-primary" disabled={busy} data-testid="referral-submit">
+        {!signedAt && <span className="muted small">{rt("sendNeedsSign")}</span>}
+        <button type="submit" className="btn btn-primary" disabled={busy || !signedAt} data-testid="referral-submit">
           {busy ? rt("sending") : rt("send")}
         </button>
       </div>
@@ -418,12 +359,18 @@ export function ReferralDetailView({ detail, mode, onBack, onPdf }: { detail: Re
       </p>
       <h3>{rt("note")}</h3>
       <p style={{ whiteSpace: "pre-wrap" }}>{detail.note}</p>
-      <div className="referral-signature">
-        <img src={detail.signatureDataUrl} alt={rt("signature")} style={{ maxWidth: 260, background: "#fff", border: "1px solid #dbe6fb", borderRadius: 8 }} />
-        <p className="small">
-          {rt("signedBy")} <strong>{detail.signerName}</strong> · {rt("exequatur")} {detail.signerExequatur}
-        </p>
-      </div>
+      {detail.signedAt ? (
+        <SignatureStamp name={detail.signerName} specialty={detail.signerSpecialty} exequatur={detail.signerExequatur} signedAt={detail.signedAt} />
+      ) : (
+        <div className="referral-signature">
+          {detail.signatureDataUrl && (
+            <img src={detail.signatureDataUrl} alt={rt("signature")} style={{ maxWidth: 260, background: "#fff", border: "1px solid #dbe6fb", borderRadius: 8 }} />
+          )}
+          <p className="small">
+            {rt("signedBy")} <strong>{detail.signerName}</strong> · {rt("exequatur")} {detail.signerExequatur}
+          </p>
+        </div>
+      )}
       {mode === "sent" && <p className="muted small">{rt("readOnly")}</p>}
       {onPdf && (
         <button type="button" className="btn btn-primary" onClick={onPdf} data-testid="referral-pdf">
