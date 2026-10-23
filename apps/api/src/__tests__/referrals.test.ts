@@ -63,9 +63,8 @@ const refer = (extra: Record<string, unknown> = {}, from = SENDER) =>
       toDoctorId: RECEIVER,
       cedula: DEMO_PATIENT_CEDULA,
       note: "Paciente con dolor torácico atípico, favor evaluar.",
-      signaturePng: PNG,
-      signerName: "Dr. Uno",
-      signerExequatur: "123-45",
+      signed: true,
+      signedAt: new Date().toISOString(),
       ...extra,
     },
   });
@@ -138,8 +137,10 @@ describe("who can send", () => {
     assert.equal((await refer({ toDoctorId: "doc-nope" })).status, 404);
     assert.equal((await refer({ cedula: "123" })).body.code, "INVALID_CEDULA");
     assert.equal((await refer({ note: "  " })).body.code, "NOTE_REQUIRED");
-    assert.equal((await refer({ signaturePng: "data:image/png;base64,AAAA" })).body.code, "SIGNATURE_REQUIRED");
-    assert.equal((await refer({ signerExequatur: "" })).body.code, "SIGNER_EXEQUATUR_REQUIRED");
+    assert.equal((await refer({ signed: false })).body.code, "SIGNATURE_REQUIRED");
+    assert.equal((await refer({ signed: undefined, signedAt: undefined })).body.code, "SIGNATURE_REQUIRED");
+    assert.equal((await refer({ signedAt: "2001-01-01T00:00:00Z" })).body.code, "SIGNATURE_REQUIRED");
+    assert.equal((await refer({ signedAt: new Date(Date.now() + 3600_000).toISOString() })).body.code, "SIGNATURE_REQUIRED");
     assert.equal(sent.length, 0);
   });
 
@@ -238,7 +239,10 @@ describe("who can see", () => {
 
     const asReceiver = await call(`/referrals/${id}`, { token: tok(RECEIVER) });
     assert.equal(asReceiver.body.patientCedula, DEMO_PATIENT_CEDULA);
-    assert.ok(asReceiver.body.signatureDataUrl.startsWith("data:image/png;base64,"));
+    assert.equal(asReceiver.body.signatureDataUrl, null, "no drawn image any more");
+    assert.ok(asReceiver.body.signedAt);
+    assert.ok(asReceiver.body.signerName.length >= 3);
+    assert.ok(asReceiver.body.signerExequatur);
     assert.ok(asReceiver.body.note.includes("torácico"));
     inbox = await call("/referrals/received", { token: tok(RECEIVER) });
     assert.equal(inbox.body.unread, 0);
@@ -253,15 +257,33 @@ describe("who can see", () => {
     const text = extractPdfText(pdf.raw!);
     assert.ok(text.includes("REFERENCIA"), text.slice(0, 300));
     assert.ok(!text.includes(DEMO_PATIENT_CEDULA), "cédula is masked in the PDF");
+    assert.ok(text.includes("Firmado electr"), "click-to-sign note in the PDF");
   });
 
-  it("signature reuse returns the last drawn signature", async () => {
-    assert.equal((await call("/referrals/signature", { token: tok(SENDER) })).body.signatureDataUrl, null);
-    await lookup(SENDER);
-    await refer();
+  it("signature preview comes from the doctor's profile (no saved image is reused)", async () => {
     const s = await call("/referrals/signature", { token: tok(SENDER) });
-    assert.equal(s.body.signatureDataUrl, PNG);
-    assert.equal(s.body.signerExequatur, "123-45");
+    assert.equal(s.status, 200);
+    assert.equal(s.body.signatureDataUrl, undefined);
+    assert.ok(s.body.signerName);
+    assert.equal((await call("/referrals/signature", { token: tok("p", "patient") })).status, 403);
+    assert.equal((await call("/referrals/signature")).status, 401);
+  });
+
+  it("body can't forge the signer snapshot", async () => {
+    await lookup(SENDER);
+    const r = await refer({ signerName: "Dr. Falso", signerExequatur: "999" });
+    assert.equal(r.status, 201);
+    const d = await call(`/referrals/${r.body.id}`, { token: tok(SENDER) });
+    assert.notEqual(d.body.signerName, "Dr. Falso");
+  });
+
+  it("old referrals (drawn image, no signedAt) still render in the PDF", async () => {
+    const { renderReferralPdf } = await import("../services/referralPdf");
+    const buf = await renderReferralPdf(
+      { createdAt: new Date().toISOString(), from: { name: "A", specialty: null, exequatur: null, institution: null }, to: { name: "B", specialty: null }, patientName: "P", patientCedulaMasked: "***", note: "nota larga aquí", signaturePng: Buffer.from(PNG.split(",")[1], "base64"), signerName: "Dr. Viejo", signerExequatur: "1" },
+      { compress: false }
+    );
+    assert.ok(extractPdfText(buf).includes("Dr. Viejo"));
   });
 
   it("decodeSignaturePng only accepts PNGs", () => {
