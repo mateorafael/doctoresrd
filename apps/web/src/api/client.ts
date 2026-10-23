@@ -341,7 +341,7 @@ export const api = {
 
   /** Inline calendar: the doctor books a patient into one of their open slots. */
   createMyBooking: (
-    body: { slotId: string; patientName: string; phone: string; email?: string },
+    body: { slotId: string; patientName: string; phone: string; cedula: string; email?: string },
     token: string
   ) =>
     request<Booking>("/doctors/me/bookings", { method: "POST", body: JSON.stringify(body) }, token),

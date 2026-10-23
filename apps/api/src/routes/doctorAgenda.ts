@@ -5,7 +5,7 @@
  */
 import { Router, type Response } from "express";
 import type { Booking } from "@doctoresrd/shared";
-import { formatDrDateTime } from "@doctoresrd/shared";
+import { formatDrDateTime, normalizeCedula } from "@doctoresrd/shared";
 import { bookings } from "../data/fake";
 import { fakeBookingStore, fakeCancellationStore } from "../data/slotStore";
 import { requireDoctorAuth } from "../middleware/auth";
@@ -35,7 +35,7 @@ function slotProblem(doctorId: string, slotId: string, now = new Date()): [numbe
   return null;
 }
 
-/** POST /doctors/me/bookings { slotId, patientName, phone, email? } */
+/** POST /doctors/me/bookings { slotId, patientName, phone, cedula, email? } */
 doctorAgendaRouter.post("/me/bookings", requireDoctorAuth, (req, res) => {
   const doctorId = req.auth!.sub;
   const body = (req.body ?? {}) as Record<string, unknown>;
@@ -53,6 +53,11 @@ doctorAgendaRouter.post("/me/bookings", requireDoctorAuth, (req, res) => {
     fail(res, 400, "MISSING_PATIENT_FIELDS", "Nombre, teléfono y horario son obligatorios.");
     return;
   }
+  const cedula = normalizeCedula(body.cedula);
+  if (!cedula) {
+    fail(res, 400, "INVALID_CEDULA", "La cédula del paciente es obligatoria (formato 000-0000000-0).");
+    return;
+  }
   const problem = slotProblem(doctorId, slotId);
   if (problem) {
     fail(res, ...problem);
@@ -67,6 +72,8 @@ doctorAgendaRouter.post("/me/bookings", requireDoctorAuth, (req, res) => {
     patientName,
     phone,
     email,
+    cedula,
+    cedulaIsGuardian: body.cedulaIsGuardian === true,
     status: "confirmed",
     start: marked.start,
     end: marked.end,
@@ -101,6 +108,11 @@ doctorAgendaRouter.patch("/me/bookings/:id", requireDoctorAuth, (req, res) => {
     next.phone = body.phone.trim();
   }
   if (typeof body.email === "string") next.email = body.email.trim();
+  if (body.cedula !== undefined) {
+    const ced = normalizeCedula(body.cedula);
+    if (!ced) return fail(res, 400, "INVALID_CEDULA", "La cédula debe tener el formato 000-0000000-0.");
+    next.cedula = ced;
+  }
   fakeCancellationStore.saveBooking(next);
   res.json(next);
 });

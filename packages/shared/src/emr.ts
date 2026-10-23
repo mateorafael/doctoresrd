@@ -1041,6 +1041,8 @@ export type ReferralSummary = {
   patientName: string;
   /** Masked (***-****###-#). */
   patientCedulaMasked: string;
+  /** Full cédula (###-#######-#) for both doctors of the referral. */
+  patientCedula?: string;
   /** Receiving doctor opened it (null = unread). */
   readAt: string | null;
 };
@@ -1054,8 +1056,6 @@ export type ReferralDetail = ReferralSummary & {
   /** Click-to-sign snapshot (null on referrals signed before it existed). */
   signerSpecialty: string | null;
   signedAt: string | null;
-  /** Full cédula — receiving doctor only (the referral gave them access). */
-  patientCedula?: string;
 };
 
 export type ReferralInbox = { items: ReferralSummary[]; unread: number };

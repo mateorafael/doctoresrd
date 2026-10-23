@@ -316,7 +316,15 @@ export function ReferralList({ items, mode, onOpen }: { items: ReferralSummary[]
               </td>
               <td data-label={rt("colPatient")}>
                 {r.patientName}
-                <div className="muted small">{r.patientCedulaMasked}</div>
+                <div className="small" data-testid="referral-row-cedula">
+                  {r.patientCedula ? (
+                    <a href={recordDeepLink(r.patientId)} target="_blank" rel="noopener noreferrer" title={rt("openRecord")}>
+                      {r.patientCedula}
+                    </a>
+                  ) : (
+                    r.patientCedulaMasked
+                  )}
+                </div>
               </td>
               <td>
                 <button type="button" className="btn btn-small btn-secondary" onClick={() => onOpen(r.id)}>
@@ -349,7 +357,7 @@ export function ReferralDetailView({ detail, mode, onBack, onPdf }: { detail: Re
       {other.specialty && <p className="muted">{other.specialty}</p>}
       <p>
         <strong>{rt("colPatient")}:</strong> {detail.patientName} ·{" "}
-        {mode === "received" && detail.patientCedula ? (
+        {detail.patientCedula ? (
           <a href={recordDeepLink(detail.patientId)} target="_blank" rel="noopener noreferrer" data-testid="referral-record-link" title={rt("openRecord")}>
             {detail.patientCedula}
           </a>

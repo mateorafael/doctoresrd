@@ -13,6 +13,7 @@ import { Router, type Request, type Response } from "express";
 import {
   REFERRAL_NOTE_MAX,
   REFERRAL_SIGNATURE_MAX_BYTES,
+  formatCedula,
   maskCedula,
   normalizeCedula,
   type ReferralDetail,
@@ -86,6 +87,7 @@ function summary(r: ReferralRow): ReferralSummary {
     patientId: r.patientId,
     patientName: p?.name ?? "Paciente",
     patientCedulaMasked: p?.cedula ? maskCedula(p.cedula) : "—",
+    ...(p?.cedula ? { patientCedula: formatCedula(p.cedula) } : {}),
     readAt: r.readAt,
   };
 }
@@ -257,7 +259,6 @@ referralsRouter.get("/:id", requireDoctor, (req, res, next) => {
       await getReferralStore().markRead(row.id);
       row.readAt = new Date().toISOString();
     }
-    const p = getPatient(row.patientId);
     const body: ReferralDetail = {
       ...summary(row),
       note: row.note,
@@ -266,7 +267,6 @@ referralsRouter.get("/:id", requireDoctor, (req, res, next) => {
       signerExequatur: row.signerExequatur,
       signerSpecialty: row.signerSpecialty,
       signedAt: row.signedAt,
-      ...(isReceiver && p?.cedula ? { patientCedula: p.cedula } : {}),
     };
     res.json(body);
   })().catch(next);
@@ -286,7 +286,7 @@ referralsRouter.get("/:id/pdf", requireDoctor, (req, res, next) => {
         from: { name: s.from.name, specialty: s.from.specialty, exequatur: from?.exequaturNumber ?? null, institution: from?.locations?.[0]?.name || null },
         to: { name: s.to.name, specialty: s.to.specialty },
         patientName: s.patientName,
-        patientCedulaMasked: s.patientCedulaMasked,
+        patientCedulaMasked: s.patientCedula ?? s.patientCedulaMasked,
         note: row.note,
         signaturePng: row.signaturePng,
         signerName: row.signerName,

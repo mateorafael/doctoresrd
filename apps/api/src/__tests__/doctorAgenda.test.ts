@@ -46,6 +46,10 @@ describe("inline agenda: doctor booking actions", () => {
       assert.equal(r.json.status, "confirmed");
       assert.equal(r.json.email, "");
       assert.equal(fakeBookingStore.findSlot(s)?.status, "booked");
+      assert.equal(r.json.cedula, "00112345678");
+      const noCed = await call("POST", "/doctors/me/bookings", { slotId: slot(5), patientName: "Sin Cédula", phone: "809" });
+      assert.equal(noCed.status, 400);
+      assert.equal(noCed.json.code, "INVALID_CEDULA");
       const again = await call("POST", "/doctors/me/bookings", { slotId: s, patientName: "Otra", cedula: "00112345678", phone: "809" });
       assert.equal(again.status, 409);
       const missing = await call("POST", "/doctors/me/bookings", { slotId: slot(), phone: "809" });
