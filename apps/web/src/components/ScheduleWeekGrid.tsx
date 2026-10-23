@@ -24,6 +24,12 @@ import {
   initialDayWindowStart,
 } from "../utils/dayWindow";
 
+/** Book mode: a cell whose start (DR time ISO instant) is now or earlier is no longer bookable. */
+export function isPastCell(startIso: string, now: number = Date.now()): boolean {
+  const ms = Date.parse(startIso);
+  return Number.isFinite(ms) && ms <= now;
+}
+
 export type CellState = "off" | "open" | "booked" | "blocked";
 
 /** What the doctor clicked in the inline calendar (agenda mode). */
@@ -311,7 +317,7 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
     const key = gridCellStartIso(day, hour, minute);
     if (booked.has(key)) return "booked";
     if (blockAt(day, hour, minute)) return "blocked";
-    if (enabled.has(key)) return "open";
+    if (enabled.has(key)) return mode === "book" && isPastCell(key) ? "off" : "open";
     return "off";
   }
 
@@ -335,7 +341,7 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
     if (mode !== "book") return;
     const key = gridCellStartIso(day, hour, minute);
     const slot = openByStart.get(key);
-    if (!slot) return;
+    if (!slot || isPastCell(key)) return;
     (props as BookProps).onSelectSlot?.(slot);
   }
 

@@ -356,6 +356,7 @@ export const DEFAULT_SLOT_LENGTH_MINUTES = 30;
 export type BookingErrorCode =
   | "SLOT_NOT_FOUND"
   | "SLOT_NOT_OPEN"
+  | "SLOT_IN_PAST"
   | "SLOT_ALREADY_BOOKED"
   | "MISSING_PATIENT_FIELDS"
   | "SLOT_BLOCKED"

@@ -62,8 +62,8 @@ const openSlot: SlotRecord = {
   id: "slot-cal-1",
   doctorId: "doc-1",
   locationId: "loc-1",
-  start: "2026-09-22T15:00:00.000Z",
-  end: "2026-09-22T15:30:00.000Z",
+  start: "2099-09-22T15:00:00.000Z",
+  end: "2099-09-22T15:30:00.000Z",
   status: "open",
 };
 
