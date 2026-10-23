@@ -894,8 +894,8 @@ a.role-card:focus-visible,
 @font-face { font-family: "Great Vibes"; src: url("/fonts/GreatVibes-Regular.ttf") format("truetype"); font-display: swap; }
 .esign-area { border: 1px dashed #b9c8e6; border-radius: 10px; padding: 12px 14px; margin: 8px 0 0; display: grid; gap: 8px; justify-items: start; }
 .esign-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; width: 100%; }
-.esign-block { max-width: 340px; }
-.esign-script { font-family: "Great Vibes", "Brush Script MT", cursive; font-size: 2.3rem; line-height: 1.1; color: #0f2a6b; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.esign-block { max-width: 420px; }
+.esign-script { font-family: "Great Vibes", "Brush Script MT", cursive; font-size: 2.1rem; line-height: 1.15; color: #0f2a6b; padding: 0 4px; overflow-wrap: anywhere; }
 .esign-line { border-top: 1px solid #111827; margin: 2px 0 6px; width: 100%; }
 .esign-name, .esign-meta, .esign-note { margin: 0; }
 .esign-meta { font-size: 0.85rem; color: #4b5563; }
