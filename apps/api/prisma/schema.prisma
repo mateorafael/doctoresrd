@@ -282,6 +282,9 @@ model Booking {
   cancelledBy        String?
   /// Patient account that booked while logged in ("Mis citas"); never matched by email.
   patientId          String?
+  /// Cédula given at booking (digits only); the tutor's when cedulaIsGuardian.
+  cedula             String?
+  cedulaIsGuardian   Boolean       @default(false)
   /// Google Calendar event created for this booking (deleted on cancellation)
   googleEventId      String?
   googleEventFake    Boolean       @default(false)

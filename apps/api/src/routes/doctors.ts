@@ -1,3 +1,4 @@
+import { findPatientByCedula } from "../data/accountStore";
 import { doctorUpdatedAt } from "../data/authStore";
 import {
   PROFILE_URL_FIELDS,
@@ -292,7 +293,12 @@ doctorsRouter.get("/", (req, res) => {
 doctorsRouter.get("/me/bookings", requireDoctorAuth, (req, res) => {
   const doctorId = req.auth!.sub;
   // Upcoming first (soonest first), then past / cancelled (most recent first).
-  res.json(sortBookingsForList(bookings.filter((b) => b.doctorId === doctorId)));
+  // cedulaHasRecord only says a record exists; opening it goes through /patients/lookup (access rules + access log).
+  res.json(
+    sortBookingsForList(bookings.filter((b) => b.doctorId === doctorId)).map((b) =>
+      b.cedula ? { ...b, cedulaHasRecord: Boolean(findPatientByCedula(b.cedula)) } : b
+    )
+  );
 });
 
 /** Pending patient reviews awaiting doctor Accept / Decline. */

@@ -37,6 +37,9 @@ export type PatientBookingView = {
   cancellationReason: string | null;
   /** Future and not cancelled: the patient may cancel it. */
   canCancel: boolean;
+  /** Cédula given at booking (digits), and whether it is the tutor's. */
+  cedula: string | null;
+  cedulaIsGuardian: boolean;
 };
 
 function toView(b: Booking, now: number): PatientBookingView {
@@ -56,6 +59,8 @@ function toView(b: Booking, now: number): PatientBookingView {
     cancelledAt: b.cancelledAt ?? null,
     cancelledBy: b.status === "cancelled" ? (b.cancelledBy ?? "doctor") : null,
     cancellationReason: b.cancellationReason ?? null,
+    cedula: b.cedula ?? null,
+    cedulaIsGuardian: Boolean(b.cedulaIsGuardian),
     canCancel: b.status !== "cancelled" && b.status !== "completed" && Date.parse(b.start) > now,
   };
 }

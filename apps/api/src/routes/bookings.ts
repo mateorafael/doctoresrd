@@ -1,3 +1,4 @@
+import { normalizeCedula } from "@doctoresrd/shared";
 import { Router } from "express";
 import { getDoctor, isPubliclyListed } from "../data/fake";
 import { fakeBookingStore } from "../data/slotStore";
@@ -39,6 +40,7 @@ export function bookingFieldError(body: Record<string, unknown>): string | null 
 
 bookingsRouter.post("/", bookingLimiter, (req, res) => {
   const { doctorId, slotId, patientName, phone, email } = req.body ?? {};
+  // Public booking form: cédula is required (###-#######-#, 11 digits).
   const fieldError = bookingFieldError(req.body ?? {});
   if (fieldError) {
     res.status(400).json({
@@ -75,6 +77,16 @@ bookingsRouter.post("/", bookingLimiter, (req, res) => {
   const auth = tryGetAuth(req);
   const patientId = auth?.role === "patient" && getPatient(auth.sub) ? auth.sub : undefined;
 
+  const cedula = normalizeCedula(req.body?.cedula);
+  // Missing name/phone/slot keeps its own MISSING_* error from createBooking.
+  if (!cedula && slotId && patientName && phone) {
+    res.status(400).json({
+      error: "Cédula inválida: debe tener 11 dígitos (000-0000000-0). / Invalid cédula: it must have 11 digits (000-0000000-0).",
+      code: "INVALID_CEDULA",
+    });
+    return;
+  }
+  const cedulaIsGuardian = req.body?.cedulaIsGuardian === true;
   const result = createBooking(fakeBookingStore, {
     doctorId: doctorId !== undefined ? String(doctorId) : "",
     slotId: slotId !== undefined ? String(slotId) : "",
@@ -82,6 +94,8 @@ bookingsRouter.post("/", bookingLimiter, (req, res) => {
     phone,
     email,
     patientId,
+    ...(cedula ? { cedula } : {}),
+    cedulaIsGuardian,
   });
 
   if (!result.ok) {

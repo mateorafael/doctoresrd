@@ -114,7 +114,7 @@ describe("request id", () => {
     const r = await call("/bookings", {
       method: "POST",
       headers: { "X-Request-Id": "req-booking-1" },
-      body: JSON.stringify({ doctorId: "doc-1", slotId, patientName: "Ana Prueba", phone: "8095551234", email: "ana.prueba@example.com" }),
+      body: JSON.stringify({ doctorId: "doc-1", slotId, patientName: "Ana Prueba", cedula: "00112345678", phone: "8095551234", email: "ana.prueba@example.com" }),
     });
     assert.equal(r.status, 201);
     const ev = events.all().find((e) => e.type === "booking.created");
@@ -270,7 +270,7 @@ describe("event recording", () => {
     const slotId = openSlot();
     const b = await call("/bookings", {
       method: "POST",
-      body: JSON.stringify({ doctorId: "doc-1", slotId, patientName: "Luis Prueba", phone: "8095550000", email: "luis@example.com" }),
+      body: JSON.stringify({ doctorId: "doc-1", slotId, patientName: "Luis Prueba", cedula: "00112345678", phone: "8095550000", email: "luis@example.com" }),
     });
     assert.equal(b.status, 201);
     const c = await call(`/doctors/me/bookings/${b.json.id}/cancel`, {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { ApiError, api } from "../api/client";
 import { emrApi, tokenSubject } from "../api/emr";
 import { RecordAccessLogSection } from "../components/AccessLog";
@@ -100,6 +100,8 @@ export function PatientSearchPage() {
     tabParam === "historial" ? "history" : tabParam === "referidos" ? "referred" : tabParam === "enviados" ? "sent" : "search";
   /** Deep link from a referral: `?paciente=<id>` opens that record (access was granted by the referral). */
   const deepPatientId = params.get("paciente");
+  /** From the agenda booking panel: cédula in router state (never in the URL). */
+  const stateCedula = (useLocation().state as { cedula?: string } | null)?.cedula ?? "";
   const [unreadReferrals, setUnreadReferrals] = useState(0);
   const { rt } = useReferralT();
   const token = lookupToken();
@@ -164,6 +166,14 @@ export function PatientSearchPage() {
       setError(err instanceof ApiError ? err.message : t("errorGeneric"))
     );
   }, [token, deepPatientId, t]);
+
+  useEffect(() => {
+    if (!token || !stateCedula || deepPatientId) return;
+    setCedula(stateCedula);
+    emrApi.lookupPatient(token, { cedula: stateCedula }).then(setResult, (err) =>
+      setError(err instanceof ApiError ? err.message : t("errorGeneric"))
+    );
+  }, [token, stateCedula, deepPatientId, t]);
 
   useEffect(() => {
     setRecord(null);

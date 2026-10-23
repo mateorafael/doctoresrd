@@ -190,6 +190,8 @@ export type PatientBookingView = {
   cancelledBy: "doctor" | "patient" | null;
   cancellationReason: string | null;
   canCancel: boolean;
+  cedula?: string | null;
+  cedulaIsGuardian?: boolean;
 };
 
 export type AccessLogQuery = {

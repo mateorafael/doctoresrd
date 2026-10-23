@@ -287,9 +287,9 @@ describe("rate limits, lockout and client IP trust", () => {
   it("review and booking fields are bounded", async () => {
     const longReview = await call("/reviews", { method: "POST", ip: "203.0.113.130", headers: patientAuth(), body: JSON.stringify({ doctorId: "doc-1", comment: "x".repeat(2001), patientDisplayName: "P" }) });
     assert.equal(longReview.status, 400);
-    const badPhone = await call("/bookings", { method: "POST", ip: "203.0.113.131", body: JSON.stringify({ doctorId: "doc-1", slotId: "s", patientName: "P", phone: "<script>", email: "a@b.co" }) });
+    const badPhone = await call("/bookings", { method: "POST", ip: "203.0.113.131", body: JSON.stringify({ doctorId: "doc-1", slotId: "s", patientName: "P", cedula: "00112345678", phone: "<script>", email: "a@b.co" }) });
     assert.equal(badPhone.status, 400);
-    const badEmail = await call("/bookings", { method: "POST", ip: "203.0.113.131", body: JSON.stringify({ doctorId: "doc-1", slotId: "s", patientName: "P", phone: "8095550100", email: "not-an-email" }) });
+    const badEmail = await call("/bookings", { method: "POST", ip: "203.0.113.131", body: JSON.stringify({ doctorId: "doc-1", slotId: "s", patientName: "P", cedula: "00112345678", phone: "8095550100", email: "not-an-email" }) });
     assert.equal(badEmail.json.code, "INVALID_EMAIL");
   });
 });

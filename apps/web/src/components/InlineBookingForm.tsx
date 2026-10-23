@@ -11,6 +11,7 @@ import { BookingConfirmation, BookingWhenLine } from "./BookingSummary";
 import { PrivacyConsentNote } from "./PrivacyConsentNote";
 import { StatusMessage } from "./StatusMessage";
 import { locationOptionLabel } from "../utils/locationLabels";
+import { formatCedulaTyping, isCompleteCedula } from "../utils/cedulaInput";
 
 function bookingErrorKey(code?: string): DictKey | null {
   return code ? (`err${code}` as DictKey) : null;
@@ -33,6 +34,9 @@ export function InlineBookingForm({ doctorId, doctorName, slot, location, onClos
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [selfName, setSelfName] = useState("");
+  const [cedula, setCedula] = useState("");
+  const [selfCedula, setSelfCedula] = useState("");
+  const [cedulaError, setCedulaError] = useState(false);
   const [dependents, setDependents] = useState<DependentSummary[]>([]);
   const [forWhom, setForWhom] = useState("self");
   const [submitting, setSubmitting] = useState(false);
@@ -56,6 +60,9 @@ export function InlineBookingForm({ doctorId, doctorName, slot, location, onClos
       if (cancelled) return;
       const p = bookingPrefill(me);
       setSelfName(p.patientName);
+      const own = formatCedulaTyping(me.cedula ?? "");
+      setSelfCedula(own);
+      setCedula((v) => v || own);
       setPatientName((v) => v || p.patientName);
       setPhone((v) => v || p.phone);
       setEmail((v) => v || p.email);
@@ -64,12 +71,20 @@ export function InlineBookingForm({ doctorId, doctorName, slot, location, onClos
     return () => { cancelled = true; };
   }, []);
 
+  // A minor dependent without their own cédula books with the tutor's (the logged-in patient's).
+  const dep = dependents.find((d) => d.id === forWhom);
+  const guardian = Boolean(dep && !dep.cedula && (dep.age == null || dep.age < 18));
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!isCompleteCedula(cedula)) {
+      setCedulaError(true);
+      return;
+    }
     setSubmitting(true);
     setSubmitError(null);
     try {
-      setBooking(await api.createBooking({ doctorId, slotId: slot.id, patientName, phone, email }, getAccountToken("patient")));
+      setBooking(await api.createBooking({ doctorId, slotId: slot.id, patientName, phone, email, cedula, cedulaIsGuardian: guardian }, getAccountToken("patient")));
     } catch (err) {
       if (err instanceof ApiError) {
         const key = bookingErrorKey(err.code);
@@ -104,7 +119,10 @@ export function InlineBookingForm({ doctorId, doctorName, slot, location, onClos
             <select value={forWhom} onChange={(e) => {
               const v = e.target.value;
               setForWhom(v);
-              setPatientName(v === "self" ? selfName : dependents.find((d) => d.id === v)?.name ?? "");
+              const d = dependents.find((x) => x.id === v);
+              setPatientName(v === "self" ? selfName : d?.name ?? "");
+              setCedula(v === "self" || !d?.cedula ? selfCedula : formatCedulaTyping(d.cedula));
+              setCedulaError(false);
             }}>
               <option value="self">{t("bookForMe")}</option>
               {dependents.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
@@ -114,6 +132,22 @@ export function InlineBookingForm({ doctorId, doctorName, slot, location, onClos
         <label>
           {t("patientName")}
           <input required value={patientName} onChange={(e) => setPatientName(e.target.value)} autoComplete="name" />
+        </label>
+        <label>
+          {guardian ? t("cedulaGuardian") : t("cedulaLabel")}
+          <input
+            required
+            inputMode="numeric"
+            autoComplete="off"
+            name="cedula"
+            placeholder="000-0000000-0"
+            maxLength={13}
+            pattern="\d{3}-\d{7}-\d"
+            value={cedula}
+            aria-invalid={cedulaError || undefined}
+            onChange={(e) => { setCedula(formatCedulaTyping(e.target.value)); setCedulaError(false); }}
+          />
+          {cedulaError ? <span className="field-error small" role="alert">{t("cedulaInvalid")}</span> : null}
         </label>
         <label>
           {t("phone")}
