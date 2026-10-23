@@ -878,3 +878,14 @@ a.role-card:focus-visible,
 .odonto-selected { list-style: none; margin: 0.5rem 0; padding: 0; display: grid; gap: 0.35rem; }
 .odonto-surface { display: inline-flex; align-items: center; gap: 2px; margin-left: 0.6rem; }
 .record-dental p { margin: 0.2rem 0; }
+
+/* Referrals (doctor → doctor) */
+.modal-backdrop { position: fixed; inset: 0; background: rgba(15, 42, 92, 0.45); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 1000; }
+.modal-backdrop .modal { box-shadow: 0 20px 60px rgba(15, 42, 92, 0.3); }
+.row-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.refer-patient { margin-top: 12px; display: grid; gap: 8px; justify-items: start; }
+.referral-list tr.is-unread td { background: #eff5ff; }
+.referral-list tr.is-unread strong { color: #1d4ed8; }
+.referral-detail h2 a { color: #2563eb; }
+.referral-signature { margin: 16px 0; }
+.emr-tabs .tab-badge { display: inline-block; min-width: 18px; padding: 0 6px; margin-left: 6px; border-radius: 999px; background: #2563eb; color: #fff; font-size: 12px; line-height: 18px; text-align: center; }

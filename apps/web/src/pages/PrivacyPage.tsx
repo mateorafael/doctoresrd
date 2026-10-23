@@ -352,6 +352,9 @@ export function PrivacyPage() {
             procedimientos médicos y dentales, notas dentales, recetas, órdenes de laboratorio y vacunas,
             cambian el tipo de sangre, agregan o editan el seguro médico y agregan o quitan etiquetas.
             Los médicos ven los datos de sus pacientes dependientes como los de cualquier paciente.
+            Un médico que ya abrió tu expediente puede <strong>referirte</strong> a otro médico: el
+            médico que recibe la referencia obtiene el mismo acceso y queda registrado en tu bitácora
+            de accesos como «Referido por Dr. …». El correo de aviso no incluye datos clínicos.
           </li>
           <li>
             <strong>Farmacias</strong> verificadas y con plan activo, tras buscar al paciente por su

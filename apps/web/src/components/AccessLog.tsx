@@ -13,6 +13,8 @@ import { StatusMessage } from "./StatusMessage";
 type Lang = "es" | "en";
 
 export const ACCESS_ACTION_LABELS: Record<AccessLogAction, { es: string; en: string }> = {
+  "referral.send": { es: "Refirió al paciente", en: "Referred the patient" },
+  "referral.received": { es: "Recibió una referencia (acceso)", en: "Received a referral (access)" },
   "patient.lookup": { es: "Buscó por cédula", en: "Looked up by cédula" },
   "patient.lookup_miss": { es: "Búsqueda sin resultado", en: "Lookup with no match" },
   "record.view": { es: "Vio el historial", en: "Viewed the record" },
@@ -85,7 +87,9 @@ export function AccessLogTable({ items, showPatient }: { items: AccessLogView[];
                   {showPatient ? ` · ${r.actorId}` : ""}
                 </div>
               </td>
-              <td data-label={t("accessLogAction")}>{actionLabel(r.action, l)}</td>
+              <td data-label={t("accessLogAction")}>{actionLabel(r.action, l)}
+                {r.detail && <div className="muted small" data-testid="access-detail">{r.detail}</div>}
+              </td>
               {showPatient && (
                 <td data-label={t("accessLogPatient")}>
                   {r.patientName ? (

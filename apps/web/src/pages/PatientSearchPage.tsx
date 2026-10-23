@@ -28,6 +28,7 @@ import {
   type RecordEntry,
 } from "../utils/emr";
 import { Icon } from "../components/Icon";
+import { ReferralsPanel, referralsApi, useReferralT } from "../components/Referrals";
 
 /** Doctor view of a dependent: who the guardian is and, once 18+ (and only for the doctor who created it), the migrate button. */
 export function DependentBanner({ token, patient, onMigrated }: { token: string; patient: PatientLookupResult; onMigrated: () => void }) {
@@ -94,7 +95,13 @@ export function ExequaturRequiredNotice() {
 export function PatientSearchPage() {
   const { t, lang } = useI18n();
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") === "historial" ? "history" : "search";
+  const tabParam = params.get("tab");
+  const tab: "search" | "history" | "referred" | "sent" =
+    tabParam === "historial" ? "history" : tabParam === "referidos" ? "referred" : tabParam === "enviados" ? "sent" : "search";
+  /** Deep link from a referral: `?paciente=<id>` opens that record (access was granted by the referral). */
+  const deepPatientId = params.get("paciente");
+  const [unreadReferrals, setUnreadReferrals] = useState(0);
+  const { rt } = useReferralT();
   const token = lookupToken();
   const [cedula, setCedula] = useState("");
   const [result, setResult] = useState<PatientLookupResult | null>(null);
@@ -145,6 +152,18 @@ export function PatientSearchPage() {
     },
     [token, t]
   );
+
+  useEffect(() => {
+    if (role !== "doctor" || !token) return;
+    referralsApi.unread(token).then((r) => setUnreadReferrals(r.unread), () => undefined);
+  }, [role, token]);
+
+  useEffect(() => {
+    if (!token || !deepPatientId) return;
+    emrApi.lookupPatient(token, { patientId: deepPatientId }).then(setResult, (err) =>
+      setError(err instanceof ApiError ? err.message : t("errorGeneric"))
+    );
+  }, [token, deepPatientId, t]);
 
   useEffect(() => {
     setRecord(null);
@@ -213,9 +232,12 @@ export function PatientSearchPage() {
     void run({ cedula });
   }
 
-  const setTab = (next: "search" | "history") => {
+  const setTab = (next: typeof tab) => {
     const p = new URLSearchParams();
     if (next === "history") p.set("tab", "historial");
+    if (next === "referred") p.set("tab", "referidos");
+    if (next === "sent") p.set("tab", "enviados");
+    if (next !== "search") setResult(null);
     setParams(p);
     setError(null);
   };
@@ -231,7 +253,21 @@ export function PatientSearchPage() {
         <button type="button" role="tab" aria-selected={tab === "history"} className={tab === "history" ? "is-active" : ""} onClick={() => setTab("history")}>
           {t("historyTab")}
         </button>
+        {role === "doctor" && (
+          <>
+            <button type="button" role="tab" data-testid="tab-referred" aria-selected={tab === "referred"} className={tab === "referred" ? "is-active" : ""} onClick={() => setTab("referred")}>
+              {rt("tabReceived")}
+              {unreadReferrals > 0 && <span className="tab-badge" aria-label={`${unreadReferrals} ${rt("unread")}`}>{unreadReferrals}</span>}
+            </button>
+            <button type="button" role="tab" data-testid="tab-sent" aria-selected={tab === "sent"} className={tab === "sent" ? "is-active" : ""} onClick={() => setTab("sent")}>
+              {rt("tabSent")}
+            </button>
+          </>
+        )}
       </div>
+
+      {role === "doctor" && tab === "referred" && <ReferralsPanel token={token} mode="received" onUnread={setUnreadReferrals} />}
+      {role === "doctor" && tab === "sent" && <ReferralsPanel token={token} mode="sent" />}
 
       {tab === "search" && role === "doctor" && needsExequatur && <ExequaturRequiredNotice />}
 
