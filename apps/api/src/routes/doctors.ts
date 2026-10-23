@@ -63,6 +63,7 @@ import {
 } from "../services/reviewSecurity";
 import { calendarRouter } from "./calendar";
 import { bookingCancelRouter } from "./bookingCancel";
+import { doctorAgendaRouter } from "./doctorAgenda";
 import { scheduleBlocksRouter } from "./scheduleBlocks";
 import { deleteBlocksForLocation } from "../data/blockStore";
 import { LOCATION_FIELD_MAX, parseLocationInput } from "../services/locationInput";
@@ -152,6 +153,7 @@ function profileUrlErrorMessage(field: ProfileUrlField): string {
 doctorsRouter.use(calendarRouter);
 // Doctor cancels a booking + patient email (Bearer doctor JWT)
 doctorsRouter.use(bookingCancelRouter);
+doctorsRouter.use(doctorAgendaRouter);
 // Doctor blocks time (vacation, conference, hours) (Bearer doctor JWT)
 doctorsRouter.use(scheduleBlocksRouter);
 

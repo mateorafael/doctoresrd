@@ -15,7 +15,11 @@ import { ReportProblemButton } from "../components/ReportProblem";
 import { StatusMessage } from "../components/StatusMessage";
 import { ForgotPasswordForm } from "../components/ForgotPasswordForm";
 import { TermsCheckbox } from "../components/TermsCheckbox";
-import { ScheduleWeekGrid } from "../components/ScheduleWeekGrid";
+import { ScheduleWeekGrid, type AgendaCell } from "../components/ScheduleWeekGrid";
+import { AgendaPanel } from "../components/AgendaPanel";
+import { findBlockForCell } from "../utils/scheduleBlocks";
+import { SLOT_MINUTES } from "../utils/scheduleGrid";
+import { drDateKey, toDrWallClock } from "../utils/drTime";
 import { ScheduleBlocksPanel } from "../components/ScheduleBlocksPanel";
 import { BookingsTable } from "../components/BookingsTable";
 import { LocationsEditor } from "../components/LocationsEditor";
@@ -173,6 +177,14 @@ export function DoctorAreaPage() {
   const [blocksError, setBlocksError] = useState<string | null>(null);
   /** Bumped to make the week grid reload (e.g. bookings cancelled from a block). */
   const [gridReloadKey, setGridReloadKey] = useState(0);
+  /** Inline calendar: the half hour open in the side panel. */
+  const [agendaCell, setAgendaCell] = useState<AgendaCell | null>(null);
+  const [agendaMsg, setAgendaMsg] = useState<string | null>(null);
+  /** Deep link (?cita=<id>) or "Ver en calendario": the booking to jump to. */
+  const [focusBookingId, setFocusBookingId] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    return new URLSearchParams(window.location.search).get("cita");
+  });
 
   const [pendingReviews, setPendingReviews] = useState<Review[] | null>(null);
   const [pendingLoading, setPendingLoading] = useState(false);
@@ -278,6 +290,60 @@ export function DoctorAreaPage() {
     },
     [t]
   );
+
+  const focusBooking = focusBookingId ? bookings?.find((b) => b.id === focusBookingId) ?? null : null;
+
+  /** Open the side panel for one booking (deep link or "Ver en calendario"). */
+  const openBookingInCalendar = useCallback(
+    (b: Booking) => {
+      setFocusBookingId(b.id);
+      const end = new Date(new Date(b.start).getTime() + SLOT_MINUTES * 60000).toISOString();
+      setAgendaCell({
+        start: new Date(b.start).toISOString(),
+        end,
+        day: drDateKey(b.start),
+        label: toDrWallClock(b.start).time,
+        state: "booked",
+        locationId: b.locationId,
+        slotId: b.slotId,
+        booking: b,
+        block: blocks ? findBlockForCell(blocks, b.locationId, new Date(b.start).toISOString(), SLOT_MINUTES) : undefined,
+        toggleAvailability: async () => undefined,
+      });
+      document.getElementById("doctor-schedule")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    },
+    [blocks]
+  );
+
+  useEffect(() => {
+    if (!focusBooking || agendaCell) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("cita") !== focusBooking.id) return;
+    openBookingInCalendar(focusBooking);
+    // Opened once from the URL; drop the param so a reload doesn't reopen it.
+    params.delete("cita");
+    const q = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${q ? `?${q}` : ""}#doctor-schedule`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusBooking]);
+
+  // #doctor-schedule (redirected calendar URLs): scroll to the calendar once it renders.
+  const scheduleReady = Boolean(token && doctor && locations.length);
+  useEffect(() => {
+    if (!scheduleReady || window.location.hash !== "#doctor-schedule") return;
+    const id = window.setTimeout(() => document.getElementById("doctor-schedule")?.scrollIntoView({ block: "start" }), 300);
+    return () => window.clearTimeout(id);
+  }, [scheduleReady]);
+
+  function onAgendaChanged({ message, focus }: { message: string; focus?: Booking }) {
+    if (!token) return;
+    setAgendaMsg(message);
+    setAgendaCell(null);
+    setFocusBookingId(focus?.id ?? null);
+    void loadBookings(token);
+    void loadBlocks(token);
+    setGridReloadKey((k) => k + 1);
+  }
 
   function openCancel(bookingId: string) {
     setCancelTargetId(bookingId);
@@ -1691,13 +1757,31 @@ export function DoctorAreaPage() {
 
 <section className="card" id="doctor-schedule">
         <h2>{t("scheduleTitle")}</h2>
+        {agendaMsg && <StatusMessage kind="success">{agendaMsg}</StatusMessage>}
         <ScheduleWeekGrid
           mode="edit"
           token={token}
           locations={locations}
           blocks={blocks ?? []}
           reloadKey={gridReloadKey}
+          bookings={bookings ?? []}
+          onCellAction={(cell) => {
+            setAgendaMsg(null);
+            setAgendaCell(cell);
+          }}
+          focusStart={focusBooking?.start ?? null}
+          focusLocationId={focusBooking?.locationId ?? null}
+          selectedKey={agendaCell?.start ?? (focusBooking ? new Date(focusBooking.start).toISOString() : null)}
         />
+        {agendaCell && (
+          <AgendaPanel
+            token={token}
+            cell={agendaCell}
+            locations={locations}
+            onClose={() => setAgendaCell(null)}
+            onChanged={onAgendaChanged}
+          />
+        )}
         {locations.length > 0 && (
           <ScheduleBlocksPanel
             token={token}
@@ -1856,6 +1940,7 @@ export function DoctorAreaPage() {
             onCloseCancel={closeCancel}
             onCancelReasonChange={setCancelReason}
             onConfirmCancel={(b) => void confirmCancel(b)}
+            onOpenInCalendar={openBookingInCalendar}
           />
         )}
       </section>
