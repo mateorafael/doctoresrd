@@ -26,7 +26,7 @@ import {
   isEncryptedSecret,
   rememberStoredCiphertext,
 } from "../../services/tokenCrypto";
-import { doctorCreatedAt, doctorCredentials, passwordResetTokens, type DoctorCredential, type PasswordResetToken } from "../authStore";
+import { doctorCreatedAt, doctorUpdatedAt, doctorCredentials, passwordResetTokens, type DoctorCredential, type PasswordResetToken } from "../authStore";
 import {
   listProcessedStripeKeys,
   listSubscriptionRecords,
@@ -633,6 +633,7 @@ export function applySnapshot(db: DbSnapshot): void {
     };
     nextDoctors.push(profile);
     if (r.createdAt) doctorCreatedAt.set(id, iso(r.createdAt)!);
+    if (r.updatedAt) doctorUpdatedAt.set(id, iso(r.updatedAt)!);
 
     if (r.passwordHash) {
       nextCreds.push({ doctorId: id, email: String(r.email).toLowerCase(), passwordHash: String(r.passwordHash), sessionVersion: num(r.sessionVersion) ?? 0, termsVersion: str(r.termsVersion) ?? null, termsAcceptedAt: iso(r.termsAcceptedAt) ?? null });

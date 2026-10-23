@@ -53,6 +53,8 @@ export const passwordResetTokens: PasswordResetToken[] = [];
 
 /** doctorId → signup instant (ISO). Filled when a doctor registers and when the DB loads; absent for demo doctors. */
 export const doctorCreatedAt = new Map<string, string>();
+/** Last DB modification time per doctor (public: used for sitemap lastmod). */
+export const doctorUpdatedAt = new Map<string, string>();
 
 let seeded = false;
 

@@ -1,6 +1,18 @@
 {
   "rewrites": [
     {
+      "source": "/Styles/:path*",
+      "destination": "/api/gone"
+    },
+    {
+      "source": "/Articulo.aspx",
+      "destination": "/api/gone"
+    },
+    {
+      "source": "/Articulo.aspx/:path*",
+      "destination": "/api/gone"
+    },
+    {
       "source": "/sitemap-doctores.xml",
       "destination": "/api/sitemap-doctores"
     },

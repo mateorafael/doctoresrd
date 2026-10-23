@@ -1,3 +1,4 @@
+import { doctorUpdatedAt } from "../data/authStore";
 import {
   PROFILE_URL_FIELDS,
   normalizeProfileUrlField,
@@ -276,7 +277,13 @@ doctorsRouter.get("/", (req, res) => {
   });
 
   // Card place label: nearest consultorio when searching by location, else primary.
-  res.json(sorted.map((d) => toPublicDoctor(toSummary(d, d.nearestLocationId))));
+  res.json(
+    sorted.map((d) => {
+      const pub = toPublicDoctor(toSummary(d, d.nearestLocationId));
+      const updatedAt = doctorUpdatedAt.get(d.id);
+      return updatedAt ? { ...pub, updatedAt } : pub;
+    })
+  );
 });
 
 // Protected /me/* routes (Bearer JWT required)
