@@ -105,7 +105,8 @@ async function main() {
 
   const pages = [];
   const sitemap = [];
-  const addPage = (path, data, priority, changefreq, lastmod = BUILD_DAY) =>
+  // lastmod is explicit: undefined means "unknown" and is omitted from the sitemap.
+  const addPage = (path, data, priority, changefreq, lastmod) =>
     pages.push({ path, data, priority, changefreq, lastmod });
 
   // Real lastmod: newest DB update among the doctors a page lists (omitted when unknown).
