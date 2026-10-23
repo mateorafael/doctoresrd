@@ -2,7 +2,7 @@
  * Access-log viewers: the admin audit screen (/admin?tab=auditoria) and the
  * patient's "Quién vio mi historial" (/paciente/accesos). Times in DR time.
  */
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError } from "../api/client";
 import { emrApi, type AccessLogQuery } from "../api/emr";
 import { useI18n } from "../i18n/context";
@@ -229,6 +229,49 @@ export function AdminAuditPanel({ token, onAuthError }: { token: string; onAuthE
   );
 }
 
+/**
+ * Folder-style collapsible: one compact header row (chevron/folder icon, title, count badge),
+ * CLOSED by default; click toggles, aria-expanded/aria-controls for screen readers.
+ */
+export function AccessFolder({
+  id,
+  title,
+  count,
+  children,
+  testId,
+  defaultOpen = false,
+}: {
+  id: string;
+  title: string;
+  count: number | null;
+  children: ReactNode;
+  testId?: string;
+  defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section className={open ? "card access-folder is-open" : "card access-folder"} data-testid={testId}>
+      <button
+        type="button"
+        className="access-folder__header"
+        aria-expanded={open}
+        aria-controls={`${id}-body`}
+        id={`${id}-title`}
+        onClick={() => setOpen((v) => !v)}
+        data-testid="access-folder-toggle"
+      >
+        <span className="access-folder__chevron" aria-hidden="true">{open ? "▾" : "▸"}</span>
+        <span className="access-folder__icon" aria-hidden="true">{open ? "📂" : "📁"}</span>
+        <span className="access-folder__title">{title}</span>
+        {count !== null && <span className="access-folder__count badge">({count})</span>}
+      </button>
+      <div id={`${id}-body`} role="region" aria-labelledby={`${id}-title`} hidden={!open} className="access-folder__body">
+        {open ? children : null}
+      </div>
+    </section>
+  );
+}
+
 /** Patient "Quién vio mi historial". */
 export function MyAccessLog({ token, onAuthError }: { token: string; onAuthError: () => void }) {
   const { t } = useI18n();
@@ -254,10 +297,10 @@ export function MyAccessLog({ token, onAuthError }: { token: string; onAuthError
   if (error) return <StatusMessage kind="error">{error}</StatusMessage>;
   if (!data) return <StatusMessage kind="loading">{t("loading")}</StatusMessage>;
   return (
-    <>
+    <AccessFolder id="my-access-log" title={t("recordAccessTitle")} count={data.total} testId="my-access-log">
       {data.items.length === 0 ? <p className="muted">{t("myAccessLogEmpty")}</p> : <AccessLogTable items={data.items} showPatient={false} />}
       {data.total > data.pageSize && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
-    </>
+    </AccessFolder>
   );
 }
 
@@ -296,15 +339,12 @@ export function RecordAccessLogSection({
   }, [page, refreshKey]);
 
   return (
-    <section className="card record-access-log" aria-labelledby="record-access-title" data-testid="record-access-log">
-      <h2 id="record-access-title" className="section-title">
-        {t("recordAccessTitle")}
-      </h2>
+    <AccessFolder id="record-access" title={t("recordAccessTitle")} count={data ? data.total : null} testId="record-access-log">
       <p className="muted small">{t("recordAccessHelp")}</p>
       {error && <StatusMessage kind="error">{error}</StatusMessage>}
       {!data && !error && <StatusMessage kind="loading">{t("loading")}</StatusMessage>}
       {data && (data.items.length === 0 ? <p className="muted">{t("recordAccessEmpty")}</p> : <AccessLogTable items={data.items} showPatient={false} />)}
       {data && data.total > data.pageSize && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
-    </section>
+    </AccessFolder>
   );
 }

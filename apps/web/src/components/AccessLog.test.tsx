@@ -61,8 +61,22 @@ describe("RecordAccessLogSection (doctor / admin read-only)", () => {
   it("renders the titled read-only section (no form, no buttons besides the pager)", () => {
     const html = wrap(createElement(RecordAccessLogSection, { load: () => new Promise<AccessLogPage>(() => {}) }));
     assert.ok(html.includes("Accesos al expediente"));
-    assert.ok(html.includes("Solo lectura"));
+    assert.ok(html.includes('aria-expanded="false"'), "closed by default");
     assert.ok(html.includes('data-testid="record-access-log"'));
     assert.ok(!html.includes("<form"));
+  });
+});
+
+describe("AccessFolder (collapsible 'Accesos al expediente')", () => {
+  it("is closed by default: compact header with title + count, aria-expanded=false, list hidden", async () => {
+    const { AccessFolder } = await import("./AccessLog");
+    const html = wrap(createElement(AccessFolder, { id: "x", title: "Accesos al expediente", count: 12, children: createElement("p", null, "LISTA") }));
+    assert.match(html, /aria-expanded="false"/);
+    assert.match(html, /Accesos al expediente/);
+    assert.match(html, /\(12\)/);
+    assert.doesNotMatch(html, /LISTA/);
+    const open = wrap(createElement(AccessFolder, { id: "x", title: "T", count: 1, defaultOpen: true, children: createElement("p", null, "LISTA") }));
+    assert.match(open, /aria-expanded="true"/);
+    assert.match(open, /LISTA/);
   });
 });
