@@ -33,3 +33,14 @@ describe("inline booking on the doctor profile", () => {
     assert.match(src, /InlineBookingForm/);
   });
 });
+
+import { isPastCell } from "../components/ScheduleWeekGrid";
+describe("past slots in the public week grid", () => {
+  it("cells that already started are not bookable", () => {
+    const now = Date.parse("2026-10-23T18:00:00.000Z"); // 2:00 p. m. DR
+    assert.equal(isPastCell("2026-10-22T13:00:00.000Z", now), true);
+    assert.equal(isPastCell("2026-10-23T17:30:00.000Z", now), true);
+    assert.equal(isPastCell("2026-10-23T18:00:00.000Z", now), true);
+    assert.equal(isPastCell("2026-10-23T18:30:00.000Z", now), false);
+  });
+});

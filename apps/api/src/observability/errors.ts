@@ -51,6 +51,7 @@ export const SPANISH_MESSAGES: Record<string, string> = {
   SLOT_NOT_FOUND: "Este horario ya no existe. Elige otro horario.",
   SLOT_ALREADY_BOOKED: "Alguien acaba de reservar este horario. Elige otro horario.",
   SLOT_NOT_OPEN: "Este horario no está disponible. Elige otro horario.",
+  SLOT_IN_PAST: "Este horario ya pasó. Elige otro horario.",
   MISSING_PATIENT_FIELDS: "Completa tu nombre, teléfono y correo para reservar.",
   MISSING_FIELDS: "Faltan datos obligatorios. Revisa el formulario.",
   INVALID_CREDENTIALS: "Usuario o contraseña incorrectos.",

@@ -42,8 +42,8 @@ const openSlot: SlotRecord = {
   id: "slot-1",
   doctorId: "doc-1",
   locationId: "loc-1",
-  start: "2026-09-22T15:00:00.000Z",
-  end: "2026-09-22T15:30:00.000Z",
+  start: "2099-09-22T15:00:00.000Z",
+  end: "2099-09-22T15:30:00.000Z",
   status: "open",
 };
 
@@ -137,5 +137,15 @@ describe("createBooking failure paths", () => {
     if (!second.ok) {
       assert.equal(second.code, "SLOT_ALREADY_BOOKED");
     }
+  });
+});
+
+describe("past slots", () => {
+  it("rejects booking a slot that already started (SLOT_IN_PAST)", () => {
+    const store = memoryStore([{ id: "past-1", doctorId: "d1", locationId: "l1", start: "2026-01-01T15:00:00.000Z", end: "2026-01-01T15:30:00.000Z", status: "open" } as SlotRecord]);
+    const r = createBooking(store, { doctorId: "d1", slotId: "past-1", patientName: "A", phone: "8095551234", email: "a@b.co", now: Date.parse("2026-01-01T15:00:00.000Z") });
+    assert.equal(r.ok, false);
+    if (!r.ok) assert.equal(r.code, "SLOT_IN_PAST");
+    assert.equal(store.bookings.length, 0);
   });
 });

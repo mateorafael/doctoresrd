@@ -12,6 +12,8 @@ export type CreateBookingInput = {
   email?: string;
   /** Logged-in patient account making the booking ("Mis citas"). */
   patientId?: string;
+  /** Test hook: current time in ms (defaults to Date.now()). */
+  now?: number;
 };
 
 export type BookingSuccess = {
@@ -117,6 +119,17 @@ export function createBooking(
       ok: false,
       code: "SLOT_NOT_OPEN",
       error: `Slot is not open (status: ${slot.status})`,
+      status: 409,
+    };
+  }
+
+  // Past slots (already started) can never be booked.
+  const startMs = Date.parse(String(slot.start));
+  if (Number.isFinite(startMs) && startMs <= (input.now ?? Date.now())) {
+    return {
+      ok: false,
+      code: "SLOT_IN_PAST",
+      error: "Este horario ya pasó. Elige otro horario.",
       status: 409,
     };
   }
