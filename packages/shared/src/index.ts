@@ -685,3 +685,5 @@ export {
   type WhatsappErrorCode,
 } from "./whatsapp";
 export * from "./dental";
+export { REFERRAL_NOTE_MAX, REFERRAL_SIGNATURE_MAX_BYTES } from "./emr";
+export type { CreateReferralInput, ReferralDoctorRef, ReferralSummary, ReferralDetail, ReferralInbox } from "./emr";

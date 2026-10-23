@@ -22,6 +22,7 @@
  */
 import { formatCedula, normalizeCedula, maskCedula } from "@doctoresrd/shared";
 import { getAccessLog } from "../data/accessLog";
+import { getReferralStore } from "../data/referralStore";
 import {
   accountResetTokens,
   dependentsOf,
@@ -222,6 +223,7 @@ export async function executePurge(plan: PurgePlan): Promise<PurgeResult> {
     counts.accessLogDeleted = log?.deleted ?? 0;
     counts.accessLogRedacted = log?.redacted ?? 0;
     counts.tagChanges = await getPatientTagHistory().purge(plan.patientIds, plan.spec.authorIds, tx);
+    counts.referrals = await getReferralStore().purge(plan.patientIds, plan.doctorId ? [plan.doctorId] : [], tx);
     counts.events = await getEventRepository().purgeSubjects(plan.spec.subjectIds, tx);
     counts.media = (await media.purgeOwned?.(owners, urls, tx)) ?? 0;
   };

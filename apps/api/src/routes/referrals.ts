@@ -1,0 +1,290 @@
+/**
+ * Doctor-to-doctor patient referrals.
+ *
+ * Only a doctor who passes the same gate as "Buscar paciente" (active, plan or free
+ * mode, current verification, exequátur) can refer, only to ANOTHER active, public
+ * doctor, and only a patient they already have access to (a logged cédula lookup
+ * or an earlier referral). The referral, the sender's "referral.send" row and the
+ * receiver's "referral.received" row are stored together (fail closed); the latter
+ * grants the receiver record access the same way a lookup does. The receiving
+ * doctor is emailed (no clinical details).
+ */
+import { Router, type Request, type Response } from "express";
+import {
+  REFERRAL_NOTE_MAX,
+  REFERRAL_SIGNATURE_MAX_BYTES,
+  maskCedula,
+  normalizeCedula,
+  type ReferralDetail,
+  type ReferralDoctorRef,
+  type ReferralInbox,
+  type ReferralSummary,
+} from "@doctoresrd/shared";
+import { findPatientByCedula, getPatient } from "../data/accountStore";
+import { getAccessLog, type AccessLogInput } from "../data/accessLog";
+import { doctorCredentials } from "../data/authStore";
+import { getDoctor, isPubliclyListed } from "../data/fake";
+import { getReferralStore, type ReferralRow } from "../data/referralStore";
+import { requireRoles } from "../middleware/auth";
+import { moduleLogger } from "../observability/logger";
+import { sendMail } from "../services/mail";
+import { clientKey, createLimiter, sendRateLimited } from "../services/rateLimit";
+import { buildReferralEmail } from "../services/referralEmail";
+import { renderReferralPdf } from "../services/referralPdf";
+import { getClientIp, hashClientIp } from "../services/reviewSecurity";
+import { lookupGate } from "./patientLookup";
+
+const log = moduleLogger("referrals");
+export const referralsRouter = Router();
+
+export const REFERRALS_PER_DOCTOR_PER_DAY = 20;
+export const REFERRALS_PER_IP = 40;
+export const referralDoctorLimiter = createLimiter(REFERRALS_PER_DOCTOR_PER_DAY, 24 * 60 * 60 * 1000);
+export const referralIpLimiter = createLimiter(REFERRALS_PER_IP, 60 * 60 * 1000);
+export const referralReadLimiter = createLimiter(300, 10 * 60 * 1000);
+const LIST_LIMIT = 100;
+
+const requireDoctor = requireRoles("doctor");
+
+function bad(res: Response, status: number, code: string, error: string) {
+  res.status(status).json({ error, code });
+}
+
+function ua(req: Request): string | null {
+  const v = req.headers["user-agent"];
+  return typeof v === "string" ? v.slice(0, 300) : null;
+}
+
+function cleanText(v: unknown, max: number): string {
+  return typeof v === "string" ? v.replace(/\r\n/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim().slice(0, max) : "";
+}
+
+const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+/** Decodes a PNG data URL / base64 string; null when not a (small enough) PNG. */
+export function decodeSignaturePng(v: unknown): Buffer | null {
+  if (typeof v !== "string") return null;
+  const b64 = v.replace(/^data:image\/png;base64,/, "").trim();
+  if (!b64 || b64.length > Math.ceil(REFERRAL_SIGNATURE_MAX_BYTES / 3) * 4 + 4 || !/^[A-Za-z0-9+/]+=*$/.test(b64)) return null;
+  const buf = Buffer.from(b64, "base64");
+  if (buf.length < 67 || buf.length > REFERRAL_SIGNATURE_MAX_BYTES || !buf.subarray(0, 8).equals(PNG_MAGIC)) return null;
+  return buf;
+}
+
+export function doctorRef(id: string): ReferralDoctorRef {
+  const d = getDoctor(id);
+  return { id, name: d?.name ?? "Médico", specialty: d?.specialtyNameEs ?? d?.specialtyName ?? null, profilePath: `/doctores/${encodeURIComponent(id)}` };
+}
+
+function summary(r: ReferralRow): ReferralSummary {
+  const p = getPatient(r.patientId);
+  return {
+    id: r.id,
+    createdAt: r.createdAt,
+    from: doctorRef(r.fromDoctorId),
+    to: doctorRef(r.toDoctorId),
+    patientId: r.patientId,
+    patientName: p?.name ?? "Paciente",
+    patientCedulaMasked: p?.cedula ? maskCedula(p.cedula) : "—",
+    readAt: r.readAt,
+  };
+}
+
+function gateOrFail(req: Request, res: Response): boolean {
+  const gate = lookupGate("doctor", req.auth!.sub);
+  if (!gate.ok) {
+    res.status(gate.status).json({ error: gate.error, code: gate.code });
+    return false;
+  }
+  return true;
+}
+
+function readLimited(req: Request, res: Response): boolean {
+  const k = `doctor:${req.auth!.sub}`;
+  if (referralReadLimiter.isLimited(k)) {
+    sendRateLimited(res, referralReadLimiter.retryAfterSeconds(k), "Demasiadas solicitudes seguidas. Espera unos minutos.");
+    return true;
+  }
+  referralReadLimiter.record(k);
+  return false;
+}
+
+/** Can the signed-in doctor refer patients to this doctor? (Profile button.) */
+referralsRouter.get("/can-refer/:doctorId", requireDoctor, (req, res) => {
+  const me = req.auth!.sub;
+  const to = getDoctor(String(req.params.doctorId));
+  res.json({ canRefer: Boolean(to && to.id !== me && isPubliclyListed(to)) });
+});
+
+/** Last drawn signature + printed name / exequátur, to reuse. */
+referralsRouter.get("/signature", requireDoctor, (req, res, next) => {
+  (async () => {
+    const me = getDoctor(req.auth!.sub);
+    const last = await getReferralStore().lastSent(req.auth!.sub);
+    res.json({
+      signatureDataUrl: last ? `data:image/png;base64,${last.signaturePng.toString("base64")}` : null,
+      signerName: last?.signerName ?? me?.name ?? "",
+      signerExequatur: last?.signerExequatur ?? me?.exequaturNumber ?? "",
+    });
+  })().catch(next);
+});
+
+referralsRouter.post("/", requireDoctor, (req, res, next) => {
+  (async () => {
+    const fromId = req.auth!.sub;
+    if (!gateOrFail(req, res)) return;
+    const acct = `doctor:${fromId}`;
+    const ip = clientKey(req);
+    if (referralDoctorLimiter.isLimited(acct) || referralIpLimiter.isLimited(ip)) {
+      const wait = Math.max(referralDoctorLimiter.retryAfterSeconds(acct), referralIpLimiter.retryAfterSeconds(ip));
+      sendRateLimited(res, wait, "Has enviado muchas referencias. Intenta más tarde.");
+      return;
+    }
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const toId = typeof b.toDoctorId === "string" ? b.toDoctorId.slice(0, 100) : "";
+    const to = toId ? getDoctor(toId) : undefined;
+    if (to && to.id === fromId) return bad(res, 400, "SELF_REFERRAL", "No puedes referirte un paciente a ti mismo.");
+    if (!to || !isPubliclyListed(to)) return bad(res, 404, "DOCTOR_NOT_FOUND", "No encontramos a ese médico.");
+
+    const note = cleanText(b.note, REFERRAL_NOTE_MAX + 1);
+    if (note.length < 10) return bad(res, 400, "NOTE_REQUIRED", "Escribe una nota sobre el paciente y el motivo de la referencia.");
+    if (note.length > REFERRAL_NOTE_MAX) return bad(res, 400, "NOTE_TOO_LONG", `La nota no puede pasar de ${REFERRAL_NOTE_MAX} caracteres.`);
+    const signerName = cleanText(b.signerName, 120);
+    const signerExequatur = cleanText(b.signerExequatur, 40);
+    if (signerName.length < 3) return bad(res, 400, "SIGNER_NAME_REQUIRED", "Escribe tu nombre como firma.");
+    if (!signerExequatur) return bad(res, 400, "SIGNER_EXEQUATUR_REQUIRED", "Escribe tu número de exequátur.");
+    const signaturePng = decodeSignaturePng(b.signaturePng);
+    if (!signaturePng) return bad(res, 400, "SIGNATURE_REQUIRED", "Firma en el recuadro antes de enviar.");
+
+    const cedula = normalizeCedula(b.cedula);
+    if (!cedula) return bad(res, 400, "INVALID_CEDULA", "La cédula debe tener 11 dígitos (formato ###-#######-#).");
+    referralDoctorLimiter.record(acct);
+    referralIpLimiter.record(ip);
+    const patient = findPatientByCedula(cedula);
+    // Same answer for "doesn't exist" and "you have no access": no cédula probing.
+    if (!patient || !patient.active || !(await getAccessLog().hasLookedUp("doctor", fromId, patient.id))) {
+      return bad(
+        res,
+        404,
+        "PATIENT_NOT_ACCESSIBLE",
+        "No encontramos ese paciente entre los que has buscado. Búscalo primero en Buscar pacientes."
+      );
+    }
+
+    const base = { ipHash: hashClientIp(getClientIp(req)), userAgent: ua(req), patientId: patient.id };
+    let row: ReferralRow;
+    try {
+      row = await getReferralStore().create(
+        { fromDoctorId: fromId, toDoctorId: to.id, patientId: patient.id, note, signaturePng, signerName, signerExequatur },
+        (id): AccessLogInput[] => [
+          { ...base, actorType: "doctor", actorId: fromId, action: "referral.send", entity: `referral:${id}:to:${to.id}` },
+          { ...base, actorType: "doctor", actorId: to.id, action: "referral.received", entity: `referral:${id}:from:${fromId}` },
+        ]
+      );
+    } catch (err) {
+      log.error({ err: { message: (err as Error)?.message } }, "referral store failed");
+      return bad(res, 503, "ACCESS_LOG_FAILED", "No pudimos registrar la referencia. Intenta de nuevo.");
+    }
+
+    const email = doctorCredentials.find((c) => c.doctorId === to.id)?.email ?? to.email ?? null;
+    let emailSent = false;
+    if (email) {
+      const from = getDoctor(fromId);
+      try {
+        const r = await sendMail(buildReferralEmail({ to: email, toName: to.name, fromName: from?.name ?? "Un médico", toDoctorId: to.id }));
+        emailSent = r.sent;
+      } catch (err) {
+        log.warn({ err: { message: (err as Error)?.message } }, "referral email failed");
+      }
+    }
+    log.info({ referral: row.id, from: fromId, to: to.id, emailSent }, "referral created");
+    res.status(201).json({ ...summary(row), emailSent });
+  })().catch(next);
+});
+
+referralsRouter.get("/received", requireDoctor, (req, res, next) => {
+  (async () => {
+    if (readLimited(req, res)) return;
+    const store = getReferralStore();
+    const rows = await store.received(req.auth!.sub, LIST_LIMIT);
+    const body: ReferralInbox = { items: rows.map(summary), unread: await store.unreadCount(req.auth!.sub) };
+    res.json(body);
+  })().catch(next);
+});
+
+referralsRouter.get("/received/unread", requireDoctor, (req, res, next) => {
+  getReferralStore()
+    .unreadCount(req.auth!.sub)
+    .then((unread) => res.json({ unread }))
+    .catch(next);
+});
+
+referralsRouter.get("/sent", requireDoctor, (req, res, next) => {
+  (async () => {
+    if (readLimited(req, res)) return;
+    const rows = await getReferralStore().sent(req.auth!.sub, LIST_LIMIT);
+    res.json({ items: rows.map(summary), unread: 0 } satisfies ReferralInbox);
+  })().catch(next);
+});
+
+async function loadOwn(req: Request, res: Response): Promise<{ row: ReferralRow; isReceiver: boolean } | null> {
+  const row = await getReferralStore().get(String(req.params.id).slice(0, 100));
+  const me = req.auth!.sub;
+  if (!row || (row.fromDoctorId !== me && row.toDoctorId !== me)) {
+    bad(res, 404, "REFERRAL_NOT_FOUND", "No encontramos esa referencia.");
+    return null;
+  }
+  return { row, isReceiver: row.toDoctorId === me };
+}
+
+referralsRouter.get("/:id", requireDoctor, (req, res, next) => {
+  (async () => {
+    if (readLimited(req, res)) return;
+    const own = await loadOwn(req, res);
+    if (!own) return;
+    const { row, isReceiver } = own;
+    if (isReceiver && !row.readAt) {
+      await getReferralStore().markRead(row.id);
+      row.readAt = new Date().toISOString();
+    }
+    const p = getPatient(row.patientId);
+    const body: ReferralDetail = {
+      ...summary(row),
+      note: row.note,
+      signatureDataUrl: `data:image/png;base64,${row.signaturePng.toString("base64")}`,
+      signerName: row.signerName,
+      signerExequatur: row.signerExequatur,
+      ...(isReceiver && p?.cedula ? { patientCedula: p.cedula } : {}),
+    };
+    res.json(body);
+  })().catch(next);
+});
+
+referralsRouter.get("/:id/pdf", requireDoctor, (req, res, next) => {
+  (async () => {
+    if (readLimited(req, res)) return;
+    const own = await loadOwn(req, res);
+    if (!own) return;
+    const { row } = own;
+    const s = summary(row);
+    const from = getDoctor(row.fromDoctorId);
+    const pdf = await renderReferralPdf(
+      {
+        createdAt: row.createdAt,
+        from: { name: s.from.name, specialty: s.from.specialty, exequatur: from?.exequaturNumber ?? null, institution: from?.locations?.[0]?.name || null },
+        to: { name: s.to.name, specialty: s.to.specialty },
+        patientName: s.patientName,
+        patientCedulaMasked: s.patientCedulaMasked,
+        note: row.note,
+        signaturePng: row.signaturePng,
+        signerName: row.signerName,
+        signerExequatur: row.signerExequatur,
+      },
+      { compress: req.query.compress !== "0" }
+    );
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="referencia-${row.id}.pdf"`);
+    res.setHeader("Cache-Control", "no-store");
+    res.end(pdf);
+  })().catch(next);
+});
