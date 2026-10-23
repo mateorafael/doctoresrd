@@ -1,0 +1,28 @@
+const { chromium } = require('playwright');
+(async () => {
+  const r = await fetch('https://api.doctoresrd.com/auth/doctor/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:'dr.baez@doctoresrd-test.com',password:'ColegioDuarte1!'})}).then(r=>r.json());
+  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
+  const c = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  await c.addInitScript(([t,d]) => { localStorage.setItem('doctoresrd-doctor-token', t); localStorage.setItem('doctoresrd-doctor', d); }, [r.token, JSON.stringify(r.doctor)]);
+  const p = await c.newPage();
+  await p.goto('https://www.doctoresrd.com/buscar-paciente', { waitUntil: 'networkidle' });
+  console.log('standalone present:', await p.locator('[data-testid=doctor-dependent-standalone]').count(), '| text:', await p.getByText(/sin tutor|sin paciente/i).count());
+  await p.fill('input[placeholder="001-1234567-8"]', '031-9970180-0');
+  await p.locator('button[type=submit]').first().click();
+  await p.getByText('Añadir dependiente de este paciente').click();
+  const f = p.locator('[data-testid=create-dependent]');
+  await f.locator('input').nth(0).fill('Prueba Dependiente Verificacion');
+  await f.locator('input[type=date]').fill('2019-05-10');
+  await f.locator('button[type=submit]').click();
+  await p.waitForTimeout(2500);
+  console.log('tutor panel lists it:', await p.locator('[data-testid=dependents]').getByText('Prueba Dependiente Verificacion').count());
+  await p.locator('[data-testid=dependents]').getByText('Prueba Dependiente Verificacion').first().click().catch(()=>{});
+  await p.waitForSelector('[data-testid=dependent-banner]', { timeout: 15000 });
+  console.log('banner:', (await p.locator('[data-testid=dependent-banner]').innerText()).replace(/\s+/g,' '));
+  await p.locator('[data-testid=dependent-banner]').scrollIntoViewIfNeeded();
+  await p.screenshot({ path: '/workspace/dependents/after-1280.png' });
+  await p.click('[data-testid=open-guardian]');
+  await p.waitForTimeout(2500);
+  console.log('back on tutor, panel lists:', await p.locator('[data-testid=dependents]').getByText('Prueba Dependiente Verificacion').count());
+  await b.close();
+})().catch(e => { console.error(e); process.exit(1); });

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { formatCedulaTyping } from "../utils/cedulaInput";
 import { api, ApiError } from "../api/client";
 import { useI18n } from "../i18n/context";
 import type { Booking, PracticeLocation, ScheduleBlock, Slot } from "../types";
@@ -594,7 +595,8 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
                     ? `${t("slotBlocked")}${blk.note ? ` — ${blk.note}` : ""}`
                     : "";
                   const bk = bookingByKey.get(key);
-                  const bkLabel = bk ? (dayView ? `${bk.patientName} · ${bk.phone}` : bk.patientName.split(" ")[0]) : "";
+                  const bkCed = bk?.cedula ? formatCedulaTyping(bk.cedula) : "";
+                  const bkLabel = bk ? (dayView ? `${bk.patientName}${bkCed ? ` · ${bkCed}` : ""} · ${bk.phone}` : bk.patientName.split(" ")[0]) : "";
                   return (
                     <td key={d}>
                       <button
@@ -606,7 +608,9 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
                         data-start={key}
                         aria-pressed={state === "open" || state === "booked"}
                         title={
-                          state === "booked"
+                          state === "booked" && bk
+                            ? `${bk.patientName}${bkCed ? ` · Cédula ${bkCed}` : ""}`
+                            : state === "booked"
                             ? blk
                               ? `${t("slotBookedInBlock")}${blk.note ? ` — ${blk.note}` : ""}`
                               : t("slotBookedLocked")

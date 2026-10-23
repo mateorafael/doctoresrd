@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import type { Server } from "node:http";
 import { after, before, beforeEach, describe, it } from "node:test";
 import type { AccessLogEntry } from "@doctoresrd/shared";
+import { formatCedula } from "@doctoresrd/shared";
 import { createApp } from "../app";
 import { signToken } from "../middleware/auth";
 import { DEMO_PATIENT_CEDULA, findPatientByCedula, getPatient, resetAccountsForTests } from "../data/accountStore";
@@ -234,11 +235,11 @@ describe("who can see", () => {
 
     const asSender = await call(`/referrals/${id}`, { token: tok(SENDER) });
     assert.equal(asSender.status, 200);
-    assert.equal(asSender.body.patientCedula, undefined);
+    assert.equal(asSender.body.patientCedula, formatCedula(DEMO_PATIENT_CEDULA));
     assert.equal((await call("/referrals/received/unread", { token: tok(RECEIVER) })).body.unread, 1);
 
     const asReceiver = await call(`/referrals/${id}`, { token: tok(RECEIVER) });
-    assert.equal(asReceiver.body.patientCedula, DEMO_PATIENT_CEDULA);
+    assert.equal(asReceiver.body.patientCedula, formatCedula(DEMO_PATIENT_CEDULA));
     assert.equal(asReceiver.body.signatureDataUrl, null, "no drawn image any more");
     assert.ok(asReceiver.body.signedAt);
     assert.ok(asReceiver.body.signerName.length >= 3);

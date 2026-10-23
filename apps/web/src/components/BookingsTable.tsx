@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { formatCedulaTyping } from "../utils/cedulaInput";
 import { useI18n } from "../i18n/context";
 import type { Booking } from "../types";
 import { bookingStatusKey, fillTemplate, isBookingCancellable } from "../utils/bookingCancel";
@@ -64,6 +65,14 @@ export function BookingsTable({
           <td data-label={t("patient")}>
             <div>
               {b.patientName}
+              {b.cedula ? (
+                <>
+                  <br />
+                  <span className="small" data-testid="booking-cedula">
+                    {b.cedulaIsGuardian ? "Cédula tutor" : "Cédula"}: {formatCedulaTyping(b.cedula)}
+                  </span>
+                </>
+              ) : null}
               <br />
               <span className="muted small">{b.phone}</span>
               <br />

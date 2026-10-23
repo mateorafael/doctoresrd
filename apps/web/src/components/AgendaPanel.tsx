@@ -15,7 +15,8 @@ import { formatDate, formatDateTime, formatTime } from "../utils/formatTime";
 import { drDateKey, toDrWallClock } from "../utils/drTime";
 import { locationOptionLabel } from "../utils/locationLabels";
 import { Link } from "react-router-dom";
-import { formatCedulaTyping } from "../utils/cedulaInput";
+import { formatCedulaTyping, isCompleteCedula } from "../utils/cedulaInput";
+import { emrApi } from "../api/emr";
 
 const ES = {
   title: "Agenda",
@@ -27,6 +28,8 @@ const ES = {
   patient: "Paciente",
   cedula: "Cédula",
   cedulaGuardian: "Cédula del tutor",
+  cedulaRequired: "Escribe la cédula completa (000-0000000-0).",
+  cedulaKnown: "Paciente registrado: {name}",
   openBookedRecord: "Abrir expediente",
   phone: "Teléfono",
   email: "Correo",
@@ -87,6 +90,8 @@ const EN: Copy = {
   patient: "Patient",
   cedula: "Cédula (ID)",
   cedulaGuardian: "Guardian's cédula",
+  cedulaRequired: "Enter the full cédula (000-0000000-0).",
+  cedulaKnown: "Registered patient: {name}",
   openBookedRecord: "Open patient record",
   phone: "Phone",
   email: "Email",
@@ -160,6 +165,9 @@ export function AgendaPanel({ token, cell, locations, onClose, onChanged }: Agen
   const [name, setName] = useState(b?.patientName ?? "");
   const [phone, setPhone] = useState(b?.phone ?? "");
   const [email, setEmail] = useState(b?.email ?? "");
+  const [cedula, setCedula] = useState(b?.cedula ? formatCedulaTyping(b.cedula) : "");
+  const [cedulaErr, setCedulaErr] = useState(false);
+  const [known, setKnown] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [free, setFree] = useState<Slot[] | null>(null);
@@ -230,9 +238,31 @@ export function AgendaPanel({ token, cell, locations, onClose, onChanged }: Agen
     e.preventDefault();
     if (!cell.slotId) return;
     void run(
-      () => api.createMyBooking({ slotId: cell.slotId!, patientName: name.trim(), phone: phone.trim(), email: email.trim() || undefined }, token),
+      async () => {
+        if (!isCompleteCedula(cedula)) {
+          setCedulaErr(true);
+          throw new Error(c.cedulaRequired);
+        }
+        return api.createMyBooking({ slotId: cell.slotId!, patientName: name.trim(), phone: phone.trim(), cedula, email: email.trim() || undefined }, token);
+      },
       (bk) => onChanged({ message: c.done.created, focus: bk })
     );
+  }
+
+  /** Existing patient: once the cédula is complete, look it up (access-logged) and fill the name. */
+  function onCedula(v: string) {
+    const f = formatCedulaTyping(v);
+    setCedula(f);
+    setCedulaErr(false);
+    setKnown(null);
+    if (!isCompleteCedula(f)) return;
+    emrApi
+      .lookupPatient(token, { cedula: f })
+      .then((p) => {
+        setKnown(p.name);
+        setName((n) => (n.trim() ? n : p.name));
+      })
+      .catch(() => undefined);
   }
 
   function submitEdit(e: FormEvent) {
@@ -527,6 +557,21 @@ export function AgendaPanel({ token, cell, locations, onClose, onChanged }: Agen
             <form className="agenda-panel__body agenda-form" onSubmit={submitCreate}>
               <h3>{c.createTitle}</h3>
               <p className="small muted">{c.createHint}</p>
+              <label>
+                {c.cedula} *
+                <input
+                  value={cedula}
+                  onChange={(e) => onCedula(e.target.value)}
+                  required
+                  inputMode="numeric"
+                  maxLength={13}
+                  placeholder="000-0000000-0"
+                  aria-invalid={cedulaErr || undefined}
+                  data-testid="agenda-new-cedula"
+                />
+                {cedulaErr ? <span className="field-error small" role="alert">{c.cedulaRequired}</span> : null}
+                {known ? <span className="small muted" data-testid="agenda-new-known">{c.cedulaKnown.replace("{name}", known)}</span> : null}
+              </label>
               <label>
                 {c.patient}
                 <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} data-testid="agenda-new-name" />

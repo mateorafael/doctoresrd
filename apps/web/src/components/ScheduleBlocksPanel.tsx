@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { formatCedulaTyping } from "../utils/cedulaInput";
 import { api, ApiError } from "../api/client";
 import { useI18n } from "../i18n/context";
 import type {
@@ -363,6 +364,7 @@ export function ScheduleBlocksPanel({
                   />
                   <span>
                     <strong>{formatDateTime(b.start, lang)}</strong> — {b.patientName}
+                    {b.cedula ? <span className="small"> · {formatCedulaTyping(b.cedula)}</span> : null}
                     <br />
                     <span className="muted small">
                       {locName(b.locationId)} · {b.phone} · {b.email}
