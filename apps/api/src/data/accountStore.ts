@@ -309,6 +309,20 @@ export function isGuardianPatientOf(viewerPatientId: string, p: PatientRecord | 
  * A doctor-created or guardian-created dependent (menor de 18). No email, no password:
  * it can't log in. Caller validated the input (age, cédula) and wrote the access-log row.
  */
+/**
+ * A dependent's tutor must be an active, ADULT (18+ when the birth date is known), non-dependent
+ * patient. Returns an error code, or null when the guardian is valid.
+ */
+export function guardianError(guardianPatientId: string | null | undefined, now: Date = new Date()): "TUTOR_REQUIRED" | "GUARDIAN_NOT_FOUND" | "GUARDIAN_IS_DEPENDENT" | "GUARDIAN_NOT_ADULT" | null {
+  if (!guardianPatientId) return "TUTOR_REQUIRED";
+  const g = getPatient(guardianPatientId);
+  if (!g || !g.active) return "GUARDIAN_NOT_FOUND";
+  if (g.isDependent) return "GUARDIAN_IS_DEPENDENT";
+  const age = ageFromBirthDate(g.birthDate, now);
+  if (age !== null && age < 18) return "GUARDIAN_NOT_ADULT";
+  return null;
+}
+
 export function createDependent(input: {
   id?: string;
   name: string;
@@ -318,7 +332,11 @@ export function createDependent(input: {
   guardianPatientId: string | null;
   guardianDoctorId: string | null;
   now?: Date;
+  /** Tests only: recreate a LEGACY tutor-less dependent (no route can create one any more). */
+  legacyNoGuardian?: boolean;
 }): PatientRecord {
+  const gErr = input.legacyNoGuardian ? null : guardianError(input.guardianPatientId);
+  if (gErr) throw Object.assign(new Error(gErr), { code: gErr });
   if (input.cedula && findPatientByCedula(input.cedula)) throw taken("CEDULA_TAKEN");
   const rec: PatientRecord = {
     id: input.id ?? newPatientId(),
@@ -707,6 +725,7 @@ export function toPatientLookup(p: PatientRecord, now: Date = new Date(), viewer
     out.dependent = {
       guardianKind: guardian ? "patient" : "doctor",
       guardianName: guardian?.name ?? guardianDoc?.name ?? null,
+      guardianPatientId: guardian?.id ?? null,
       canMigrate: mayMigrate && isMigratableAge(p.birthDate, now),
     };
   } else if (viewer?.role === "doctor") {

@@ -4,7 +4,7 @@ import { ApiError, api } from "../api/client";
 import { emrApi, tokenSubject } from "../api/emr";
 import { RecordAccessLogSection } from "../components/AccessLog";
 import { AddRecordEntryForm } from "../components/AddRecordEntryForm";
-import { CreateDependentForm, DependentsPanel, MigrateDependentForm } from "../components/DependentsPanel";
+import { DependentsPanel, MigrateDependentForm } from "../components/DependentsPanel";
 import { CreatePatientForm } from "../components/CreatePatientForm";
 import { RecoveryCodePanel } from "../components/RecoveryCodePanel";
 import { MedicalBioCard } from "../components/MedicalBioCard";
@@ -31,7 +31,7 @@ import { Icon } from "../components/Icon";
 import { ReferralsPanel, referralsApi, useReferralT } from "../components/Referrals";
 
 /** Doctor view of a dependent: who the guardian is and, once 18+ (and only for the doctor who created it), the migrate button. */
-export function DependentBanner({ token, patient, onMigrated }: { token: string; patient: PatientLookupResult; onMigrated: () => void }) {
+export function DependentBanner({ token, patient, onMigrated, onOpenGuardian }: { token: string; patient: PatientLookupResult; onMigrated: () => void; onOpenGuardian?: (guardianPatientId: string) => void }) {
   const { t } = useI18n();
   const [migrating, setMigrating] = useState(false);
   const dep = patient.dependent;
@@ -41,6 +41,14 @@ export function DependentBanner({ token, patient, onMigrated }: { token: string;
       <p>
         <span className="badge badge-warn">{t("dependentsBadge")}</span>{" "}
         {dep.guardianKind === "patient" && dep.guardianName ? t("dependentsOf").replace("{name}", dep.guardianName) : t("dependentsOfDoctor")}
+        {dep.guardianPatientId && onOpenGuardian && (
+          <>
+            {" "}
+            <button type="button" className="btn btn-secondary btn-small" data-testid="open-guardian" onClick={() => onOpenGuardian(dep.guardianPatientId!)}>
+              {t("dependentsOpenGuardian")}
+            </button>
+          </>
+        )}
       </p>
       {dep.canMigrate && !migrating && (
         <>
@@ -121,7 +129,6 @@ export function PatientSearchPage() {
   /** Doctors: the cédula that wasn't found (offer "Crear perfil del paciente"). */
   const [notFoundCedula, setNotFoundCedula] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const [creatingDependent, setCreatingDependent] = useState(false);
   const [created, setCreated] = useState(false);
   /** Doctors with no exequátur on file can't search, create or open patients. */
   const [needsExequatur, setNeedsExequatur] = useState(false);
@@ -338,25 +345,6 @@ export function PatientSearchPage() {
 
       {error && <StatusMessage kind="error">{error}</StatusMessage>}
 
-      {tab === "search" && role === "doctor" && token && !needsExequatur && !result && (
-        <section className="card" data-testid="doctor-dependent-standalone">
-          {creatingDependent ? (
-            <CreateDependentForm
-              create={(input) => emrApi.createDependentFor(token, null, input)}
-              onCancel={() => setCreatingDependent(false)}
-              onCreated={(d) => {
-                setCreatingDependent(false);
-                void run({ patientId: d.id });
-              }}
-            />
-          ) : (
-            <button type="button" className="btn btn-secondary" onClick={() => setCreatingDependent(true)}>
-              + {t("dependentsAddNoGuardian")}
-            </button>
-          )}
-        </section>
-      )}
-
       {notFoundCedula && tab === "search" && !creating && (
         <section className="card" data-testid="patient-not-found">
           <StatusMessage kind="empty">{t("createPatientNotFound")}</StatusMessage>
@@ -460,9 +448,10 @@ export function PatientSearchPage() {
               token={token}
               patient={record?.patient ?? result}
               onMigrated={() => void run({ patientId: result.id })}
+              onOpenGuardian={(id) => void run({ patientId: id })}
             />
           )}
-          {role === "doctor" && token && !(record?.patient ?? result).dependent && (
+          {role === "doctor" && token && !(record?.patient ?? result).dependent && !(typeof result.age === "number" && result.age < 18) && (
             <DependentsPanel
               key={`deps-${result.id}`}
               load={async () => (await emrApi.patientRecord(token, result.id)).patient.dependents ?? []}

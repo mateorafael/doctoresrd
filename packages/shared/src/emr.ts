@@ -974,6 +974,8 @@ export type DependentSummary = {
 export type DependentInfo = {
   guardianKind: "patient" | "doctor";
   guardianName: string | null;
+  /** Tutor patient id (doctor view links to the tutor's record); null for legacy tutor-less dependents. */
+  guardianPatientId?: string | null;
   /** 18+ AND this viewer may migrate it (its guardian patient, or the doctor who created it). */
   canMigrate: boolean;
 };

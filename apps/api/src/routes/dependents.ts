@@ -6,7 +6,7 @@
  *   PATCH /patients/me/dependents/:id                guardian patient: name / cédula (once) / photo
  *   POST  /patients/me/dependents/:id/migrate        guardian patient: "Migrar a cuenta común" (18+)
  *   POST  /patients/:id/dependents                   doctor (opened the guardian patient): create
- *   POST  /patients/dependents                       doctor: create, the doctor is the guardian
+ *   POST  /patients/dependents                       REMOVED (410 TUTOR_REQUIRED): a dependent always needs an adult tutor
  *   POST  /patients/dependents/:id/migrate           doctor who created it: "Migrar a cuenta común" (18+)
  *
  * (A guardian patient reads a dependent's record at GET /patients/me/dependents/:id/record, in
@@ -33,6 +33,7 @@ import { insuranceAuditDiff, normalizeInsurances, type InsurancePolicy } from "@
 import {
   applyDependentMigration,
   createDependent,
+  guardianError,
   dependentsOf,
   findPatientByCedula,
   findPatientByEmail,
@@ -208,7 +209,10 @@ async function createFlow(req: Request, res: Response, actor: Actor, guardianPat
     dep = createDependent({ id, name: parsed.name, birthDate: parsed.birthDate, cedula: parsed.cedula, photoUrl, guardianPatientId, guardianDoctorId });
     if (parsed.insurances.length) dep.insurances = parsed.insurances;
   } catch (err) {
-    if ((err as { code?: string }).code === "CEDULA_TAKEN") return bad(res, 409, "CEDULA_TAKEN", "Ya existe un perfil con esa cédula.");
+    const code = (err as { code?: string }).code;
+    if (code === "CEDULA_TAKEN") return bad(res, 409, "CEDULA_TAKEN", "Ya existe un perfil con esa cédula.");
+    if (code === "TUTOR_REQUIRED" || code === "GUARDIAN_NOT_FOUND" || code === "GUARDIAN_IS_DEPENDENT" || code === "GUARDIAN_NOT_ADULT")
+      return bad(res, code === "TUTOR_REQUIRED" ? 400 : 409, code, "Un dependiente necesita un tutor: un paciente adulto registrado.");
     throw err;
   }
   createDependentLimiter.record(key);
@@ -221,6 +225,7 @@ dependentsRouter.post("/me/dependents", requirePatientAuth, (req, res, next) => 
   (async () => {
     const me = guardianPatient(req, res);
     if (!me) return;
+    if (guardianError(me.id) === "GUARDIAN_NOT_ADULT") return bad(res, 409, "GUARDIAN_NOT_ADULT", "El tutor debe ser un paciente adulto (18 años o más).");
     await createFlow(req, res, { role: "patient", id: me.id }, me.id, null, false);
   })().catch(next);
 });
@@ -342,7 +347,9 @@ dependentsRouter.post("/dependents", requireRoles("doctor"), (req, res, next) =>
   (async () => {
     const doctorId = doctorGate(req, res);
     if (!doctorId) return;
-    await createFlow(req, res, { role: "doctor", id: doctorId }, null, doctorId, true);
+    // No standalone dependents: they are only created from an ADULT patient's record (POST /patients/:id/dependents).
+    void doctorId;
+    bad(res, 410, "TUTOR_REQUIRED", "Un dependiente se crea solo desde el perfil de un paciente adulto (su tutor).");
   })().catch(next);
 });
 
@@ -364,6 +371,7 @@ dependentsRouter.post("/:id/dependents", requireRoles("doctor"), (req, res, next
     const guardian = getPatient(String(req.params.id).slice(0, 100));
     if (!guardian || !guardian.active) return bad(res, 404, "PATIENT_NOT_FOUND", "No encontramos a ese paciente.");
     if (guardian.isDependent) return bad(res, 409, "GUARDIAN_IS_DEPENDENT", "Un dependiente no puede tener dependientes.");
+    if (guardianError(guardian.id) === "GUARDIAN_NOT_ADULT") return bad(res, 409, "GUARDIAN_NOT_ADULT", "El tutor debe ser un paciente adulto (18 años o más).");
     if (!(await getAccessLog().hasLookedUp("doctor", doctorId, guardian.id))) return bad(res, 403, "NOT_LOOKED_UP", "Abre primero el perfil del paciente (Buscar Paciente).");
     await createFlow(req, res, { role: "doctor", id: doctorId }, guardian.id, doctorId, true);
   })().catch(next);
