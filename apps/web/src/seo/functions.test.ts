@@ -111,3 +111,15 @@ describe("api/sitemap-doctores", () => {
     assert.match(r.body, /<urlset[^>]*>\n\n<\/urlset>/);
   });
 });
+
+it("vercel.json specialty/city rewrites list exactly the real slugs (unknown → 404)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { SPECIALTIES_SEO } = await import("./specialties");
+  const { CITIES_SEO } = await import("./cities");
+  const v = JSON.parse(readFileSync(new URL("../../vercel.json", import.meta.url), "utf8"));
+  const S = SPECIALTIES_SEO.map((s) => s.slug).join("|"), C = CITIES_SEO.map((c) => c.slug).join("|");
+  const srcs = v.rewrites.map((r: { source: string }) => r.source);
+  assert.ok(srcs.includes(`/especialidades/:slug(${S})`), "specialty slugs out of sync with SPECIALTIES_SEO");
+  assert.ok(srcs.includes(`/especialidades/:slug(${S})/:city(${C})`), "city slugs out of sync with CITIES_SEO");
+  assert.ok(srcs.includes("/especialidades/:path+"));
+});

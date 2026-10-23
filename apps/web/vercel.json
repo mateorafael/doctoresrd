@@ -33,12 +33,16 @@
       "destination": "/especialidades/index.html"
     },
     {
-      "source": "/especialidades/:slug",
+      "source": "/especialidades/:slug(medicina-general|medicina-familiar|medicina-interna|pediatria|cardiologia|dermatologia|ginecologia-obstetricia|neurologia|psiquiatria|psicologia-clinica|oftalmologia|otorrinolaringologia|traumatologia-ortopedia|urologia|nefrologia|endocrinologia|gastroenterologia|neumologia|reumatologia|oncologia|hematologia|alergologia|infectologia|geriatria|medicina-fisica-rehabilitacion|medicina-del-deporte|medicina-de-emergencia|anestesiologia|cirugia-general|cirugia-plastica|neurocirugia|cirugia-cardiovascular|cirugia-pediatrica|radiologia|anatomia-patologica|medicina-critica|nutricion|odontologia|angiologia-y-cirugia-vascular|cirugia-toracica|cirugia-oncologica|cirugia-bariatrica|coloproctologia|mastologia|genetica-medica|medicina-del-dolor|cuidados-paliativos|medicina-legal-y-forense|salud-publica|medicina-estetica|medicina-del-trabajo|medicina-nuclear|radioterapia|neurofisiologia-clinica|audiologia-y-foniatria|medicina-reproductiva|neonatologia|medicina-del-sueno|cirugia-maxilofacial|inmunologia-clinica|hepatologia|cirugia-de-columna)",
       "destination": "/especialidades/:slug/index.html"
     },
     {
-      "source": "/especialidades/:slug/:city",
+      "source": "/especialidades/:slug(medicina-general|medicina-familiar|medicina-interna|pediatria|cardiologia|dermatologia|ginecologia-obstetricia|neurologia|psiquiatria|psicologia-clinica|oftalmologia|otorrinolaringologia|traumatologia-ortopedia|urologia|nefrologia|endocrinologia|gastroenterologia|neumologia|reumatologia|oncologia|hematologia|alergologia|infectologia|geriatria|medicina-fisica-rehabilitacion|medicina-del-deporte|medicina-de-emergencia|anestesiologia|cirugia-general|cirugia-plastica|neurocirugia|cirugia-cardiovascular|cirugia-pediatrica|radiologia|anatomia-patologica|medicina-critica|nutricion|odontologia|angiologia-y-cirugia-vascular|cirugia-toracica|cirugia-oncologica|cirugia-bariatrica|coloproctologia|mastologia|genetica-medica|medicina-del-dolor|cuidados-paliativos|medicina-legal-y-forense|salud-publica|medicina-estetica|medicina-del-trabajo|medicina-nuclear|radioterapia|neurofisiologia-clinica|audiologia-y-foniatria|medicina-reproductiva|neonatologia|medicina-del-sueno|cirugia-maxilofacial|inmunologia-clinica|hepatologia|cirugia-de-columna)/:city(santo-domingo|santiago|la-romana|san-pedro-de-macoris|puerto-plata|punta-cana-higuey|san-cristobal|la-vega|san-francisco-de-macoris|bani|bonao|barahona)",
       "destination": "/especialidades/:slug/:city/index.html"
+    },
+    {
+      "source": "/especialidades/:path+",
+      "destination": "/api/not-found"
     },
     {
       "source": "/privacidad",
@@ -139,5 +143,107 @@
     }
   ],
   "buildCommand": "npm run build",
-  "outputDirectory": "dist"
+  "outputDirectory": "dist",
+  "redirects": [
+    {
+      "source": "/especialidades/ginecologia-y-obstetricia",
+      "destination": "/especialidades/ginecologia-obstetricia",
+      "permanent": true
+    },
+    {
+      "source": "/especialidades/ginecologia-y-obstetricia/:city",
+      "destination": "/especialidades/ginecologia-obstetricia/:city",
+      "permanent": true
+    },
+    {
+      "source": "/especialidades/ginecologia",
+      "destination": "/especialidades/ginecologia-obstetricia",
+      "permanent": true
+    },
+    {
+      "source": "/especialidades/ginecologia/:city",
+      "destination": "/especialidades/ginecologia-obstetricia/:city",
+      "permanent": true
+    },
+    {
+      "source": "/especialidades/obstetricia",
+      "destination": "/especialidades/ginecologia-obstetricia",
+      "permanent": true
+    },
+    {
+      "source": "/especialidades/obstetricia/:city",
+      "destination": "/especialidades/ginecologia-obstetricia/:city",
+      "permanent": true
+    },
+    {
+      "source": "/especialidades/ginecologo",
+      "destination": "/especialidades/ginecologia-obstetricia",
+      "permanent": true
+    },
+    {
+      "source": "/especialidades/ginecologo/:city",
+      "destination": "/especialidades/ginecologia-obstetricia/:city",
+      "permanent": true
+    },
+    {
+      "source": "/especialidades/ginecologa",
+      "destination": "/especialidades/ginecologia-obstetricia",
+      "permanent": true
+    },
+    {
+      "source": "/especialidades/ginecologa/:city",
+      "destination": "/especialidades/ginecologia-obstetricia/:city",
+      "permanent": true
+    },
+    {
+      "source": "/especialidades/ginecologos",
+      "destination": "/especialidades/ginecologia-obstetricia",
+      "permanent": true
+    },
+    {
+      "source": "/especialidades/ginecologos/:city",
+      "destination": "/especialidades/ginecologia-obstetricia/:city",
+      "permanent": true
+    },
+    {
+      "source": "/especialidades/obstetra",
+      "destination": "/especialidades/ginecologia-obstetricia",
+      "permanent": true
+    },
+    {
+      "source": "/especialidades/obstetra/:city",
+      "destination": "/especialidades/ginecologia-obstetricia/:city",
+      "permanent": true
+    },
+    {
+      "source": "/especialidades/ginecobstetricia",
+      "destination": "/especialidades/ginecologia-obstetricia",
+      "permanent": true
+    },
+    {
+      "source": "/especialidades/ginecobstetricia/:city",
+      "destination": "/especialidades/ginecologia-obstetricia/:city",
+      "permanent": true
+    },
+    {
+      "source": "/especialidades/gineco-obstetricia",
+      "destination": "/especialidades/ginecologia-obstetricia",
+      "permanent": true
+    },
+    {
+      "source": "/especialidades/gineco-obstetricia/:city",
+      "destination": "/especialidades/ginecologia-obstetricia/:city",
+      "permanent": true
+    },
+    {
+      "source": "/especialidades/ginecologia-obstetrica",
+      "destination": "/especialidades/ginecologia-obstetricia",
+      "permanent": true
+    },
+    {
+      "source": "/especialidades/ginecologia-obstetrica/:city",
+      "destination": "/especialidades/ginecologia-obstetricia/:city",
+      "permanent": true
+    }
+  ]
 }
