@@ -108,16 +108,24 @@ async function main() {
   const addPage = (path, data, priority, changefreq, lastmod = BUILD_DAY) =>
     pages.push({ path, data, priority, changefreq, lastmod });
 
-  addPage("/", undefined, 1.0, "daily");
-  addPage("/especialidades", undefined, 0.9, "weekly");
+  // Real lastmod: newest DB update among the doctors a page lists (omitted when unknown).
+  const lastUpdate = (list) => {
+    const ts = list.map((d) => Date.parse(d.updatedAt ?? "")).filter((n) => !Number.isNaN(n));
+    return ts.length ? new Date(Math.max(...ts)).toISOString().slice(0, 10) : undefined;
+  };
+  const siteLastmod = lastUpdate(allDoctors);
+  addPage("/", undefined, 1.0, "daily", siteLastmod);
+  addPage("/especialidades", undefined, 0.9, "weekly", siteLastmod);
   addPage("/privacidad", undefined, 0.2, "yearly", ssr.LEGAL_VERSION);
   addPage("/terminos", undefined, 0.2, "yearly", ssr.LEGAL_VERSION);
   for (const s of SPECIALTIES_SEO) {
     const doctors = allDoctors.filter((d) => d.specialtyId === s.id).map(toSeoDoctor);
-    addPage(`/especialidades/${s.slug}`, { doctors }, 0.8, "daily");
+    const specRaw = allDoctors.filter((d) => d.specialtyId === s.id);
+    addPage(`/especialidades/${s.slug}`, { doctors }, 0.8, "daily", lastUpdate(specRaw) ?? siteLastmod);
     for (const city of CITIES_SEO) {
-      const inCity = [...byCity.get(city.slug).values()].filter((d) => d.specialtyId === s.id).map(toSeoDoctor);
-      addPage(`/especialidades/${s.slug}/${city.slug}`, { doctors: inCity }, 0.6, "daily");
+      const cityRaw = [...byCity.get(city.slug).values()].filter((d) => d.specialtyId === s.id);
+      const inCity = cityRaw.map(toSeoDoctor);
+      addPage(`/especialidades/${s.slug}/${city.slug}`, { doctors: inCity }, 0.6, "daily", lastUpdate(cityRaw) ?? siteLastmod);
     }
   }
 
