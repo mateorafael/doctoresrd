@@ -224,6 +224,8 @@ export const api = {
     patientName: string;
     phone: string;
     email: string;
+    cedula: string;
+    cedulaIsGuardian?: boolean;
   }, patientToken?: string | null) =>
     request<Booking>(
       "/bookings",

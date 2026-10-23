@@ -12,6 +12,9 @@ export type CreateBookingInput = {
   email?: string;
   /** Logged-in patient account making the booking ("Mis citas"). */
   patientId?: string;
+  /** Cédula, digits only (validated by the route). */
+  cedula?: string;
+  cedulaIsGuardian?: boolean;
   /** Test hook: current time in ms (defaults to Date.now()). */
   now?: number;
 };
@@ -167,6 +170,7 @@ export function createBooking(
     end: marked.end,
     createdAt: now,
     ...(input.patientId ? { patientId: input.patientId } : {}),
+    ...(input.cedula ? { cedula: input.cedula, ...(input.cedulaIsGuardian ? { cedulaIsGuardian: true } : {}) } : {}),
   };
 
   store.createBooking(booking);

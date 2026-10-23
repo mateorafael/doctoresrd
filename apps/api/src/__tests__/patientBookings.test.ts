@@ -74,11 +74,26 @@ async function openSlots(): Promise<Array<{ id: string; start: string }>> {
 async function book(slotId: string, token?: string) {
   return call("/bookings", {
     token,
-    json: { doctorId: "doc-1", slotId, patientName: "Paciente Citas", phone: "8095550000", email: "citas@example.com" },
+    json: { doctorId: "doc-1", slotId, patientName: "Paciente Citas", cedula: "00112345678", phone: "8095550000", email: "citas@example.com" },
   });
 }
 
 describe("Mis citas", () => {
+  it("cédula: required + validated (ES/EN error), saved and shown in Mis citas", async () => {
+    const { token } = await newPatient();
+    const slotId = (await openSlots())[0].id;
+    const bad = await call("/bookings", { token, json: { doctorId: "doc-1", slotId, patientName: "Ced", phone: "8095550000", email: "c@example.com", cedula: "123" } });
+    assert.equal(bad.status, 400);
+    assert.equal(bad.body.error.code, "INVALID_CEDULA");
+    assert.match(bad.body.error.message, /Cédula inválida/);
+    assert.match(bad.body.error.message, /digits/);
+    const ok = await call("/bookings", { token, json: { doctorId: "doc-1", slotId, patientName: "Ced", phone: "8095550000", email: "c@example.com", cedula: "001-1234567-8" } });
+    assert.equal(ok.status, 201);
+    const mine = await call("/patients/me/bookings", { token });
+    const v = mine.body.upcoming.find((b: { id: string }) => b.id === ok.body.id);
+    assert.equal(v.cedula, "00112345678");
+  });
+
   it("logged-in booking is linked; anonymous booking is not (no email matching)", async () => {
     const { p, token } = await newPatient();
     const slots = await openSlots();
@@ -148,7 +163,7 @@ describe("Mis citas", () => {
     const { p, token } = await newPatient();
     const start = new Date(Date.now() - 3 * 86400_000).toISOString();
     bookings.push({
-      id: `book-past-${p.id}`, doctorId: "doc-1", locationId: "loc-1", slotId: "x", patientName: "P", phone: "1", email: "p@example.com",
+      id: `book-past-${p.id}`, doctorId: "doc-1", locationId: "loc-1", slotId: "x", patientName: "P", cedula: "00112345678", phone: "1", email: "p@example.com",
       status: "confirmed", start, end: start, createdAt: start, patientId: p.id,
     });
     const mine = await call("/patients/me/bookings", { token });

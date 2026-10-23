@@ -128,7 +128,7 @@ describe(`9:00 a. m. everywhere (process TZ=${process.env.TZ ?? "(default)"})`, 
       {
         doctorId: "doc-1",
         slotId: slots.json[0].id,
-        patientName: "Paciente TZ",
+        patientName: "Paciente TZ", cedula: "00112345678",
         phone: "809-555-0199",
         email: "paciente.tz@example.com",
       },
@@ -265,7 +265,7 @@ describe(`9:00 a. m. everywhere (process TZ=${process.env.TZ ?? "(default)"})`, 
     const res = await call(
       "POST",
       "/bookings",
-      { doctorId: "doc-1", slotId: slot!.id, patientName: "Paciente 2:30", phone: "809-555-0230", email: "p230@example.com" },
+      { doctorId: "doc-1", slotId: slot!.id, patientName: "Paciente 2:30", cedula: "00112345678", phone: "809-555-0230", email: "p230@example.com" },
       false
     );
     assert.equal(res.status, 201, JSON.stringify(res.json));

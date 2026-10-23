@@ -41,12 +41,12 @@ describe("inline agenda: doctor booking actions", () => {
   it("creates a booking without email, marks the slot booked, rejects double booking", async () => {
     await withApp(async (call) => {
       const s = slot();
-      const r = await call("POST", "/doctors/me/bookings", { slotId: s, patientName: "Ana Pérez", phone: "809-555-1111" });
+      const r = await call("POST", "/doctors/me/bookings", { slotId: s, patientName: "Ana Pérez", cedula: "00112345678", phone: "809-555-1111" });
       assert.equal(r.status, 201);
       assert.equal(r.json.status, "confirmed");
       assert.equal(r.json.email, "");
       assert.equal(fakeBookingStore.findSlot(s)?.status, "booked");
-      const again = await call("POST", "/doctors/me/bookings", { slotId: s, patientName: "Otra", phone: "809" });
+      const again = await call("POST", "/doctors/me/bookings", { slotId: s, patientName: "Otra", cedula: "00112345678", phone: "809" });
       assert.equal(again.status, 409);
       const missing = await call("POST", "/doctors/me/bookings", { slotId: slot(), phone: "809" });
       assert.equal(missing.status, 400);
@@ -55,9 +55,9 @@ describe("inline agenda: doctor booking actions", () => {
 
   it("refuses another doctor's slot and another doctor's booking", async () => {
     await withApp(async (call) => {
-      const r = await call("POST", "/doctors/me/bookings", { slotId: slot(4, "doc-2"), patientName: "X", phone: "809" });
+      const r = await call("POST", "/doctors/me/bookings", { slotId: slot(4, "doc-2"), patientName: "X", cedula: "00112345678", phone: "809" });
       assert.equal(r.status, 404);
-      const mine = await call("POST", "/doctors/me/bookings", { slotId: slot(), patientName: "Y", phone: "809" });
+      const mine = await call("POST", "/doctors/me/bookings", { slotId: slot(), patientName: "Y", cedula: "00112345678", phone: "809" });
       const other = await call("PATCH", `/doctors/me/bookings/${mine.json.id}`, { phone: "1" }, "doc-2");
       assert.equal(other.status, 404);
     });
@@ -67,7 +67,7 @@ describe("inline agenda: doctor booking actions", () => {
     await withApp(async (call) => {
       const s1 = slot();
       const s2 = slot();
-      const b = (await call("POST", "/doctors/me/bookings", { slotId: s1, patientName: "Luis", phone: "809" })).json;
+      const b = (await call("POST", "/doctors/me/bookings", { slotId: s1, patientName: "Luis", cedula: "00112345678", phone: "809" })).json;
       const e = await call("PATCH", `/doctors/me/bookings/${b.id}`, { patientName: "Luis Gómez", email: "luis@example.com" });
       assert.equal(e.status, 200);
       assert.equal(e.json.patientName, "Luis Gómez");
@@ -86,7 +86,7 @@ describe("inline agenda: doctor booking actions", () => {
 
   it("confirms pending bookings and marks past ones attended", async () => {
     await withApp(async (call) => {
-      const b = (await call("POST", "/doctors/me/bookings", { slotId: slot(), patientName: "P", phone: "809" })).json;
+      const b = (await call("POST", "/doctors/me/bookings", { slotId: slot(), patientName: "P", cedula: "00112345678", phone: "809" })).json;
       const future = await call("POST", `/doctors/me/bookings/${b.id}/confirm`);
       assert.equal(future.status, 409);
       const row = bookings.find((x) => x.id === b.id)!;

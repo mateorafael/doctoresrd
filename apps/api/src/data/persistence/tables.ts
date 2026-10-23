@@ -324,6 +324,8 @@ function bookingRows(ctx: CollectContext): Row[] {
       cancellationReason: orNull(b.cancellationReason),
       cancelledBy: orNull(b.cancelledBy),
       patientId: orNull(b.patientId),
+      cedula: orNull(b.cedula),
+      cedulaIsGuardian: Boolean(b.cedulaIsGuardian),
       googleEventId: ev ? ev.eventId : null,
       googleEventFake: Boolean(ev?.fake),
       createdAt: isoOrNull(b.createdAt) ?? new Date(0).toISOString(),
@@ -740,6 +742,8 @@ export function applySnapshot(db: DbSnapshot): void {
     if (b.cancellationReason) out.cancellationReason = String(b.cancellationReason);
     if (b.cancelledBy === "doctor" || b.cancelledBy === "patient") out.cancelledBy = b.cancelledBy;
     if (b.patientId) out.patientId = String(b.patientId);
+    if (b.cedula) out.cedula = String(b.cedula);
+    if (b.cedulaIsGuardian) out.cedulaIsGuardian = true;
     return out;
   });
 

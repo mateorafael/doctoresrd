@@ -14,6 +14,8 @@ import { StatusMessage } from "./StatusMessage";
 import { formatDate, formatDateTime, formatTime } from "../utils/formatTime";
 import { drDateKey, toDrWallClock } from "../utils/drTime";
 import { locationOptionLabel } from "../utils/locationLabels";
+import { Link } from "react-router-dom";
+import { formatCedulaTyping } from "../utils/cedulaInput";
 
 const ES = {
   title: "Agenda",
@@ -23,6 +25,9 @@ const ES = {
   blocked: "Horario bloqueado",
   booked: "Cita",
   patient: "Paciente",
+  cedula: "Cédula",
+  cedulaGuardian: "Cédula del tutor",
+  openBookedRecord: "Abrir expediente",
   phone: "Teléfono",
   email: "Correo",
   status: "Estado",
@@ -80,6 +85,9 @@ const EN: Copy = {
   blocked: "Blocked time",
   booked: "Appointment",
   patient: "Patient",
+  cedula: "Cédula (ID)",
+  cedulaGuardian: "Guardian's cédula",
+  openBookedRecord: "Open patient record",
   phone: "Phone",
   email: "Email",
   status: "Status",
@@ -281,6 +289,23 @@ export function AgendaPanel({ token, cell, locations, onClose, onChanged }: Agen
               <dl className="agenda-facts">
                 <dt>{c.patient}</dt>
                 <dd data-testid="agenda-patient">{b.patientName}</dd>
+                {b.cedula ? (
+                  <>
+                    <dt>{b.cedulaIsGuardian ? c.cedulaGuardian : c.cedula}</dt>
+                    <dd data-testid="agenda-cedula">
+                      {formatCedulaTyping(b.cedula)}
+                      {b.cedulaHasRecord ? (
+                        <>
+                          {" · "}
+                          {/* Cédula travels in router state, never in the URL; the lookup applies access rules + access log. */}
+                          <Link to="/buscar-paciente" state={{ cedula: b.cedula }} data-testid="agenda-open-record">
+                            {c.openBookedRecord}
+                          </Link>
+                        </>
+                      ) : null}
+                    </dd>
+                  </>
+                ) : null}
                 <dt>{c.phone}</dt>
                 <dd>
                   <a href={`tel:${b.phone.replace(/[^0-9+]/g, "")}`}>{b.phone}</a>

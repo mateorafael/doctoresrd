@@ -226,6 +226,12 @@ export type Booking = {
   cancelledBy?: "doctor" | "patient";
   /** Patient account that made the booking while logged in (never matched by email). */
   patientId?: string;
+  /** Cédula given at booking (11 digits, no dashes). Never sent in emails. */
+  cedula?: string;
+  /** True when `cedula` is the tutor's (minor dependent without a cédula). */
+  cedulaIsGuardian?: boolean;
+  /** Doctor views only: a patient record with this cédula exists (open it via /patients/lookup). */
+  cedulaHasRecord?: boolean;
 };
 
 /** Moderation lifecycle for patient reviews. */
@@ -357,6 +363,7 @@ export type BookingErrorCode =
   | "SLOT_NOT_FOUND"
   | "SLOT_NOT_OPEN"
   | "SLOT_IN_PAST"
+  | "INVALID_CEDULA"
   | "SLOT_ALREADY_BOOKED"
   | "MISSING_PATIENT_FIELDS"
   | "SLOT_BLOCKED"

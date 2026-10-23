@@ -169,7 +169,7 @@ describe("inactive doctors (no plan) are hidden", () => {
     const booking = await call("POST", "/bookings", null, {
       doctorId: doc.id,
       slotId: "slot-x",
-      patientName: "Paciente",
+      patientName: "Paciente", cedula: "00112345678",
       phone: "8095550000",
       email: "p@example.com",
     });
@@ -338,7 +338,7 @@ describe("lapse / failed payment deactivates", () => {
     const booking = await call("POST", "/bookings", null, {
       doctorId: doc.id,
       slotId: "x",
-      patientName: "P",
+      patientName: "P", cedula: "00112345678",
       phone: "1",
       email: "p@example.com",
     });

@@ -48,7 +48,7 @@ function entry(over: Partial<NewEntryInput> & Pick<NewEntryInput, "id" | "patien
 }
 function addBooking(doctorId: string, patientId: string | undefined, status: Booking["status"], email = "x@example.com"): Booking {
   const b: Booking = {
-    id: `book-purge-${Date.now()}-${++n}`, doctorId, locationId: "loc-x", slotId: `slot-purge-${n}`, patientName: "P", phone: "8095550000", email, status,
+    id: `book-purge-${Date.now()}-${++n}`, doctorId, locationId: "loc-x", slotId: `slot-purge-${n}`, patientName: "P", cedula: "00112345678", phone: "8095550000", email, status,
     start: new Date(Date.now() + 86_400_000).toISOString(), end: new Date(Date.now() + 88_200_000).toISOString(), createdAt: new Date().toISOString(),
     ...(patientId ? { patientId } : {}),
   };

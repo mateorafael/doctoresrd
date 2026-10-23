@@ -1,3 +1,4 @@
+import { formatCedulaTyping } from "../utils/cedulaInput";
 import { useCallback, useEffect, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
@@ -35,6 +36,11 @@ export function PatientBookingList({
               <Link to={`/doctors/${encodeURIComponent(b.doctorId)}`}>{b.doctorName}</Link>
               {b.specialty ? <span className="muted"> · {b.specialty}</span> : null}
             </p>
+            {b.cedula ? (
+              <p className="small" data-testid="patient-booking-cedula">
+                {b.cedulaIsGuardian ? t("cedulaGuardian") : t("cedulaLabel")}: {formatCedulaTyping(b.cedula)}
+              </p>
+            ) : null}
             {(b.locationName || b.address) && (
               <p className="muted small">{[b.locationName, b.address].filter(Boolean).join(" — ")}</p>
             )}

@@ -161,6 +161,7 @@ export async function writePhase(
     doctorId,
     slotId: bookedSlotId,
     patientName: "Paciente Prueba",
+    cedula: "001-1234567-8",
     phone: "809-555-0123",
     email: `paciente-${stamp}@example.test`,
   }, PATIENT_IP);
@@ -280,7 +281,7 @@ export async function verifyPhase(baseUrl: string, s: FlowState, log: (msg: stri
   assert.ok(blockList.some((x: Json) => x.id === s.blockId && x.note === "Congreso"), "schedule block kept");
   const pub = await api.ok("GET", `/doctors/${s.doctorId}/slots?from=${encodeURIComponent(s.enabledStarts[0]!)}&to=${encodeURIComponent(addDaysToDateKey(s.weekStart, 7) + "T04:00:00.000Z")}`);
   assert.equal(pub.length, 2, "booked slot taken + Thursday blocked → 2 bookable");
-  const again = await api.call("POST", "/bookings", { doctorId: s.doctorId, slotId: s.bookedSlotId, patientName: "X", phone: "809-555-0000", email: "x@example.test" });
+  const again = await api.call("POST", "/bookings", { doctorId: s.doctorId, slotId: s.bookedSlotId, patientName: "X", cedula: "00112345678", phone: "809-555-0000", email: "x@example.test" });
   assert.equal(again.status, 409, "the booked slot can't be booked twice after restart");
   log("slots, booking, block OK");
 

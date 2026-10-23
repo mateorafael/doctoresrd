@@ -114,6 +114,9 @@ export type Slot = {
 
 export type Booking = {
   id: string;
+  cedula?: string | null;
+  cedulaIsGuardian?: boolean;
+  cedulaHasRecord?: boolean;
   doctorId: string;
   locationId: string;
   slotId: string;
