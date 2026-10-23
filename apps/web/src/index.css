@@ -3562,3 +3562,11 @@ label,
 .profile-booking { position: static; margin-bottom: 0.85rem; box-shadow: var(--shadow); }
 .profile-booking .schedule-grid-wrap { overflow-x: hidden; overflow-y: auto; }
 .profile-booking .schedule-week--compact .schedule-grid { min-width: 0; width: 100%; table-layout: fixed; }
+
+/* Inline booking form under the profile week grid (replaces /doctors/:id/book). */
+.inline-booking { margin-top: 0.85rem; padding: 0.85rem; border: 1px solid #bfdbfe; border-radius: 12px; background: #f8fbff; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
+.inline-booking-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; }
+.inline-booking-close { border: 0; background: transparent; color: #2563eb; font-size: 1.4rem; line-height: 1; cursor: pointer; padding: 0 0.25rem; }
+.inline-booking .booking-form input, .inline-booking .booking-form select { width: 100%; box-sizing: border-box; min-width: 0; }
+.inline-booking .btn-primary { width: 100%; }
+#reservar { scroll-margin-top: 5rem; outline: none; }

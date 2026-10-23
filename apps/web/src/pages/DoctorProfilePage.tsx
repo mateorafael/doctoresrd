@@ -10,12 +10,13 @@ import { SPECIALTY_BY_ID, specialtyPath } from "../seo/specialties";
 import { useSeo } from "../seo/useSeo";
 import { api, ApiError } from "../api/client";
 import { ScheduleWeekGrid } from "../components/ScheduleWeekGrid";
+import { InlineBookingForm } from "../components/InlineBookingForm";
 import { StatusMessage } from "../components/StatusMessage";
 import { VerifiedSeal } from "../components/VerifiedSeal";
 import { EducationList } from "../components/EducationList";
 import { useI18n } from "../i18n/context";
 import type { DictKey } from "../i18n/dict";
-import type { DoctorProfile, FeaturedTag, PracticeLocation, Review, Specialty } from "../types";
+import type { DoctorProfile, Slot, FeaturedTag, PracticeLocation, Review, Specialty } from "../types";
 import { REVIEW_TAG_OPTIONS, tagLabelKey } from "../utils/reviewTags";
 import { ReviewTag, ReviewTagList } from "../components/ReviewTag";
 import { ReviewLoginRequired } from "../components/ReviewLoginRequired";
@@ -115,6 +116,9 @@ export function DoctorProfilePage() {
   const [activeLocId, setActiveLocId] = useState("");
   // Hide the phone "Reservar cita" bar while the booking card itself is on screen.
   const [bookingCardVisible, setBookingCardVisible] = useState(false);
+  // Inline booking: the picked slot opens the form right under the grid (no /book page).
+  const [selectedSlot, setSelectedSlot] = useState<Slot | null>(null);
+  const [gridKey, setGridKey] = useState(0);
 
   const [reviewComment, setReviewComment] = useState("");
   const [reviewTags, setReviewTags] = useState<string[]>([]);
@@ -181,6 +185,24 @@ export function DoctorProfilePage() {
     const canonical = doctorPath(doctor);
     if (pathname !== canonical) navigate(`${canonical}${search}${hash}`, { replace: true });
   }, [doctor, id, pathname, search, hash, navigate]);
+
+  const preSlotId = new URLSearchParams(search).get("slot") ?? "";
+  const doctorLoadedId = doctor?.id;
+  useEffect(() => {
+    if (!doctorLoadedId || doctorLoadedId !== id) return;
+    if (hash === "#reservar" || preSlotId) {
+      requestAnimationFrame(() => document.getElementById("reservar")?.scrollIntoView({ block: "start" }));
+    }
+    if (!preSlotId) return;
+    let cancelled = false;
+    api.getSlots(doctorLoadedId).then((list) => {
+      const found = list.find((sl) => sl.id === preSlotId);
+      if (cancelled || !found) return;
+      setActiveLocId(found.locationId);
+      setSelectedSlot(found);
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [doctorLoadedId, id, preSlotId, hash]);
 
   const hasDoctor = Boolean(doctor);
   useEffect(() => {
@@ -258,6 +280,12 @@ export function DoctorProfilePage() {
     } finally {
       setReviewBusy(false);
     }
+  }
+
+  function focusBooking() {
+    const el = document.getElementById("reservar");
+    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+    el?.focus({ preventScroll: true });
   }
 
   function scrollToSection(section: SectionId) {
@@ -454,7 +482,7 @@ export function DoctorProfilePage() {
           </aside>
         ) : (
         <aside className="profile-booking card" id="profile-booking">
-          <h2>{t("bookCardTitle")}</h2>
+          <h2 id="reservar" tabIndex={-1}>{t("bookCardTitle")}</h2>
           <p className="muted small">{t("bookCardSub")}</p>
 
           {doctor.locations.length > 0 && (
@@ -462,7 +490,7 @@ export function DoctorProfilePage() {
               {t("chooseLocation")}
               <select
                 value={activeLoc?.id ?? ""}
-                onChange={(e) => setActiveLocId(e.target.value)}
+                onChange={(e) => { setActiveLocId(e.target.value); setSelectedSlot(null); }}
               >
                 {doctor.locations.map((loc) => (
                   <option key={loc.id} value={loc.id}>
@@ -479,19 +507,25 @@ export function DoctorProfilePage() {
             doctorId={doctor.id}
             locations={doctor.locations}
             locationId={activeLoc?.id ?? activeLocId}
-            onLocationIdChange={setActiveLocId}
+            key={gridKey}
+            onLocationIdChange={(lid) => { setActiveLocId(lid); setSelectedSlot(null); }}
             hideLocationSelect
             compact
-            onSelectSlot={(slot) => {
-              navigate(
-                `/doctors/${doctor.id}/book?slot=${encodeURIComponent(slot.id)}`
-              );
-            }}
+            selectedSlotId={selectedSlot?.id ?? ""}
+            onSelectSlot={(slot) => setSelectedSlot(slot)}
           />
 
-          <Link to={`/doctors/${doctor.id}/book`} className="btn btn-primary booking-cta">
-            {t("bookCta")}
-          </Link>
+          {selectedSlot ? (
+            <InlineBookingForm
+              key={selectedSlot.id}
+              doctorId={doctor.id}
+              doctorName={doctor.name}
+              slot={selectedSlot}
+              location={doctor.locations.find((l) => l.id === selectedSlot.locationId)}
+              onClose={() => setSelectedSlot(null)}
+              onBookAnother={() => { setSelectedSlot(null); setGridKey((k) => k + 1); }}
+            />
+          ) : null}
         </aside>
         )}
 
@@ -634,9 +668,9 @@ export function DoctorProfilePage() {
         className={`profile-mobile-cta${bookingCardVisible ? " is-hidden" : ""}`}
         aria-hidden={bookingCardVisible || undefined}
       >
-        <Link to={`/doctors/${doctor.id}/book`} className="btn btn-primary">
+        <button type="button" className="btn btn-primary" onClick={focusBooking}>
           {t("bookCta")}
-        </Link>
+        </button>
       </div>
       )}
     </div>
