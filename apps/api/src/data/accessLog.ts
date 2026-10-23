@@ -12,6 +12,13 @@ import type { AccessLogAction, AccessLogEntry, AccountRole } from "@doctoresrd/s
 import { useFakeData } from "../config/dataMode";
 import { newEntityId } from "./ids";
 
+/**
+ * Rows that give the actor access to a patient's record: a logged cédula lookup
+ * (knowing the cédula is the patient's consent) or receiving a referral of that
+ * patient from a doctor who already had access.
+ */
+export const GRANTS_ACCESS: ReadonlySet<string> = new Set(["patient.lookup", "referral.received"]);
+
 export type AccessLogInput = {
   actorType: AccountRole;
   actorId: string;
@@ -100,7 +107,7 @@ export class MemoryAccessLogRepository implements AccessLogRepository {
   async lookupHistory(actorType: AccountRole, actorId: string, limit: number): Promise<LookupHistoryRow[]> {
     const by = new Map<string, LookupHistoryRow>();
     for (const r of this.rows) {
-      if (r.actorType !== actorType || r.actorId !== actorId || r.action !== "patient.lookup" || !r.patientId) continue;
+      if (r.actorType !== actorType || r.actorId !== actorId || !GRANTS_ACCESS.has(r.action) || !r.patientId) continue;
       const cur = by.get(r.patientId);
       if (!cur) by.set(r.patientId, { patientId: r.patientId, lastViewedAt: r.createdAt, views: 1 });
       else {
@@ -117,7 +124,7 @@ export class MemoryAccessLogRepository implements AccessLogRepository {
 
   async hasLookedUp(actorType: AccountRole, actorId: string, patientId: string): Promise<boolean> {
     return this.rows.some(
-      (r) => r.actorType === actorType && r.actorId === actorId && r.patientId === patientId && r.action === "patient.lookup"
+      (r) => r.actorType === actorType && r.actorId === actorId && r.patientId === patientId && GRANTS_ACCESS.has(r.action)
     );
   }
 
@@ -195,7 +202,7 @@ export class PrismaAccessLogRepository implements AccessLogRepository {
   async lookupHistory(actorType: AccountRole, actorId: string, limit: number): Promise<LookupHistoryRow[]> {
     const rows = await this.table.groupBy({
       by: ["patientId"],
-      where: { actorType, actorId, action: "patient.lookup", patientId: { not: null } },
+      where: { actorType, actorId, action: { in: [...GRANTS_ACCESS] }, patientId: { not: null } },
       _max: { createdAt: true },
       _count: { _all: true },
       orderBy: { _max: { createdAt: "desc" } },
@@ -213,7 +220,7 @@ export class PrismaAccessLogRepository implements AccessLogRepository {
 
   async hasLookedUp(actorType: AccountRole, actorId: string, patientId: string): Promise<boolean> {
     const rows = await this.table.findMany({
-      where: { actorType, actorId, patientId, action: "patient.lookup" },
+      where: { actorType, actorId, patientId, action: { in: [...GRANTS_ACCESS] } },
       select: { id: true },
       take: 1,
     });

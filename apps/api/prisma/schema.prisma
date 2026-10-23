@@ -734,3 +734,24 @@ model PatientTagChange {
   @@index([patientId, createdAt])
   @@map("patient_tag_changes")
 }
+
+/// Doctor-to-doctor patient referral ("Referir paciente"). Receiving one grants the
+/// receiver access to the patient's record (access_logs row "referral.received").
+model Referral {
+  id              String    @id
+  fromDoctorId    String
+  toDoctorId      String
+  patientId       String
+  note            String
+  /// Drawn e-signature, PNG bytes.
+  signaturePng    Bytes
+  signerName      String
+  signerExequatur String
+  readAt          DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@index([toDoctorId, createdAt])
+  @@index([fromDoctorId, createdAt])
+  @@index([patientId])
+  @@map("referrals")
+}

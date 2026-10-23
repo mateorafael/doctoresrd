@@ -454,7 +454,14 @@ export type AccessLogAction =
   | "admin.user_edit"
   | "admin.user_reset"
   /** Admin deleted a user completely (entity: id, role, counts, masked values only). */
-  | "admin.user_delete";
+  | "admin.user_delete"
+  /** A doctor referred this patient to another doctor (entity: referral:<id>:to:<doctorId>). */
+  | "referral.send"
+  /**
+   * The receiving doctor of a referral (entity: referral:<id>:from:<doctorId>). Grants
+   * that doctor access to the patient's record, like a cédula lookup.
+   */
+  | "referral.received";
 
 /** Access-log row with names resolved (admin audit screen / patient "Quién vio mi historial"). */
 export type AccessLogView = {
@@ -466,6 +473,8 @@ export type AccessLogView = {
   actorInstitution: string | null;
   action: AccessLogAction;
   entity: string | null;
+  /** Human detail, e.g. "Referido por Dr. X" for referral rows. */
+  detail?: string | null;
   createdAt: string;
   /** Admin screen only. */
   patientId?: string | null;
@@ -1000,3 +1009,48 @@ export function parseBirthDate(raw: unknown, now: Date = new Date()): string | n
   if (d.getTime() > now.getTime() || d.getUTCFullYear() < 1900) return "invalid";
   return raw;
 }
+
+/* ------------------------------------------------------------------ */
+/* Doctor-to-doctor patient referrals ("Referir paciente")             */
+/* ------------------------------------------------------------------ */
+
+export const REFERRAL_NOTE_MAX = 4000;
+/** Signature PNG size cap (bytes). */
+export const REFERRAL_SIGNATURE_MAX_BYTES = 150_000;
+
+export type CreateReferralInput = {
+  toDoctorId: string;
+  cedula: string;
+  note: string;
+  /** PNG, base64 (with or without the data:image/png;base64, prefix). */
+  signaturePng: string;
+  signerName: string;
+  signerExequatur: string;
+};
+
+export type ReferralDoctorRef = { id: string; name: string; specialty: string | null; profilePath: string };
+
+export type ReferralSummary = {
+  id: string;
+  createdAt: string;
+  from: ReferralDoctorRef;
+  to: ReferralDoctorRef;
+  patientId: string;
+  patientName: string;
+  /** Masked (***-****###-#). */
+  patientCedulaMasked: string;
+  /** Receiving doctor opened it (null = unread). */
+  readAt: string | null;
+};
+
+export type ReferralDetail = ReferralSummary & {
+  note: string;
+  /** data:image/png;base64,… */
+  signatureDataUrl: string;
+  signerName: string;
+  signerExequatur: string;
+  /** Full cédula — receiving doctor only (the referral gave them access). */
+  patientCedula?: string;
+};
+
+export type ReferralInbox = { items: ReferralSummary[]; unread: number };

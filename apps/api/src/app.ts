@@ -1,3 +1,4 @@
+import { referralsRouter } from "./routes/referrals";
 import { termsRouter } from "./routes/terms";
 import { patientBookingsRouter } from "./routes/patientBookings";
 import { adminAccessLogRouter, patientAccessLogRouter } from "./routes/accessLogViews";
@@ -156,6 +157,7 @@ export function createApp(): Express {
     express.json({ limit: UPLOAD_BODY_LIMIT })
   );
   app.use("/patients/:id/records", express.json({ limit: RECORD_BODY_LIMIT }));
+  app.use("/referrals", express.json({ limit: "400kb" }));
   app.use(express.json({ limit: JSON_BODY_LIMIT }));
   app.use(
     "/uploads",
@@ -201,6 +203,7 @@ export function createApp(): Express {
   app.use("/records", recordFilesRouter);
   app.use("/patients", patientsRouter);
   app.use("/facilities", facilitiesRouter);
+  app.use("/referrals", referralsRouter);
   app.get("/auth/google/callback", (req, res, next) => {
     googleCalendarCallbackHandler(req, res).catch(next);
   });

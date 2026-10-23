@@ -54,6 +54,8 @@ export const ACCESS_LOG_ACTIONS: readonly AccessLogAction[] = [
   "admin.user_edit",
   "admin.user_reset",
   "admin.user_delete",
+  "referral.send",
+  "referral.received",
 ];
 const ACTOR_TYPES: readonly AccountRole[] = ["doctor", "pharmacy", "laboratory", "patient", "admin"];
 const MAX_PAGE_SIZE = 100;
@@ -80,6 +82,15 @@ export function resolveActor(actorType: AccountRole, actorId: string): { name: s
   return { name: "Administración de DoctoresRD", institution: null };
 }
 
+/** "Referido por Dr. X" / "Referido a Dr. Y" for referral rows (entity referral:<id>:from|to:<doctorId>). */
+export function referralDetail(e: Pick<AccessLogEntry, "action" | "entity">): string | null {
+  if (e.action !== "referral.received" && e.action !== "referral.send") return null;
+  const m = /^referral:[^:]+:(from|to):(.+)$/.exec(e.entity ?? "");
+  if (!m) return null;
+  const name = getDoctor(m[2])?.name ?? "otro médico";
+  return m[1] === "from" ? `Referido por ${name}` : `Referido a ${name}`;
+}
+
 function toView(e: AccessLogEntry, withPatient: boolean): AccessLogView {
   const actor = resolveActor(e.actorType, e.actorId);
   const v: AccessLogView = {
@@ -90,6 +101,7 @@ function toView(e: AccessLogEntry, withPatient: boolean): AccessLogView {
     actorInstitution: actor.institution,
     action: e.action,
     entity: e.entity,
+    detail: referralDetail(e),
     createdAt: e.createdAt,
   };
   if (withPatient) {
