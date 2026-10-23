@@ -148,102 +148,102 @@
     {
       "source": "/especialidades/ginecologia-y-obstetricia",
       "destination": "/especialidades/ginecologia-obstetricia",
-      "permanent": true
+      "statusCode": 301
     },
     {
       "source": "/especialidades/ginecologia-y-obstetricia/:city",
       "destination": "/especialidades/ginecologia-obstetricia/:city",
-      "permanent": true
+      "statusCode": 301
     },
     {
       "source": "/especialidades/ginecologia",
       "destination": "/especialidades/ginecologia-obstetricia",
-      "permanent": true
+      "statusCode": 301
     },
     {
       "source": "/especialidades/ginecologia/:city",
       "destination": "/especialidades/ginecologia-obstetricia/:city",
-      "permanent": true
+      "statusCode": 301
     },
     {
       "source": "/especialidades/obstetricia",
       "destination": "/especialidades/ginecologia-obstetricia",
-      "permanent": true
+      "statusCode": 301
     },
     {
       "source": "/especialidades/obstetricia/:city",
       "destination": "/especialidades/ginecologia-obstetricia/:city",
-      "permanent": true
+      "statusCode": 301
     },
     {
       "source": "/especialidades/ginecologo",
       "destination": "/especialidades/ginecologia-obstetricia",
-      "permanent": true
+      "statusCode": 301
     },
     {
       "source": "/especialidades/ginecologo/:city",
       "destination": "/especialidades/ginecologia-obstetricia/:city",
-      "permanent": true
+      "statusCode": 301
     },
     {
       "source": "/especialidades/ginecologa",
       "destination": "/especialidades/ginecologia-obstetricia",
-      "permanent": true
+      "statusCode": 301
     },
     {
       "source": "/especialidades/ginecologa/:city",
       "destination": "/especialidades/ginecologia-obstetricia/:city",
-      "permanent": true
+      "statusCode": 301
     },
     {
       "source": "/especialidades/ginecologos",
       "destination": "/especialidades/ginecologia-obstetricia",
-      "permanent": true
+      "statusCode": 301
     },
     {
       "source": "/especialidades/ginecologos/:city",
       "destination": "/especialidades/ginecologia-obstetricia/:city",
-      "permanent": true
+      "statusCode": 301
     },
     {
       "source": "/especialidades/obstetra",
       "destination": "/especialidades/ginecologia-obstetricia",
-      "permanent": true
+      "statusCode": 301
     },
     {
       "source": "/especialidades/obstetra/:city",
       "destination": "/especialidades/ginecologia-obstetricia/:city",
-      "permanent": true
+      "statusCode": 301
     },
     {
       "source": "/especialidades/ginecobstetricia",
       "destination": "/especialidades/ginecologia-obstetricia",
-      "permanent": true
+      "statusCode": 301
     },
     {
       "source": "/especialidades/ginecobstetricia/:city",
       "destination": "/especialidades/ginecologia-obstetricia/:city",
-      "permanent": true
+      "statusCode": 301
     },
     {
       "source": "/especialidades/gineco-obstetricia",
       "destination": "/especialidades/ginecologia-obstetricia",
-      "permanent": true
+      "statusCode": 301
     },
     {
       "source": "/especialidades/gineco-obstetricia/:city",
       "destination": "/especialidades/ginecologia-obstetricia/:city",
-      "permanent": true
+      "statusCode": 301
     },
     {
       "source": "/especialidades/ginecologia-obstetrica",
       "destination": "/especialidades/ginecologia-obstetricia",
-      "permanent": true
+      "statusCode": 301
     },
     {
       "source": "/especialidades/ginecologia-obstetrica/:city",
       "destination": "/especialidades/ginecologia-obstetricia/:city",
-      "permanent": true
+      "statusCode": 301
     }
   ]
 }
