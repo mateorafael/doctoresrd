@@ -348,7 +348,7 @@ export const api = {
 
   updateMyBooking: (
     bookingId: string,
-    body: { patientName?: string; phone?: string; email?: string },
+    body: { patientName?: string; phone?: string; email?: string; cedula?: string },
     token: string
   ) =>
     request<Booking>(

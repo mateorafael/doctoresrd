@@ -28,6 +28,7 @@ const ES = {
   patient: "Paciente",
   cedula: "Cédula",
   cedulaGuardian: "Cédula del tutor",
+  cedulaAdd: "Sin cédula — agregarla",
   cedulaRequired: "Escribe la cédula completa (000-0000000-0).",
   cedulaKnown: "Paciente registrado: {name}",
   openBookedRecord: "Abrir expediente",
@@ -90,6 +91,7 @@ const EN: Copy = {
   patient: "Patient",
   cedula: "Cédula (ID)",
   cedulaGuardian: "Guardian's cédula",
+  cedulaAdd: "No cédula — add it",
   cedulaRequired: "Enter the full cédula (000-0000000-0).",
   cedulaKnown: "Registered patient: {name}",
   openBookedRecord: "Open patient record",
@@ -269,7 +271,13 @@ export function AgendaPanel({ token, cell, locations, onClose, onChanged }: Agen
     e.preventDefault();
     if (!b) return;
     void run(
-      () => api.updateMyBooking(b.id, { patientName: name.trim(), phone: phone.trim(), email: email.trim() }, token),
+      async () => {
+        if (cedula && !isCompleteCedula(cedula)) {
+          setCedulaErr(true);
+          throw new Error(c.cedulaRequired);
+        }
+        return api.updateMyBooking(b.id, { patientName: name.trim(), phone: phone.trim(), email: email.trim(), ...(cedula ? { cedula } : {}) }, token);
+      },
       (bk) => onChanged({ message: c.done.saved, focus: bk })
     );
   }
@@ -335,7 +343,16 @@ export function AgendaPanel({ token, cell, locations, onClose, onChanged }: Agen
                       ) : null}
                     </dd>
                   </>
-                ) : null}
+                ) : (
+                  <>
+                    <dt>{c.cedula}</dt>
+                    <dd data-testid="agenda-cedula-missing">
+                      <button type="button" className="linkish" onClick={() => setStep("edit")}>
+                        {c.cedulaAdd}
+                      </button>
+                    </dd>
+                  </>
+                )}
                 <dt>{c.phone}</dt>
                 <dd>
                   <a href={`tel:${b.phone.replace(/[^0-9+]/g, "")}`}>{b.phone}</a>
@@ -391,6 +408,11 @@ export function AgendaPanel({ token, cell, locations, onClose, onChanged }: Agen
 
           {b && step === "edit" && (
             <form className="agenda-panel__body agenda-form" onSubmit={submitEdit}>
+              <label>
+                {c.cedula}
+                <input value={cedula} onChange={(e) => onCedula(e.target.value)} inputMode="numeric" maxLength={13} placeholder="000-0000000-0" aria-invalid={cedulaErr || undefined} data-testid="agenda-edit-cedula" />
+                {cedulaErr ? <span className="field-error small" role="alert">{c.cedulaRequired}</span> : null}
+              </label>
               <label>
                 {c.patient}
                 <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} />

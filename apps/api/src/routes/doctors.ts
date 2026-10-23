@@ -1,4 +1,5 @@
-import { findPatientByCedula } from "../data/accountStore";
+import { findPatientByCedula, getPatient } from "../data/accountStore";
+import type { Booking } from "@doctoresrd/shared";
 import { doctorUpdatedAt } from "../data/authStore";
 import {
   PROFILE_URL_FIELDS,
@@ -289,15 +290,25 @@ doctorsRouter.get("/", (req, res) => {
   );
 });
 
+/** Older bookings made while logged in carry no cédula: take it from the patient account (or its tutor's). */
+function withAccountCedula(b: Booking): Booking {
+  const p = b.patientId ? getPatient(b.patientId) : undefined;
+  if (!p) return b;
+  if (p.cedula) return { ...b, cedula: p.cedula, cedulaIsGuardian: false };
+  const g = p.guardianPatientId ? getPatient(p.guardianPatientId) : undefined;
+  return g?.cedula ? { ...b, cedula: g.cedula, cedulaIsGuardian: true } : b;
+}
+
 // Protected /me/* routes (Bearer JWT required)
 doctorsRouter.get("/me/bookings", requireDoctorAuth, (req, res) => {
   const doctorId = req.auth!.sub;
   // Upcoming first (soonest first), then past / cancelled (most recent first).
   // cedulaHasRecord only says a record exists; opening it goes through /patients/lookup (access rules + access log).
   res.json(
-    sortBookingsForList(bookings.filter((b) => b.doctorId === doctorId)).map((b) =>
-      b.cedula ? { ...b, cedulaHasRecord: Boolean(findPatientByCedula(b.cedula)) } : b
-    )
+    sortBookingsForList(bookings.filter((b) => b.doctorId === doctorId)).map((b0) => {
+      const b = b0.cedula ? b0 : withAccountCedula(b0);
+      return b.cedula ? { ...b, cedulaHasRecord: Boolean(findPatientByCedula(b.cedula)) } : b;
+    })
   );
 });
 
