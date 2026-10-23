@@ -3555,3 +3555,10 @@ label,
   display: grid;
   gap: 0.4rem;
 }
+
+/* Booking card lives in the main column, right below Idiomas: full width, not sticky,
+   and the whole week (7 days) fits without horizontal scroll. */
+.profile-layout { grid-template-columns: minmax(0, 1fr); }
+.profile-booking { position: static; margin-bottom: 0.85rem; box-shadow: var(--shadow); }
+.profile-booking .schedule-grid-wrap { overflow-x: hidden; overflow-y: auto; }
+.profile-booking .schedule-week--compact .schedule-grid { min-width: 0; width: 100%; table-layout: fixed; }

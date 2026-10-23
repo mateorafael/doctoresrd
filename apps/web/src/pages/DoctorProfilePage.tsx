@@ -445,6 +445,54 @@ export function DoctorProfilePage() {
             )}
           </section>
 
+        {doctor.inactive ? (
+          <aside className="profile-booking card" id="profile-booking">
+            <h2>{t("bookCardTitle")}</h2>
+            <p className="muted small">{t("bookingUnavailableInactive")}</p>
+          </aside>
+        ) : (
+        <aside className="profile-booking card" id="profile-booking">
+          <h2>{t("bookCardTitle")}</h2>
+          <p className="muted small">{t("bookCardSub")}</p>
+
+          {doctor.locations.length > 0 && (
+            <label>
+              {t("chooseLocation")}
+              <select
+                value={activeLoc?.id ?? ""}
+                onChange={(e) => setActiveLocId(e.target.value)}
+              >
+                {doctor.locations.map((loc) => (
+                  <option key={loc.id} value={loc.id}>
+                    {loc.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          <h3 className="booking-slots-title">{t("availableSlots")}</h3>
+          <ScheduleWeekGrid
+            mode="book"
+            doctorId={doctor.id}
+            locations={doctor.locations}
+            locationId={activeLoc?.id ?? activeLocId}
+            onLocationIdChange={setActiveLocId}
+            hideLocationSelect
+            compact
+            onSelectSlot={(slot) => {
+              navigate(
+                `/doctors/${doctor.id}/book?slot=${encodeURIComponent(slot.id)}`
+              );
+            }}
+          />
+
+          <Link to={`/doctors/${doctor.id}/book`} className="btn btn-primary booking-cta">
+            {t("bookCta")}
+          </Link>
+        </aside>
+        )}
+
           <section id="profile-section-location" className="card li-section-card">
             <h2>{t("locationsAndMap")}</h2>
             {doctor.locations.length > 1 && (
@@ -575,53 +623,6 @@ export function DoctorProfilePage() {
           </section>
         </div>
 
-        {doctor.inactive ? (
-          <aside className="profile-booking card" id="profile-booking">
-            <h2>{t("bookCardTitle")}</h2>
-            <p className="muted small">{t("bookingUnavailableInactive")}</p>
-          </aside>
-        ) : (
-        <aside className="profile-booking card" id="profile-booking">
-          <h2>{t("bookCardTitle")}</h2>
-          <p className="muted small">{t("bookCardSub")}</p>
-
-          {doctor.locations.length > 0 && (
-            <label>
-              {t("chooseLocation")}
-              <select
-                value={activeLoc?.id ?? ""}
-                onChange={(e) => setActiveLocId(e.target.value)}
-              >
-                {doctor.locations.map((loc) => (
-                  <option key={loc.id} value={loc.id}>
-                    {loc.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-
-          <h3 className="booking-slots-title">{t("availableSlots")}</h3>
-          <ScheduleWeekGrid
-            mode="book"
-            doctorId={doctor.id}
-            locations={doctor.locations}
-            locationId={activeLoc?.id ?? activeLocId}
-            onLocationIdChange={setActiveLocId}
-            hideLocationSelect
-            compact
-            onSelectSlot={(slot) => {
-              navigate(
-                `/doctors/${doctor.id}/book?slot=${encodeURIComponent(slot.id)}`
-              );
-            }}
-          />
-
-          <Link to={`/doctors/${doctor.id}/book`} className="btn btn-primary booking-cta">
-            {t("bookCta")}
-          </Link>
-        </aside>
-        )}
       </div>
 
       {/* Phones/tablets: the booking card sits below the whole profile, so keep a
