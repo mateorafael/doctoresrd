@@ -2,6 +2,7 @@
  * Doctor-to-doctor referrals (UI). The API is the authority on who may refer / see;
  * these components only hide what the API would refuse anyway.
  */
+import { ModalPortal } from "./ModalPortal";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, request, requestBlob } from "../api/client";
@@ -224,6 +225,7 @@ export function ReferPatientButton({ doctorId, doctorName }: { doctorId: string;
       </button>
       {done && <StatusMessage kind="success">{done}</StatusMessage>}
       {open && (
+        <ModalPortal>
         <div className="modal-backdrop" role="presentation" onClick={() => setOpen(false)}>
           <div className="modal card" role="dialog" aria-modal="true" aria-labelledby="refer-title" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 640, width: "100%", maxHeight: "92vh", overflow: "auto" }}>
             <ReferralForm
@@ -238,6 +240,7 @@ export function ReferPatientButton({ doctorId, doctorName }: { doctorId: string;
             />
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

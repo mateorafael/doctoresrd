@@ -337,6 +337,39 @@ export const api = {
       token
     ),
 
+  /** Inline calendar: the doctor books a patient into one of their open slots. */
+  createMyBooking: (
+    body: { slotId: string; patientName: string; phone: string; email?: string },
+    token: string
+  ) =>
+    request<Booking>("/doctors/me/bookings", { method: "POST", body: JSON.stringify(body) }, token),
+
+  updateMyBooking: (
+    bookingId: string,
+    body: { patientName?: string; phone?: string; email?: string },
+    token: string
+  ) =>
+    request<Booking>(
+      `/doctors/me/bookings/${encodeURIComponent(bookingId)}`,
+      { method: "PATCH", body: JSON.stringify(body) },
+      token
+    ),
+
+  rescheduleMyBooking: (bookingId: string, slotId: string, token: string) =>
+    request<Booking>(
+      `/doctors/me/bookings/${encodeURIComponent(bookingId)}/reschedule`,
+      { method: "POST", body: JSON.stringify({ slotId }) },
+      token
+    ),
+
+  /** Pending → confirmed; a past confirmed booking → completed (attended). */
+  confirmMyBooking: (bookingId: string, token: string) =>
+    request<Booking>(
+      `/doctors/me/bookings/${encodeURIComponent(bookingId)}/confirm`,
+      { method: "POST", body: "{}" },
+      token
+    ),
+
   getMyBlocks: (token: string) =>
     request<ScheduleBlock[]>("/doctors/me/blocks", {}, token),
 

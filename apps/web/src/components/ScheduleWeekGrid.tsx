@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../api/client";
 import { useI18n } from "../i18n/context";
-import type { PracticeLocation, ScheduleBlock, Slot } from "../types";
+import type { Booking, PracticeLocation, ScheduleBlock, Slot } from "../types";
 import {
   SLOT_MINUTES,
   countByGridDay,
@@ -12,7 +12,7 @@ import {
   shiftGridWeek,
   slotCellKey,
 } from "../utils/scheduleGrid";
-import { drDayStart } from "../utils/drTime";
+import { drDateKey, drDayStart, drWeekStartMonday } from "../utils/drTime";
 import { findBlockForCell } from "../utils/scheduleBlocks";
 import { locationOptionLabel } from "../utils/locationLabels";
 import { StatusMessage } from "./StatusMessage";
@@ -24,7 +24,26 @@ import {
   initialDayWindowStart,
 } from "../utils/dayWindow";
 
-type CellState = "off" | "open" | "booked" | "blocked";
+export type CellState = "off" | "open" | "booked" | "blocked";
+
+/** What the doctor clicked in the inline calendar (agenda mode). */
+export type AgendaCell = {
+  /** Slot start (UTC ISO). */
+  start: string;
+  end: string;
+  /** Dominican calendar day, YYYY-MM-DD. */
+  day: string;
+  /** Row label, e.g. "9:00 a. m.". */
+  label: string;
+  state: CellState;
+  locationId: string;
+  /** Saved open/booked slot at this time, if any. */
+  slotId?: string;
+  booking?: Booking;
+  block?: ScheduleBlock;
+  /** Turn this half hour on/off and save the week right away. */
+  toggleAvailability: () => Promise<void>;
+};
 
 type EditProps = {
   mode?: "edit";
@@ -41,6 +60,16 @@ type EditProps = {
   blocks?: ScheduleBlock[];
   /** Change to force a reload (e.g. after bookings were cancelled). */
   reloadKey?: number;
+  /** Bookings to show by name in the cells (inline calendar). */
+  bookings?: Booking[];
+  /** When set, clicking a cell opens the agenda panel instead of toggling it. */
+  onCellAction?: (cell: AgendaCell) => void;
+  /** Jump to the week / day of this instant (deep link to an appointment). */
+  focusStart?: string | null;
+  /** Highlight this cell (slot start ISO). */
+  selectedKey?: string | null;
+  /** Location to show (e.g. the deep-linked appointment's consultorio). */
+  focusLocationId?: string | null;
 };
 
 type BookProps = {
@@ -58,6 +87,11 @@ type BookProps = {
   token?: never;
   blocks?: never;
   reloadKey?: never;
+  bookings?: never;
+  onCellAction?: never;
+  focusStart?: never;
+  selectedKey?: never;
+  focusLocationId?: never;
 };
 
 export type ScheduleWeekGridProps = EditProps | BookProps;
@@ -92,6 +126,18 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
   /** Map slot-start ISO → Slot (book mode). */
   const [openByStart, setOpenByStart] = useState<Map<string, Slot>>(() => new Map());
   const [dirty, setDirty] = useState(false);
+  /** Edit mode: saved slot id per cell start (agenda actions need it). */
+  const [slotIdByKey, setSlotIdByKey] = useState<Map<string, string>>(() => new Map());
+  const agendaEnabled = mode === "edit" && Boolean((props as EditProps).onCellAction);
+  /** "agenda": a click opens the appointment panel; "availability": a click toggles the cell. */
+  const [interaction, setInteraction] = useState<"agenda" | "availability">("agenda");
+  const agendaClicks = agendaEnabled && interaction === "agenda";
+  const [view, setView] = useState<"week" | "day">("week");
+  const [dayIdx, setDayIdx] = useState(() => {
+    const today = drDateKey(new Date());
+    const i = gridWeek(currentGridWeekStart()).days.indexOf(today);
+    return i >= 0 ? i : 0;
+  });
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -143,9 +189,11 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
         });
         const nextEnabled = new Set<string>();
         const nextBooked = new Set<string>();
+        const nextIds = new Map<string, string>();
         for (const s of slots) {
           const key = slotCellKey(s.start);
           if (!key) continue;
+          if (s.id) nextIds.set(key, s.id);
           if (s.status === "booked" || s.status === "blocked") {
             nextBooked.add(key);
             nextEnabled.add(key);
@@ -155,6 +203,7 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
         }
         setEnabled(nextEnabled);
         setBooked(nextBooked);
+        setSlotIdByKey(nextIds);
         setOpenByStart(new Map());
         setDirty(false);
       } else {
@@ -189,6 +238,69 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const focusStart = mode === "edit" ? (props as EditProps).focusStart ?? null : null;
+  const focusLocationId = mode === "edit" ? (props as EditProps).focusLocationId ?? null : null;
+  useEffect(() => {
+    if (!focusStart) return;
+    const ws = drWeekStartMonday(focusStart);
+    setWeekStart(ws);
+    const i = gridWeek(ws).days.indexOf(drDateKey(focusStart));
+    if (i >= 0) setDayIdx(i);
+  }, [focusStart]);
+  useEffect(() => {
+    if (focusLocationId && locations.some((l) => l.id === focusLocationId)) {
+      setInternalLocId(focusLocationId);
+    }
+  }, [focusLocationId, locations]);
+
+  const agendaBookings = mode === "edit" ? (props as EditProps).bookings : undefined;
+  const bookingByKey = useMemo(() => {
+    const m = new Map<string, Booking>();
+    for (const b of agendaBookings ?? []) {
+      if (b.status === "cancelled" || b.locationId !== locationId) continue;
+      const k = slotCellKey(b.start);
+      if (k) m.set(k, b);
+    }
+    return m;
+  }, [agendaBookings, locationId]);
+  const selectedKey = mode === "edit" ? (props as EditProps).selectedKey ?? null : null;
+
+  async function quickToggle(key: string) {
+    if (mode !== "edit" || !editToken || !locationId) return;
+    const next = new Set(enabled);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    setSaving(true);
+    setError(null);
+    try {
+      await api.saveWeekAvailability(editToken, { locationId, weekStart, enabledStarts: [...next] });
+      await load();
+      setMsg(t("availabilitySaved"));
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : t("errorGeneric"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function openAgendaCell(day: string, hour: number, minute: number, label: string) {
+    const cb = (props as EditProps).onCellAction;
+    if (!cb) return;
+    const key = gridCellStartIso(day, hour, minute);
+    cb({
+      start: key,
+      end: new Date(new Date(key).getTime() + SLOT_MINUTES * 60000).toISOString(),
+      day,
+      label,
+      state: cellState(day, hour, minute),
+      locationId,
+      slotId: slotIdByKey.get(key),
+      booking: bookingByKey.get(key),
+      block: blockAt(day, hour, minute),
+      toggleAvailability: () => quickToggle(key),
+    });
+  }
 
   function blockAt(day: string, hour: number, minute: number): ScheduleBlock | undefined {
     if (mode !== "edit" || !blocks.length) return undefined;
@@ -281,9 +393,12 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
     mode === "book" ? (props as BookProps).selectedSlotId : undefined;
 
   const openCount = enabled.size;
-  const visibleIdx = isPhone
-    ? dayWindowIndices(dayStart, PHONE_VISIBLE_DAYS)
-    : days.map((_, i) => i);
+  const dayView = mode === "edit" && view === "day";
+  const visibleIdx = dayView
+    ? [dayIdx]
+    : isPhone
+      ? dayWindowIndices(dayStart, PHONE_VISIBLE_DAYS)
+      : days.map((_, i) => i);
   const visibleDays = visibleIdx.map((i) => ({ d: days[i]!, i }));
   // Open (book) / enabled (edit) slots per weekday, for the phone day strip.
   const openCountByDay = countByGridDay(days, enabled, booked);
@@ -292,6 +407,8 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
     mode === "book" ? "schedule-week--book" : "schedule-week--edit",
     compact ? "schedule-week--compact" : "",
     isPhone ? "schedule-week--phone" : "",
+    dayView ? "schedule-week--day" : "",
+    agendaClicks ? "schedule-week--agenda" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -346,10 +463,32 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
             {t("thisWeek")}
           </button>
         </div>
+        {mode === "edit" ? (
+          <div className="agenda-toggles">
+            <div className="segmented" role="group" aria-label={t("agendaViewLabel")}>
+              <button type="button" className={view === "week" ? "is-active" : ""} aria-pressed={view === "week"} onClick={() => setView("week")}>
+                {t("agendaWeek")}
+              </button>
+              <button type="button" className={view === "day" ? "is-active" : ""} aria-pressed={view === "day"} onClick={() => setView("day")}>
+                {t("agendaDay")}
+              </button>
+            </div>
+            {agendaEnabled ? (
+              <div className="segmented" role="group" aria-label={t("agendaClickLabel")}>
+                <button type="button" className={interaction === "agenda" ? "is-active" : ""} aria-pressed={interaction === "agenda"} onClick={() => setInteraction("agenda")} data-testid="agenda-mode-appointments">
+                  {t("agendaModeAppointments")}
+                </button>
+                <button type="button" className={interaction === "availability" ? "is-active" : ""} aria-pressed={interaction === "availability"} onClick={() => setInteraction("availability")} data-testid="agenda-mode-availability">
+                  {t("agendaModeAvailability")}
+                </button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       <p className="muted small">
-        {mode === "book" ? t("scheduleBookHint") : t("scheduleGridHint")}
+        {mode === "book" ? t("scheduleBookHint") : agendaClicks ? t("agendaHint") : t("scheduleGridHint")}
       </p>
 
       {loading && <StatusMessage kind="loading">{t("loading")}</StatusMessage>}
@@ -360,7 +499,7 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
         <StatusMessage kind="empty">{t("noSlotsHere")}</StatusMessage>
       ) : null}
 
-      {isPhone ? (
+      {isPhone || dayView ? (
         <div className="schedule-day-strip" role="group" aria-label={t("pickDay")}>
           {days.map((d, i) => {
             const shown = visibleIdx.includes(i);
@@ -376,7 +515,10 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
                 aria-label={`${t(dayKeys[i]!)} ${d}${
                   count > 0 ? ` · ${count}` : ""
                 }`}
-                onClick={() => setDayStart(dayWindowStartFor(i, PHONE_VISIBLE_DAYS))}
+                onClick={() => {
+                  setDayIdx(i);
+                  setDayStart(dayWindowStartFor(i, PHONE_VISIBLE_DAYS));
+                }}
               >
                 <span className="schedule-day-pill__dow">{t(dayKeys[i]!)}</span>
                 <span className="schedule-day-pill__date">{Number(d.slice(8, 10))}</span>
@@ -445,14 +587,17 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
                   const blockTitle = blk
                     ? `${t("slotBlocked")}${blk.note ? ` — ${blk.note}` : ""}`
                     : "";
+                  const bk = bookingByKey.get(key);
+                  const bkLabel = bk ? (dayView ? `${bk.patientName} · ${bk.phone}` : bk.patientName.split(" ")[0]) : "";
                   return (
                     <td key={d}>
                       <button
                         type="button"
                         className={`schedule-cell schedule-cell--${state}${
                           blk && state === "booked" ? " schedule-cell--booked-in-block" : ""
-                        }`}
-                        disabled={state === "booked" || state === "blocked" || loading}
+                        }${selectedKey === key ? " schedule-cell--selected" : ""}${bk ? " has-label" : ""}`}
+                        disabled={agendaClicks ? loading || saving : state === "booked" || state === "blocked" || loading}
+                        data-start={key}
                         aria-pressed={state === "open" || state === "booked"}
                         title={
                           state === "booked"
@@ -465,8 +610,14 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
                                 ? t("slotEnabled")
                                 : t("slotDisabled")
                         }
-                        onClick={() => toggleCell(d, row.hour, row.minute)}
+                        onClick={() =>
+                          agendaClicks
+                            ? openAgendaCell(d, row.hour, row.minute, row.label)
+                            : toggleCell(d, row.hour, row.minute)
+                        }
                       >
+                        {bkLabel ? <span className="schedule-cell__label">{bkLabel}</span> : null}
+                        {dayView && !bk && blk ? <span className="schedule-cell__label">{blk.note || t("slotBlocked")}</span> : null}
                         <span className="visually-hidden">
                           {row.label} {d}
                           {blk ? ` ${blockTitle}` : ""}
@@ -508,7 +659,7 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
         ) : null}
       </div>
 
-      {mode === "edit" ? (
+      {mode === "edit" && (!agendaClicks || dirty) ? (
         <div
           className={`row-actions schedule-actions${dirty ? " is-dirty" : ""}`}
           style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}

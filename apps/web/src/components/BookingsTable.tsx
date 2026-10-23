@@ -14,6 +14,8 @@ export type BookingsTableProps = {
   onCloseCancel?: () => void;
   onCancelReasonChange?: (value: string) => void;
   onConfirmCancel?: (booking: Booking) => void;
+  /** Inline calendar: open this booking in the calendar panel. */
+  onOpenInCalendar?: (booking: Booking) => void;
   /** Injected for tests; defaults to the current time. */
   now?: Date;
 };
@@ -35,6 +37,7 @@ export function BookingsTable({
   onCloseCancel = noop,
   onCancelReasonChange = noop,
   onConfirmCancel = noop,
+  onOpenInCalendar,
   now,
 }: BookingsTableProps) {
   const { t, lang } = useI18n();
@@ -82,7 +85,17 @@ export function BookingsTable({
               ) : null}
             </div>
           </td>
-          <td className={cancellable && !confirming ? "td-actions" : "td-actions td-empty"}>
+          <td className={(cancellable || (onOpenInCalendar && !isCancelled)) && !confirming ? "td-actions" : "td-actions td-empty"}>
+            {onOpenInCalendar && !isCancelled && !confirming ? (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                data-testid="open-in-calendar"
+                onClick={() => onOpenInCalendar(b)}
+              >
+                {t("openInCalendar")}
+              </button>
+            ) : null}
             {cancellable && !confirming ? (
               <button
                 type="button"

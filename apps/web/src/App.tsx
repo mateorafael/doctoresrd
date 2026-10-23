@@ -1,4 +1,5 @@
 import { lazy, Suspense } from "react";
+import { AgendaRedirect } from "./components/AgendaRedirect";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { RouteErrorBoundary } from "./components/ErrorBoundary";
 import { Layout } from "./components/Layout";
@@ -65,6 +66,14 @@ export default function App() {
             <Route path="doctors/:id" element={<DoctorProfilePage />} />
             <Route path="doctors/:id/book" element={s(<BookingPage />)} />
             <Route path="doctor" element={s(<DoctorAreaPage />)} />
+            <Route path="doctor/agenda" element={<AgendaRedirect />} />
+            <Route path="doctor/agenda/:bookingId" element={<AgendaRedirect />} />
+            <Route path="doctor/calendario" element={<AgendaRedirect />} />
+            <Route path="doctor/calendario/:bookingId" element={<AgendaRedirect />} />
+            <Route path="doctor/calendar" element={<AgendaRedirect />} />
+            <Route path="doctor/citas" element={<AgendaRedirect />} />
+            <Route path="agenda" element={<AgendaRedirect />} />
+            <Route path="calendario" element={<AgendaRedirect />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
