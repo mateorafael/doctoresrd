@@ -3570,3 +3570,12 @@ label,
 .inline-booking .booking-form input, .inline-booking .booking-form select { width: 100%; box-sizing: border-box; min-width: 0; }
 .inline-booking .btn-primary { width: 100%; }
 #reservar { scroll-margin-top: 5rem; outline: none; }
+
+/* Collapsible "Accesos al expediente" (folder-style, closed by default). */
+.access-folder { padding: 0; }
+.access-folder__header { display: flex; align-items: center; gap: 0.5rem; width: 100%; padding: 0.6rem 0.9rem; background: none; border: 0; cursor: pointer; font: inherit; font-weight: 600; text-align: left; color: inherit; }
+.access-folder__header:hover { background: rgba(0, 0, 0, 0.03); }
+.access-folder__header:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.access-folder__chevron { width: 1em; color: #667; }
+.access-folder__count { margin-left: auto; font-weight: 500; font-size: 0.85em; color: #556; }
+.access-folder__body { padding: 0 0.9rem 0.9rem; }
