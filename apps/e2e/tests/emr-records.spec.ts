@@ -77,7 +77,7 @@ test.describe("Expediente: doctor", () => {
     const first = page.locator(".record-item").first();
     await expect(first).toHaveAttribute("data-entry-type", "prescription");
     await expect(first).toContainText(drug);
-    await expect(first).toHaveCSS("border-left-color", "rgb(251, 146, 60)");
+    await expect(first).toHaveCSS("border-left-color", "rgb(59, 130, 246)") // prescription = #3b82f6 (blue palette, #136);
     await first.locator(".record-item__head").click();
     await expect(first.getByText("Firmado por Dra. María Fernández, Exequátur 12345 — Clínica del Corazón")).toBeVisible();
     await expect(first.getByText("21 cápsulas", { exact: false })).toBeVisible();
@@ -188,7 +188,8 @@ test.describe("Expediente: farmacia", () => {
     const types = await page.locator(".record-item").evaluateAll((els) => els.map((e) => e.getAttribute("data-entry-type")));
     expect(types.length).toBeGreaterThan(0);
     expect(new Set(types)).toEqual(new Set(["prescription"]));
-    await expect(page.getByRole("button", { name: /Agregar/ })).toHaveCount(0);
+    // Read-only record: no "+ Agregar entrada" (patients may still add their own insurance).
+    await expect(page.getByRole("button", { name: /Agregar entrada/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Editar (tipo de sangre|etiquetas)/ })).toHaveCount(0);
     await expect(page.getByTestId("tag-history")).toBeVisible();
     // Phase 3: allergies + continuous medications as tags in the header.
@@ -322,7 +323,8 @@ test.describe("Expediente: paciente", () => {
     // Newest first.
     const dates = await page.locator(".record-item time").evaluateAll((els) => els.map((e) => e.getAttribute("datetime") ?? ""));
     expect([...dates].sort().reverse()).toEqual(dates);
-    await expect(page.getByRole("button", { name: /Agregar/ })).toHaveCount(0);
+    // Read-only record: no "+ Agregar entrada" (patients may still add their own insurance).
+    await expect(page.getByRole("button", { name: /Agregar entrada/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Editar (tipo de sangre|etiquetas)/ })).toHaveCount(0);
     await expect(page.getByTestId("tag-history")).toBeVisible();
     await expect(page.locator(".emr-profile .patient-tag--allergy", { hasText: "Penicilina" })).toBeVisible();

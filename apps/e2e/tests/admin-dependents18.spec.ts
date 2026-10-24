@@ -1,6 +1,8 @@
 import { ADMIN_PASSWORD, ADMIN_USER, DOCTORS } from "../support/env";
 import { adminToken, doctorToken, expect, loginUi, test } from "../support/fixtures";
 
+const TUTOR = { name: "Juan Pérez", cedula: "001-1234567-8" }; // adult demo patient
+
 /** Admin «Dependientes 18+»: dependents who turned 18 and were not migrated yet (read-only). */
 function dmyYearsAgo(years: number, extraDays: number): string {
   const d = new Date(Date.now() - 4 * 3600_000 - extraDays * 86_400_000);
@@ -11,8 +13,14 @@ function dmyYearsAgo(years: number, extraDays: number): string {
 test("lista a un dependiente que cumplió 18: contador, búsqueda, orden, tutor y enlace al perfil", async ({ page, api: request }) => {
   const tag = `Dep18 ${Date.now().toString(36)}`;
   const doc = await doctorToken(request, DOCTORS.maria.email);
+  // A dependent always hangs off an ADULT patient (its tutor): the doctor opens the
+  // tutor's profile (Buscar Paciente) and creates the dependent from there.
+  const found = await request.post("/patients/lookup", { headers: { Authorization: `Bearer ${doc}` }, data: { cedula: TUTOR.cedula } });
+  expect(found.ok(), await found.text()).toBeTruthy();
+  const tutorId = ((await found.json()) as { patient?: { id: string }; id?: string }).patient?.id ?? (await found.json()).id;
+  expect(tutorId, "tutor patient id").toBeTruthy();
   const mk = async (name: string) => {
-    const res = await request.post("/patients/dependents", {
+    const res = await request.post(`/patients/${tutorId}/dependents`, {
       headers: { Authorization: `Bearer ${doc}` },
       data: { name, birthDate: dmyYearsAgo(10, 0).split("/").reverse().join("-") },
     });
@@ -42,7 +50,7 @@ test("lista a un dependiente que cumplió 18: contador, búsqueda, orden, tutor 
   await expect(rows.nth(0)).toContainText("Antigua"); // most overdue first
   await expect(rows.nth(0)).toContainText("300 días sin migrar");
   await expect(rows.nth(0)).toContainText("Edad: 18");
-  await expect(rows.nth(0)).toContainText("Dra. María Fernández (médico que lo creó)");
+  await expect(rows.nth(0)).toContainText(`Tutor: ${TUTOR.name}`);
   await expect(rows.nth(0)).toContainText("sin cédula");
   await expect(page.getByText(`${tag} Menor`)).toHaveCount(0);
   await page.getByLabel("Orden").selectOption("overdue_asc");

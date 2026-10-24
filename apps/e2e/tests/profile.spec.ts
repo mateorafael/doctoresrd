@@ -25,15 +25,15 @@ test.describe("Perfil público", () => {
     await loc.getByRole("combobox").selectOption({ label: "Centro Médico Piantini — Santo Domingo" });
     await expect(loc.getByRole("heading", { name: "Centro Médico Piantini" })).toBeVisible();
 
-    // Featured tags (≥5 reviews) each with their own color.
+    // Featured tags (≥5 reviews): each keeps its own color key; the theme renders all chips neutral (#f1f5f9).
     const featured = page.locator(".featured-tag-list .review-tag");
     await expect(featured.first()).toBeVisible();
     const recomendado = page.locator('.featured-tag-list .review-tag[data-tag="recomendado"]');
     await expect(recomendado).toHaveAttribute("data-color", "rose");
-    await expect(recomendado).toHaveCSS("background-color", "rgb(255, 228, 230)");
+    await expect(recomendado).toHaveCSS("background-color", "rgb(241, 245, 249)");
     const puntualidad = page.locator('.featured-tag-list .review-tag[data-tag="puntualidad"]');
     await expect(puntualidad).toHaveAttribute("data-color", "blue");
-    await expect(puntualidad).toHaveCSS("background-color", "rgb(219, 234, 254)");
+    await expect(puntualidad).toHaveCSS("background-color", "rgb(241, 245, 249)");
 
     // Verified seal: hover shows the tooltip.
     const seal = page.getByRole("button", { name: "Exequátur verificado" });
