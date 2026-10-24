@@ -43,6 +43,7 @@ declare global {
   }
 }
 
+import { cookieToken } from "./authCookies";
 import { DEV_JWT_SECRET, isProduction, jwtSecretProblems } from "../config/security";
 
 /** Tokens are always HS256 and carry this issuer; anything else is rejected. */
@@ -114,11 +115,14 @@ export function verifyToken(token: string): AuthPayload {
   return { sub: decoded.sub, role: decoded.role, email: String(decoded.email ?? ""), ...(decoded.role !== "admin" ? { sv } : {}) };
 }
 
+/** Bearer header first (API clients, transition), else the httpOnly session cookie. */
 export function extractBearer(req: Request): string | null {
   const header = req.headers.authorization;
-  if (!header || !header.startsWith("Bearer ")) return null;
-  const token = header.slice("Bearer ".length).trim();
-  return token || null;
+  if (header && header.startsWith("Bearer ")) {
+    const token = header.slice("Bearer ".length).trim();
+    if (token) return token;
+  }
+  return cookieToken(req);
 }
 
 export function requireDoctorAuth(

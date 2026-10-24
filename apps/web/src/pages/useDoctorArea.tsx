@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api/client";
 import { setAdminToken } from "../auth/adminSession";
+import { COOKIE_SESSION, rememberSubject, serverLogout } from "../auth/cookieSession";
 import { DOCTOR_SUMMARY_KEY, DOCTOR_TOKEN_KEY, clearDoctorSession, notifyDoctorAuthChanged } from "../auth/doctorSession";
 import { type AgendaCell } from "../components/ScheduleWeekGrid";
 import { findBlockForCell } from "../utils/scheduleBlocks";
@@ -161,7 +162,8 @@ export function useDoctorArea() {
     setCoverUrl(doc.coverUrl ?? "");
     setGender(doc.gender ?? null);
     try {
-      localStorage.setItem(DOCTOR_TOKEN_KEY, tok);
+      rememberSubject(tok);
+      localStorage.setItem(DOCTOR_TOKEN_KEY, COOKIE_SESSION); // JWT is in the httpOnly cookie
       localStorage.setItem(DOCTOR_SUMMARY_KEY, JSON.stringify(doc));
     notifyDoctorAuthChanged();
     } catch {
@@ -191,6 +193,7 @@ export function useDoctorArea() {
     setCalendarMsg(null);
     setCalendarErr(null);
     setLocations([]);
+    serverLogout("session");
     clearDoctorSession();
   };
 

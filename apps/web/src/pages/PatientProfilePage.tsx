@@ -11,7 +11,7 @@ import { DependentRecordView } from "../components/DependentRecordView";
 import { RecordEntryList } from "../components/MedicalRecord";
 import { RecordTypeLegend } from "../components/RecordTypeLegend";
 import { StatusMessage } from "../components/StatusMessage";
-import { clearAccountSession, getAccountToken } from "../auth/accountSession";
+import { clearAccountSession, logoutAccount, getAccountToken } from "../auth/accountSession";
 import { useI18n } from "../i18n/context";
 import { formatDate } from "../utils/formatTime";
 import type { DependentSummary, PatientRecordView, PatientSelf } from "../utils/emr";
@@ -94,7 +94,7 @@ export function PatientProfilePage() {
   }
 
   function logout() {
-    clearAccountSession();
+    logoutAccount();
     navigate("/", { replace: true });
   }
 
