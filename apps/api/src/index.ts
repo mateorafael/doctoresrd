@@ -15,6 +15,7 @@ import { getMailMode, getMissingMailEnv } from "./services/mail";
 import { lapseEndedSubscriptions } from "./services/subscriptionLifecycle";
 import { getDataBackend, initDataBackendWithRetry } from "./data/persistence";
 import { checkSecurityConfig } from "./config/security";
+import { startRateLimitPersistence, type RateLimitHitDelegate } from "./services/rateLimit";
 
 // Refuse to start in production with insecure secrets (weak JWT_SECRET, no
 // TOKEN_ENCRYPTION_KEY in database mode). Names only are logged, never values.
@@ -69,7 +70,14 @@ async function main(): Promise<void> {
   // ~1 s). If the database is down or the schema is behind (image deployed
   // before `prisma migrate deploy`), keep retrying instead of serving an empty
   // site or crash-looping.
-  void initDataBackendWithRetry();
+  void initDataBackendWithRetry().then(async () => {
+    if (useFakeData) return;
+    // Rate limits backed by Postgres (rate_limit_hits): survive redeploys, shared by instances.
+    const { prisma } = await import("./db/prisma");
+    await startRateLimitPersistence(prisma.rateLimitHit as unknown as RateLimitHitDelegate, (err) =>
+      logger.warn({ err: { message: String((err as Error)?.message ?? err).slice(0, 300) } }, "rate limit persistence failed (limits stay in memory)")
+    );
+  });
   void ensureCie10(); // warm the OMS/OPS CIE-10 (read from the OPS site, cached)
   app.listen(PORT, () => {
     const gcal = getGoogleCalendarMode();

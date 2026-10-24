@@ -1,8 +1,11 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { getClientIp, hashClientIp } from "./reviewSecurity";
 /**
- * Tiny in-memory sliding-window rate limiter (single API instance on Railway).
- * Keys should be hashed (e.g. hashClientIp) so raw IPs are never kept.
+ * Sliding-window rate limiter. Decisions are made synchronously from an in-memory
+ * window; named limiters are also backed by Postgres (table rate_limit_hits, DB mode
+ * only, see startRateLimitPersistence) so quotas survive restarts/redeploys and are
+ * shared between API instances. Keys should be hashed (e.g. hashClientIp) so raw IPs
+ * are never kept.
  */
 export class SlidingWindowRateLimiter {
   private hits = new Map<string, number[]>();
@@ -10,8 +13,15 @@ export class SlidingWindowRateLimiter {
   constructor(
     readonly limit: number,
     readonly windowMs: number,
-    private now: () => number = Date.now
-  ) {}
+    private now: () => number = Date.now,
+    /** Stable name; when set (and persistence is on) hits are stored in Postgres. */
+    readonly name?: string
+  ) {
+    if (name) {
+      if (named.has(name)) throw new Error(`duplicate rate limiter name: ${name}`);
+      named.set(name, this);
+    }
+  }
 
   private recent(key: string): number[] {
     const cutoff = this.now() - this.windowMs;
@@ -28,8 +38,10 @@ export class SlidingWindowRateLimiter {
 
   record(key: string): void {
     const list = this.recent(key);
-    list.push(this.now());
+    const at = this.now();
+    list.push(at);
     this.hits.set(key, list);
+    if (this.name && persistence) persistence.enqueue(this.name, key, at);
     // Opportunistic cleanup so idle keys don't accumulate.
     if (this.hits.size > 5000) {
       for (const k of [...this.hits.keys()]) this.recent(k);
@@ -43,9 +55,146 @@ export class SlidingWindowRateLimiter {
     return Math.max(1, Math.ceil((list[0] + this.windowMs - this.now()) / 1000));
   }
 
+  /** Merge a hit recorded elsewhere (another instance / before a restart). */
+  absorb(key: string, at: number): void {
+    if (at <= this.now() - this.windowMs) return;
+    const list = this.hits.get(key) ?? [];
+    list.push(at);
+    list.sort((a, b) => a - b);
+    this.hits.set(key, list);
+  }
+
   reset(): void {
     this.hits.clear();
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Postgres backing (DB mode)                                          */
+/* ------------------------------------------------------------------ */
+
+const named = new Map<string, SlidingWindowRateLimiter>();
+
+export type RateLimitHitRow = { id?: bigint | number; limiter: string; key: string; at: Date; instance: string };
+
+/** Minimal shape of prisma.rateLimitHit used here (keeps tests free of a generated client). */
+export type RateLimitHitDelegate = {
+  createMany(args: { data: RateLimitHitRow[] }): Promise<unknown>;
+  findMany(args: Record<string, unknown>): Promise<Array<RateLimitHitRow & { id: bigint | number }>>;
+  deleteMany(args: Record<string, unknown>): Promise<{ count: number }>;
+};
+
+/** Oldest hit any limiter can still need (longest window is 24 h). */
+export const RATE_LIMIT_RETENTION_MS = 25 * 60 * 60 * 1000;
+
+export class RateLimitPersistence {
+  readonly instance = `${process.pid}-${Math.random().toString(36).slice(2, 10)}`;
+  private pending: RateLimitHitRow[] = [];
+  private lastSync = 0;
+  private timers: NodeJS.Timeout[] = [];
+
+  constructor(
+    private readonly table: RateLimitHitDelegate,
+    private readonly now: () => number = Date.now,
+    private readonly onError: (err: unknown) => void = () => {}
+  ) {}
+
+  enqueue(limiter: string, key: string, at: number): void {
+    this.pending.push({ limiter, key, at: new Date(at), instance: this.instance });
+    if (this.pending.length > 10_000) this.pending.splice(0, this.pending.length - 10_000);
+  }
+
+  async flush(): Promise<number> {
+    if (!this.pending.length) return 0;
+    const batch = this.pending.splice(0, this.pending.length);
+    try {
+      await this.table.createMany({ data: batch });
+      return batch.length;
+    } catch (err) {
+      this.pending.unshift(...batch.slice(-5000));
+      this.onError(err);
+      return 0;
+    }
+  }
+
+  /**
+   * Pull hits written by other instances (or by this API before a restart) since the
+   * last sync and merge them into the in-memory windows.
+   */
+  async sync(): Promise<number> {
+    const nowMs = this.now();
+    const since = this.lastSync ? this.lastSync - 5000 : nowMs - RATE_LIMIT_RETENTION_MS;
+    try {
+      const rows = await this.table.findMany({
+        where: { at: { gt: new Date(since) }, instance: { not: this.instance } },
+        select: { id: true, limiter: true, key: true, at: true, instance: true },
+        orderBy: { at: "asc" },
+      });
+      const fresh = rows.filter((r) => !this.seen(r));
+      for (const r of fresh) named.get(r.limiter)?.absorb(r.key, r.at.getTime());
+      this.lastSync = nowMs;
+      return fresh.length;
+    } catch (err) {
+      this.onError(err);
+      return 0;
+    }
+  }
+
+  /** Overlapping sync windows: skip rows already merged. */
+  private seenRows = new Map<string, number>();
+  private seen(r: RateLimitHitRow & { id: bigint | number }): boolean {
+    const id = String(r.id);
+    if (this.seenRows.has(id)) return true;
+    this.seenRows.set(id, r.at.getTime());
+    const cutoff = this.now() - 60_000;
+    if (this.seenRows.size > 20_000) for (const [k, t] of this.seenRows) if (t < cutoff) this.seenRows.delete(k);
+    return false;
+  }
+
+  /** Delete hits older than every window. */
+  async cleanup(): Promise<number> {
+    try {
+      const r = await this.table.deleteMany({ where: { at: { lt: new Date(this.now() - RATE_LIMIT_RETENTION_MS) } } });
+      return r.count;
+    } catch (err) {
+      this.onError(err);
+      return 0;
+    }
+  }
+
+  start(): void {
+    this.timers.push(setInterval(() => void this.flush(), 2_000).unref());
+    this.timers.push(setInterval(() => void this.sync(), 15_000).unref());
+    this.timers.push(setInterval(() => void this.cleanup(), 60 * 60_000).unref());
+  }
+
+  stop(): void {
+    for (const t of this.timers) clearInterval(t);
+    this.timers = [];
+  }
+}
+
+let persistence: RateLimitPersistence | null = null;
+
+export function setRateLimitPersistence(next: RateLimitPersistence | null): void {
+  persistence?.stop();
+  persistence = next;
+}
+
+/**
+ * DB mode: load recent hits (quotas survive a redeploy), then keep writing / syncing /
+ * pruning in the background. Failures only log; limits keep working in memory.
+ */
+export async function startRateLimitPersistence(
+  table: RateLimitHitDelegate,
+  onError?: (err: unknown) => void
+): Promise<RateLimitPersistence> {
+  const p = new RateLimitPersistence(table, Date.now, onError);
+  setRateLimitPersistence(p);
+  await p.sync();
+  await p.cleanup();
+  p.start();
+  return p;
 }
 
 /* ------------------------------------------------------------------ */
@@ -64,8 +213,8 @@ export function rateLimitMultiplier(env: NodeJS.ProcessEnv = process.env): numbe
 const registry: SlidingWindowRateLimiter[] = [];
 
 /** Limiter whose quota is scaled by RATE_LIMIT_MULTIPLIER at creation. */
-export function createLimiter(limit: number, windowMs: number): SlidingWindowRateLimiter {
-  const l = new SlidingWindowRateLimiter(Math.max(1, Math.round(limit * rateLimitMultiplier())), windowMs);
+export function createLimiter(limit: number, windowMs: number, name?: string): SlidingWindowRateLimiter {
+  const l = new SlidingWindowRateLimiter(Math.max(1, Math.round(limit * rateLimitMultiplier())), windowMs, Date.now, name);
   registry.push(l);
   return l;
 }
@@ -91,10 +240,10 @@ export function sendRateLimited(res: Response, retryAfterSeconds: number, messag
  * Express middleware: at most `limit` requests per client IP per window.
  * Every request counts (use for writes that should be rare: sign-ups, bookings, reviews).
  */
-export function rateLimitByIp(opts: { limit: number; windowMs: number; message?: string }): RequestHandler & {
+export function rateLimitByIp(opts: { limit: number; windowMs: number; message?: string; name?: string }): RequestHandler & {
   limiter: SlidingWindowRateLimiter;
 } {
-  const limiter = createLimiter(opts.limit, opts.windowMs);
+  const limiter = createLimiter(opts.limit, opts.windowMs, opts.name);
   const mw = ((req: Request, res: Response, next: NextFunction) => {
     if (req.method === "OPTIONS") return next();
     const key = clientKey(req);

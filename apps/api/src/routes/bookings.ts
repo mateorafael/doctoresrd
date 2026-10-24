@@ -19,6 +19,7 @@ export const bookingLimiter = rateLimitByIp({
   limit: 10,
   windowMs: 60 * 60 * 1000,
   message: "Hiciste demasiadas reservas seguidas. Intenta más tarde o llama al consultorio.",
+  name: "bookings.bookingLimiter",
 });
 
 const BOOKING_EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,63}$/;

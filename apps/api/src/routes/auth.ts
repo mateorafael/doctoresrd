@@ -39,14 +39,15 @@ import { createHash } from "crypto";
 export const LOGIN_FAILS_PER_IP = 20;
 export const LOGIN_FAILS_PER_ACCOUNT = 10;
 export const LOGIN_WINDOW_MS = 15 * 60 * 1000;
-export const loginIpFailLimiter = createLimiter(LOGIN_FAILS_PER_IP, LOGIN_WINDOW_MS);
-export const loginAccountFailLimiter = createLimiter(LOGIN_FAILS_PER_ACCOUNT, LOGIN_WINDOW_MS);
+export const loginIpFailLimiter = createLimiter(LOGIN_FAILS_PER_IP, LOGIN_WINDOW_MS, "auth.loginIpFailLimiter");
+export const loginAccountFailLimiter = createLimiter(LOGIN_FAILS_PER_ACCOUNT, LOGIN_WINDOW_MS, "auth.loginAccountFailLimiter");
 export const registerLimiter = rateLimitByIp({
   limit: 5,
   windowMs: 60 * 60 * 1000,
   message: "Demasiados registros desde esta conexión. Intenta de nuevo más tarde.",
+  name: "auth.registerLimiter",
 });
-export const passwordResetLimiter = rateLimitByIp({ limit: 10, windowMs: 60 * 60 * 1000 });
+export const passwordResetLimiter = rateLimitByIp({ limit: 10, windowMs: 60 * 60 * 1000, name: "auth.passwordResetLimiter" });
 
 const LOCKED_MESSAGE =
   "Demasiados intentos fallidos. Por seguridad, espera unos minutos antes de intentar de nuevo.";

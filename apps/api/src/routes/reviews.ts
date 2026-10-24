@@ -28,6 +28,7 @@ export const reviewLimiter = rateLimitByIp({
   limit: 5,
   windowMs: 60 * 60 * 1000,
   message: "Enviaste demasiadas reseñas seguidas. Intenta más tarde.",
+  name: "reviews.reviewLimiter",
 });
 
 /** "María del Carmen Pérez Gómez" → "María G."; a single word stays as is. */

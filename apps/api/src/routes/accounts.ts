@@ -270,8 +270,8 @@ const INVALID_CODE = "El código no es válido o ya venció. Pide uno nuevo a tu
 export const CLAIM_FAILS_PER_CEDULA = 5;
 export const CLAIM_FAILS_PER_IP = 20;
 export const CLAIM_WINDOW_MS = 15 * 60 * 1000;
-export const claimCedulaLimiter = createLimiter(CLAIM_FAILS_PER_CEDULA, CLAIM_WINDOW_MS);
-export const claimIpLimiter = createLimiter(CLAIM_FAILS_PER_IP, CLAIM_WINDOW_MS);
+export const claimCedulaLimiter = createLimiter(CLAIM_FAILS_PER_CEDULA, CLAIM_WINDOW_MS, "accounts.claimCedulaLimiter");
+export const claimIpLimiter = createLimiter(CLAIM_FAILS_PER_IP, CLAIM_WINDOW_MS, "accounts.claimIpLimiter");
 
 type ClaimInput = { cedula: string; code: string; p: PatientRecord | undefined; cedulaKey: string; ip: string };
 
