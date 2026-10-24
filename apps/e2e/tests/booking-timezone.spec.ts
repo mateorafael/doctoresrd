@@ -8,6 +8,7 @@ import {
   openSlots,
   test,
   timeLabel,
+  uniqueCedula,
 } from "../support/fixtures";
 
 /**
@@ -21,7 +22,8 @@ const ANA_LOC = "loc-4"; // Pediatría Este, Mon–Thu 8:00–16:00
 const HM = "14:30";
 
 function cellName(date: string): RegExp {
-  return new RegExp(`^${timeLabel(HM).source}\\s+${date}$`);
+  // Booked cells prefix the patient's first name; the "hora fecha" tail is what identifies the cell.
+  return new RegExp(`(^|\\s)${timeLabel(HM).source}\\s+${date}$`);
 }
 
 test("paciente reserva 2:30 p. m. desde Tokio y todo muestra 2:30 p. m.", async ({ page, api, pageErrors }) => {
@@ -45,13 +47,15 @@ test("paciente reserva 2:30 p. m. desde Tokio y todo muestra 2:30 p. m.", async 
   await expect(cell).toBeEnabled();
   await cell.click();
 
-  // 2) Booking form header.
-  await expect(page).toHaveURL(/\/doctors\/doc-3\/book\?slot=/);
-  const when = page.locator(".booking-when");
+  // 2) Inline booking form (under the grid, no /book page) header.
+  const form = page.getByTestId("inline-booking-form");
+  await expect(form).toBeVisible();
+  const when = page.locator(".inline-booking .booking-when");
   await expect(when).toContainText(timeLabel(HM));
   await expect(when).not.toContainText(/3:30|1:30|3:30 a\. m\./);
 
   await page.getByLabel("Nombre completo").fill(patient);
+  await form.locator('input[name="cedula"]').fill(uniqueCedula());
   await page.getByLabel("Teléfono").fill("8095550142");
   await page.getByLabel("Correo electrónico").fill("tokio.e2e@example.com");
   await page.getByRole("button", { name: "Confirmar reserva" }).click();
@@ -84,6 +88,8 @@ test("paciente reserva 2:30 p. m. desde Tokio y todo muestra 2:30 p. m.", async 
   await grid.getByRole("button", { name: "Semana siguiente" }).click();
   const bookedCell = grid.getByRole("button", { name: cellName(day) });
   await expect(bookedCell).toHaveClass(/schedule-cell--booked/);
+  // «Citas» mode lets the doctor open it; in «Editar disponibilidad» a booked slot is locked.
+  await grid.getByTestId("agenda-mode-availability").click();
   await expect(bookedCell).toBeDisabled();
   expect(pageErrors).toEqual([]);
 });

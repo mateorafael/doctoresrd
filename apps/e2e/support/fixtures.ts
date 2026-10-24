@@ -105,6 +105,13 @@ export async function adminToken(api: APIRequestContext, username: string, passw
   return (await res.json()).token as string;
 }
 
+let cedulaSeq = 0;
+/** A fresh, well-formed Dominican cédula (11 digits) — bookings now require one. */
+export function uniqueCedula(): string {
+  const base = (Date.now() % 1e8) * 10 + (++cedulaSeq % 10);
+  return `9${String(base).padStart(10, "0").slice(-10)}`;
+}
+
 /** Book an open slot as a guest patient through the public API; returns the booking. */
 export async function bookSlot(
   api: APIRequestContext,
@@ -117,6 +124,7 @@ export async function bookSlot(
       patientName: input.patientName,
       phone: "8095550100",
       email: "paciente.e2e@example.com",
+      cedula: uniqueCedula(),
     },
   });
   const body = await res.json();

@@ -16,10 +16,11 @@ import type { Page } from "@playwright/test";
 const MARIA = DOCTORS.maria;
 const LOC = "loc-1";
 
+// Booked cells show the patient's first name before the hidden "hora fecha" label, so no ^ anchor.
 function cell(page: Page, date: string, hm: string) {
   return page
     .locator("#doctor-schedule")
-    .getByRole("button", { name: new RegExp(`^${timeLabel(hm).source}\\s+${date}`) });
+    .getByRole("button", { name: new RegExp(`(^|\\s)${timeLabel(hm).source}\\s+${date}`) });
 }
 
 async function gridNextWeek(page: Page) {
@@ -37,6 +38,8 @@ test.describe("Área del médico: horario, bloqueos y reservas", () => {
     // 7:00 a. m. is outside her weekly hours → off until she marks it.
     const c = cell(page, monday, "07:00");
     await expect(c).toHaveClass(/schedule-cell--off/);
+    // The grid opens in «Citas» mode (a click opens the agenda); switch to editing hours.
+    await page.locator("#doctor-schedule").getByTestId("agenda-mode-availability").click();
     await c.click();
     await expect(c).toHaveClass(/schedule-cell--open/);
     await page.locator("#doctor-schedule").getByRole("button", { name: "Guardar horario de la semana" }).click();
