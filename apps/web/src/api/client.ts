@@ -1,3 +1,4 @@
+import { isJwt, migrateStoredJwt } from "../auth/cookieSession";
 import type { PracticeLocation,
   AdminDoctorRow,
   PlanInterval,
@@ -123,13 +124,15 @@ export async function request<T>(
   if (options.body !== undefined) {
     headers["Content-Type"] = "application/json";
   }
-  if (token) {
+  // Session JWT travels in the httpOnly cookie; a real JWT (old session / tests) still goes as Bearer.
+  if (isJwt(token)) {
     headers.Authorization = `Bearer ${token}`;
   }
+  headers["X-DRD-CSRF"] = "1";
 
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, { ...options, headers });
+    res = await fetch(`${API_URL}${path}`, { ...options, headers, credentials: "include" });
   } catch {
     throw new ApiError(0, {
       error: {
@@ -163,6 +166,7 @@ export async function request<T>(
     }
     throw err;
   }
+  if (isJwt(token)) migrateStoredJwt(token);
   return data as T;
 }
 
@@ -684,7 +688,10 @@ export const api = {
 export async function requestBlob(path: string, token: string): Promise<{ blob: Blob; fileName: string | null }> {
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+    res = await fetch(`${API_URL}${path}`, {
+      headers: isJwt(token) ? { Authorization: `Bearer ${token}` } : {},
+      credentials: "include",
+    });
   } catch {
     throw new ApiError(0, {
       error: { code: "NETWORK_ERROR", message: "No pudimos conectar con el servidor. Revisa tu conexión e intenta de nuevo." },

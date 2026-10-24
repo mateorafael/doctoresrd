@@ -3,6 +3,7 @@
  * session in doctorSession.ts and the admin one are unchanged). One account
  * session at a time; a doctor login takes precedence in the nav.
  */
+import { COOKIE_SESSION, forgetSubject, rememberSubject, serverLogout } from "./cookieSession";
 import { DOCTOR_AUTH_EVENT, clearDoctorSession, isDoctorLoggedIn } from "./doctorSession";
 
 export type AccountRole = "patient" | "pharmacy" | "laboratory";
@@ -50,7 +51,9 @@ export function setAccountSession(token: string, role: AccountRole, name: string
   // One identity at a time in this browser.
   if (isDoctorLoggedIn()) clearDoctorSession();
   try {
-    localStorage.setItem(ACCOUNT_TOKEN_KEY, token);
+    // The JWT itself is in the httpOnly drd_session cookie.
+    rememberSubject(token);
+    localStorage.setItem(ACCOUNT_TOKEN_KEY, COOKIE_SESSION);
     localStorage.setItem(ACCOUNT_ROLE_KEY, role);
     localStorage.setItem(ACCOUNT_NAME_KEY, name);
   } catch {
@@ -59,11 +62,18 @@ export function setAccountSession(token: string, role: AccountRole, name: string
   notifyAccountAuthChanged();
 }
 
+/** User-initiated logout: clears the cookie on the API too. */
+export function logoutAccount(): void {
+  serverLogout("session");
+  clearAccountSession();
+}
+
 export function clearAccountSession(): void {
   try {
     localStorage.removeItem(ACCOUNT_TOKEN_KEY);
     localStorage.removeItem(ACCOUNT_ROLE_KEY);
     localStorage.removeItem(ACCOUNT_NAME_KEY);
+    if (!isDoctorLoggedIn()) forgetSubject();
   } catch {
     /* ignore */
   }

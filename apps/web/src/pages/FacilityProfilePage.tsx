@@ -5,7 +5,7 @@ import { ApiError } from "../api/client";
 import { emrApi, fileToBase64, type FacilityMe } from "../api/emr";
 import { StatusMessage } from "../components/StatusMessage";
 import { FacilityAlertsSection } from "../components/FacilityAlerts";
-import { clearAccountSession, getAccountToken, profilePathFor } from "../auth/accountSession";
+import { clearAccountSession, logoutAccount, getAccountToken, profilePathFor } from "../auth/accountSession";
 import { useI18n } from "../i18n/context";
 import type { DictKey } from "../i18n/dict";
 import { formatDate } from "../utils/formatTime";
@@ -131,7 +131,7 @@ export function FacilityProfilePage({ kind }: { kind: FacilityKind }) {
   }
 
   function logout() {
-    clearAccountSession();
+    logoutAccount();
     navigate("/", { replace: true });
   }
 

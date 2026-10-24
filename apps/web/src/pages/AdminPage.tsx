@@ -4,7 +4,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import { adminLoginErrorMessage } from "../utils/adminLoginError";
 import {
-  clearAdminSession,
+  clearAdminSession, logoutAdmin,
   getAdminToken,
   setAdminToken,
 } from "../auth/adminSession";
@@ -232,7 +232,7 @@ export function AdminPage() {
     setToken(null);
     setRows(null);
     setSelectedId(null);
-    clearAdminSession();
+    logoutAdmin();
   }, []);
 
   async function resolve(doctorId: string, action: "approve" | "reject", note?: string) {

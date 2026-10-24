@@ -1,5 +1,6 @@
 /** EMR phase 1 API calls (patients, pharmacies, laboratories, Buscar Paciente). */
 import { request, requestBlob } from "./client";
+import { isJwt, jwtSubject, storedSubject } from "../auth/cookieSession";
 import { LEGAL_VERSION } from "../utils/legal";
 import type { InsurancePolicy } from "../utils/insurance";
 import type {
@@ -444,13 +445,8 @@ export function saveBlob(blob: Blob, fileName: string): void {
 /** `sub` of a JWT (UI only: e.g. show "Corregir" on your own entries; the API decides). */
 export function tokenSubject(token: string | null): string | null {
   if (!token) return null;
-  try {
-    const part = token.split(".")[1] ?? "";
-    const json = JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/")));
-    return typeof json.sub === "string" ? json.sub : null;
-  } catch {
-    return null;
-  }
+  // Cookie sessions: the JWT is httpOnly; its `sub` was saved at sign-in.
+  return isJwt(token) ? jwtSubject(token) : storedSubject();
 }
 
 /**

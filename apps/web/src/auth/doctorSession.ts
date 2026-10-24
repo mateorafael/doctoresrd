@@ -27,6 +27,7 @@ export function clearDoctorSession(): void {
   try {
     localStorage.removeItem(DOCTOR_TOKEN_KEY);
     localStorage.removeItem(DOCTOR_SUMMARY_KEY);
+    localStorage.removeItem("doctoresrd-session-sub");
   } catch {
     /* ignore */
   }

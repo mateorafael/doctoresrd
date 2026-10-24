@@ -1,3 +1,4 @@
+import { authCookieMiddleware, logoutRouter } from "./middleware/authCookies";
 import { referralsRouter } from "./routes/referrals";
 import { termsRouter } from "./routes/terms";
 import { patientBookingsRouter } from "./routes/patientBookings";
@@ -132,11 +133,14 @@ export function createApp(): Express {
       // Let the browser read the request id (shown in error messages).
       exposedHeaders: [REQUEST_ID_HEADER, "Content-Disposition"],
       methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
-      allowedHeaders: ["Content-Type", "Authorization", "X-Client-Fingerprint", "X-Request-Id"],
-      credentials: false,
+      allowedHeaders: ["Content-Type", "Authorization", "X-Client-Fingerprint", "X-Request-Id", "X-DRD-CSRF"],
+      credentials: true,
       maxAge: 600,
     })
   );
+
+  // httpOnly cookie sessions + CSRF check + Bearer→cookie transition.
+  app.use(authCookieMiddleware(allowedOrigins));
 
   const globalLimiter = rateLimitByIp({ limit: GLOBAL_REQUESTS_PER_IP_PER_MINUTE, windowMs: 60_000 });
   app.use((req, res, next) => (req.path === "/health" ? next() : globalLimiter(req, res, next)));
@@ -197,6 +201,7 @@ export function createApp(): Express {
     res.json(healthBody());
   });
 
+  app.use("/auth", logoutRouter);
   app.use("/auth", termsRouter);
   app.use("/auth", authRouter);
   // Self-service "Olvidé mi contraseña" (all account types).

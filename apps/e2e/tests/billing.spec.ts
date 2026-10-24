@@ -6,7 +6,8 @@ import type { APIRequestContext, Page } from "@playwright/test";
  * plan, then public; no paying twice; boost RD$500 / 3 days once; cancel + Reactivar.
  */
 async function storedToken(page: Page): Promise<string> {
-  const token = await page.evaluate(() => localStorage.getItem("doctoresrd-doctor-token"));
+  // The JWT lives in the httpOnly drd_session cookie (localStorage only keeps a marker).
+  const token = (await page.context().cookies()).find((c) => c.name === "drd_session")?.value;
   expect(token).toBeTruthy();
   return token!;
 }
