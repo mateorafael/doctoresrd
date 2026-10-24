@@ -38,7 +38,7 @@ export type MediaSaveInput = {
 export interface MediaStore {
   readonly storage: "disk" | "database";
   save(input: MediaSaveInput): Promise<SavedMedia>;
-  get(id: string): Promise<{ mimeType: string; data: Buffer } | null>;
+  get(id: string): Promise<{ mimeType: string; data: Buffer; ownerType?: string } | null>;
   /**
    * Admin purge: removes every image owned by these accounts (`urls` = the profile
    * photo / cover URLs, used by the disk store). `tx` = the purge's Prisma transaction.
@@ -159,7 +159,7 @@ export class DiskMediaStore implements MediaStore {
 type MediaDelegate = {
   create(args: unknown): Promise<unknown>;
   deleteMany(args: unknown): Promise<unknown>;
-  findUnique(args: unknown): Promise<{ mimeType: string; data: Uint8Array } | null>;
+  findUnique(args: unknown): Promise<{ mimeType: string; data: Uint8Array; ownerType?: string | null } | null>;
 };
 
 export class PrismaMediaStore implements MediaStore {
@@ -192,9 +192,9 @@ export class PrismaMediaStore implements MediaStore {
     });
     return { id, url: `${input.baseUrl}/media/${id}` };
   }
-  async get(id: string): Promise<{ mimeType: string; data: Buffer } | null> {
-    const row = await this.table.findUnique({ where: { id }, select: { mimeType: true, data: true } } as unknown);
-    return row ? { mimeType: row.mimeType, data: Buffer.from(row.data) } : null;
+  async get(id: string): Promise<{ mimeType: string; data: Buffer; ownerType?: string } | null> {
+    const row = await this.table.findUnique({ where: { id }, select: { mimeType: true, data: true, ownerType: true } } as unknown);
+    return row ? { mimeType: row.mimeType, data: Buffer.from(row.data), ownerType: row.ownerType ?? "doctor" } : null;
   }
   async purgeOwned(owners: Array<{ ownerType: MediaOwnerType; ownerId: string }>, _urls: string[], tx?: unknown): Promise<number> {
     const t = ((tx as { mediaAsset?: MediaDelegate } | undefined)?.mediaAsset ?? this.table) as MediaDelegate;

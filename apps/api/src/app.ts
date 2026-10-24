@@ -37,6 +37,7 @@ import { REQUEST_ID_HEADER, requestContextMiddleware } from "./observability/req
 import { getVersionInfo } from "./observability/version";
 import { getDataBackend, persistenceMiddleware, readinessMiddleware } from "./data/persistence";
 import { getMediaStore, isServableImageMime, setMediaSecurityHeaders } from "./services/media";
+import { verifyMediaSignature } from "./services/mediaSigning";
 import { rateLimitByIp } from "./services/rateLimit";
 
 /** Per-IP ceiling across the whole API (abuse/scraping guard; normal use is far below). */
@@ -168,16 +169,24 @@ export function createApp(): Express {
     })
   );
   // Uploaded photos/covers stored in Postgres (database mode). Ids are unique per upload.
+  // Doctor / facility images are public; patient photos need a short-lived signed URL
+  // (services/mediaSigning), handed out only in responses the viewer may already see.
   app.get("/media/:id", (req, res, next) => {
     getMediaStore()
       .get(req.params.id)
       .then((media) => {
-        if (!media || !isServableImageMime(media.mimeType)) {
+        const isPrivate = media?.ownerType === "patient";
+        const secondsLeft = isPrivate ? verifyMediaSignature(req.params.id, req.query.exp, req.query.sig) : 0;
+        if (!media || !isServableImageMime(media.mimeType) || (isPrivate && !secondsLeft)) {
+          res.setHeader("Cache-Control", "no-store");
           res.status(404).json({ error: "Imagen no encontrada", code: "NOT_FOUND" });
           return;
         }
         res.setHeader("Content-Type", media.mimeType);
-        res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+        res.setHeader(
+          "Cache-Control",
+          isPrivate ? `private, max-age=${Math.min(secondsLeft, 3600)}` : "public, max-age=31536000, immutable"
+        );
         setMediaSecurityHeaders(res);
         res.end(media.data);
       })

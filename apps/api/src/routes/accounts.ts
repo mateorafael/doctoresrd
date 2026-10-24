@@ -10,6 +10,7 @@
  * Doctor auth (routes/auth.ts) is untouched; the same lockout, password policy
  * and reset-token rules are reused here.
  */
+import { signMediaUrl } from "../services/mediaSigning";
 import { checkTermsAccepted, stampTerms } from "../services/terms";
 import bcrypt from "bcryptjs";
 import { Router, type Request, type Response } from "express";
@@ -587,7 +588,7 @@ patientsRouter.post("/me/photo", requirePatientAuth, (req, res, next) => {
     const url = await savePhoto(req, res, "patient", p.id);
     if (!url) return;
     p.photoUrl = url;
-    res.json({ photoUrl: url });
+    res.json({ photoUrl: signMediaUrl(url) });
   })().catch(next);
 });
 
