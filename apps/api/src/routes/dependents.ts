@@ -61,8 +61,8 @@ export const dependentsRouter = Router();
 
 export const DEPENDENT_CREATES_PER_DAY = 20;
 export const DEPENDENT_MIGRATIONS_PER_DAY = 10;
-export const createDependentLimiter = createLimiter(DEPENDENT_CREATES_PER_DAY, 24 * 60 * 60 * 1000);
-export const migrateDependentLimiter = createLimiter(DEPENDENT_MIGRATIONS_PER_DAY, 24 * 60 * 60 * 1000);
+export const createDependentLimiter = createLimiter(DEPENDENT_CREATES_PER_DAY, 24 * 60 * 60 * 1000, "dependents.createDependentLimiter");
+export const migrateDependentLimiter = createLimiter(DEPENDENT_MIGRATIONS_PER_DAY, 24 * 60 * 60 * 1000, "dependents.migrateDependentLimiter");
 
 function bad(res: Response, status: number, code: string, error: string): void {
   res.status(status).json({ error, code });

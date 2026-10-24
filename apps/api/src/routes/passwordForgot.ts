@@ -31,8 +31,8 @@ const log = moduleLogger("password-forgot");
 export const FORGOT_PER_IP = 5;
 export const FORGOT_PER_EMAIL = 3;
 export const FORGOT_WINDOW_MS = 60 * 60 * 1000;
-export const forgotIpLimiter = createLimiter(FORGOT_PER_IP, FORGOT_WINDOW_MS);
-export const forgotEmailLimiter = createLimiter(FORGOT_PER_EMAIL, FORGOT_WINDOW_MS);
+export const forgotIpLimiter = createLimiter(FORGOT_PER_IP, FORGOT_WINDOW_MS, "passwordForgot.forgotIpLimiter");
+export const forgotEmailLimiter = createLimiter(FORGOT_PER_EMAIL, FORGOT_WINDOW_MS, "passwordForgot.forgotEmailLimiter");
 
 export const FORGOT_ACCOUNT_TYPES = ["patient", "doctor", "pharmacy", "laboratory"] as const;
 export type ForgotAccountType = (typeof FORGOT_ACCOUNT_TYPES)[number];

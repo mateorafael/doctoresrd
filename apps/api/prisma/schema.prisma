@@ -762,3 +762,19 @@ model Referral {
   @@index([patientId])
   @@map("referrals")
 }
+
+/// One counted request of a named rate limiter (services/rateLimit.ts). Lets quotas
+/// survive restarts/redeploys and be shared between API instances. `key` is already
+/// hashed/opaque (hashed IP, account id…); rows older than 25 h are pruned hourly.
+model RateLimitHit {
+  id       BigInt   @id @default(autoincrement())
+  limiter  String
+  key      String
+  at       DateTime
+  /// Which API process recorded it (so an instance skips its own rows when syncing).
+  instance String
+
+  @@index([at])
+  @@index([limiter, key, at])
+  @@map("rate_limit_hits")
+}

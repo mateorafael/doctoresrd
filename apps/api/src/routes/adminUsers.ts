@@ -51,10 +51,10 @@ export const USERS_WRITE_PER_10MIN = 30;
 export const USERS_RESET_PER_HOUR = 10;
 export const USERS_RESET_PER_USER_PER_HOUR = 3;
 
-const readLimit = rateLimitByIp({ limit: USERS_READ_PER_MIN, windowMs: 60_000, message: "Demasiadas consultas. Espera un momento." });
-const writeLimit = rateLimitByIp({ limit: USERS_WRITE_PER_10MIN, windowMs: 10 * 60_000, message: "Demasiados cambios seguidos. Espera unos minutos." });
-const resetIpLimiter = createLimiter(USERS_RESET_PER_HOUR, 60 * 60_000);
-const resetUserLimiter = createLimiter(USERS_RESET_PER_USER_PER_HOUR, 60 * 60_000);
+const readLimit = rateLimitByIp({ limit: USERS_READ_PER_MIN, windowMs: 60_000, message: "Demasiadas consultas. Espera un momento.", name: "adminUsers.readLimit" });
+const writeLimit = rateLimitByIp({ limit: USERS_WRITE_PER_10MIN, windowMs: 10 * 60_000, message: "Demasiados cambios seguidos. Espera unos minutos.", name: "adminUsers.writeLimit" });
+const resetIpLimiter = createLimiter(USERS_RESET_PER_HOUR, 60 * 60_000, "adminUsers.resetIpLimiter");
+const resetUserLimiter = createLimiter(USERS_RESET_PER_USER_PER_HOUR, 60 * 60_000, "adminUsers.resetUserLimiter");
 
 adminUsersRouter.use(requireAdminAuth);
 

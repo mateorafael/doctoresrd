@@ -110,10 +110,10 @@ export const recordsPatientRouter = Router();
 export const recordFilesRouter = Router();
 
 /** Record opens / downloads per account: 120 / 10 min; adds: 60 / 10 min. */
-export const recordViewLimiter = createLimiter(120, 10 * 60 * 1000);
-export const recordAddLimiter = createLimiter(60, 10 * 60 * 1000);
+export const recordViewLimiter = createLimiter(120, 10 * 60 * 1000, "records.recordViewLimiter");
+export const recordAddLimiter = createLimiter(60, 10 * 60 * 1000, "records.recordAddLimiter");
 /** Typing in the comment box asks for suggestions (debounced on the client). */
-export const codeSuggestLimiter = createLimiter(600, 10 * 60 * 1000);
+export const codeSuggestLimiter = createLimiter(600, 10 * 60 * 1000, "records.codeSuggestLimiter");
 
 type Role = Exclude<AccountRole, "admin">;
 type Fail = { status: number; code: string; error: string };
@@ -909,7 +909,7 @@ recordsPatientRouter.post("/:id/tags/remove", requireRoles("doctor"), tagRoute("
 /* ------------------------------------------------------------------ */
 
 /** Per doctor: 30 codes / day. */
-export const recoveryCodeLimiter = createLimiter(30, 24 * 60 * 60 * 1000);
+export const recoveryCodeLimiter = createLimiter(30, 24 * 60 * 60 * 1000, "records.recoveryCodeLimiter");
 
 /**
  * POST /patients/:id/recovery-code — single-use code (~49 bits, 30 days) that

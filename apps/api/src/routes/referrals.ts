@@ -40,9 +40,9 @@ export const referralsRouter = Router();
 
 export const REFERRALS_PER_DOCTOR_PER_DAY = 20;
 export const REFERRALS_PER_IP = 40;
-export const referralDoctorLimiter = createLimiter(REFERRALS_PER_DOCTOR_PER_DAY, 24 * 60 * 60 * 1000);
-export const referralIpLimiter = createLimiter(REFERRALS_PER_IP, 60 * 60 * 1000);
-export const referralReadLimiter = createLimiter(300, 10 * 60 * 1000);
+export const referralDoctorLimiter = createLimiter(REFERRALS_PER_DOCTOR_PER_DAY, 24 * 60 * 60 * 1000, "referrals.referralDoctorLimiter");
+export const referralIpLimiter = createLimiter(REFERRALS_PER_IP, 60 * 60 * 1000, "referrals.referralIpLimiter");
+export const referralReadLimiter = createLimiter(300, 10 * 60 * 1000, "referrals.referralReadLimiter");
 const LIST_LIMIT = 100;
 
 const requireDoctor = requireRoles("doctor");
