@@ -238,7 +238,8 @@ describe("doctor creates a 'no reclamado' profile", () => {
     assert.equal(ok.status, 201, JSON.stringify(ok.body));
     const p = getPatient(ok.body.id)!;
     assert.match(p.photoUrl ?? "", /\/media\/img-1$/);
-    assert.equal(ok.body.photoUrl, p.photoUrl);
+    // Stored unsigned; handed out as a short-lived signed URL (patient photos are private).
+    assert.match(ok.body.photoUrl, new RegExp(`^${p.photoUrl!.replace(/[.?]/g, "\\$&")}\\?exp=\\d+&sig=`));
     assert.deepEqual(savedMedia, [{ ownerType: "patient", doctorId: p.id, kind: "photo", mimeType: "image/png", bytes: Buffer.from(PNG_1PX, "base64").length }]);
   });
 

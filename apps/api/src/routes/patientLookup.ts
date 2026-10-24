@@ -16,6 +16,7 @@
  *   laboratory  (checked on EVERY request, so record access stops when either lapses
  *               and comes back when fixed)
  */
+import { signMediaUrl } from "../services/mediaSigning";
 import { Router, type Request, type Response } from "express";
 import {
   cedulaCheckDigitOk,
@@ -371,7 +372,7 @@ patientLookupRouter.get("/lookup/history", requireLookupRole, (req, res, next) =
         patientId: p.id,
         name: p.name,
         cedulaMasked: patientCedulaMasked(p),
-        photoUrl: p.photoUrl,
+        photoUrl: signMediaUrl(p.photoUrl),
         lastViewedAt: r.lastViewedAt,
         views: r.views,
       });

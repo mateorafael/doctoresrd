@@ -35,6 +35,7 @@ import { LEGAL_VERSION } from "@doctoresrd/shared";
 import { getDoctor, nextId } from "./fake";
 import { DEMO_DOCTOR_PASSWORD, constantTimeEqual, hashPassword, hashResetToken } from "./authStore";
 import { randomBytes } from "crypto";
+import { signMediaUrl } from "../services/mediaSigning";
 import { setPatientSessionCheck, setSessionCheck } from "../middleware/auth";
 
 export type RecoveryCodeState = {
@@ -687,7 +688,7 @@ export function toPatientSelf(p: PatientRecord): PatientSelf {
     name: p.name,
     phone: p.phone,
     birthDate: p.birthDate,
-    photoUrl: p.photoUrl,
+    photoUrl: signMediaUrl(p.photoUrl),
     bloodType: p.bloodType,
     medicalConditions: [...p.medicalConditions],
     allergies: [...(p.allergies ?? [])],
@@ -702,7 +703,7 @@ export function toDependentSummary(p: PatientRecord, now: Date = new Date()): De
   return {
     id: p.id,
     name: p.name,
-    photoUrl: p.photoUrl,
+    photoUrl: signMediaUrl(p.photoUrl),
     birthDate: p.birthDate,
     age: drAgeFromBirthDate(p.birthDate, now),
     cedula: formatCedula(p.cedula ?? ""),
@@ -739,7 +740,7 @@ function toPatientLookupBase(p: PatientRecord, now: Date): PatientLookupResult {
     id: p.id,
     name: p.name,
     cedula: formatCedula(p.cedula ?? ""),
-    photoUrl: p.photoUrl,
+    photoUrl: signMediaUrl(p.photoUrl),
     birthDate: p.birthDate,
     age: drAgeFromBirthDate(p.birthDate, now),
     bloodType: p.bloodType,
