@@ -610,6 +610,7 @@ model AccessLog {
 
   @@index([patientId, createdAt])
   @@index([actorType, actorId, createdAt])
+  @@index([actorType, actorId, patientId, action])
   @@index([createdAt])
   @@map("access_logs")
 }
