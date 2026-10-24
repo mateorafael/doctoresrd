@@ -37,7 +37,10 @@ export class MemoryEventReadStore implements EventReadStore {
   async pruneOlderThan(cutoff: Date): Promise<number> {
     let n = 0;
     for (const m of this.reads.values()) {
-      for (const [id, at] of m) if (at < cutoff.getTime()) (m.delete(id), n++);
+      for (const [id, at] of m) if (at < cutoff.getTime()) {
+        m.delete(id);
+        n++;
+      }
     }
     return n;
   }

@@ -9,7 +9,7 @@ import { createApp } from "../app";
 import { signToken } from "../middleware/auth";
 import { registerDoctorUser } from "../data/authStore";
 import { DEMO_LAB_EMAIL, DEMO_PHARMACY_EMAIL, registerPatient } from "../data/accountStore";
-import { MemoryAccessLogRepository, resetAccessLogForTests, type AccessLogRepository } from "../data/accessLog";
+import { MemoryAccessLogRepository, resetAccessLogForTests } from "../data/accessLog";
 import { resetMailHttpClient, setMailHttpClient } from "../services/mail";
 import { resetAllRateLimitsForTests } from "../services/rateLimit";
 

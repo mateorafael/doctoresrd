@@ -328,7 +328,7 @@ function loincDocs(): Doc[] {
 
 /* ------------------------------ search ------------------------------ */
 
-const LIMITS: Record<CodeSystem, number> = { "CIE-10": 6, LOINC: 4, "DSM-5": 3 };
+const _LIMITS: Record<CodeSystem, number> = { "CIE-10": 6, LOINC: 4, "DSM-5": 3 };
 const MIN_COVERAGE = 0.34;
 export const SUGGEST_TEXT_MAX = 4000;
 

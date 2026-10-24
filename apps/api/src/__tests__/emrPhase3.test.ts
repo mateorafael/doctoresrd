@@ -29,7 +29,7 @@ import { extractPdfText } from "../services/prescriptionPdf";
 const DEMO_PASSWORD = "password123";
 /** Phase 4: approving needs the habilitación expiry day (1 year ahead). */
 const FUTURE_DAY = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-const TINY_PNG =
+const _TINY_PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
 let server: Server;

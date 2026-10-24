@@ -36,7 +36,7 @@ function plain(fragment: string): string {
     .replace(/[\u0080-\u009f\u00ad\u2020\u2021]/g, "") // C1 controls / dagger marks left by the page's symbol font
     .replace(/[\s\u00a0]+/g, " ")
     .replace(/\s+([,.;:)\]])/g, "$1")
-    .replace(/([(\[])\s+/g, "$1")
+    .replace(/([([])\s+/g, "$1")
     .trim();
 }
 

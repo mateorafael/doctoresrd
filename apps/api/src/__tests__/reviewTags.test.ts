@@ -5,7 +5,7 @@ import {
   featuredReviewTags,
   sanitizeReviewTags,
 } from "@doctoresrd/shared";
-import { approvedReviews, doctors, isPubliclyListed, reviews } from "../data/fake";
+import { approvedReviews, doctors, isPubliclyListed } from "../data/fake";
 
 describe("featuredReviewTags threshold", () => {
   it("hides tags with count 4 and shows at 5", () => {
@@ -59,7 +59,7 @@ describe("search listing without rating filter", () => {
     const list = doctors.filter(isPubliclyListed);
     assert.ok(list.length >= 1);
     // Even a doctor with low/zero ratingsAvg remains listable when subscribed.
-    const zeroRated = list.filter((d) => (d.ratingsAvg ?? 0) === 0 || d.ratingsAvg < 3);
+    const _zeroRated = list.filter((d) => (d.ratingsAvg ?? 0) === 0 || d.ratingsAvg < 3);
     // Our seed may or may not have zero-rated public docs; assert filter absence by
     // verifying we do NOT drop doctors solely for low ratingsAvg.
     const afterFakeMinRating = list.filter((d) => d.ratingsAvg >= 4.5);

@@ -4,7 +4,6 @@ import type {
   DoctorSummary,
   PracticeLocation,
   Review,
-  Slot,
   WeeklyHours,
 } from "@doctoresrd/shared";
 import { SPECIALTY_CATALOG, doctorLocationLabel } from "@doctoresrd/shared";
