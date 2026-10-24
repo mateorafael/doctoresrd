@@ -3,11 +3,11 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { formatCedula, maskCedula, normalizeCedula } from "./emr";
 
-describe("utils/emr (web mirror of packages/shared/src/emr.ts)", () => {
-  it("is byte-identical to packages/shared/src/emr.ts", () => {
-    const shared = readFileSync(new URL("../../../../packages/shared/src/emr.ts", import.meta.url), "utf8");
+describe("utils/emr (re-export of @doctoresrd/shared/emr)", () => {
+  it("has no local copy: re-exports packages/shared/src/emr.ts", () => {
     const web = readFileSync(new URL("./emr.ts", import.meta.url), "utf8");
-    assert.equal(web, shared, "copy packages/shared/src/emr.ts over the web mirror");
+    assert.match(web, /export \* from "@doctoresrd\/shared\/emr";/);
+    assert.ok(!/export (function|const|type|interface) /.test(web), "no duplicated definitions in the web copy");
   });
 
   it("cédula helpers", () => {
