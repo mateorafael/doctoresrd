@@ -11,13 +11,11 @@ import type { Server } from "node:http";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { RECORD_ENTRY_TYPES, canViewEntryType, addableEntryTypes } from "@doctoresrd/shared";
 import sharp from "sharp";
-import { extractPdfText } from "../services/prescriptionPdf";
 import { createApp } from "../app";
 import { signToken } from "../middleware/auth";
 import { DEMO_LAB_EMAIL, DEMO_PATIENT_CEDULA, DEMO_PATIENT_EMAIL, DEMO_PHARMACY_EMAIL, resetAccountsForTests } from "../data/accountStore";
 import { MemoryAccessLogRepository, resetAccessLogForTests } from "../data/accessLog";
 import { resetRecordStoreForTests } from "../data/recordStore";
-import { getDoctor } from "../data/fake";
 import { resetAllRateLimitsForTests } from "../services/rateLimit";
 import { resetLoginFailEventsForTests } from "../routes/auth";
 

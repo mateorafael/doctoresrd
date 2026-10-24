@@ -8,6 +8,7 @@ import { ADMIN_PASSWORD, API_URL, WEB_URL } from "../support/env";
  * against the local stack: every page at 360/375/390/414/768/1280px must not scroll
  * sideways. Read-only (BOOK is never set here).
  */
+// eslint-disable-next-line no-empty-pattern -- Playwright needs the fixtures object
 test("check:mobile — ninguna página se desborda a lo ancho (360–1280px)", async ({}, testInfo) => {
   const script = resolve(__dirname, "../../web/scripts/mobile-overflow-check.mjs");
   const jsonOut = testInfo.outputPath("mobile-results.json");

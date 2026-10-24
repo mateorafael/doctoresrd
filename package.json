@@ -25,12 +25,26 @@
     "typecheck": "npm run build -w @doctoresrd/shared && npm run db:generate && npm run typecheck -w @doctoresrd/shared -w @doctoresrd/api -w @doctoresrd/web -w @doctoresrd/e2e",
     "test:e2e": "npm run build && npm run test -w @doctoresrd/e2e",
     "test:e2e:smoke": "npm run smoke -w @doctoresrd/e2e",
-    "check:mobile": "npm run check:mobile -w @doctoresrd/web"
+    "check:mobile": "npm run check:mobile -w @doctoresrd/web",
+    "lint": "eslint . --max-warnings=200",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write",
+    "format:check": "prettier --check eslint.config.mjs .prettierrc.json"
   },
   "engines": {
     "node": ">=18"
   },
   "overrides": {
     "deepmerge-ts": "^8.0.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-security": "^4.2.0",
+    "globals": "^17.13.0",
+    "prettier": "^3.9.10",
+    "typescript-eslint": "^8.72.0"
   }
 }

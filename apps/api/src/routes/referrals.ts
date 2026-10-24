@@ -57,6 +57,7 @@ function ua(req: Request): string | null {
 }
 
 function cleanText(v: unknown, max: number): string {
+  // eslint-disable-next-line no-control-regex -- strip control chars from free text
   return typeof v === "string" ? v.replace(/\r\n/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim().slice(0, max) : "";
 }
 

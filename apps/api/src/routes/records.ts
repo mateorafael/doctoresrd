@@ -366,6 +366,7 @@ export function safeFileName(raw: unknown, mime: RecordAttachmentMime): string {
   const base = String(typeof raw === "string" ? raw : "")
     .split(/[\\/]/)
     .pop()!
+    // eslint-disable-next-line no-control-regex -- strip control chars from file names
     .replace(/[\u0000-\u001f\u007f"<>|:*?]/g, "")
     .replace(/\.[A-Za-z0-9]{1,5}$/, "")
     .trim()

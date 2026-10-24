@@ -13,8 +13,7 @@ import { MemoryAccessLogRepository, resetAccessLogForTests } from "../data/acces
 import { resetRecordStoreForTests } from "../data/recordStore";
 import { resetAllRateLimitsForTests } from "../services/rateLimit";
 import { resetLoginFailEventsForTests } from "../routes/auth";
-import { applyNegation, canonicalCie, cie10Size, fold, isCie10Loaded, resolveCode, setCie10List, stem, suggestCodes } from "../clinicalCodes/search";
-import { parseChapterHtml, validateRows } from "../clinicalCodes/paho";
+import { applyNegation, canonicalCie, fold, resolveCode, setCie10List, stem, suggestCodes } from "../clinicalCodes/search";
 import { CIE10_SAMPLE as CIE10 } from "./fixtures/cie10Sample";
 import { LOINC } from "../clinicalCodes/data/loinc";
 

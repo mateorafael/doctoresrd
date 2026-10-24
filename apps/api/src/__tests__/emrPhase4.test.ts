@@ -22,7 +22,6 @@ import { signToken } from "../middleware/auth";
 import {
   DEMO_LAB_EMAIL,
   DEMO_PATIENT_CEDULA,
-  DEMO_PATIENT_EMAIL,
   DEMO_PHARMACY_EMAIL,
   getFacility,
   resetAccountsForTests,
@@ -96,7 +95,7 @@ const RX = {
 };
 
 const PASSWORD = "Contraseña-Segura-2026";
-const SIGNUP = {
+const _SIGNUP = {
   password: PASSWORD,
   name: "Farmacia Nueva — Naco",
   address: "Calle 2",
