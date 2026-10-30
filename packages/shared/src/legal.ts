@@ -3,9 +3,9 @@
  * accounts accept. Bump it when either text changes materially: every existing
  * account is asked to accept again on its next login.
  */
-export const LEGAL_VERSION = "1.0";
+export const LEGAL_VERSION = "1.1";
 
-export const LEGAL_OPERATOR_NAME = "Mateo & Co., S.R.L.";
+export const LEGAL_OPERATOR_NAME = "Rafael Mateo, persona física";
 
 /** Domicilio of the operator, shown on /privacidad and /terminos. */
 export const LEGAL_OPERATOR_ADDRESS =

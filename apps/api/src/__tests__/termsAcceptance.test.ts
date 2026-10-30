@@ -116,15 +116,15 @@ describe("version bump: every role is asked to re-accept, nobody is locked out o
     ["laboratory", "/auth/laboratory/login", "laboratorio@example.com"],
   ];
   const staleAll = () => {
-    for (const p of [findPatientByEmail("paciente@example.com")]) if (p) p.termsVersion = "2026-10-09";
-    for (const f of facilities) f.termsVersion = "2026-10-09";
+    for (const p of [findPatientByEmail("paciente@example.com")]) if (p) p.termsVersion = "1.0";
+    for (const f of facilities) f.termsVersion = "1.0";
     for (const e of ["luis@example.com", "maria@example.com"]) {
       const c = findDoctorCredByEmail(e);
-      if (c) c.termsVersion = "2026-10-09";
+      if (c) c.termsVersion = "1.0";
     }
   };
   it("the current version is not the previous one", () => {
-    assert.notEqual(LEGAL_VERSION, "2026-10-09");
+    assert.notEqual(LEGAL_VERSION, "1.0");
   });
   for (const [role, path, email] of accounts) {
     it(`${role}: login still works with an old version; /auth/terms says accepted:false; accepting clears it`, async () => {

@@ -11,7 +11,7 @@ test("footer links /terminos; the page names the operator", async ({ page }) => 
   await footer.getByRole("link", { name: "Términos de uso" }).click();
   await expect(page).toHaveURL(/\/terminos$/);
   await expect(page.getByRole("heading", { level: 1, name: "Términos de uso" })).toBeVisible();
-  await expect(page.getByText("Mateo & Co., S.R.L.").first()).toBeVisible();
+  await expect(page.getByText("Rafael Mateo, persona física").first()).toBeVisible();
 });
 
 test("paciente sign-up is blocked until the terms checkbox is ticked", async ({ page }) => {

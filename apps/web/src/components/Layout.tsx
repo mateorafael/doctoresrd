@@ -117,6 +117,7 @@ export function Layout() {
             {t("footerSpecialties")}
           </Link>
         </p>
+        <p className="site-footer__credit">Hecho con ❤️ por Rafael Mateo</p>
       </footer>
       <TermsGate sessionKey={role} />
     </div>

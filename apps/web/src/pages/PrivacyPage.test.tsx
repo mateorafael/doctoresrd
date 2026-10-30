@@ -11,11 +11,11 @@ import { PatientConsentPage, ProviderTermsPage } from "./TermsPage";
 const wrap = (el: ReturnType<typeof createElement>) =>
   renderToStaticMarkup(createElement(MemoryRouter, null, createElement(I18nProvider, null, el)));
 
-describe("v1.0 legal pages", () => {
-  it("privacy, provider terms and consent render version 1.0 without draft markers", () => {
+describe("v1.1 legal pages", () => {
+  it("privacy, provider terms and consent render version 1.1 without draft markers", () => {
     for (const P of [PrivacyPage, ProviderTermsPage, PatientConsentPage]) {
       const html = wrap(createElement(P));
-      assert.ok(html.includes("Versión 1.0"));
+      assert.ok(html.includes("Versión 1.1"));
       assert.ok(!html.includes("BORRADOR"));
     }
   });
@@ -24,7 +24,7 @@ describe("v1.0 legal pages", () => {
     assert.match(html, /<input type="checkbox" required=""/);
     assert.ok(!html.includes("checked=\"\""));
     assert.ok(!html.includes("[ ]"));
-    assert.ok(html.includes("Acepto — Versión 1.0"));
+    assert.ok(html.includes("Acepto — Versión 1.1"));
   });
   it("provider signup links the provider terms", () => {
     const html = wrap(createElement(TermsCheckbox, { kind: "provider", checked: false, onChange: () => undefined }));
