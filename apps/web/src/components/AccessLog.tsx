@@ -3,7 +3,7 @@
  * patient's "Quién vio mi historial" (/paciente/accesos). Times in DR time.
  */
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { ApiError } from "../api/client";
+import { ApiError, api } from "../api/client";
 import { emrApi, type AccessLogQuery } from "../api/emr";
 import { useI18n } from "../i18n/context";
 import { formatDrDateTime } from "../utils/drTime";
@@ -300,7 +300,54 @@ export function MyAccessLog({ token, onAuthError }: { token: string; onAuthError
     <AccessFolder id="my-access-log" title={t("recordAccessTitle")} count={data.total} testId="my-access-log">
       {data.items.length === 0 ? <p className="muted">{t("myAccessLogEmpty")}</p> : <AccessLogTable items={data.items} showPatient={false} />}
       {data.total > data.pageSize && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
+      <MisuseReport token={token} />
     </AccessFolder>
+  );
+}
+
+/** "Reportar acceso indebido": stored as a ProblemReport (type access_misuse), listed in /admin → Reportes. */
+function MisuseReport({ token }: { token: string }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [msg, setMsg] = useState<{ kind: "success" | "error"; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setMsg(null);
+    try {
+      await api.submitProblemReport({ type: "access_misuse", description: text.trim(), pageUrl: window.location.href }, token);
+      setMsg({ kind: "success", text: "Reporte enviado. El equipo de DoctoresRD lo revisará." });
+      setText("");
+      setOpen(false);
+    } catch (err) {
+      setMsg({ kind: "error", text: err instanceof ApiError ? err.message : "No se pudo enviar el reporte." });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="stack-form" data-testid="misuse-report">
+      {msg && <StatusMessage kind={msg.kind}>{msg.text}</StatusMessage>}
+      {!open ? (
+        <button type="button" className="btn btn-secondary" onClick={() => setOpen(true)}>
+          Reportar acceso indebido
+        </button>
+      ) : (
+        <form onSubmit={submit} className="stack-form">
+          <label>
+            Describe qué acceso consideras indebido (fecha, quién y por qué):
+            <textarea required minLength={10} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
+          </label>
+          <button type="submit" className="btn btn-primary" disabled={busy || text.trim().length < 10}>
+            {busy ? "Enviando…" : "Enviar reporte"}
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={() => setOpen(false)}>
+            Cancelar
+          </button>
+        </form>
+      )}
+    </div>
   );
 }
 

@@ -13,6 +13,7 @@ export const PROBLEM_REPORT_TYPES = [
   "payment",
   "doctor_profile",
   "other",
+  "access_misuse",
 ] as const;
 
 export type ProblemReportType = (typeof PROBLEM_REPORT_TYPES)[number];
@@ -27,6 +28,7 @@ export const PROBLEM_REPORT_TYPE_LABELS: Record<
     payment: "Pago",
     doctor_profile: "Perfil de un médico",
     other: "Otro",
+    access_misuse: "Acceso indebido a mi historial",
   },
   en: {
     page_error: "Error on the page",
@@ -34,6 +36,7 @@ export const PROBLEM_REPORT_TYPE_LABELS: Record<
     payment: "Payment",
     doctor_profile: "A doctor's profile",
     other: "Other",
+    access_misuse: "Improper access to my record",
   },
 };
 

@@ -20,7 +20,8 @@ export type ReportDraft = {
 
 /** Report types offered in the form: no "Pago" while the site is free (QA I-09). */
 export function reportTypeOptions(freeMode: boolean): ProblemReportType[] {
-  return PROBLEM_REPORT_TYPES.filter((type) => !(freeMode && type === "payment"));
+  // access_misuse is only sent from the patient access log ("Reportar acceso indebido").
+  return PROBLEM_REPORT_TYPES.filter((type) => type !== "access_misuse" && !(freeMode && type === "payment"));
 }
 
 export function emptyReportDraft(contactEmail = ""): ReportDraft {
