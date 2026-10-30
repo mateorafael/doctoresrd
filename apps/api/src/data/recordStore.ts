@@ -21,6 +21,7 @@ import {
   compareEntriesNewestFirst,
   type AccountRole,
   type FacilityAlert,
+  type LabResultsLink,
   type RecordAttachmentMeta,
   type RecordEntry,
   type RecordEntryData,
@@ -51,7 +52,7 @@ export type NewEntryInput = {
   createdAt?: string;
 };
 
-export type FulfillInput = { facilityId: string; name: string; at: string };
+export type FulfillInput = { facilityId: string; name: string; at: string; labResults?: LabResultsLink | null };
 
 /** Why a dispense was refused (thrown as `{ code }`). */
 export type FulfillRefusal = "ENTRY_NOT_FOUND" | "NOT_A_PRESCRIPTION" | "PRESCRIPTION_CORRECTED" | "ALREADY_DISPENSED";
@@ -270,6 +271,7 @@ export class MemoryRecordRepository implements RecordRepository {
       fulfilledAt: by.at,
       fulfilledByFacilityId: by.facilityId,
       fulfilledByName: by.name,
+      labResults: original!.type === "lab_order" ? (by.labResults ?? null) : null,
     }) as MemEntry;
     this.entries[i] = claimed;
     try {
@@ -297,6 +299,7 @@ export class MemoryRecordRepository implements RecordRepository {
       fulfilledAt: null,
       fulfilledByFacilityId: null,
       fulfilledByName: null,
+      labResults: null,
     };
     this.entries.push(Object.freeze(clone(e)) as MemEntry);
     return { ...clone(e), amendedByEntryIds: [] } as RecordEntry;
@@ -426,6 +429,14 @@ function rowToEntry(r: Row): RecordEntry {
     fulfilledAt: isoOf(r.fulfilledAt),
     fulfilledByFacilityId: (r.fulfilledByFacilityId as string | null) ?? null,
     fulfilledByName: (r.fulfilledByName as string | null) ?? null,
+    labResults:
+      r.resultsUrl || r.resultsAccessCode || r.resultsNote
+        ? {
+            url: (r.resultsUrl as string | null) ?? null,
+            accessCode: (r.resultsAccessCode as string | null) ?? null,
+            note: (r.resultsNote as string | null) ?? null,
+          }
+        : null,
     createdAt: isoOf(r.createdAt)!,
   };
 }
@@ -468,7 +479,15 @@ export class PrismaRecordRepository implements RecordRepository {
         // concurrent dispenses exactly one matches "fulfilledAt IS NULL".
         const { count } = await tx.medicalRecordEntry.updateMany({
           where: { id: entryId, type: { in: ["prescription", "lab_order"] }, fulfilledAt: null, amendments: { none: {} } },
-          data: { fulfilledAt: new Date(by.at), fulfilledByFacilityId: by.facilityId, fulfilledByName: by.name },
+          data: {
+            fulfilledAt: new Date(by.at),
+            fulfilledByFacilityId: by.facilityId,
+            fulfilledByName: by.name,
+            // Only lab orders carry results; the trigger refuses them on prescriptions.
+            ...(by.labResults
+              ? { resultsUrl: by.labResults.url, resultsAccessCode: by.labResults.accessCode, resultsNote: by.labResults.note }
+              : {}),
+          },
         });
         if (count !== 1) return false;
         await tx.accessLog.create({ data: { ...log, createdAt: new Date(log.createdAt) } });

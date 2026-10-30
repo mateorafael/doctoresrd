@@ -40,6 +40,8 @@ async function startApi(): Promise<string> {
       NODE_ENV: "test",
       USE_FAKE_DATA: "false",
       DATABASE_URL: DB_URL,
+      // These tests seed legacy lab result files (uploads are off by default now).
+      LAB_FILE_UPLOADS: "1",
       BILLING_MODE: "fake",
       FREE_MODE: "0",
       JWT_SECRET: "db-test-only",

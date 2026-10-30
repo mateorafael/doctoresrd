@@ -26,6 +26,7 @@
  *    no clinical data is returned / nothing is changed.
  */
 import { Router, type Request, type Response } from "express";
+import { LAB_RESULTS_CODE_MAX, LAB_RESULTS_NOTE_MAX, normalizeLabResultsUrl, type LabResultsLink } from "@doctoresrd/shared";
 import { CODED_ITEMS_MAX, CODEABLE_ENTRY_TYPES, type CodedItem, DENTAL_IMAGE_KIND_LABELS, DENTAL_LIMITS, DENTAL_PROCEDURE_LABELS, isDentalImageKind, dentalTeethLabel, isDentalProcedure, normalizeDentalTeeth, insuranceAuditDiff, normalizeInsurances } from "@doctoresrd/shared";
 import { cie10Ready } from "../clinicalCodes/paho";
 import { SUGGEST_TEXT_MAX, resolveCode, suggestCodes } from "../clinicalCodes/search";
@@ -233,7 +234,8 @@ async function buildView(role: Role, p: PatientRecord, viewerId: string): Promis
     patient: toPatientLookup(p, new Date(), { role, id: viewerId }),
     entries,
     visibleTypes: visible,
-    canAddTypes: addableEntryTypes(role),
+    // Labs no longer upload results here: they process the order and may link their portal.
+    canAddTypes: role === "laboratory" ? [] : addableEntryTypes(role),
     canEditBio: canEditMedicalBio(role),
     // The gate (verified + paying) already passed to get here.
     canFulfill: role === "pharmacy" || role === "laboratory",
@@ -693,6 +695,12 @@ recordsPatientRouter.post("/:id/records", requireRoles("doctor", "laboratory"), 
         if (doseLabel === "invalid" || lot === "invalid") return fail(res, bad("INVALID_VACCINE", "Los datos de la vacuna no son válidos."));
         data = { kind: "vaccination", doseLabel, lot };
       }
+      // Laboratories no longer upload result files/images (cost): they leave a link to
+      // their own results portal when processing the lab order. Stored files stay readable.
+      // LAB_FILE_UPLOADS=1 re-enables uploads (tests that seed legacy lab files only).
+      if (role === "laboratory" && process.env.LAB_FILE_UPLOADS !== "1" && Array.isArray(body.attachments) && body.attachments.length > 0) {
+        return fail(res, bad("LAB_FILES_DISABLED", "Los laboratorios ya no suben archivos: al procesar la orden puedes dejar el enlace a tu portal de resultados."));
+      }
       const files = await parseAttachments(body.attachments);
       if (!Array.isArray(files)) return fail(res, files);
       attachments = files;
@@ -1108,12 +1116,27 @@ recordFilesRouter.post("/:entryId/fulfill", requireRoles("pharmacy", "laboratory
             ? "PRESCRIPTION_CORRECTED"
             : null;
     if (quick) return refused(quick, e);
+    // Labs may leave a link to their own results portal (+ access code / note). Optional.
+    let labResults: LabResultsLink | null = null;
+    if (isOrder) {
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      const str = (v: unknown) => (typeof v === "string" ? v.trim() : v == null ? "" : null);
+      const rawUrl = str(b.resultsUrl);
+      const code = str(b.accessCode);
+      const note = str(b.note);
+      if (rawUrl === null || code === null || note === null) return fail(res, bad("INVALID_RESULTS", "Los datos del resultado no son válidos."));
+      const url = rawUrl ? normalizeLabResultsUrl(rawUrl) : null;
+      if (rawUrl && !url) return fail(res, bad("INVALID_RESULTS_URL", "El enlace debe empezar con https:// y ser una dirección web válida."));
+      if (code.length > LAB_RESULTS_CODE_MAX) return fail(res, bad("INVALID_RESULTS", `El código de acceso admite hasta ${LAB_RESULTS_CODE_MAX} caracteres.`));
+      if (note.length > LAB_RESULTS_NOTE_MAX) return fail(res, bad("INVALID_RESULTS", `La nota admite hasta ${LAB_RESULTS_NOTE_MAX} caracteres.`));
+      if (url || code || note) labResults = { url, accessCode: code || null, note: note || null };
+    }
     const f = getFacility(sub)!;
     recordAddLimiter.record(key);
     try {
       const updated = await getRecordStore().fulfill(
         e.id,
-        { facilityId: f.id, name: f.name, at: new Date().toISOString() },
+        { facilityId: f.id, name: f.name, at: new Date().toISOString(), labResults },
         auditInput(req, isOrder ? "lab_order.fulfill" : "prescription.fulfill", e.patientId, `record:${e.id}`)
       );
       log.info({ actor: key, patientId: e.patientId, entryId: e.id }, isOrder ? "lab order processed" : "prescription dispensed");

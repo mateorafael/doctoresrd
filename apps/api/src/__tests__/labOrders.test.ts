@@ -216,7 +216,7 @@ describe("lab orders: who sees them", () => {
     assert.ok(lv.body.entries.some((x: RecordEntry) => x.id === e.id));
     assert.ok(lv.body.entries.every((x: RecordEntry) => x.type === "lab_order" || x.type === "lab_result"));
     assert.equal(lv.body.canFulfill, true);
-    assert.deepEqual(lv.body.canAddTypes, ["lab_result"]);
+    assert.deepEqual(lv.body.canAddTypes, []);
     assert.ok(accessLog.all().some((x) => x.actorType === "laboratory" && x.action === "record.view"));
   });
 
@@ -255,6 +255,31 @@ describe("lab orders: Procesada por X, exactly once", () => {
     assert.equal(labFulfilled().length, 1, "no second audit row");
     const view = await call("/patients/pat-1/record", { token: lab });
     assert.equal(view.body.entries.find((x: RecordEntry) => x.id === e.id).fulfilledByName, "Laboratorio Clínico Duarte");
+  });
+
+  it("optional results-portal link (https only) + access code + note; no lab file uploads", async () => {
+    const lab = await login("laboratory", DEMO_LAB_EMAIL);
+    await lookup(lab);
+    const e = await makeOrder();
+    for (const bad of ["http://lab.do/r", "javascript:alert(1)", "https://user:pw@lab.do/x", "notaurl"]) {
+      const r = await call(`/records/${e.id}/fulfill`, { token: lab, json: { resultsUrl: bad } });
+      assert.equal(r.status, 400, bad);
+    }
+    const ok = await call(`/records/${e.id}/fulfill`, {
+      token: lab,
+      json: { resultsUrl: " https://resultados.lab.do/r?id=9 ", accessCode: "AB-123", note: "Listos el lunes" },
+    });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    assert.deepEqual(ok.body.labResults, { url: "https://resultados.lab.do/r?id=9", accessCode: "AB-123", note: "Listos el lunes" });
+    const view = await call("/patients/pat-1/record", { token: lab });
+    assert.equal(view.body.entries.find((x: RecordEntry) => x.id === e.id).labResults.url, "https://resultados.lab.do/r?id=9");
+    assert.deepEqual(view.body.canAddTypes, []);
+    const up = await call("/patients/pat-1/records", {
+      token: lab,
+      json: { type: "lab_result", title: "X", body: "", occurredAt: new Date().toISOString(), attachments: [{ fileName: "a.png", mimeType: "image/png", dataBase64: "AAAA" }] },
+    });
+    assert.equal(up.status, 400);
+    assert.equal(up.body.code ?? up.body.error?.code, "LAB_FILES_DISABLED");
   });
 
   it("two simultaneous requests: exactly one wins", async () => {
