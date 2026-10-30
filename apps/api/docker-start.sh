@@ -26,7 +26,8 @@ else
   attempt=1
   max_attempts="${MIGRATE_MAX_ATTEMPTS:-12}"
   while :; do
-    if out=$("$PRISMA" migrate deploy --schema prisma/schema.prisma 2>&1); then
+    # MIGRATE_DATABASE_URL: owner role for DDL; DATABASE_URL may be the DML-only drd_app role (docs/db-access.md).
+    if out=$(DATABASE_URL="${MIGRATE_DATABASE_URL:-$DATABASE_URL}" "$PRISMA" migrate deploy --schema prisma/schema.prisma 2>&1); then
       echo "$out"
       break
     fi
