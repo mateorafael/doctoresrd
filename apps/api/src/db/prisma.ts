@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import { decryptAny, encryptArgs } from "./fieldCrypto";
 
 /**
  * Shared Prisma client for the API.
@@ -7,14 +8,30 @@ import { PrismaClient } from "@prisma/client";
  */
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
+/** Field encryption (db/fieldCrypto.ts): encrypt clinical writes, decrypt every read by prefix. */
+function withFieldCrypto(base: PrismaClient): PrismaClient {
+  return base.$extends({
+    query: {
+      $allModels: {
+        async $allOperations({ model, operation, args, query }) {
+          const res = await query(encryptArgs(model, operation, (args ?? {}) as Record<string, unknown>) as typeof args);
+          return decryptAny(res);
+        },
+      },
+    },
+  }) as unknown as PrismaClient;
+}
+
 export const prisma =
   globalForPrisma.prisma ??
-  new PrismaClient({
-    log:
-      process.env.NODE_ENV === "development"
-        ? ["error", "warn"]
-        : ["error"],
-  });
+  withFieldCrypto(
+    new PrismaClient({
+      log:
+        process.env.NODE_ENV === "development"
+          ? ["error", "warn"]
+          : ["error"],
+    })
+  );
 
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prisma;
