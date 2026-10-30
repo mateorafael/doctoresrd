@@ -29,3 +29,26 @@ Tested locally (Postgres 17, non-superuser owner with CREATEROLE like a managed 
 script runs twice cleanly; as `drd_app` CREATE TABLE / ALTER TABLE / `prisma migrate deploy`
 / writes to `_prisma_migrations` are refused; DB persistence tests, nightly backup (pg_dump)
 and the field-encryption backfill all work as `drd_app`.
+
+## Production state (activated 2026-10-30)
+- Postgres `db`: private access ON, public access OFF.
+- compute/api env: `DATABASE_URL` = drd_app on the private host (service-scoped user secret),
+  `MIGRATE_DATABASE_URL` and `DATABASE_PRIVATE_URL` bound to `postgres/db.DATABASE_PRIVATE_URL` (owner role).
+- Owner/admin access from outside InstaCloud is closed.
+
+## Temporary public access for maintenance (backfills, restore drills, admin psql)
+```
+insta postgres public-access on db          # takes effect in ~30 s
+psql "$(insta postgres url db)" ...          # owner role, public host
+#   (if the box's DNS returns 198.18.x for the host, connect with PGHOSTADDR=<real IP from DoH>)
+insta postgres public-access off db --yes    # ALWAYS close again when done
+```
+Or run the job inside the API machine without opening anything:
+`insta compute exec api --timeout 180 -- sh -c 'cd /app/apps/api && node dist/scripts/<script>.js'`
+(uses the private URLs already in its env; limit 180 s per command).
+
+## Rollback
+- App role: `insta secrets unset DATABASE_URL --service compute/api` then
+  `insta secrets bind DATABASE_URL postgres/db --source-name DATABASE_PRIVATE_URL --to compute/api`,
+  `insta compute restart api`.
+- Network: `insta postgres public-access on db`.
