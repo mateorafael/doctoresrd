@@ -120,7 +120,7 @@ export function ClaimProfileForm({
             <input type="password" required minLength={10} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
           </label>
           <p className="muted small">{t("passwordPolicyHint")}</p>
-          <TermsCheckbox checked={acceptTerms} onChange={setAcceptTerms} />
+          <TermsCheckbox kind="patient" checked={acceptTerms} onChange={setAcceptTerms} />
           {error && <StatusMessage kind="error">{error}</StatusMessage>}
           <button type="submit" className="btn btn-primary" disabled={busy}>
             {busy ? t("loading") : t("claimSubmit")}

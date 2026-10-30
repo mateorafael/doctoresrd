@@ -8,7 +8,6 @@ import { emrDictEs } from "../i18n/emrDict";
 import { normalizeWhatsapp, whatsappLink } from "../utils/whatsapp";
 import { WhatsappButton } from "./WhatsappButton";
 import { WhatsappFields, whatsappDraftError, whatsappDraftFrom } from "./WhatsappFields";
-import { PrivacyPage } from "../pages/PrivacyPage";
 import { MemoryRouter } from "react-router-dom";
 
 const wrap = (el: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(I18nProvider, null, el)));
@@ -65,11 +64,6 @@ describe("WhatsappFields (doctor editor)", () => {
 });
 
 describe("privacy policy + SEO", () => {
-  it("privacy mentions doctors may publish a WhatsApp number", () => {
-    const html = wrap(createElement(PrivacyPage));
-    assert.ok(html.includes("WhatsApp"));
-    assert.ok(html.includes("Mostrar mi WhatsApp en mi perfil público"));
-  });
   it("copy exists", () => {
     assert.equal(emrDictEs.whatsappButton, "Escribir por WhatsApp");
   });

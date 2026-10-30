@@ -109,6 +109,10 @@ export function Layout() {
             {t("termsOfUse")}
           </Link>
           <span aria-hidden> · </span>
+          <Link to="/terminos-proveedores">Términos para proveedores</Link>
+          <span aria-hidden> · </span>
+          <Link to="/consentimiento">Consentimiento del paciente</Link>
+          <span aria-hidden> · </span>
           <Link to="/especialidades" className="site-footer__specialties">
             {t("footerSpecialties")}
           </Link>

@@ -308,7 +308,7 @@ function AccountForm({ role, titles, onBack }: { role: AccountRole; titles: { lo
             <p className="muted small">{t(FREE_MODE ? "perLocationNoteFree" : "perLocationNote")}</p>
           </>
         )}
-        {register && <TermsCheckbox checked={acceptTerms} onChange={setAcceptTerms} />}
+        {register && <TermsCheckbox kind={isPatient ? "patient" : "provider"} checked={acceptTerms} onChange={setAcceptTerms} />}
         {error && <StatusMessage kind="error">{error}</StatusMessage>}
         <button type="submit" className="btn btn-primary" disabled={busy}>
           {busy ? t("loading") : register ? t("register") : t("login")}
