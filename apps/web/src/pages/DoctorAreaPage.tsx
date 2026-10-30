@@ -113,7 +113,7 @@ export function DoctorAreaPage() {
             />
           </label>
           {mode === "register" && <p className="muted small">{t("passwordPolicyHint")}</p>}
-          {mode === "register" && <TermsCheckbox checked={regAcceptTerms} onChange={setRegAcceptTerms} />}
+          {mode === "register" && <TermsCheckbox kind="provider" checked={regAcceptTerms} onChange={setRegAcceptTerms} />}
           {loginError && (
             <StatusMessage kind="error">{loginError}</StatusMessage>
           )}

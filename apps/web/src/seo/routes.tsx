@@ -6,7 +6,7 @@
 import { Route } from "react-router-dom";
 import { HomePage } from "../pages/HomePage";
 import { PrivacyPage } from "../pages/PrivacyPage";
-import { TermsPage } from "../pages/TermsPage";
+import { PatientConsentPage, ProviderTermsPage, TermsPage } from "../pages/TermsPage";
 import { homeMeta, privacyMeta, termsMeta } from "./content";
 import { SpecialtiesIndexPage, SpecialtyPage } from "./pages";
 import { useSeo } from "./useSeo";
@@ -39,5 +39,7 @@ export function publicRoutes() {
     <Route key="spec-city" path="especialidades/:slug/:city" element={<SpecialtyPage />} />,
     <Route key="privacy" path="privacidad" element={<PrivacyRoute />} />,
     <Route key="terms" path="terminos" element={<TermsRoute />} />,
+    <Route key="terms-prov" path="terminos-proveedores" element={<ProviderTermsPage />} />,
+    <Route key="consent" path="consentimiento" element={<PatientConsentPage />} />,
   ];
 }

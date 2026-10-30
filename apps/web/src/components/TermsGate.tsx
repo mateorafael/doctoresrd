@@ -15,7 +15,7 @@ import { StatusMessage } from "./StatusMessage";
 import { TermsCheckbox } from "./TermsCheckbox";
 
 /** Legal pages (to read what is being accepted) and /login (so signing in as someone else is never blocked). */
-const EXEMPT_PATHS = ["/terminos", "/privacidad", "/login"];
+const EXEMPT_PATHS = ["/terminos", "/privacidad", "/terminos-proveedores", "/consentimiento", "/login"];
 
 export function TermsGateView({
   onAccept,
