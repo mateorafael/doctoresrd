@@ -17,11 +17,11 @@ const wrap = (el: ReturnType<typeof createElement>) =>
 const src = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 const text = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
-describe("Términos v1.0 + sign-up checkboxes", () => {
-  it("terms page shows v1.0 and the operator without an RNC number", () => {
+describe("Términos v1.1 + sign-up checkboxes", () => {
+  it("terms page shows v1.1 and the operator without an RNC number", () => {
     const t = text(wrap(createElement(TermsPage)));
-    assert.ok(t.includes("Versión 1.0"));
-    assert.ok(t.includes("Mateo & Co., S.R.L."));
+    assert.ok(t.includes("Versión 1.1"));
+    assert.ok(t.includes("Rafael Mateo, persona física"));
     assert.ok(!/RNC\s*[:#]?\s*\d/.test(t));
   });
   it("default checkbox is unchecked, required and links the documents", () => {
@@ -36,8 +36,8 @@ describe("Términos v1.0 + sign-up checkboxes", () => {
     assert.match(src("./ClaimProfileForm.tsx"), /<TermsCheckbox kind="patient"/);
     assert.equal(termsConsent().termsVersion, LEGAL_VERSION);
   });
-  it("version is 1.0 so everyone re-accepts once", () => {
-    assert.equal(LEGAL_VERSION, "1.0");
+  it("version is 1.1 so everyone re-accepts once", () => {
+    assert.equal(LEGAL_VERSION, "1.1");
   });
   it("the gate never blocks the legal pages or /login", () => {
     assert.match(src("./TermsGate.tsx"), /EXEMPT_PATHS = \["\/terminos", "\/privacidad", "\/terminos-proveedores", "\/consentimiento", "\/login"\]/);
