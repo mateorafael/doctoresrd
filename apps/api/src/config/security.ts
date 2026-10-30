@@ -50,6 +50,11 @@ export function checkSecurityConfig(env: NodeJS.ProcessEnv = process.env): Confi
   for (const p of jwtSecretProblems(env.JWT_SECRET)) push(p);
 
   const dbMode = (env.USE_FAKE_DATA ?? "true").toLowerCase() === "false" || !useFakeData;
+  if (!env.FIELD_ENCRYPTION_KEY?.trim()) {
+    if (dbMode) warnings.push("FIELD_ENCRYPTION_KEY is not set: clinical fields and files are stored unencrypted");
+  } else if (!decodeKeyLength(env.FIELD_ENCRYPTION_KEY)) {
+    errors.push("FIELD_ENCRYPTION_KEY must be 32 bytes (64 hex chars or base64)");
+  }
   if (!env.TOKEN_ENCRYPTION_KEY?.trim()) {
     if (prod && dbMode) errors.push("TOKEN_ENCRYPTION_KEY is not set (needed to encrypt Google refresh tokens at rest)");
     else warnings.push("TOKEN_ENCRYPTION_KEY is not set: Google refresh tokens are stored unencrypted");
