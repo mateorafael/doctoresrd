@@ -11,7 +11,8 @@ Sources:
    (104.18.2.81 / 104.18.3.81, `server: cloudflare`, `cf-ray ...-IAD` = edge PoP Ashburn VA,
    which is consistent but only shows the edge).
 
-Postgres: same InstaCloud project; not independently confirmed (needs `insta postgres
-stats` / console, which needs a logged-in CLI). Confirm in the console (service -> region) and
-update this file. Web app: Vercel (global CDN; functions region per Vercel project settings).
+Postgres: **`us-east`** too, confirmed 2026-10-30 from `insta service list --json`
+(`compute api` region `us-east`, `postgres db` region `us-east`, PG 16); its host is
+`*.us-east-1.pg.instadb.tech` (AWS us-east-1, N. Virginia). Encrypted backups additionally
+go to Google Drive (Google-chosen location). Web app: Vercel (global CDN; functions region per Vercel project settings).
 Data residency: patient data is stored outside the Dominican Republic (USA).
