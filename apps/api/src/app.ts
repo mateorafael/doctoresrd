@@ -1,3 +1,5 @@
+import { timingSafeEqual } from "crypto";
+import { logger } from "./observability/logger";
 import { authCookieMiddleware, logoutRouter } from "./middleware/authCookies";
 import { referralsRouter } from "./routes/referrals";
 import { termsRouter } from "./routes/terms";
@@ -195,6 +197,18 @@ export function createApp(): Express {
         res.end(media.data);
       })
       .catch(next);
+  });
+
+  // Nightly backup trigger for an external cron (InstaCloud cron); see docs/backups.md.
+  app.post("/internal/backup", (req, res, next) => {
+    const want = process.env.BACKUP_TRIGGER_TOKEN ?? "";
+    const got = (req.headers.authorization ?? "").replace(/^Bearer /, "");
+    const a = Buffer.from(got), b = Buffer.from(want);
+    if (want.length < 32 || a.length !== b.length || !timingSafeEqual(a, b)) return void res.status(404).end();
+    void import("./services/backup")
+      .then((m) => m.backupTick((o, msg) => logger.info(o, msg), req.query.force === "1"))
+      .then((r) => res.json({ ok: true, ...r }))
+      .catch((e) => (res.headersSent ? next(e) : res.status(500).json({ ok: false })));
   });
 
   app.get("/health", (_req, res) => {

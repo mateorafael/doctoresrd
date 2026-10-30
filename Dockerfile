@@ -45,6 +45,12 @@ RUN node apps/api/source-hash.cjs > apps/api/dist/BUILD_SOURCE_HASH \
 FROM node:${NODE_VERSION}-bookworm-slim AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates tini \
   && rm -rf /var/lib/apt/lists/*
+# pg_dump/pg_restore for the nightly encrypted backup (docs/backups.md). PGDG client 18
+# dumps any server <= 18; the keyring ships with postgresql-common (no download).
+RUN apt-get update && apt-get install -y --no-install-recommends postgresql-common \
+  && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
+  && apt-get install -y --no-install-recommends postgresql-client-18 \
+  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV NODE_ENV=production \
     PORT=3001 \
