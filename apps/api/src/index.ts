@@ -63,6 +63,13 @@ setInterval(() => {
 void pruneOldEvents();
 setInterval(() => void pruneOldEvents(), 24 * 60 * 60 * 1000).unref();
 
+// Nightly encrypted backup (docs/backups.md): from 03:00 DR time, once per day;
+// the InstaCloud cron on POST /internal/backup covers a suspended instance.
+setInterval(() => {
+  const h = Number(new Date().toLocaleString("en-US", { timeZone: "America/Santo_Domingo", hour: "numeric", hour12: false }));
+  if (h >= 3 && !useFakeData) void import("./services/backup").then((m) => m.backupTick((o, msg) => logger.info(o, msg))).catch(() => {});
+}, 15 * 60_000).unref();
+
 async function main(): Promise<void> {
   const app = createApp();
   // Listen right away; in database mode every route but /health answers

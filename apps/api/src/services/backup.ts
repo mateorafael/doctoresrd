@@ -1,0 +1,136 @@
+/**
+ * Nightly encrypted Postgres backups (MISPAS). pg_dump -Fc -> AES-256-GCM with
+ * BACKUP_ENCRYPTION_KEY (env only, never in the DB) -> Google Drive (separate
+ * free storage, OAuth refresh token) -> prune files older than BACKUP_RETENTION_DAYS.
+ * File format: "DRDB1" | iv(12) | ciphertext | tag(16). See docs/backups.md.
+ * BACKUP_LOCAL_DIR swaps Drive for a local folder (tests / restore drills).
+ */
+import { spawn } from "child_process";
+import { createCipheriv, createDecipheriv, randomBytes } from "crypto";
+import { promises as fs } from "fs";
+import path from "path";
+import { parseEncryptionKey } from "./tokenCrypto";
+
+const MAGIC = Buffer.from("DRDB1");
+const env = process.env;
+
+export function backupKey(): Buffer {
+  const k = parseEncryptionKey(env.BACKUP_ENCRYPTION_KEY);
+  if (!k) throw new Error("BACKUP_ENCRYPTION_KEY missing or not 32 bytes (hex/base64)");
+  return k;
+}
+export function encryptBackup(plain: Buffer, key = backupKey()): Buffer {
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", key, iv);
+  const ct = Buffer.concat([c.update(plain), c.final()]);
+  return Buffer.concat([MAGIC, iv, ct, c.getAuthTag()]);
+}
+export function decryptBackup(blob: Buffer, key = backupKey()): Buffer {
+  if (!blob.subarray(0, 5).equals(MAGIC)) throw new Error("not a DRDB1 backup");
+  const iv = blob.subarray(5, 17), tag = blob.subarray(blob.length - 16);
+  const d = createDecipheriv("aes-256-gcm", key, iv);
+  d.setAuthTag(tag);
+  return Buffer.concat([d.update(blob.subarray(17, blob.length - 16)), d.final()]);
+}
+
+/** libpq rejects Prisma-only params (schema, pgbouncer, connection_limit...). */
+export function libpqUrl(url: string): string {
+  const u = new URL(url);
+  for (const p of ["schema", "pgbouncer", "connection_limit", "pool_timeout", "socket_timeout", "statement_cache_size"]) u.searchParams.delete(p);
+  return u.toString();
+}
+function run(cmd: string, args: string[], input?: Buffer): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const p = spawn(cmd, args, { stdio: ["pipe", "pipe", "pipe"] });
+    const out: Buffer[] = [], err: Buffer[] = [];
+    p.stdout.on("data", (d) => out.push(d));
+    p.stderr.on("data", (d) => err.push(d));
+    p.on("error", reject);
+    p.on("close", (code) => (code === 0 ? resolve(Buffer.concat(out)) : reject(new Error(`${cmd} exit ${code}: ${Buffer.concat(err).toString().slice(0, 300)}`))));
+    p.stdin.end(input);
+  });
+}
+export const pgDump = (dbUrl: string) => run(env.PG_DUMP_BIN || "pg_dump", ["-Fc", "--no-owner", "--no-acl", "-d", libpqUrl(dbUrl)]);
+export const pgRestore = (dbUrl: string, dump: Buffer) =>
+  run(env.PG_RESTORE_BIN || "pg_restore", ["--no-owner", "--no-acl", "--clean", "--if-exists", "-d", libpqUrl(dbUrl)], dump);
+
+// ---- storage: Google Drive (or a local dir) ----
+export interface BackupFile { id: string; name: string; createdTime: string }
+async function driveToken(): Promise<string> {
+  const r = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    body: new URLSearchParams({ client_id: env.GDRIVE_CLIENT_ID!, client_secret: env.GDRIVE_CLIENT_SECRET!, refresh_token: env.GDRIVE_REFRESH_TOKEN!, grant_type: "refresh_token" }),
+  });
+  if (!r.ok) throw new Error(`drive token HTTP ${r.status}`);
+  return ((await r.json()) as { access_token: string }).access_token;
+}
+const DRIVE = "https://www.googleapis.com/drive/v3/files";
+export const storage = {
+  async list(): Promise<BackupFile[]> {
+    if (env.BACKUP_LOCAL_DIR) {
+      const names = (await fs.readdir(env.BACKUP_LOCAL_DIR).catch(() => [])).filter((n) => n.endsWith(".dump.enc"));
+      return Promise.all(names.map(async (n) => ({ id: n, name: n, createdTime: (await fs.stat(path.join(env.BACKUP_LOCAL_DIR!, n))).mtime.toISOString() })));
+    }
+    const q = encodeURIComponent(`'${env.GDRIVE_FOLDER_ID}' in parents and trashed=false and name contains '.dump.enc'`);
+    const r = await fetch(`${DRIVE}?q=${q}&fields=files(id,name,createdTime)&pageSize=1000&orderBy=createdTime`, { headers: { Authorization: `Bearer ${await driveToken()}` } });
+    if (!r.ok) throw new Error(`drive list HTTP ${r.status}`);
+    return ((await r.json()) as { files: BackupFile[] }).files;
+  },
+  async upload(name: string, data: Buffer): Promise<void> {
+    if (env.BACKUP_LOCAL_DIR) { await fs.mkdir(env.BACKUP_LOCAL_DIR, { recursive: true }); return fs.writeFile(path.join(env.BACKUP_LOCAL_DIR, name), data); }
+    const b = "drdbackup" + randomBytes(8).toString("hex");
+    const meta = JSON.stringify({ name, parents: [env.GDRIVE_FOLDER_ID] });
+    const body = Buffer.concat([
+      Buffer.from(`--${b}\r\nContent-Type: application/json\r\n\r\n${meta}\r\n--${b}\r\nContent-Type: application/octet-stream\r\n\r\n`), data, Buffer.from(`\r\n--${b}--`),
+    ]);
+    const r = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart", {
+      method: "POST", headers: { Authorization: `Bearer ${await driveToken()}`, "Content-Type": `multipart/related; boundary=${b}` }, body,
+    });
+    if (!r.ok) throw new Error(`drive upload HTTP ${r.status}`);
+  },
+  async download(f: BackupFile): Promise<Buffer> {
+    if (env.BACKUP_LOCAL_DIR) return fs.readFile(path.join(env.BACKUP_LOCAL_DIR, f.id));
+    const r = await fetch(`${DRIVE}/${f.id}?alt=media`, { headers: { Authorization: `Bearer ${await driveToken()}` } });
+    if (!r.ok) throw new Error(`drive download HTTP ${r.status}`);
+    return Buffer.from(await r.arrayBuffer());
+  },
+  async remove(f: BackupFile): Promise<void> {
+    if (env.BACKUP_LOCAL_DIR) return fs.unlink(path.join(env.BACKUP_LOCAL_DIR, f.id));
+    const r = await fetch(`${DRIVE}/${f.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${await driveToken()}` } });
+    if (!r.ok && r.status !== 404) throw new Error(`drive delete HTTP ${r.status}`);
+  },
+};
+
+export function backupConfigured(): boolean {
+  return !!(env.DATABASE_URL && env.BACKUP_ENCRYPTION_KEY && (env.BACKUP_LOCAL_DIR || (env.GDRIVE_CLIENT_ID && env.GDRIVE_CLIENT_SECRET && env.GDRIVE_REFRESH_TOKEN && env.GDRIVE_FOLDER_ID)));
+}
+const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Santo_Domingo" });
+
+/** One backup per DR calendar day (idempotent across restarts / cron + timer). */
+export async function runBackup(opts: { force?: boolean } = {}): Promise<{ name: string; bytes: number; pruned: number } | { skipped: string }> {
+  if (!backupConfigured()) return { skipped: "not configured" };
+  const files = await storage.list();
+  const prefix = `doctoresrd-${today()}`;
+  if (!opts.force && files.some((f) => f.name.startsWith(prefix))) return { skipped: "already done today" };
+  const enc = encryptBackup(await pgDump(env.DATABASE_URL!));
+  const name = `${prefix}T${new Date().toISOString().slice(11, 19).replace(/:/g, "")}Z.dump.enc`;
+  await storage.upload(name, enc);
+  const cutoff = Date.now() - Number(env.BACKUP_RETENTION_DAYS || 30) * 864e5;
+  const old = files.filter((f) => Date.parse(f.createdTime) < cutoff);
+  for (const f of old) await storage.remove(f);
+  return { name, bytes: enc.length, pruned: old.length };
+}
+
+let running = false;
+export async function backupTick(log: (o: object, m: string) => void, force = false) {
+  if (running) return { skipped: "in progress" };
+  running = true;
+  try {
+    const r = await runBackup({ force });
+    if (!("skipped" in r) || r.skipped !== "already done today") log(r, "backup");
+    return r;
+  } catch (e) {
+    log({ err: String((e as Error).message).slice(0, 300) }, "backup failed");
+    throw e;
+  } finally { running = false; }
+}
