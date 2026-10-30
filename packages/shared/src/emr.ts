@@ -805,8 +805,31 @@ export type RecordEntry = {
   fulfilledAt: string | null;
   fulfilledByFacilityId: string | null;
   fulfilledByName: string | null;
+  /** Lab orders: what the lab left when processing it (link to its own results portal; no files are stored). */
+  labResults?: LabResultsLink | null;
   createdAt: string;
 };
+
+/** Left by a laboratory when it marks a lab order "Procesada". */
+export type LabResultsLink = { url: string | null; accessCode: string | null; note: string | null };
+
+export const LAB_RESULTS_URL_MAX = 500;
+export const LAB_RESULTS_CODE_MAX = 100;
+export const LAB_RESULTS_NOTE_MAX = 500;
+
+/** Valid results-portal link: absolute https URL with a host, no credentials. Returns the normalized URL or null. */
+export function normalizeLabResultsUrl(raw: string): string | null {
+  const v = raw.trim();
+  if (!v || v.length > LAB_RESULTS_URL_MAX || /\s/.test(v)) return null;
+  let u: URL;
+  try {
+    u = new URL(v);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:" || !u.hostname.includes(".") || u.username || u.password) return null;
+  return u.toString();
+}
 
 /** GET /patients/:id/record (and /patients/me/record). */
 export type PatientRecordView = {

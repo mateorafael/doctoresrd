@@ -17,7 +17,7 @@ const BIN = Buffer.from("DRDE1");
 
 /** Model -> encrypted fields (kind). */
 export const ENCRYPTED_FIELDS: Record<string, Record<string, "text" | "json" | "bytes" | "list">> = {
-  medicalRecordEntry: { body: "text", data: "json" },
+  medicalRecordEntry: { body: "text", data: "json", resultsAccessCode: "text", resultsNote: "text" },
   recordAttachment: { data: "bytes" },
   mediaAsset: { data: "bytes" },
   referral: { note: "text" },

@@ -695,3 +695,5 @@ export {
 export * from "./dental";
 export { REFERRAL_NOTE_MAX, REFERRAL_SIGNATURE_MAX_BYTES } from "./emr";
 export type { CreateReferralInput, ReferralDoctorRef, ReferralSummary, ReferralDetail, ReferralInbox } from "./emr";
+export { LAB_RESULTS_URL_MAX, LAB_RESULTS_CODE_MAX, LAB_RESULTS_NOTE_MAX, normalizeLabResultsUrl } from "./emr";
+export type { LabResultsLink } from "./emr";

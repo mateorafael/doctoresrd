@@ -660,6 +660,12 @@ model MedicalRecordEntry {
   fulfilledAt           DateTime?
   fulfilledByFacilityId String?
   fulfilledByName       String?
+  /// Lab orders: link to the lab's own results portal (https), set at fulfilment
+  resultsUrl            String?
+  /// Lab orders: portal access code (encrypted, enc:f1:)
+  resultsAccessCode     String?
+  /// Lab orders: lab's note for the patient (encrypted, enc:f1:)
+  resultsNote           String?
   createdAt             DateTime             @default(now())
 
   attachments      RecordAttachment[]

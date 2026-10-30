@@ -280,6 +280,13 @@ describe("pharmacy: prescriptions only", () => {
 });
 
 describe("laboratory: views record, adds ONLY lab results", () => {
+  before(() => {
+    process.env.LAB_FILE_UPLOADS = "1";
+  });
+  after(() => {
+    delete process.env.LAB_FILE_UPLOADS;
+  });
+  // Legacy lab files (uploads are off by default now; LAB_FILE_UPLOADS=1 re-enables them).
   it("adds a lab result with a PDF and an image; both logged and downloadable", async () => {
     const token = await login("laboratory", DEMO_LAB_EMAIL);
     await lookup(token);
@@ -287,7 +294,7 @@ describe("laboratory: views record, adds ONLY lab results", () => {
     // Labs only see lab orders and lab results (like pharmacies only see prescriptions).
     assert.ok(view.body.entries.every((x: RecordEntry) => x.type === "lab_order" || x.type === "lab_result"));
     assert.deepEqual(view.body.visibleTypes, ["lab_order", "lab_result"]);
-    assert.deepEqual(view.body.canAddTypes, ["lab_result"]);
+    assert.deepEqual(view.body.canAddTypes, []);
     assert.equal(view.body.canEditBio, false);
 
     const pdf = demoPdfBytes("Glucosa 98 mg/dL");
@@ -360,6 +367,7 @@ describe("laboratory: views record, adds ONLY lab results", () => {
     assert.equal(records.count(), 5);
   });
 
+  // Legacy lab files (uploads are off by default now; LAB_FILE_UPLOADS=1 re-enables them).
   it("rejects disguised files (magic bytes), oversize and too many files", async () => {
     const token = await login("laboratory", DEMO_LAB_EMAIL);
     await lookup(token);

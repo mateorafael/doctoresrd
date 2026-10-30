@@ -9,6 +9,7 @@
  */
 import { CodedNote } from "./CodeSuggestions";
 import { useState } from "react";
+import { LAB_RESULTS_CODE_MAX, LAB_RESULTS_NOTE_MAX, LAB_RESULTS_URL_MAX, normalizeLabResultsUrl } from "../utils/emr";
 import { ApiError } from "../api/client";
 import { emrApi, saveBlob } from "../api/emr";
 import { useI18n } from "../i18n/context";
@@ -67,12 +68,24 @@ export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOp
     }
   }
 
+  const [lr, setLr] = useState({ url: "", code: "", note: "" });
+
   async function dispense(e: RecordEntry) {
     setError(null);
     setNotice(null);
     setBusy(e.id);
     try {
-      const updated = await emrApi.fulfillPrescription(token, e.id);
+      let results: { resultsUrl?: string; accessCode?: string; note?: string } | undefined;
+      if (e.type === "lab_order") {
+        const url = lr.url.trim();
+        if (url && !normalizeLabResultsUrl(url)) {
+          setError(t("loResultsUrlInvalid"));
+          return;
+        }
+        results = { resultsUrl: url, accessCode: lr.code.trim(), note: lr.note.trim() };
+      }
+      const updated = await emrApi.fulfillPrescription(token, e.id, results);
+      setLr({ url: "", code: "", note: "" });
       setConfirming(null);
       setNotice(t(e.type === "lab_order" ? "loProcessedOk" : "rxDispensedOk"));
       onFulfilled?.(updated);
@@ -176,6 +189,7 @@ export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOp
                         .replace("{date}", formatDateTime(e.fulfilledAt, lang))}
                     </p>
                   )}
+                  {e.type === "lab_order" && e.labResults && <LabResultsBlock r={e.labResults} />}
                   {canFulfill && (e.type === "prescription" || e.type === "lab_order") && !e.fulfilledAt && e.amendedByEntryIds.length > 0 && (
                     <p className="record-note record-note--warn">{t(e.type === "lab_order" ? "loCorrectedNoProcess" : "rxCorrectedNoDispense")}</p>
                   )}
@@ -222,6 +236,23 @@ export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOp
                   </div>
                   {canFulfill && confirming === e.id && (isDispensable(e) || isProcessable(e)) && (
                     <div className="record-dispense-confirm" role="group" aria-label={t(e.type === "lab_order" ? "loProcess" : "rxDispense")}>
+                      {e.type === "lab_order" && (
+                        <div className="lab-results-fields" style={{ display: "grid", gap: 8, width: "100%" }}>
+                          <label className="field">
+                            <span>{t("loResultsUrl")}</span>
+                            <input type="url" inputMode="url" placeholder="https://" maxLength={LAB_RESULTS_URL_MAX} value={lr.url} onChange={(ev) => setLr({ ...lr, url: ev.target.value })} />
+                            <small className="muted">{t("loResultsUrlHint")}</small>
+                          </label>
+                          <label className="field">
+                            <span>{t("loResultsCode")}</span>
+                            <input type="text" autoComplete="off" maxLength={LAB_RESULTS_CODE_MAX} value={lr.code} onChange={(ev) => setLr({ ...lr, code: ev.target.value })} />
+                          </label>
+                          <label className="field">
+                            <span>{t("loResultsNote")}</span>
+                            <textarea rows={2} maxLength={LAB_RESULTS_NOTE_MAX} value={lr.note} onChange={(ev) => setLr({ ...lr, note: ev.target.value })} />
+                          </label>
+                        </div>
+                      )}
                       <span>{t(e.type === "lab_order" ? "loProcessConfirm" : "rxDispenseConfirm")}</span>
                       <button type="button" className="btn btn-primary btn-small" disabled={busy === e.id} onClick={() => void dispense(e)}>
                         {busy === e.id ? t("loading") : t(e.type === "lab_order" ? "loProcessYes" : "rxDispenseYes")}
@@ -238,6 +269,28 @@ export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOp
         })}
       </ol>
     </>
+  );
+}
+
+function LabResultsBlock({ r }: { r: NonNullable<RecordEntry["labResults"]> }) {
+  const { t } = useI18n();
+  const url = r.url ? normalizeLabResultsUrl(r.url) : null;
+  return (
+    <div className="record-note" data-testid="lab-results">
+      {url && (
+        <p>
+          <a href={url} target="_blank" rel="noopener noreferrer nofollow" className="btn btn-secondary btn-small">
+            {t("loResultsOpen")} ↗
+          </a>
+        </p>
+      )}
+      {r.accessCode && (
+        <p>
+          <strong>{t("loResultsCodeLabel")}:</strong> <code>{r.accessCode}</code>
+        </p>
+      )}
+      {r.note && <p style={{ whiteSpace: "pre-wrap" }}>{r.note}</p>}
+    </div>
   );
 }
 

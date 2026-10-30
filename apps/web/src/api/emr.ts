@@ -401,8 +401,8 @@ export const emrApi = {
     request<PatientTagResult>(`/patients/${encodeURIComponent(patientId)}/tags/remove`, post({ category, tag }), token),
   prescriptionPdf: (token: string, entryId: string) => requestBlob(`/records/${encodeURIComponent(entryId)}/pdf`, token),
   /** Phase 3: pharmacy marks a prescription dispensed (once; 409 if already). */
-  fulfillPrescription: (token: string, entryId: string) =>
-    request<RecordEntry>(`/records/${encodeURIComponent(entryId)}/fulfill`, post({}), token),
+  fulfillPrescription: (token: string, entryId: string, results?: { resultsUrl?: string; accessCode?: string; note?: string }) =>
+    request<RecordEntry>(`/records/${encodeURIComponent(entryId)}/fulfill`, post(results ?? {}), token),
 
   /* Phase 3: admin review of pharmacies / labs (admin token). */
   adminFacilities: (token: string, status: AdminFacilityStatusFilter = "pending") =>
