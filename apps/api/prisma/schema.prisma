@@ -1248,6 +1248,8 @@ model FactEncounter {
   /// Review flags set by the projection (e.g. corrected source entry)
   notes               String[]            @default([])
   backfilled          Boolean             @default(false)
+  /// null = automatic (ARS if an active policy exists); "particular" = billed as private by choice
+  billAs              String?
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt
   lines               FactEncounterLine[]
@@ -1271,6 +1273,11 @@ model FactEncounterLine {
   /// false when the quantity was not recorded at dispense (defaults to 1)
   quantityRecorded Boolean       @default(true)
   serviceId        String?
+  /// manual override (requires reason): unit price, coverage (bp), fixed copay
+  manualPriceCents Int?
+  manualCoverageBp Int?
+  manualCopayCents Int?
+  manualReason     String?
   createdAt        DateTime      @default(now())
 
   @@unique([encounterId, position])
