@@ -2,7 +2,8 @@ import { InstAffiliations } from "./InstAffiliations";
 import { InstProfileEditor } from "./InstProfileEditor";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { errMsg, instApi, type InstMe } from "./api";
+import { errMsg, hasPerm, instApi, type InstMe } from "./api";
+import { InstLegalGate, InstUsers } from "./InstUsers";
 
 const STATUS: Record<string, string> = { pendiente: "En revisión: verificaremos sus datos y le avisaremos por correo.", aprobada: "Verificada", rechazada: "No verificada", suspendida: "Suspendida" };
 
@@ -11,13 +12,21 @@ export function InstLoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [err, setErr] = useState("");
+  const [legalOk, setLegalOk] = useState(false);
   useEffect(() => { instApi.me().then(setMe).catch(() => undefined); }, []);
   if (me)
     return (
       <div className="card">
         <h1>{me.institution.name}</h1>
         <p>Estado: {STATUS[me.institution.status] ?? me.institution.status}</p>
-        {me.institution.status === "aprobada" ? <><InstProfileEditor /><InstAffiliations kind={me.institution.kind} /></> : null}
+        {me.institution.status === "aprobada" && me.user.role !== "owner" && !legalOk ? <InstLegalGate onDone={() => setLegalOk(true)} /> : null}
+        {me.institution.status === "aprobada" && (me.user.role === "owner" || legalOk) ? (
+          <>
+            {hasPerm(me, "inst.profile.edit") ? <InstProfileEditor /> : null}
+            {hasPerm(me, "inst.affiliations.manage") ? <InstAffiliations kind={me.institution.kind} /> : null}
+            {me.user.role !== "staff" ? <InstUsers me={me} /> : null}
+          </>
+        ) : null}
         <button className="btn" onClick={() => instApi.logout().finally(() => setMe(null))}>Salir</button>
       </div>
     );

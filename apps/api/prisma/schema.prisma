@@ -1800,11 +1800,31 @@ model InstUser {
   lastLoginAt    DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
+  /// F4: invitación (solo sha256 del token)
+  inviteTokenHash String?  @unique
+  inviteExpiresAt DateTime?
+  invitedBy       String?
 
   institution InstInstitution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  legal       InstUserLegal[]
 
   @@index([institutionId])
   @@map("inst_users")
+}
+
+/// F4: aceptación de documentos de auxiliares (incl. Acuerdo de Confidencialidad), versión + sha256 del texto exacto.
+model InstUserLegal {
+  id         String   @id
+  userId     String
+  document   String
+  version    String
+  textHash   String
+  acceptedAt DateTime @default(now())
+
+  user InstUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, document, version, textHash])
+  @@map("inst_user_legal")
 }
 
 /// Sesiones (cookie drd_inst lleva solo sid). reauthAt = re-confirmación de contraseña.

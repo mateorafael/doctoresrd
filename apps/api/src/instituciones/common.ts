@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 import { appendAuditEvent, type ActorSnapshot } from "../auxiliares/audit";
 import { can } from "../auxiliares/can";
 import { instAvailable } from "./db";
+import { instPendingLegal } from "./staffLegal";
 
 export class InstError extends Error {
   constructor(public status: number, public code: string, msg: string) {
@@ -23,6 +24,8 @@ export async function requireInstPerm(req: Request, permission: string): Promise
   const c = req.inst;
   if (!c) throw new InstError(401, "UNAUTHORIZED", "Inicia sesión.");
   if (!c.actor.approved) throw new InstError(403, "NOT_VERIFIED", "La institución aún no ha sido verificada.");
+  // F4: administradores y auxiliares deben aceptar primero los documentos (incl. confidencialidad). Sin caché.
+  if (c.actor.role !== "owner" && (await instPendingLegal(c.user.id)).length) throw new InstError(403, "LEGAL_PENDING", "Acepta los documentos pendientes antes de continuar.");
   if (!(await can(c.actor, permission, { chainKey: c.chainKey }))) throw forbidden();
 }
 /** Hash-chained audit; payloads carry IDs/enums only. */
