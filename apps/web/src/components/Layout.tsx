@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { PaymentBrands } from "./PaymentBrands";
 import { PAYMENT_POLICY_LINKS } from "../legal/pagos";
 import { BUSINESS } from "../utils/business";
@@ -8,6 +8,7 @@ import { Logo } from "./Logo";
 import { ReportProblemButton } from "./ReportProblem";
 import { TermsGate } from "./TermsGate";
 import { auxiliaresEnabled } from "../auxiliares/flag";
+import { institucionesEnabled } from "../instituciones/flag";
 import { NotificationBell } from "../auxiliares/NotificationBell";
 import {
   DOCTOR_AUTH_EVENT,
@@ -17,6 +18,7 @@ import { clearAccountSession, getAccountRole, getSessionRole, navItemsFor, subsc
 
 export function Layout() {
   const { t, toggleLang } = useI18n();
+  const [footOpen, setFootOpen] = useState<string | null>(null);
   // EMR phase 1: menus depend on who is logged in (doctor / patient / pharmacy / lab).
   const [role, setRole] = useState(() => getSessionRole());
   // Phones: the nav collapses behind a menu button (see .nav-toggle in index.css).
@@ -104,46 +106,50 @@ export function Layout() {
         <Outlet />
       </main>
       <footer className="site-footer">
-        <p className="site-footer__links">
-          <ReportProblemButton />
-          <span aria-hidden> · </span>
-          <Link to="/privacidad" className="site-footer__privacy">
-            {t("privacyPolicy")}
-          </Link>
-          <span aria-hidden> · </span>
-          <Link to="/terminos" className="site-footer__terms">
-            {t("termsOfUse")}
-          </Link>
-          <span aria-hidden> · </span>
-          <Link to="/terminos-proveedores">Términos para proveedores</Link>
-          <span aria-hidden> · </span>
-          <Link to="/consentimiento">Consentimiento del paciente</Link>
-          <span aria-hidden> · </span>
-          <Link to="/especialidades" className="site-footer__specialties">
-            {t("footerSpecialties")}
-          </Link>
-        </p>
-        <p className="site-footer__links site-footer__payments">
-          <Link to="/precios">Precios</Link>
-          {PAYMENT_POLICY_LINKS.map((l) => (
-            <Fragment key={l.path}>
-              <span aria-hidden> · </span>
-              <Link to={l.path}>{l.label}</Link>
-            </Fragment>
-          ))}
-          <span aria-hidden> · </span>
-          <Link to="/contacto">Contacto</Link>
-        </p>
-        <p className="site-footer__brands">
-          <PaymentBrands />
-        </p>
-        <p className="site-footer__business" data-testid="footer-business">
-          {BUSINESS.name}
-          {BUSINESS.rnc ? <> · RNC {BUSINESS.rnc}</> : null} · {BUSINESS.address} · Tel.{" "}
-          <a href={`tel:+1${BUSINESS.phone.replace(/\D/g, "")}`}>{BUSINESS.phone}</a> ·{" "}
-          <a href={`mailto:${BUSINESS.email}`}>{BUSINESS.email}</a>
-        </p>
-        <p className="site-footer__credit">Hecho con ❤️ por Rafael Mateo</p>
+        <div className="site-footer__cols">
+          <nav className="site-footer__col" aria-label="Plataforma" data-open={footOpen === "plataforma" ? "" : undefined}>
+            <h2 className="site-footer__h"><button type="button" className="site-footer__toggle" aria-expanded={footOpen === "plataforma"} onClick={() => setFootOpen(footOpen === "plataforma" ? null : "plataforma")}>Plataforma</button></h2>
+            <ul>
+              <li><Link to="/">Buscar médico</Link></li>
+              <li><Link to="/especialidades" className="site-footer__specialties">{t("footerSpecialties")}</Link></li>
+              {institucionesEnabled() ? <li><Link to="/clinicas">Clínicas</Link></li> : null}
+              <li><Link to="/precios">Precios</Link></li>
+              <li><ReportProblemButton /></li>
+            </ul>
+          </nav>
+          <nav className="site-footer__col site-footer__links" aria-label="Legal" data-open={footOpen === "legal" ? "" : undefined}>
+            <h2 className="site-footer__h"><button type="button" className="site-footer__toggle" aria-expanded={footOpen === "legal"} onClick={() => setFootOpen(footOpen === "legal" ? null : "legal")}>Legal</button></h2>
+            <ul>
+              <li><Link to="/terminos" className="site-footer__terms">{t("termsOfUse")}</Link></li>
+              <li><Link to="/terminos-proveedores">Términos para proveedores</Link></li>
+              <li><Link to="/privacidad" className="site-footer__privacy">{t("privacyPolicy")}</Link></li>
+              <li><Link to="/consentimiento">Consentimiento del paciente</Link></li>
+            </ul>
+          </nav>
+          <nav className="site-footer__col site-footer__payments" aria-label="Pagos" data-open={footOpen === "pagos" ? "" : undefined}>
+            <h2 className="site-footer__h"><button type="button" className="site-footer__toggle" aria-expanded={footOpen === "pagos"} onClick={() => setFootOpen(footOpen === "pagos" ? null : "pagos")}>Pagos</button></h2>
+            <ul>
+              {PAYMENT_POLICY_LINKS.map((l) => (
+                <li key={l.path}><Link to={l.path}>{l.label}</Link></li>
+              ))}
+            </ul>
+          </nav>
+          <div className="site-footer__col site-footer__business" data-testid="footer-business">
+            <h2 className="site-footer__h">Contacto</h2>
+            <ul>
+              <li>{BUSINESS.name}{BUSINESS.rnc ? <> · RNC {BUSINESS.rnc}</> : null}</li>
+              <li className="site-footer__addr">{BUSINESS.address}</li>
+              <li>Tel. <a href={`tel:+1${BUSINESS.phone.replace(/\D/g, "")}`}>{BUSINESS.phone}</a></li>
+              <li><a href={`mailto:${BUSINESS.email}`}>{BUSINESS.email}</a></li>
+              <li><Link to="/contacto">Contacto</Link></li>
+            </ul>
+          </div>
+        </div>
+        <div className="site-footer__bottom">
+          <span className="site-footer__brands"><PaymentBrands /></span>
+          <span className="site-footer__copy">© {new Date().getFullYear()} DoctoresRD.com</span>
+          <span className="site-footer__credit">Hecho con ❤️ por Rafael Mateo</span>
+        </div>
       </footer>
       <TermsGate sessionKey={role} />
     </div>
