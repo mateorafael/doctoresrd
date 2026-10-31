@@ -79,6 +79,9 @@ export const MAIL_LABEL: Record<string, string> = { pendiente: "En cola", envian
 export type FiscalAlerts = { rechazados: number; reintentando: number; configuracionPendiente: number; total: number };
 export const FISCAL_LABEL: Record<string, string> = { pendiente_envio: "Por enviar", enviado: "Enviado, esperando respuesta", aceptado: "Aceptado", aceptado_condicional: "Aceptado condicional", rechazado: "Rechazado", anulado: "Anulado" };
 export const FISCAL_ERR: Record<string, string> = { TIPO_ECF_SIN_CONFIGURAR: "Tipo de e-CF pendiente de configurar", SECUENCIA_SIN_CONFIGURAR: "Secuencia de e-NCF pendiente de configurar", TIMEOUT: "Sin respuesta; se reintenta", PROVEEDOR_NO_DISPONIBLE: "Servicio no disponible; se reintenta", TIPO_INGRESOS_SIN_CONFIGURAR: "Tipo de ingresos pendiente de configurar", EMISOR_SIN_RNC: "Falta el RNC del emisor", EMISOR_SIN_DIRECCION: "Falta la dirección del emisor", COMPRADOR_SIN_RNC: "Falta el RNC del comprador", SECUENCIA_SIN_VENCIMIENTO: "Falta la fecha de vencimiento de la secuencia", ITBIS_GRAVADO_NO_SOPORTADO: "ITBIS gravado aún no soportado", NOTA_SIN_REFERENCIA: "Nota de crédito sin comprobante de referencia", CORREO_NO_CONFIGURADO: "Envío de correo no configurado", CORREO_INVALIDO: "Correo del paciente inválido", ENVIO_FALLIDO: "Falló el envío; se reintenta" };
+export type ClaimInfo = { reclamable: boolean; motivo: string | null; cubreArsCents: number; claims: { id: string; batchId: string | null; encf: string; cubreArsCents: number; createdAt: string }[]; attachments: { id: string; kind: string; reference: string }[] };
+export type ClaimBatch = { id: string; arsId: string; period: string; cubreArsCents: number; included: number; excluded: { number: number; reason: string; motivo: string }[]; createdAt: string };
+export const ATTACH_LABEL: Record<string, string> = { orden_medica: "Orden médica", receta: "Receta", resultado_laboratorio: "Resultado de laboratorio" };
 export type FactKind = "owner" | "staff";
 export function factApi(kind: FactKind) {
   const base = kind === "owner" ? "/facturacion" : "/auxiliares/portal/facturacion";
@@ -115,6 +118,14 @@ export function factApi(kind: FactKind) {
     fiscalDetail: (id: string) => get<{ doc: FiscalDoc; mails: FiscalMail[] }>(`/comprobantes/${id}`),
     fiscalEmit: (id: string) => send<{ result: string }>("POST", `/comprobantes/${id}/emitir`, {}),
     fiscalMail: (id: string) => send<{ mail: FiscalMail }>("POST", `/comprobantes/${id}/enviar-correo`, {}),
+    claim: (id: string) => get<ClaimInfo>(`/encuentros/${id}/reclamacion`),
+    claimCreate: (id: string) => send<{ claim: { id: string } }>("POST", `/encuentros/${id}/reclamacion`, {}),
+    attachAdd: (id: string, b: { kind: string; reference: string }) => send<{ attachment: { id: string } }>("POST", `/encuentros/${id}/adjuntos`, b),
+    attachDel: (id: string, aid: string) => send<{ ok: true }>("DELETE", `/encuentros/${id}/adjuntos/${aid}`, undefined),
+    batches: () => get<{ batches: ClaimBatch[] }>("/reclamaciones/lotes"),
+    batchCreate: (b: { arsId: string; periodo: string }) => send<{ batch: { id: string; cubreArsCents: number }; included: number; excluded: ClaimBatch["excluded"] }>("POST", "/reclamaciones/lotes", b),
+    templates: () => get<{ defaultTitle: string; templates: { arsId: string; title: string; intro: string | null; footer: string | null }[] }>("/reclamaciones/plantillas"),
+    templateSave: (b: Record<string, unknown>) => send<{ template: unknown }>("PUT", "/reclamaciones/plantillas", b),
     fiscalVoid: (id: string) => send<{ ok: true }>("POST", `/comprobantes/${id}/anular`, {}),
     saveSettings: (b: Record<string, unknown>) => send<{ settings: Record<string, unknown> }>("PATCH", "/entidad/ajustes", b),
     icd10: (q: string) => get<{ codes: { code: string; description: string }[] }>(`/cie10?q=${encodeURIComponent(q)}`),

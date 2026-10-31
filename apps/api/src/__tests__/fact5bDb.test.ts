@@ -91,9 +91,10 @@ describe("Facturación F5B (Postgres)", { skip: !DB_URL && "TEST_DATABASE_URL no
     await svcMod.enqueueMail(db, d.id, "system"); // no duplica
     assert.equal((await mailRows(d.id)).length, 1);
     const before0 = mails.length;
-    await delivery.sweepMails(db, later(2));
-    assert.equal(mails.length - before0, 1);
-    const sent = mails.at(-1)!;
+    await delivery.sweepMails(db, later(2), 10_000);
+    const mine = mails.slice(before0).filter((x) => x.headers["Idempotency-Key"] === `fact-mail-${m.id}`);
+    assert.equal(mine.length, 1); // otros correos pendientes de la BD compartida no cuentan
+    const sent = mine[0];
     assert.deepEqual(sent.body.to, ["paciente@example.com"]);
     const encf = (await db.factFiscalDoc.findUniqueOrThrow({ where: { id: d.id } })).encf;
     assert.deepEqual(sent.body.attachments.map((a: any) => a.filename), [`${encf}.pdf`, `${encf}.xml`]);
@@ -101,8 +102,8 @@ describe("Facturación F5B (Postgres)", { skip: !DB_URL && "TEST_DATABASE_URL no
     assert.doesNotMatch(sent.body.text, /consulta general/i); // solo el comprobante, sin detalle clínico en el cuerpo
     const det = (await call(`/facturacion/comprobantes/${d.id}`, d1)).body;
     assert.deepEqual(det.mails.map((x: any) => x.status), ["enviado"]);
-    await delivery.sweepMails(db, later(10));
-    assert.equal(mails.length - before0, 1); // no reenvía
+    await delivery.sweepMails(db, later(10), 10_000);
+    assert.equal(mails.slice(before0).filter((x) => x.headers["Idempotency-Key"] === `fact-mail-${m.id}`).length, 1); // no reenvía
   });
 
   it("correo: falla temporal → reintento con backoff y misma Idempotency-Key; sin correo → queda descargable", async () => {

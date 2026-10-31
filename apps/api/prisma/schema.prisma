@@ -1622,3 +1622,68 @@ model FactFiscalMail {
   @@index([docId])
   @@map("fact_fiscal_mails")
 }
+
+/// Fase 6 — plantilla de reclamación por ARS (arsId "" = genérica por defecto)
+model FactClaimTemplate {
+  id        String   @id @default(cuid())
+  entityId  String
+  arsId     String   @default("")
+  title     String
+  intro     String?
+  footer    String?
+  updatedBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([entityId, arsId])
+  @@map("fact_claim_templates")
+}
+
+/// Fase 6 — adjunto por REFERENCIA (no se guardan archivos): orden médica, receta, resultado de laboratorio
+model FactClaimAttachment {
+  id          String   @id @default(cuid())
+  entityId    String
+  encounterId String
+  /// orden_medica | receta | resultado_laboratorio
+  kind        String
+  reference   String
+  createdBy   String
+  createdAt   DateTime @default(now())
+
+  @@index([entityId, encounterId])
+  @@map("fact_claim_attachments")
+}
+
+/// Fase 6 — reclamación generada (individual o dentro de un lote); el PDF se regenera de forma determinista
+model FactClaim {
+  id            String         @id @default(cuid())
+  entityId      String
+  encounterId   String
+  arsId         String
+  batchId       String?
+  batch         FactClaimBatch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  encf          String
+  cubreArsCents Int
+  createdBy     String
+  createdAt     DateTime       @default(now())
+
+  @@index([entityId, encounterId])
+  @@map("fact_claims")
+}
+
+model FactClaimBatch {
+  id            String      @id @default(cuid())
+  entityId      String
+  arsId         String
+  /// YYYY-MM
+  period        String
+  cubreArsCents Int
+  /// [{encounterId, number, reason}] — sin datos de paciente
+  excluded      Json        @default("[]")
+  createdBy     String
+  createdAt     DateTime    @default(now())
+  claims        FactClaim[]
+
+  @@index([entityId, arsId, period])
+  @@map("fact_claim_batches")
+}
