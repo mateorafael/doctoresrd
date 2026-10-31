@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
+import { FREE_SIGNUP_NOTE, SignupPlanStep, type SignupPricing } from "./SignupPlanStep";
+import { formatDop, quote } from "../utils/business";
+
+const cfg = { rate: 60, rateDate: "2026-10-30", annualMonths: 12 };
+const render = (p: SignupPricing, value: "monthly" | "annual" = "monthly") =>
+  renderToStaticMarkup(createElement(MemoryRouter, null, createElement(SignupPlanStep, { value, onChange: () => undefined, pricing: p })));
+
+describe("paso de plan en el registro de médico", () => {
+  it("muestra Mensual US$45 y Anual US$486 con RD$, ITBIS aparte y fecha de tasa", () => {
+    const html = render({ cfg, freeMode: true, billingMode: null });
+    assert.match(html, /Mensual<\/strong> — US\$45/);
+    assert.match(html, /Anual<\/strong> — US\$486/);
+    const m = quote("doctor", 0, "monthly", cfg);
+    assert.ok(html.includes(formatDop(m.subtotalCents)) && html.includes(formatDop(m.itbisCents)) && html.includes(formatDop(m.totalCents)));
+    assert.match(html, /ITBIS \(18%\)/);
+    assert.match(html, /30 de octubre de 2026/);
+    assert.match(html, /US\$10 al mes o US\$108 al año/);
+    assert.match(html, /paga el médico/);
+    assert.ok(!/PENDIENTE/.test(html));
+  });
+  it("FREE_MODE: nota de gratis; sin FREE_MODE no aparece", () => {
+    assert.ok(render({ cfg, freeMode: true, billingMode: null }).includes(FREE_SIGNUP_NOTE));
+    assert.ok(!render({ cfg, freeMode: false, billingMode: "azul" }).includes(FREE_SIGNUP_NOTE));
+  });
+  it("marca el plan elegido", () => {
+    assert.match(render({ cfg, freeMode: true, billingMode: null }, "annual"), /checked="" value="annual"/);
+  });
+  it("el registro envía el plan y abre AZUL solo sin FREE_MODE y con BILLING_MODE=azul", () => {
+    const hook = readFileSync(new URL("../pages/useDoctorArea.tsx", import.meta.url), "utf8");
+    assert.match(hook, /doctorRegister\(email, password, regName, regPlan\)/);
+    assert.match(hook, /setStartCheckout\(!signupPricing\.freeMode && signupPricing\.billingMode === "azul"\)/);
+    const page = readFileSync(new URL("../pages/DoctorAreaPage.tsx", import.meta.url), "utf8");
+    assert.match(page, /startCheckout \? <AzulBillingPanel base="\/billing\/azul" initialInterval=\{regPlan\} focus \/>/);
+  });
+});

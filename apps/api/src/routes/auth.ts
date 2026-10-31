@@ -2,6 +2,7 @@ import { checkTermsAccepted, stampTerms } from "../services/terms";
 import { Router } from "express";
 import type { AuthTokenResponse } from "@doctoresrd/shared";
 import { checkPasswordPolicy } from "@doctoresrd/shared";
+import { saveSignupPlan } from "../azul/signupPlan";
 import {
   consumePasswordReset,
   findDoctorCredByEmail,
@@ -166,6 +167,7 @@ authRouter.post("/doctor/register", registerLimiter, async (req, res) => {
       name: String(name),
     });
     stampTerms(findDoctorCredByEmail(profile.email!));
+    await saveSignupPlan("doctor", profile.id, req.body?.plan);
     const token = signToken({
       sub: profile.id,
       role: "doctor",

@@ -11,6 +11,7 @@ import {
   publicPayment, publicSub, refundPayment, resumeSubscription, savePricingOverride, startCheckout, type Owner,
 } from "./service";
 import { azulStore } from "./store";
+import { getSignupPlan } from "./signupPlan";
 
 type H = (req: Request, res: Response) => Promise<unknown>;
 const wrap = (h: H) => (req: Request, res: Response, next: NextFunction) => {
@@ -44,8 +45,9 @@ async function ownerState(o: Owner) {
   const st = azulStore();
   const sub = await st.getSub(o.ownerType, o.ownerId);
   const payments = sub ? (await st.listPayments(sub.id, 24)).map(publicPayment) : [];
-  const [monthly, annual] = await Promise.all([currentQuote(o, "monthly"), currentQuote(o, "annual")]);
+  const [monthly, annual, chosen] = await Promise.all([currentQuote(o, "monthly"), currentQuote(o, "annual"), getSignupPlan(o.ownerType, o.ownerId)]);
   return {
+    chosenInterval: chosen?.interval ?? null,
     enabled: true, freeMode: isFreeMode(), available: paymentPageReady() && !isFreeMode(),
     termsVersion: PAYMENT_TERMS_VERSION, termsHash: PAYMENT_TERMS_HASH,
     subscription: publicSub(sub), payments, quotes: { monthly, annual }, pricing: getPricingConfig(),

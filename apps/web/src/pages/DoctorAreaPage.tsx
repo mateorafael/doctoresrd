@@ -1,4 +1,5 @@
 import { AzulBillingPanel } from "../facturacion/AzulBilling";
+import { SignupPlanStep } from "../facturacion/SignupPlanStep";
 import { DoctorInstituciones } from "../instituciones/DoctorInstituciones";
 import { WhatsappFields } from "../components/WhatsappFields";
 import { FREE_MODE } from "../utils/freeMode";
@@ -26,6 +27,7 @@ import { DoctorAreaVerificationSection } from "./DoctorAreaVerificationSection";
 
 export function DoctorAreaPage() {
   const area = useDoctorArea();
+  const { regPlan, setRegPlan, signupPricing, startCheckout } = area;
   const { agendaCell, agendaMsg, bio, blocks, blocksError, blocksLoading, bookings, bookingsError, bookingsLoading, cancelBusy, cancelMsg, cancelReason, cancelTargetId, closeCancel, confirmCancel, coverBusy, coverUrl, doctor, educationErrRow, educationRows, email, focusBooking, forgot, genBusy, genError, genResult, gender, gridReloadKey, instagramUrl, justRegistered, lang, languages, loadBlocks, loadBookings, loadPendingReviews, locations, loginBusy, loginError, logout, mode, moderateReview, name, navigate, onAgendaChanged, onGenerateSlots, onLogin, onRegister, onResetPassword, onSaveProfile, openBookingInCalendar, openCancel, password, pendingBusyId, pendingError, pendingLoading, pendingMsg, pendingReviews, photoBusy, photoUrl, profileBusy, profileErr, profileMsg, publicationsUrl, regAcceptTerms, regName, resetDone, resetPassword, resetToken, setAgendaCell, setAgendaMsg, setBio, setCancelReason, setCoverBusy, setCoverUrl, setDoctor, setEducationErrRow, setEducationRows, setEmail, setForgot, setGender, setGridReloadKey, setInstagramUrl, setLanguages, setLocations, setLoginError, setMode, setName, setPassword, setPhotoBusy, setPhotoUrl, setProfileErr, setProfileMsg, setPublicationsUrl, setRegAcceptTerms, setRegName, setResetPassword, setShowGenerateAdvanced, setSpecialtyId, setSubspecialtyId, setUrlErrors, setWebsiteUrl, setWhatsapp, showGenerateAdvanced, specialties, specialtyId, subspecialtyId, t, token, urlErrors, websiteUrl, whatsapp } = area;
 
   if ((!token || !doctor) && resetToken && !resetDone) {
@@ -115,6 +117,7 @@ export function DoctorAreaPage() {
             />
           </label>
           {mode === "register" && <p className="muted small">{t("passwordPolicyHint")}</p>}
+          {mode === "register" && <SignupPlanStep value={regPlan} onChange={setRegPlan} pricing={signupPricing} />}
           {mode === "register" && <TermsCheckbox kind="provider" checked={regAcceptTerms} onChange={setRegAcceptTerms} />}
           {loginError && (
             <StatusMessage kind="error">{loginError}</StatusMessage>
@@ -172,6 +175,7 @@ export function DoctorAreaPage() {
         {doctor.name} · {doctor.email ?? email}
       </p>
 
+      {startCheckout ? <AzulBillingPanel base="/billing/azul" initialInterval={regPlan} focus /> : null}
       {!publiclyVisible && (
         <div className="plan-inactive-banner" role="alert" data-testid="plan-inactive-banner">
           <p className="plan-inactive-title">
@@ -186,7 +190,7 @@ export function DoctorAreaPage() {
       )}
 
       <DoctorAreaPlanSection v={view} />
-      <AzulBillingPanel base="/billing/azul" />
+      {startCheckout ? null : <AzulBillingPanel base="/billing/azul" />}
 
       <DoctorAreaCalendarSection v={view} />
 
