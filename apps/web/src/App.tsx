@@ -40,6 +40,7 @@ const PermisosPage = lazy(() => import("./auxiliares/PermisosPage").then((m) => 
 const FacturacionPage = lazy(() => import("./facturacion/FacturacionPage").then((m) => ({ default: m.FacturacionPage })));
 const StaffPortal = lazy(() => import("./auxiliares/portal/StaffPortal").then((m) => ({ default: m.StaffPortal })));
 const InstRegisterPage = lazy(() => import("./instituciones/InstRegisterPage").then((m) => ({ default: m.InstRegisterPage })));
+const InstActivatePage = lazy(() => import("./instituciones/InstActivatePage").then((m) => ({ default: m.InstActivatePage })));
 const InstLoginPage = lazy(() => import("./instituciones/InstLoginPage").then((m) => ({ default: m.InstLoginPage })));
 const InstPublicPage = lazy(() => import("./instituciones/InstPublicPage").then((m) => ({ default: m.InstPublicPage })));
 const InstSearchPage = lazy(() => import("./instituciones/InstSearch").then((m) => ({ default: m.InstSearchPage })));
@@ -78,6 +79,7 @@ export default function App() {
             {institucionesEnabled() ? <Route path="terminos-instituciones" element={s(<InstitutionTermsPage />)} /> : null}
             {institucionesEnabled() ? <Route path="instituciones/registro" element={s(<InstRegisterPage />)} /> : null}
             {institucionesEnabled() ? <Route path="instituciones/ingresar" element={s(<InstLoginPage />)} /> : null}
+            {institucionesEnabled() ? <Route path="instituciones/activar" element={s(<InstActivatePage />)} /> : null}
             {institucionesEnabled() ? <Route path="instituciones/:id" element={s(<InstPublicPage />)} /> : null}
             {institucionesEnabled() ? <Route path="clinicas" element={s(<InstSearchPage />)} /> : null}
             {institucionesEnabled() ? <Route path="clinicas/:ciudad" element={s(<InstSearchPage kind="clinica" />)} /> : null}

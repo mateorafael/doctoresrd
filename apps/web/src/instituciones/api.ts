@@ -29,6 +29,14 @@ export const instApi = {
   },
   savePublicProfile: (b: Record<string, unknown>) => request<{ ok: true }>("/instituciones/perfil-publico", { method: "PATCH", body: JSON.stringify(b) }),
   setSiteLocation: (id: string, lat: number | null, lng: number | null) => request(`/instituciones/sedes/${encodeURIComponent(id)}/ubicacion`, { method: "PATCH", body: JSON.stringify({ lat, lng }) }),
+  users: () => request<{ users: InstUserRow[]; templates: Record<string, string[]> }>("/instituciones/usuarios"),
+  inviteUser: (b: Record<string, unknown>) => post<{ user: InstUserRow }>("/instituciones/usuarios", b),
+  setUserPerms: (id: string, permissions: string[]) => request(`/instituciones/usuarios/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ permissions }) }),
+  revokeUser: (id: string) => post(`/instituciones/usuarios/${encodeURIComponent(id)}/revocar`),
+  reauth: (password: string) => post("/instituciones/auth/reauth", { password }),
+  activate: (token: string, password: string) => post<{ ok: true }>("/instituciones/activar", { token, password }),
+  legal: () => request<{ pending: InstLegalDoc[] }>("/instituciones/legal"),
+  acceptLegal: (d: InstLegalDoc) => post<{ ok: true; pending: number }>("/instituciones/legal/aceptar", { document: d.document, version: d.version, textHash: d.textHash }),
   adminList: (token: string, status = "pendiente") => request<{ institutions: any[] }>(`/admin/instituciones?status=${status}`, {}, token),
   adminDecide: (token: string, id: string, approve: boolean, reason?: string) =>
     request(`/admin/instituciones/${encodeURIComponent(id)}/${approve ? "aprobar" : "rechazar"}`, { method: "POST", body: JSON.stringify({ reason }) }, token),
@@ -65,3 +73,18 @@ export function groupDoctors(kind: string, docs: PublicInstitution["doctors"]): 
   for (const d of docs) { const k = d.departmentName ?? "Otros médicos"; m.set(k, [...(m.get(k) ?? []), d]); }
   return [...m].sort(([a], [b]) => (a === "Otros médicos" ? 1 : b === "Otros médicos" ? -1 : a.localeCompare(b, "es"))).map(([title, list]) => ({ title, groups: bySpec(list) }));
 }
+export type InstUserRow = { id: string; name: string; email: string; role: string; permissions: string[]; status: string; lastLoginAt: string | null; confidentialityAccepted: boolean };
+export type InstLegalDoc = { document: string; title: string; version: string; text: string; textHash: string };
+export const PERM_LABEL: Record<string, string> = {
+  "inst.profile.edit": "Editar perfil público, sedes y departamentos",
+  "inst.affiliations.manage": "Invitar y terminar afiliaciones de médicos",
+  "inst.agenda.view": "Ver la agenda de médicos que lo permitan",
+  "inst.agenda.manage": "Gestionar citas de médicos que lo permitan",
+  "inst.billing.view": "Ver la facturación de la institución (sin datos clínicos)",
+  "inst.announcements.manage": "Publicar anuncios",
+  "inst.reviews.moderate": "Responder reseñas de la institución",
+};
+export const ROLE_LABEL: Record<string, string> = { owner: "Dueño", admin: "Administrador", staff: "Auxiliar" };
+export const USER_STATUS: Record<string, string> = { invitado: "Invitado", activo: "Activo", revocado: "Revocado" };
+export const TEMPLATE_LABEL: Record<string, string> = { recepcion: "Recepción", "recepcion-cobros": "Recepción y cobros", cobros: "Facturación" };
+export const hasPerm = (me: InstMe, p: string) => me.user.role === "owner" || me.user.permissions.includes(p);
