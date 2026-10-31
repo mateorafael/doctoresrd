@@ -1,5 +1,6 @@
 /** Auxiliares B2 — owner's team page: invite, resend, revoke, sessions, 2FA requirement. */
 import { useEffect, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { formatDr, isOwnerSession } from "./api";
 import { errorText, photoSrc, readFileAsDataUrl, teamApi, type SessionItem, type TeamMember } from "./staffApi";
 import { getSessionRole } from "../auth/accountSession";
@@ -45,6 +46,7 @@ export function EquipoPage() {
   return (
     <div className="page">
       <h1>Mi equipo de auxiliares</h1>
+      <p><Link to="../permisos" relative="path">Matriz de poderes (permisos del equipo)</Link></p>
       {msg ? <p role="status">{msg}</p> : null}
       {settings ? (
         <section className="card">

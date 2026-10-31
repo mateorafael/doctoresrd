@@ -74,6 +74,8 @@ setInterval(() => {
 // Auxiliares notifications: email retries (only with AUXILIARES_ENABLED).
 if (auxiliaresEnabled()) {
   setInterval(() => void import("./auxiliares/notifications").then((m) => m.processEmailOutbox()).catch(() => {}), 60_000).unref();
+  // B3: close expired permission grants (can() already ignores them; this audits + notifies).
+  setInterval(() => void import("./auxiliares/permissions/service").then((m) => m.sweepExpiredGrants()).catch(() => {}), 5 * 60_000).unref();
 }
 
 async function main(): Promise<void> {

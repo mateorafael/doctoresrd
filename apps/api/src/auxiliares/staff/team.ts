@@ -3,6 +3,8 @@
  * Mounted inside auxiliaresRouter (professional cookie, owners only). Every route checks
  * can(actor, "staff.manage", own chain) and that the membership belongs to the actor's entity.
  */
+import { TEMPLATES } from "../permissions/registry";
+import { applyTemplate } from "../permissions/service";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { audit } from "../audit";
 import { blindIndex } from "../blindIndex";
@@ -141,6 +143,11 @@ teamRouter.post(
     }
     await sendInvite(o, m);
     await ownerAudit(req, o, "staff.invited", `membership:${m.id}`, { staffUserId: user.id });
+    // B3: optional starting template (normal permissions only; editable afterwards).
+    if (typeof b.template === "string" && b.template !== "sin_permisos" && TEMPLATES[b.template]) {
+      const { snapshotFor } = await import("../routes");
+      await applyTemplate({ type: "owner", ownerType: o.ownerType, ownerId: o.ownerId, snapshot: snapshotFor(o.actor), reauthFresh: false }, m.id, b.template, req);
+    }
     return accepted();
   })
 );
