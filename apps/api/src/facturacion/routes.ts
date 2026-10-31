@@ -8,6 +8,7 @@ import { searchIcd10 } from "./icd10";
 import { arsName, ensurePatientInsurances } from "./insurance";
 import { FACT_PERMS } from "./permissions";
 import { projectEntity } from "./projection";
+import { tariffRoutes } from "./routesTariffs";
 import { getPatient } from "../data/accountStore";
 
 const P = FACT_PERMS;
@@ -120,6 +121,7 @@ export function buildFactRouter(): Router {
     res.json({ codes: await searchIcd10(String(req.query.q ?? "")) });
   }));
 
+  tariffRoutes(r);
   return r;
 }
 

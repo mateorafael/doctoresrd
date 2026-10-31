@@ -10,6 +10,23 @@ export type Encounter = {
 };
 export type Ars = { id: string; name: string; providerCode: string | null };
 
+export type Service = { id: string; code: string | null; description: string; kind: string; particularPriceCents: number | null; active: boolean };
+export type TariffVersion = { id: string; arsId: string; plan: string; version: number; validFrom: string; status: string; items: number; createdAt: string };
+export type ImportInfo = { id: string; arsId: string; plan: string; fileName: string; status: string; createdAt: string; appliedAt: string | null };
+export type ImportRow = {
+  row: number; code: string | null; description: string; priceCents: number | null; coverageBp: number | null; copayCents: number | null; requiresAuth: boolean | null; error?: string;
+  status: "ok" | "revisar" | "error" | "descartada"; serviceId: string | null; matchedBy: string | null; suggestion: { serviceId: string; description: string; pct: number } | null; change?: string; previousCents?: number | null;
+};
+export type Analysis = {
+  sheets: string[]; sheet: string; merged: string[]; detection: { headerRow: number | null; needsManual: boolean; reasons: string[] }; preview: string[][];
+  headerRow: number | null; endRow: number | null; scale: string; cols: Record<string, number>; mappingError?: string | null; rows: ImportRow[]; skipped: number;
+  summary: { total: number; ok: number; revisar: number; error: number; descartadas: number; sube: number; baja: number; nuevo: number; igual: number };
+};
+export const FIELD_LABEL: Record<string, string> = { codigo: "Código", descripcion: "Descripción", tarifa: "Tarifa", cobertura: "% Cobertura", copago: "Copago", autorizacion: "Autorización" };
+export const ROW_STATUS_LABEL: Record<string, string> = { ok: "OK", revisar: "A revisar", error: "Error", descartada: "Descartada" };
+export const CHANGE_LABEL: Record<string, string> = { nuevo: "Nueva", sube: "Sube", baja: "Baja", igual: "Igual" };
+export const pct = (bp: number | null) => (bp === null ? PENDING : `${(bp / 100).toFixed(2).replace(/\.00$/, "")}%`);
+
 export const PENDING = "pendiente de configurar";
 export const TYPE_LABEL: Record<string, string> = { consulta: "Consulta", procedimiento: "Procedimiento", laboratorio: "Laboratorio", farmacia: "Farmacia", otro: "Otro" };
 export const STATUS_LABEL: Record<string, string> = {
@@ -56,6 +73,17 @@ export function factApi(kind: FactKind) {
     setProviderCode: (arsId: string, code: string) => send("PUT", `/ars/${encodeURIComponent(arsId)}/codigo-prestador`, { code }),
     encounters: (q: Record<string, string>) => get<{ total: number; page: number; pageSize: number; encounters: Encounter[] }>(`/encuentros?${new URLSearchParams(q)}`),
     encounter: (id: string) => get<{ encounter: Encounter; insurances: unknown[] }>(`/encuentros/${encodeURIComponent(id)}`),
+    services: (q = "") => get<{ services: Service[] }>(`/servicios?todos=1${q ? `&q=${encodeURIComponent(q)}` : ""}`),
+    createService: (b: { code?: string; description: string; kind?: string; particularPrice?: string }) => send<{ service: Service }>("POST", "/servicios", b),
+    updateService: (id: string, b: Record<string, unknown>) => send<{ service: Service }>("PATCH", `/servicios/${id}`, b),
+    tariffs: () => get<{ versions: TariffVersion[]; imports: ImportInfo[] }>("/tarifarios"),
+    revertVersion: (id: string) => send("POST", `/tarifarios/versiones/${id}/revertir`, {}),
+    importFile: (b: { arsId: string; plan: string; fileName: string; fileBase64: string }) => send<{ import: ImportInfo; analysis: Analysis }>("POST", "/tarifarios/importar", b),
+    getImport: (id: string) => get<{ import: ImportInfo; analysis: Analysis }>(`/tarifarios/importaciones/${id}`),
+    patchImport: (id: string, b: Record<string, unknown>) => send<{ import: ImportInfo; analysis: Analysis }>("PATCH", `/tarifarios/importaciones/${id}`, b),
+    resolveRow: (id: string, row: number, b: Record<string, unknown>) => send<{ import: ImportInfo; analysis: Analysis }>("POST", `/tarifarios/importaciones/${id}/filas/${row}`, b),
+    applyImport: (id: string, validFrom: string) => send<{ applied: number }>("POST", `/tarifarios/importaciones/${id}/aplicar`, { validFrom }),
+    discardImport: (id: string) => send("POST", `/tarifarios/importaciones/${id}/descartar`, {}),
   };
 }
 export type FactApi = ReturnType<typeof factApi>;

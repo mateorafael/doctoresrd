@@ -15,7 +15,7 @@
     "test": "FREE_MODE=0 CIE10_REMOTE=0 tsx --test $(ls src/__tests__/*.test.ts | grep -v -e dbPersistence -e auxB1Db -e auxB2Db -e auxB3Db) && npm run test:tz",
     "test:tz": "FREE_MODE=0 TZ=Asia/Tokyo tsx --test src/__tests__/drTime.test.ts src/__tests__/drTimeEndToEnd.test.ts src/__tests__/dependents.test.ts src/__tests__/labOrders.test.ts src/__tests__/auxB4.test.ts src/__tests__/auxB5.test.ts src/__tests__/auxB6.test.ts src/__tests__/auxB1.test.ts src/__tests__/auxB2.test.ts src/__tests__/auxB3.test.ts && FREE_MODE=0 TZ=America/Los_Angeles tsx --test src/__tests__/drTime.test.ts src/__tests__/drTimeEndToEnd.test.ts src/__tests__/dependents.test.ts src/__tests__/auxB1.test.ts src/__tests__/auxB2.test.ts src/__tests__/auxB6.test.ts",
     "typecheck": "tsc --noEmit",
-    "test:db": "FREE_MODE=0 tsx --test src/__tests__/dbPersistence.test.ts src/__tests__/auxB1Db.test.ts src/__tests__/auxB2Db.test.ts src/__tests__/auxB3Db.test.ts src/__tests__/fact1Db.test.ts",
+    "test:db": "FREE_MODE=0 tsx --test src/__tests__/dbPersistence.test.ts src/__tests__/auxB1Db.test.ts src/__tests__/auxB2Db.test.ts src/__tests__/auxB3Db.test.ts src/__tests__/fact1Db.test.ts src/__tests__/fact2Db.test.ts",
     "audit:verify": "tsx src/scripts/auditVerify.ts",
     "fact:cie10": "tsx src/scripts/factIcd10Import.ts",
     "fact:backfill": "tsx src/scripts/factBackfill.ts"

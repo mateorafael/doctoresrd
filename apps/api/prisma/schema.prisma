@@ -1285,3 +1285,134 @@ model FactIcd10Code {
 
   @@map("fact_icd10_codes")
 }
+
+// ---- Facturación fase 2: catálogo, tarifarios, importador ----
+
+/// Service catalog per billing entity (starts empty; never seeded with real codes/prices).
+model FactService {
+  id                   String   @id @default(cuid())
+  entityId             String
+  /// Entity's own code (optional; used for exact matching against ARS files)
+  code                 String?
+  description          String
+  /// normalized description (lowercase, no accents/punctuation) for matching
+  normalized           String
+  /// consulta | procedimiento | examen | medicamento | otro
+  kind                 String   @default("otro")
+  /// Particular (self-pay) price in cents; null = pendiente de configurar
+  particularPriceCents Int?
+  active               Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@unique([entityId, code])
+  @@index([entityId, normalized])
+  @@map("fact_services")
+}
+
+/// One applied tariff version for (entity, ARS, plan). Immutable once applied; reverted, never deleted.
+model FactTariffVersion {
+  id         String           @id @default(cuid())
+  entityId   String
+  arsId      String
+  /// "" = all plans of the ARS
+  plan       String           @default("")
+  version    Int
+  validFrom  DateTime
+  /// aplicada | revertida
+  status     String           @default("aplicada")
+  importId   String?          @unique
+  createdBy  String
+  revertedAt DateTime?
+  revertedBy String?
+  createdAt  DateTime         @default(now())
+  items      FactTariffItem[]
+
+  @@unique([entityId, arsId, plan, version])
+  @@index([entityId, arsId, plan, validFrom])
+  @@map("fact_tariff_versions")
+}
+
+model FactTariffItem {
+  id               String            @id @default(cuid())
+  versionId        String
+  version          FactTariffVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  serviceId        String
+  /// code as written in the ARS file (may differ from the entity's code)
+  arsCode          String?
+  priceCents       Int
+  /// coverage in basis points (8000 = 80.00%); null = pendiente de configurar
+  coverageBp       Int?
+  copayCents       Int?
+  /// null = not stated in the file
+  requiresAuth     Boolean?
+
+  @@unique([versionId, serviceId])
+  @@map("fact_tariff_items")
+}
+
+/// Assisted import (CSV/XLSX). Keeps the original file for audit. Nothing applies until confirmed.
+model FactTariffImport {
+  id          String    @id @default(cuid())
+  entityId    String
+  arsId       String
+  plan        String    @default("")
+  fileName    String
+  fileMime    String
+  fileSha256  String
+  fileBytes   Bytes
+  sheet       String?
+  headerRow   Int?
+  endRow      Int?
+  /// { codigo?: col, descripcion?: col, tarifa?: col, cobertura?: col, copago?: col, autorizacion?: col }
+  mapping     Json?
+  /// computed rows with match status (see tariffs.ts)
+  rows        Json?
+  /// borrador | aplicada | descartada
+  status      String    @default("borrador")
+  createdBy   String
+  appliedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([entityId, createdAt])
+  @@map("fact_tariff_imports")
+}
+
+/// Saved column mapping per (entity, ARS).
+model FactArsMapping {
+  entityId  String
+  arsId     String
+  mapping   Json
+  updatedAt DateTime @updatedAt
+
+  @@id([entityId, arsId])
+  @@map("fact_ars_mappings")
+}
+
+/// Confirmed matches per (entity, ARS): file key (code or normalized description) → service, or discarded.
+model FactMatchMemory {
+  id        String   @id @default(cuid())
+  entityId  String
+  arsId     String
+  /// "c:<code>" or "d:<normalized description>"
+  key       String
+  serviceId String?
+  discarded Boolean  @default(false)
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([entityId, arsId, key])
+  @@map("fact_match_memory")
+}
+
+/// Header synonyms for column detection (editable by platform admin).
+model FactHeaderSynonym {
+  id      String @id @default(cuid())
+  /// codigo | descripcion | tarifa | cobertura | copago | autorizacion
+  field   String
+  synonym String @unique
+
+  @@map("fact_header_synonyms")
+}
