@@ -13,7 +13,7 @@ import { audit, buildActorSnapshot } from "../audit";
 import { actorFromAuth, can, ownChainKey, type Actor } from "../can";
 import { maskCedula3 } from "../mask";
 import { notify } from "../notifications";
-import { ownerReauthFresh } from "../reauth";
+import { confirmPasswordNow, ownerReauthFresh } from "../reauth";
 import { REAUTH_MS } from "../permissions/service";
 import { newId } from "../staff/crypto";
 import { chainKeyOf, cleanText, fullName, staffSnapshot } from "../staff/service";
@@ -72,7 +72,8 @@ ownerSigningRouter.get("/documents/:id", wrap(async (req, res) => {
 ownerSigningRouter.post("/documents/sign", wrap(async (req, res) => {
   const c = await ownerCtx(req, res);
   if (!c) return;
-  const ctx: SignerCtx = { actor: c.actor, snapshot: c.snapshot, req, reauthFresh: ownerReauthFresh(req, c.actor) };
+  if (!(await confirmPasswordNow(req, res, { kind: "owner", actor: c.actor }, "sign", { chainKey: ownChainKey(c.actor), actor: c.snapshot }))) return;
+  const ctx: SignerCtx = { actor: c.actor, snapshot: c.snapshot, req, reauthFresh: true };
   res.json(await signDocuments(ctx, req.body?.ids));
 }));
 ownerSigningRouter.post("/documents/:id/void", wrap(async (req, res) => {
@@ -256,7 +257,9 @@ staffSigningRouter.post("/documents/:id/return", wrap(async (req, res) => {
 }));
 const staffSignerCtx = (req: Request): SignerCtx => ({ actor: sActor(req), snapshot: staffSnapshot(req.staff!.user, req.staff!.membership), req, reauthFresh: staffReauthFresh(req) });
 staffSigningRouter.post("/documents/sign", wrap(async (req, res) => {
-  res.json(await signDocuments(staffSignerCtx(req), req.body?.ids));
+  const u = req.staff!.user;
+  if (!(await confirmPasswordNow(req, res, { kind: "staff", userId: u.id, passwordHash: u.passwordHash }, "sign", { chainKey: sChain(req), actor: staffSnapshot(u, req.staff!.membership) }))) return;
+  res.json(await signDocuments({ ...staffSignerCtx(req), reauthFresh: true }, req.body?.ids));
 }));
 staffSigningRouter.post("/documents/:id/void", wrap(async (req, res) => {
   const d = await docOf(sOwner(req), req.params.id);

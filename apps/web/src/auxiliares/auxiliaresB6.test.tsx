@@ -15,4 +15,11 @@ describe("Auxiliares B6 (web)", () => {
     assert.match(src("ApprovalsPanel.tsx"), /type="password"/);
     assert.match(src("PermisosPage.tsx"), /con_aprobacion/);
   });
+  it("sign and approve always send the password with the request (no reuse of login/reauth)", () => {
+    assert.match(src("permApi.ts"), /payloadHash: r\.payloadHash, password/);
+    assert.match(src("signApi.ts"), /\{ ids, password \}/);
+    assert.match(src("FirmasPage.tsx"), /Confirma tu contraseña para firmar/);
+    assert.match(src("ApprovalsPanel.tsx"), /Confirma tu contraseña para aprobar/);
+    assert.doesNotMatch(src("ApprovalsPanel.tsx"), /api\.reauth\(/);
+  });
 });

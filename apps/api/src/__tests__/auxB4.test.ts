@@ -9,6 +9,7 @@ import { resetMailHttpClient, setMailHttpClient } from "../services/mail";
 import { MemoryAuditRepository, setAuditRepositoryForTests, verifyAudit } from "../auxiliares/audit";
 import { setNotificationRepositoryForTests } from "../auxiliares/notifications";
 import { setStaffRepositoryForTests, type MemoryStaffRepository } from "../auxiliares/staff/store";
+import { DEMO_DOCTOR_PASSWORD } from "../data/authStore";
 import { issueOwnerReauth } from "../auxiliares/reauth";
 import { setPermissionRepositoryForTests, type MemoryPermissionRepository } from "../auxiliares/permissions/store";
 import { DEMO_PATIENT_CEDULA, DEMO_PHARMACY_EMAIL, resetAccountsForTests } from "../data/accountStore";
@@ -17,6 +18,7 @@ import { getRecordStore, resetRecordStoreForTests } from "../data/recordStore";
 import { setSigningRepositoryForTests, type MemorySigningRepository } from "../auxiliares/signing/store";
 import { verifyDocument } from "../auxiliares/signing/service";
 
+const DPW = DEMO_DOCTOR_PASSWORD;
 const doc1 = signToken({ sub: "doc-1", role: "doctor", email: "d1@x.com" });
 const doc2 = signToken({ sub: "doc-2", role: "doctor", email: "d2@x.com" });
 const pharm = signToken({ sub: "fac-1", role: "pharmacy", email: "f@x.com" });
@@ -196,10 +198,19 @@ describe("B4 firma", () => {
     // Auxiliar never signs (even after reauth).
     const ra = await req("/auxiliares/portal/reauth", { cookie: a.cookie, body: { password: PW } });
     assert.equal(ra.status, 200);
-    assert.equal((await req("/auxiliares/portal/documents/sign", { cookie: a.cookie, body: { ids: [id] } })).status, 403);
+    assert.equal((await req("/auxiliares/portal/documents/sign", { cookie: a.cookie, body: { password: PW, ids: [id] } })).status, 403);
     // Doctor without fresh reauth → 401.
-    assert.equal((await req("/auxiliares/documents/sign", { bearer: doc1, body: { ids: [id] } })).status, 401);
-    const s = await req("/auxiliares/documents/sign", { bearer: doc1, reauth: RE1, body: { ids: [id] } });
+    // Password is required in the sign request itself: login or an earlier reauth token are not enough.
+    assert.equal((await req("/auxiliares/documents/sign", { bearer: doc1, body: { ids: [id] } })).status, 400);
+    assert.equal((await req("/auxiliares/documents/sign", { bearer: doc1, reauth: RE1, body: { ids: [id] } })).body.code, "PASSWORD_REQUIRED");
+    const wrongPw = await req("/auxiliares/documents/sign", { bearer: doc1, reauth: RE1, body: { password: "incorrecta-123", ids: [id] } });
+    assert.equal(wrongPw.status, 401);
+    assert.equal(wrongPw.body.code, "REAUTH_FAILED");
+    const fail = events("reauth.failed").at(-1)!;
+    assert.deepEqual(fail.after, { purpose: "sign" });
+    assert.ok(!JSON.stringify(audits.rows).includes("incorrecta-123"));
+    assert.equal((await signing.getDoc(id))!.status, "pendiente_firma");
+    const s = await req("/auxiliares/documents/sign", { bearer: doc1, reauth: RE1, body: { password: DPW, ids: [id] } });
     assert.equal(s.status, 200, JSON.stringify(s.body));
     assert.equal(s.body.results[0].ok, true);
     const doc = await req(`/auxiliares/documents/${id}`, { bearer: doc1 });
@@ -219,7 +230,7 @@ describe("B4 firma", () => {
     const tampered = { ...row, content: { ...(row.content as object), diagnosis: "Otra" } };
     assert.equal((await verifyDocument(tampered as never)).valid, false);
     // Cannot sign twice.
-    const again = await req("/auxiliares/documents/sign", { bearer: doc1, reauth: RE1, body: { ids: [id] } });
+    const again = await req("/auxiliares/documents/sign", { bearer: doc1, reauth: RE1, body: { password: DPW, ids: [id] } });
     assert.equal(again.body.results[0].ok, false);
   });
 
@@ -228,13 +239,13 @@ describe("B4 firma", () => {
     const a = await member("a@x.com", C1);
     await grant(doc1, a.id, "preparar_documentos");
     const ids = [await prepared(a, pid), await prepared(a, pid), await prepared(a, pid)];
-    const r = await req("/auxiliares/documents/sign", { bearer: doc1, reauth: RE1, body: { ids: [...ids, "sd_noexiste"] } });
+    const r = await req("/auxiliares/documents/sign", { bearer: doc1, reauth: RE1, body: { password: DPW, ids: [...ids, "sd_noexiste"] } });
     assert.equal(r.status, 200);
     assert.deepEqual(r.body.results.map((x: any) => x.ok), [true, true, true, false]);
     const sigs = await signing.listSignatures(ids[0]!);
     assert.ok(sigs[0]!.batchId);
     assert.equal(events("document.signed").length, 3);
-    assert.equal((await req("/auxiliares/documents/sign", { bearer: doc1, reauth: RE1, body: { ids: Array.from({ length: 51 }, (_, i) => `x${i}`) } })).status, 400);
+    assert.equal((await req("/auxiliares/documents/sign", { bearer: doc1, reauth: RE1, body: { password: DPW, ids: Array.from({ length: 51 }, (_, i) => `x${i}`) } })).status, 400);
   });
 
   it("(c) anular con motivo: vuelve a borrador; la nueva firma corrige la entrada anterior; el motivo no va al registro de auditoría", async () => {
@@ -242,7 +253,7 @@ describe("B4 firma", () => {
     const a = await member("a@x.com", C1);
     await grant(doc1, a.id, "preparar_documentos");
     const id = await prepared(a, pid);
-    await req("/auxiliares/documents/sign", { bearer: doc1, reauth: RE1, body: { ids: [id] } });
+    await req("/auxiliares/documents/sign", { bearer: doc1, reauth: RE1, body: { password: DPW, ids: [id] } });
     const first = (await signing.getDoc(id))!.materializedEntryId!;
     assert.equal((await req(`/auxiliares/documents/${id}/void`, { bearer: doc1, body: { reason: "Dosis equivocada" } })).status, 401);
     assert.equal((await req(`/auxiliares/documents/${id}/void`, { bearer: doc1, reauth: RE1, body: { reason: "x" } })).status, 400);
@@ -252,7 +263,7 @@ describe("B4 firma", () => {
     leaks(pid, ["Dosis equivocada"]);
     assert.equal((await req(`/auxiliares/portal/documents/${id}`, { method: "PUT", cookie: a.cookie, body: { content: { ...RX, body: "Corregida." } } })).status, 200);
     await req(`/auxiliares/portal/documents/${id}/submit`, { cookie: a.cookie, body: {} });
-    await req("/auxiliares/documents/sign", { bearer: doc1, reauth: RE1, body: { ids: [id] } });
+    await req("/auxiliares/documents/sign", { bearer: doc1, reauth: RE1, body: { password: DPW, ids: [id] } });
     const second = await getRecordStore().get((await signing.getDoc(id))!.materializedEntryId!);
     assert.equal(second?.amendsEntryId, first);
   });
@@ -264,7 +275,7 @@ describe("B4 firma", () => {
     const id = await prepared(a, pid);
     assert.equal((await req(`/auxiliares/documents/${id}`, { bearer: doc2 })).status, 404);
     const RE2 = issueOwnerReauth({ kind: "doctor", id: "doc-2", role: "doctor" } as never);
-    const r = await req("/auxiliares/documents/sign", { bearer: doc2, reauth: RE2, body: { ids: [id] } });
+    const r = await req("/auxiliares/documents/sign", { bearer: doc2, reauth: RE2, body: { password: DPW, ids: [id] } });
     assert.equal(r.body.results[0].ok, false);
     assert.equal((await req(`/auxiliares/documents/${id}/return`, { bearer: doc1, body: {} })).status, 200);
     assert.equal((await signing.getDoc(id))!.status, "borrador");
@@ -305,12 +316,13 @@ describe("B4 firma", () => {
     const sub = await req(`/auxiliares/portal/documents/${d.body.id}/submit`, { cookie: aux.cookie, body: {} });
     assert.equal(sub.status, 200, JSON.stringify(sub.body));
     // The pharmacy owner itself cannot sign (not a professional).
-    const own = await req("/auxiliares/documents/sign", { bearer: ph, reauth: REP, body: { ids: [d.body.id] } });
+    const own = await req("/auxiliares/documents/sign", { bearer: ph, reauth: REP, body: { password: "password123", ids: [d.body.id] } });
     assert.ok(own.status === 403 || own.body.results?.[0]?.ok === false, JSON.stringify(own.body));
-    for (const s of staff.sessions.values()) s.reauthAt = new Date(0); // login counts as fresh auth; simulate an old session
-    { const x = await req("/auxiliares/portal/documents/sign", { cookie: reg.cookie, body: { ids: [d.body.id] } }); assert.equal(x.status, 401, JSON.stringify(x.body)); }
+    // A fresh login (or portal reauth) no longer counts: the password must come with the sign request.
     await req("/auxiliares/portal/reauth", { cookie: reg.cookie, body: { password: PW } });
-    const s = await req("/auxiliares/portal/documents/sign", { cookie: reg.cookie, body: { ids: [d.body.id] } });
+    { const x = await req("/auxiliares/portal/documents/sign", { cookie: reg.cookie, body: { ids: [d.body.id] } }); assert.equal(x.status, 400, JSON.stringify(x.body)); }
+    { const x = await req("/auxiliares/portal/documents/sign", { cookie: reg.cookie, body: { password: "otra-clave-mala", ids: [d.body.id] } }); assert.equal(x.status, 401, JSON.stringify(x.body)); }
+    const s = await req("/auxiliares/portal/documents/sign", { cookie: reg.cookie, body: { password: PW, ids: [d.body.id] } });
     assert.equal(s.body.results[0].ok, true, JSON.stringify(s.body));
     assert.ok((await getRecordStore().get(rx.body.id))?.fulfilledAt);
     assert.equal((await req(`/auxiliares/portal/documents/${d.body.id}/void`, { cookie: reg.cookie, body: { reason: "Error de despacho" } })).status, 409);

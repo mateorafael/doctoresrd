@@ -11,11 +11,13 @@ import { setNotificationRepositoryForTests } from "../auxiliares/notifications";
 import { can } from "../auxiliares/can";
 import { setStaffRepositoryForTests, type MemoryStaffRepository } from "../auxiliares/staff/store";
 import { passwordProblem, totp, verifyTotp, base32Decode, hotp } from "../auxiliares/staff/crypto";
+import { DEMO_DOCTOR_PASSWORD } from "../data/authStore";
 import { issueOwnerReauth } from "../auxiliares/reauth";
 import { setPermissionRepositoryForTests, type MemoryPermissionRepository } from "../auxiliares/permissions/store";
 import { sweepExpiredGrants, effectiveGrants } from "../auxiliares/permissions/service";
 import { listPermissions, TEMPLATES } from "../auxiliares/permissions/registry";
 
+const DPW = DEMO_DOCTOR_PASSWORD;
 const doc1 = signToken({ sub: "doc-1", role: "doctor", email: "d1@x.com" });
 const doc2 = signToken({ sub: "doc-2", role: "doctor", email: "d2@x.com" });
 const pharm = signToken({ sub: "fac-1", role: "pharmacy", email: "f@x.com" });
@@ -182,12 +184,16 @@ describe("B6 con aprobación", () => {
     assert.equal(await hasGrant(B.id, "preparar_documentos"), false);
     const it0 = await pendingItem(id);
     assert.ok(it0 && it0.status === "pendiente" && it0.lines[0].includes("Preparar documentos"));
-    assert.equal((await req(`/auxiliares/approvals/${id}/approve`, { bearer: doc1, body: { payloadHash: it0.payloadHash } })).status, 401);
+    // Login / earlier reauth token alone are not enough: password required in the request.
+    assert.equal((await req(`/auxiliares/approvals/${id}/approve`, { bearer: doc1, reauth: RE1, body: { payloadHash: it0.payloadHash } })).status, 400);
+    assert.equal((await req(`/auxiliares/approvals/${id}/approve`, { bearer: doc1, reauth: RE1, body: { password: "mala-clave-9", payloadHash: it0.payloadHash } })).status, 401);
+    assert.deepEqual(events("reauth.failed").at(-1)!.after, { purpose: "approve" });
+    assert.ok(!JSON.stringify(audits.rows).includes("mala-clave-9"));
     assert.equal(await hasGrant(B.id, "preparar_documentos"), false);
-    const ok = await req(`/auxiliares/approvals/${id}/approve`, { bearer: doc1, reauth: RE1, body: { payloadHash: it0.payloadHash } });
+    const ok = await req(`/auxiliares/approvals/${id}/approve`, { bearer: doc1, reauth: RE1, body: { password: DPW, payloadHash: it0.payloadHash } });
     assert.equal(ok.status, 200, JSON.stringify(ok.body));
     assert.equal(await hasGrant(B.id, "preparar_documentos"), true);
-    assert.equal((await req(`/auxiliares/approvals/${id}/approve`, { bearer: doc1, reauth: RE1, body: { payloadHash: it0.payloadHash } })).status, 409);
+    assert.equal((await req(`/auxiliares/approvals/${id}/approve`, { bearer: doc1, reauth: RE1, body: { password: DPW, payloadHash: it0.payloadHash } })).status, 409);
     const mine = await req(`${P}/my-action-requests`, { cookie: A.cookie });
     assert.equal(mine.body.items[0].status, "aprobada");
     const g = events("staff.permission_granted").at(-1)!;
@@ -199,14 +205,14 @@ describe("B6 con aprobación", () => {
   it("(b) acción alterada (contenido o estado) se rechaza y no se ejecuta", async () => {
     const { B, id } = await setup();
     const it0 = await pendingItem(id);
-    assert.equal((await req(`/auxiliares/approvals/${id}/approve`, { bearer: doc1, reauth: RE1, body: { payloadHash: "0".repeat(64) } })).body.code, "ACTION_ALTERED");
+    assert.equal((await req(`/auxiliares/approvals/${id}/approve`, { bearer: doc1, reauth: RE1, body: { password: DPW, payloadHash: "0".repeat(64) } })).body.code, "ACTION_ALTERED");
     assert.equal(await hasGrant(B.id, "preparar_documentos"), false);
     assert.equal((await appr.get(id))!.status, "rechazada");
     // Tampered stored payload
     const s2 = await setupAgain();
     const row = appr.rows.get(s2.id)!;
     (row.payload as any).changes[0].permission = "gestionar_auxiliares";
-    assert.equal((await req(`/auxiliares/approvals/${s2.id}/approve`, { bearer: doc1, reauth: RE1, body: { payloadHash: row.payloadHash } })).body.code, "ACTION_ALTERED");
+    assert.equal((await req(`/auxiliares/approvals/${s2.id}/approve`, { bearer: doc1, reauth: RE1, body: { password: DPW, payloadHash: row.payloadHash } })).body.code, "ACTION_ALTERED");
     assert.equal(it0.payloadHash.length, 64);
   });
 
@@ -214,7 +220,7 @@ describe("B6 con aprobación", () => {
     const { B, id } = await setup();
     const h = (await pendingItem(id)).payloadHash;
     assert.equal((await bulk([{ membershipId: B.id, permission: "ver_datos_demograficos_paciente", op: "grant" }], { bearer: doc1, reauth: RE1 })).status, 200);
-    const r = await req(`/auxiliares/approvals/${id}/approve`, { bearer: doc1, reauth: RE1, body: { payloadHash: h } });
+    const r = await req(`/auxiliares/approvals/${id}/approve`, { bearer: doc1, reauth: RE1, body: { password: DPW, payloadHash: h } });
     assert.equal(r.body.code, "STATE_CHANGED");
     assert.equal(await hasGrant(B.id, "preparar_documentos"), false);
   });
@@ -223,7 +229,7 @@ describe("B6 con aprobación", () => {
     const { A, B, id } = await setup();
     const h = (await pendingItem(id)).payloadHash;
     appr.rows.get(id)!.expiresAt = new Date(Date.now() - 1000);
-    assert.equal((await req(`/auxiliares/approvals/${id}/approve`, { bearer: doc1, reauth: RE1, body: { payloadHash: h } })).body.code, "EXPIRED");
+    assert.equal((await req(`/auxiliares/approvals/${id}/approve`, { bearer: doc1, reauth: RE1, body: { password: DPW, payloadHash: h } })).body.code, "EXPIRED");
     assert.equal(await hasGrant(B.id, "preparar_documentos"), false);
     assert.equal((await appr.get(id))!.status, "expirada");
     // sweep path
@@ -234,10 +240,18 @@ describe("B6 con aprobación", () => {
     assert.ok((await req(`${P}/notifications`, { cookie: A.cookie })).status === 200);
   });
 
+  it("(i) contraseña incorrecta repetida: se bloquea (429) y no se aprueba", async () => {
+    const { id } = await setup();
+    const h = appr.rows.get(id)!.payloadHash;
+    for (let i = 0; i < 5; i++) assert.equal((await req(`/auxiliares/approvals/${id}/approve`, { bearer: doc1, body: { password: `x-${i}`, payloadHash: h } })).status, 401);
+    assert.equal((await req(`/auxiliares/approvals/${id}/approve`, { bearer: doc1, body: { password: DPW, payloadHash: h } })).status, 429);
+    assert.equal(appr.rows.get(id)!.status, "pendiente");
+  });
+
   it("(d) el auxiliar no puede aprobar su propia solicitud", async () => {
     const { A, B, id } = await setup();
     const h = appr.rows.get(id)!.payloadHash;
-    assert.equal((await req(`${P}/approvals/${id}/approve`, { cookie: A.cookie, body: { payloadHash: h } })).status, 403);
+    assert.equal((await req(`${P}/approvals/${id}/approve`, { cookie: A.cookie, body: { password: PW, payloadHash: h } })).status, 403);
     assert.equal((await req(`${P}/approvals`, { cookie: A.cookie })).status, 403);
     const uid = staff.memberships.get(A.id)!.staffUserId;
     assert.equal(await can({ kind: "staff", id: uid, membershipId: A.id }, "action.approve", { chainKey: "doctor:doc-1", requesterStaffUserId: uid }), false);
@@ -262,7 +276,7 @@ describe("B6 con aprobación", () => {
   it("(f) aislamiento: otro profesional no ve ni aprueba", async () => {
     const { id } = await setup();
     assert.equal((await req("/auxiliares/approvals", { bearer: doc2 })).body.items.length, 0);
-    assert.equal((await req(`/auxiliares/approvals/${id}/approve`, { bearer: doc2, reauth: issueOwnerReauth({ kind: "doctor", id: "doc-2", role: "doctor" } as never), body: { payloadHash: appr.rows.get(id)!.payloadHash } })).status, 404);
+    assert.equal((await req(`/auxiliares/approvals/${id}/approve`, { bearer: doc2, reauth: issueOwnerReauth({ kind: "doctor", id: "doc-2", role: "doctor" } as never), body: { password: DPW, payloadHash: appr.rows.get(id)!.payloadHash } })).status, 404);
     assert.equal((await req(`/auxiliares/approvals/${id}/reject`, { bearer: pharm, body: {} })).status, 403);
   });
 

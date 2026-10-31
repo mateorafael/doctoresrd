@@ -9,31 +9,24 @@ export function ApprovalsPanel({ kind }: { kind: "owner" | "staff" }) {
   const [items, setItems] = useState<ActionReq[] | null>(null);
   const [ask, setAsk] = useState<ActionReq | null>(null);
   const [pw, setPw] = useState("");
-  const [code, setCode] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const load = () => void api.list().then((r) => setItems(r.items), () => setItems(null));
   useEffect(load, [api]);
-  async function approve(r: ActionReq) {
-    setMsg(null);
-    try {
-      await api.approve(r);
-      setMsg("Aprobada y ejecutada.");
-      load();
-    } catch (e) {
-      if ((e as { status?: number }).status === 401) setAsk(r);
-      else { setMsg(errorText(e)); load(); }
-    }
-  }
+  // Approving always asks for the password right then; it is sent with the approval and never stored.
   async function confirm(e: FormEvent) {
     e.preventDefault();
+    const r = ask!;
+    setMsg(null);
     try {
-      await api.reauth(pw, code || undefined);
-      setPw(""); setCode("");
-      const r = ask!;
+      await api.approve(r, pw);
+      setPw("");
       setAsk(null);
-      await approve(r);
+      setMsg("Aprobada y ejecutada.");
+      load();
     } catch (x) {
+      setPw("");
       setMsg(errorText(x));
+      if ((x as { status?: number }).status !== 401) { setAsk(null); load(); }
     }
   }
   if (!items || (!items.length && !msg)) return null;
@@ -48,7 +41,7 @@ export function ApprovalsPanel({ kind }: { kind: "owner" | "staff" }) {
             <ul>{r.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
             {r.mine ? <small>Es tu solicitud: debe aprobarla otro profesional.</small> : (
               <>
-                <button type="button" onClick={() => void approve(r)}>Aprobar</button>{" "}
+                <button type="button" onClick={() => { setPw(""); setAsk(r); }}>Aprobar</button>{" "}
                 <button type="button" onClick={() => void api.reject(r).then(() => { setMsg("Rechazada."); load(); }, (e) => setMsg(errorText(e)))}>Rechazar</button>
               </>
             )}
@@ -57,9 +50,8 @@ export function ApprovalsPanel({ kind }: { kind: "owner" | "staff" }) {
       </ul>
       {ask ? (
         <form onSubmit={confirm} aria-label="Confirma tu contraseña">
-          <p>Para aprobar, confirma tu contraseña.</p>
+          <p>Confirma tu contraseña para aprobar.</p>
           <label>Contraseña <input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} required /></label>
-          {kind === "staff" ? <label> Código de verificación (si lo tienes activado) <input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} /></label> : null}
           <p><button type="submit">Confirmar y aprobar</button> <button type="button" onClick={() => setAsk(null)}>Cancelar</button></p>
         </form>
       ) : null}
