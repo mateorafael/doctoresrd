@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { ApiError } from "../api/client";
 import { isOwnerSession } from "../auxiliares/api";
 import { AUTH_LABEL, dateDr, factApi, STATUS_LABEL, TYPE_LABEL, type Ars, type Encounter, type Entity, type FactApi, type FactKind } from "./api";
 
-export const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : "Ocurrió un error.");
+import { errText } from "./errText";
+import { Catalogo, Tarifarios } from "./Tarifarios";
+export { errText };
 
 /** Encounter table (presentational; tested). */
 export function EncounterTable({ rows, onOpen }: { rows: Encounter[]; onOpen?: (e: Encounter) => void }) {
@@ -104,6 +105,8 @@ export type Tab = { key: string; label: string; ownerOnly?: boolean; render: (ap
 /** Phases add tabs here. */
 export const TABS: Tab[] = [
   { key: "encuentros", label: "Encuentros", render: (api) => <Encuentros api={api} /> },
+  { key: "catalogo", label: "Catálogo", render: (api, _e, o) => <Catalogo api={api} isOwner={o} /> },
+  { key: "tarifarios", label: "Tarifarios", render: (api, _e, o) => <Tarifarios api={api} isOwner={o} /> },
 ];
 
 export function FacturacionView({ kind }: { kind: FactKind }) {
