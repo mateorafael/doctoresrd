@@ -53,7 +53,7 @@ export function buildActorSnapshot(a: ActorInput): ActorSnapshot {
   const person = [a.title?.trim(), a.name.trim()].filter(Boolean).join(" ");
   const display =
     a.membershipId && a.ownerName
-      ? `${person}, ${a.profession?.trim() || "Auxiliar"} de ${a.ownerName.trim()}`
+      ? `${person}, Auxiliar de ${a.ownerName.trim()}`
       : person;
   return {
     userId: a.userId ?? null,
@@ -105,7 +105,19 @@ export type AuditInput = {
 };
 
 /** Keys never stored in before/after, whatever the caller passes. */
-const SENSITIVE = /pass|token|secret|cedula|c[eé]dula|totp|otp|code|hash|body|note|diagnos|allerg|medic|condition|result|photo|data/i;
+const SENSITIVE =
+  /pass|token|secret|cedula|c[eé]dula|totp|otp|code|hash|body|note|diagnos|allerg|medic|condition|result|photo|data|name|nombre|apellido|email|correo|mail|phone|tel[eé]?f|movil|celular|whatsapp|address|direcc|text|coment|comment|motivo|reason|descrip|mensaje|message/i;
+
+/**
+ * Compliance rule (approved 31 oct 2026): no audit payload may carry a patient's name,
+ * cédula, email, phone or free text. Besides the key denylist, a string value is kept
+ * only if it looks like an identifier / enum / ISO date (no spaces, no "@", ≤80 chars)
+ * and is not a bare 7+ digit number (cédula / phone). Anything else → "[omitido]".
+ */
+const SAFE_STRING = /^[A-Za-z0-9_:.+-]{1,80}$/;
+export function safeAuditString(s: string): boolean {
+  return SAFE_STRING.test(s) && !/^[+]?\d[\d-]{6,}$/.test(s);
+}
 
 export function sanitizeValues(v: unknown, depth = 0): unknown {
   if (v === null || v === undefined) return null;
@@ -118,6 +130,8 @@ export function sanitizeValues(v: unknown, depth = 0): unknown {
     }
     return out;
   }
+  if (typeof v === "string") return safeAuditString(v) ? v : "[omitido]";
+  if (v instanceof Date) return v.toISOString();
   return redactValue(v);
 }
 
@@ -296,7 +310,7 @@ function buildRow(input: AuditInput): (prev: { seq: number; hash: string } | nul
       membershipId: input.actor.membershipId,
       actorDisplay: input.actor.display,
       action: input.action,
-      object: input.object ?? null,
+      object: input.object == null ? null : safeAuditString(input.object) ? input.object : "[omitido]",
       patientId: input.patientId ?? null,
       before,
       after,
