@@ -27,7 +27,7 @@ describe("Instituciones F1 (web)", () => {
       assert.ok(p.indexOf(b) > p.indexOf("## 4.") && p.indexOf(b) < p.indexOf("## 5."));
       assert.ok(c.indexOf(b) > c.indexOf("5. **Dependientes.**") && c.indexOf(b) < c.indexOf("He leído la"));
     }
-    assert.match(c, /Versión 1\.2 — 31 de octubre de 2026/);
-    assert.match(p, /Versión 1\.2 — Vigente desde 31 de octubre de 2026/);
+    assert.match(c, /Versión 1\.3 — 31 de octubre de 2026/);
+    assert.match(p, /Versión 1\.3 — Vigente desde 31 de octubre de 2026/);
   });
 });
