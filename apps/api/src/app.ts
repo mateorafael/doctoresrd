@@ -47,6 +47,7 @@ import { staffPortalRouter } from "./auxiliares/staff/portal";
 import { auxiliaresRouter } from "./auxiliares/routes";
 import { requireAdminAuth } from "./middleware/auth";
 import { adminSignersRouter } from "./auxiliares/signing/routes";
+import { adminLifecycleRouter } from "./auxiliares/staff/lifecycle";
 
 /** Per-IP ceiling across the whole API (abuse/scraping guard; normal use is far below). */
 export const GLOBAL_REQUESTS_PER_IP_PER_MINUTE = 300;
@@ -174,6 +175,7 @@ export function createApp(): Express {
   // Auxiliares (AUXILIARES_ENABLED, default off): not mounted at all when off.
   if (auxiliaresEnabled()) {
     app.use("/admin/auxiliares", requireAdminAuth, adminSignersRouter); // B4: signer verification
+    app.use("/admin/auxiliares", requireAdminAuth, adminLifecycleRouter); // B5: retention + owner recovery
     app.use("/auxiliares/portal", staffPortalRouter); // staff (drd_staff cookie) — before the professional router
     app.use("/auxiliares", auxiliaresRouter);
   }

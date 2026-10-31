@@ -1,4 +1,5 @@
 /** Auxiliares B2: identidad del personal, invitaciones, activación, portal propio (pruebas a–l). */
+import { issueOwnerReauth } from "../auxiliares/reauth";
 import assert from "node:assert/strict";
 import type { Server } from "node:http";
 import { after, before, beforeEach, describe, it } from "node:test";
@@ -37,7 +38,7 @@ let sent: Array<{ to: string[]; subject: string; text: string }> = [];
 let audits: MemoryAuditRepository;
 let staff: MemoryStaffRepository;
 
-async function call(path: string, init: { method?: string; body?: unknown; bearer?: string; cookie?: string; csrf?: boolean } = {}) {
+async function call(path: string, init: { method?: string; body?: unknown; bearer?: string; cookie?: string; csrf?: boolean; reauth?: string } = {}) {
   const res = await fetch(`${base}${path}`, {
     method: init.method ?? (init.body !== undefined ? "POST" : "GET"),
     headers: {
@@ -45,6 +46,7 @@ async function call(path: string, init: { method?: string; body?: unknown; beare
       ...(init.csrf === false ? {} : { "x-drd-csrf": "1" }),
       ...(init.bearer ? { authorization: `Bearer ${init.bearer}` } : {}),
       ...(init.cookie ? { cookie: init.cookie } : {}),
+      ...(init.reauth ? { "x-drd-reauth": init.reauth } : {}),
     },
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
   });
@@ -282,7 +284,7 @@ describe("B2 flujo con AUXILIARES_ENABLED=1", () => {
     assert.ok(docRows.every((r: { membershipId: string | null }) => r.membershipId !== fm.membershipId));
     // revoking one membership closes only that context
     const docM = lg.body.contexts.find((c: { ownerType: string }) => c.ownerType === "doctor").membershipId;
-    await call(`/auxiliares/staff/${fm.membershipId}/revoke`, { bearer: pharm, body: {} });
+    await call(`/auxiliares/staff/${fm.membershipId}/revoke`, { bearer: pharm, body: { confirm: true }, reauth: issueOwnerReauth({ kind: "facility", id: "fac-1", role: "pharmacy" } as never) });
     assert.equal((await call("/auxiliares/portal/me", { cookie: sw.cookie! })).status, 401, "revocación inmediata");
     const lg2 = await login("g@x.com");
     assert.equal(lg2.body.needsContext, false);

@@ -48,13 +48,24 @@ export const staffApi = {
   confirmEmail: (token: string) => post<{ ok: true }>(`${P}/email/confirm`, { token }),
 };
 
+export type PendingItem = { id: string; docType: string; status: string; reason: "preparado" | "asignado" };
+
 /** Owner (supervisor) side. */
 export const teamApi = {
   options: () => request<{ titles: string[]; professions: string[] }>(`/auxiliares/staff/options`, {}, ownerToken()),
   list: () => request<{ items: TeamMember[] }>(`/auxiliares/staff`, {}, ownerToken()),
   invite: (b: { title: string; firstNames: string; lastNames: string; cedula: string; email: string; profession?: string; photo?: string | null }) => post<{ ok: true; message: string }>(`/auxiliares/staff`, b, ownerToken()),
   resend: (id: string) => post<{ ok: true }>(`/auxiliares/staff/${encodeURIComponent(id)}/resend`, {}, ownerToken()),
-  revoke: (id: string) => post<{ ok: true }>(`/auxiliares/staff/${encodeURIComponent(id)}/revoke`, {}, ownerToken()),
+  pending: (id: string) => request<{ items: PendingItem[] }>(`/auxiliares/staff/${encodeURIComponent(id)}/pending`, {}, ownerToken()),
+  /** B5: re-authentication + confirmation; pending documents go to `reassignTo` ("owner" or a membership id). */
+  async revoke(id: string, b: { password: string; reassignTo?: string; notifyStaff: boolean }) {
+    const { reauthToken } = await post<{ reauthToken: string }>(`/auxiliares/reauth`, { password: b.password }, ownerToken());
+    return request<{ ok: true; sessionsClosed: number; reassigned: number; returned: number; deactivated: boolean }>(
+      `/auxiliares/staff/${encodeURIComponent(id)}/revoke`,
+      { method: "POST", headers: { "x-drd-reauth": reauthToken }, body: JSON.stringify({ confirm: true, reassignTo: b.reassignTo, notifyStaff: b.notifyStaff }) },
+      ownerToken()
+    );
+  },
   sessions: (id: string) => request<{ items: SessionItem[] }>(`/auxiliares/staff/${encodeURIComponent(id)}/sessions`, {}, ownerToken()),
   settings: () => request<{ requireTotp: boolean; ownerIsProfessional: boolean | null }>(`/auxiliares/settings`, {}, ownerToken()),
   saveSettings: (b: { requireTotp: boolean; ownerIsProfessional?: boolean | null }) => request<{ requireTotp: boolean; ownerIsProfessional: boolean | null }>(`/auxiliares/settings`, { method: "PUT", body: JSON.stringify(b) }, ownerToken()),

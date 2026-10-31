@@ -14,6 +14,8 @@ import { maskCedula3, maskEmail } from "../mask";
 import { decryptField } from "../fieldEncrypt";
 import { newId, newToken, sha256 } from "./crypto";
 import { checkCedula, cleanText, fullName, normEmail, ownerKeyOf, ownerName, photoUrl, processPhoto, sendStaffMail, TITLES, webBase, professions } from "./service";
+import { LifecycleError, pendingFor, revokeMembership } from "./lifecycle";
+import { ownerReauthFresh } from "../reauth";
 import { getStaffRepository, type MembershipRow, type OwnerType, type StaffUserRow } from "./store";
 
 export const teamRouter = Router();
@@ -131,6 +133,13 @@ teamRouter.post(
       };
       await repo().createUser(u);
     }
+    if (u.anonymizedAt) {
+      // Re-invitation after anonymization (B5): the new email/photo become the contact data again.
+      const other = await repo().getUserByEmail(email);
+      if (other && other.id !== u.id) return accepted();
+      await repo().updateUser(u.id, { email, photoEnc, anonymizedAt: null });
+      u = { ...u, email, photoEnc, anonymizedAt: null };
+    }
     const user: StaffUserRow = u;
     // Existing person (same cédula): their profile is NOT changed by a second entity; a new membership is attached.
     let m = (await repo().listMemberships({ staffUserId: user.id, ownerType: o.ownerType, ownerId: o.ownerId }))[0];
@@ -167,7 +176,23 @@ teamRouter.post(
   })
 );
 
-/** Immediate revocation: membership revoked, its sessions closed, pending invitations invalidated. */
+/** Unsigned work that must be handed over before revoking (B5). */
+teamRouter.get(
+  "/staff/:id/pending",
+  wrap(async (req, res) => {
+    const o = await ownerOf(req, res);
+    if (!o) return;
+    const m = await ownMembership(o, req.params.id, res);
+    if (!m) return;
+    res.json({ items: await pendingFor(m) });
+  })
+);
+
+/**
+ * Revocation (B5): fresh re-authentication + explicit confirmation; membership revoked, its
+ * sessions closed, invitations invalidated, pending documents handed over, account deactivated
+ * when it was the last membership. Reactivation only through a new invitation.
+ */
 teamRouter.post(
   "/staff/:id/revoke",
   wrap(async (req, res) => {
@@ -176,17 +201,17 @@ teamRouter.post(
     const m = await ownMembership(o, req.params.id, res);
     if (!m) return;
     if (m.status === "revocado") return res.json({ ok: true });
-    await repo().updateMembership(m.id, { status: "revocado", revokedAt: new Date() });
-    await repo().invalidateTokens(m.staffUserId, "invite", m.id);
-    let closed = 0;
-    for (const s of await repo().listSessions(m.staffUserId)) {
-      if (s.membershipId === m.id && !s.revokedAt) {
-        await repo().updateSession(s.id, { revokedAt: new Date(), revokedReason: "membership_revoked" });
-        closed++;
-      }
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    if (b.confirm !== true) return bad(res, "Confirma la revocación.", "CONFIRM_REQUIRED");
+    if (!ownerReauthFresh(req, o.actor)) return bad(res, "Vuelve a ingresar tu contraseña para continuar.", "REAUTH_REQUIRED", 401);
+    try {
+      const r = await revokeMembership(m, { reassignTo: typeof b.reassignTo === "string" ? b.reassignTo : null, notifyStaff: b.notifyStaff !== false });
+      await ownerAudit(req, o, "staff.revoked", `membership:${m.id}`, { sessionsClosed: r.sessionsClosed, reassigned: r.reassigned, returnedToDraft: r.returned, accountDeactivated: r.deactivated, staffNotified: b.notifyStaff !== false });
+      res.json({ ok: true, ...r });
+    } catch (e) {
+      if (e instanceof LifecycleError) return bad(res, e.message, e.code, e.status);
+      throw e;
     }
-    await ownerAudit(req, o, "staff.revoked", `membership:${m.id}`, { sessionsClosed: closed });
-    res.json({ ok: true, sessionsClosed: closed });
   })
 );
 
