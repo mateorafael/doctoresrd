@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { errMsg, hasPerm, instApi, type InstMe } from "./api";
 import { InstLegalGate, InstUsers } from "./InstUsers";
+import { InstAgenda, InstBilling, InstPanelCard } from "./InstOperacion";
 
 const STATUS: Record<string, string> = { pendiente: "En revisión: verificaremos sus datos y le avisaremos por correo.", aprobada: "Verificada", rechazada: "No verificada", suspendida: "Suspendida" };
 
@@ -24,6 +25,9 @@ export function InstLoginPage() {
           <>
             {hasPerm(me, "inst.profile.edit") ? <InstProfileEditor /> : null}
             {hasPerm(me, "inst.affiliations.manage") ? <InstAffiliations kind={me.institution.kind} /> : null}
+            {hasPerm(me, "inst.staff.manage") ? <InstPanelCard /> : null}
+            {hasPerm(me, "inst.agenda.view") ? <InstAgenda /> : null}
+            {hasPerm(me, "inst.billing.view") ? <InstBilling owner={me.user.role === "owner"} /> : null}
             {me.user.role !== "staff" ? <InstUsers me={me} /> : null}
           </>
         ) : null}

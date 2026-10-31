@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { AFF_STATUS, errMsg, instApi, instPath, scheduleText, type Affiliation } from "./api";
 import { institucionesEnabled } from "./flag";
+import { DoctorAgendaAccess, DoctorClaimAuth } from "./DoctorInstOps";
 
-type Row = Affiliation & { institution: { id: string; name: string; kind: string; city: string } };
+type Row = Affiliation & { agendaAccess?: string; institution: { id: string; name: string; kind: string; city: string } };
 /** Área del médico: invitaciones recibidas, solicitar afiliación a una institución verificada, terminar. */
 export function DoctorInstituciones() {
   const [rows, setRows] = useState<Row[]>([]);
@@ -31,6 +32,7 @@ export function DoctorInstituciones() {
               {scheduleText(a) ? <span className="muted"> · {scheduleText(a)}</span> : null}
               {a.status === "pendiente_medico" ? <> <button className="btn btn-small" onClick={() => run(instApi.doctorAct(a.id, "aceptar"), "Afiliación aceptada.")}>Aceptar</button> <button className="btn btn-small" onClick={() => run(instApi.doctorAct(a.id, "rechazar"), "Invitación rechazada.")}>Rechazar</button></> : null}
               {["pendiente_medico", "pendiente_institucion", "activa"].includes(a.status) ? <> <button className="btn btn-small" onClick={() => window.confirm("¿Terminar esta afiliación?") && run(instApi.doctorAct(a.id, "terminar"), "Afiliación terminada.")}>Terminar</button></> : null}
+              {a.status === "activa" ? <><DoctorAgendaAccess affId={a.id} value={a.agendaAccess ?? "none"} onDone={(m) => { setMsg(m); load(); }} /><DoctorClaimAuth institutionId={a.institution.id} /></> : null}
             </li>
           ))}
         </ul>

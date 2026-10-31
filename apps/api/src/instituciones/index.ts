@@ -4,6 +4,8 @@ import { instAdminRouter, instF1Router } from "./routesF1";
 import { doctorInstRouter, instF2Router } from "./routesF2";
 import { instF3Router } from "./routesF3";
 import { instF4Router } from "./routesF4";
+import { doctorAgendaRouter, instF5Router } from "./routesF5";
+import { doctorBillingRouter, instBillingRouter } from "./billingF5";
 
 /** Called from createApp() only when INSTITUCIONES_ENABLED. Off → nothing mounted. */
 export function mountInstituciones(app: Express): void {
@@ -13,5 +15,9 @@ export function mountInstituciones(app: Express): void {
   app.use("/instituciones", instF2Router());
   app.use("/instituciones", instF3Router());
   app.use("/instituciones", instF4Router());
+  app.use("/instituciones", instF5Router());
+  app.use("/instituciones", instBillingRouter());
+  app.use("/medico/instituciones", doctorAgendaRouter());
+  app.use("/medico/instituciones", doctorBillingRouter());
   app.use("/medico/instituciones", doctorInstRouter());
 }

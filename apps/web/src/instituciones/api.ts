@@ -1,4 +1,5 @@
 import { request } from "../api/client";
+const API_BASE = import.meta.env?.VITE_API_URL ?? "http://localhost:3001";
 export type InstMe = { user: { id: string; name: string; role: string; permissions: string[] }; institution: { id: string; kind: string; name: string; status: string; city: string } };
 const post = <T,>(p: string, body?: unknown) => request<T>(p, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
 export const instApi = {
@@ -37,6 +38,18 @@ export const instApi = {
   activate: (token: string, password: string) => post<{ ok: true }>("/instituciones/activar", { token, password }),
   legal: () => request<{ pending: InstLegalDoc[] }>("/instituciones/legal"),
   acceptLegal: (d: InstLegalDoc) => post<{ ok: true; pending: number }>("/instituciones/legal/aceptar", { document: d.document, version: d.version, textHash: d.textHash }),
+  agenda: (desde?: string, hasta?: string) => request<{ bookings: InstBooking[]; doctors: { id: string; name: string; access: string }[] }>(`/instituciones/agenda?${new URLSearchParams(Object.entries({ desde, hasta }).filter(([, v]) => v) as [string, string][])}`),
+  cancelBooking: (id: string, reason?: string) => post<{ ok: true }>(`/instituciones/agenda/${encodeURIComponent(id)}/cancelar`, { reason }),
+  panel: () => request<InstPanel>("/instituciones/panel"),
+  billingActivate: () => post("/instituciones/facturacion/activar"),
+  billingEncounters: () => request<{ encounters: InstBillingRow[] }>("/instituciones/facturacion/encuentros"),
+  claim: (encId: string) => request<{ claim: Record<string, unknown>; claims: { id: string; encf: string | null; cubreArsCents: number; createdAt: string }[] }>(`/instituciones/facturacion/encuentros/${encodeURIComponent(encId)}/reclamacion`),
+  createClaim: (encId: string) => post<{ claim: { id: string } }>(`/instituciones/facturacion/encuentros/${encodeURIComponent(encId)}/reclamacion`),
+  claimPdfUrl: (id: string) => `${API_BASE}/instituciones/facturacion/reclamaciones/${encodeURIComponent(id)}/pdf`,
+  doctorAgendaAccess: (affId: string, access: string) => request(`/medico/instituciones/afiliaciones/${encodeURIComponent(affId)}/agenda`, { method: "PATCH", body: JSON.stringify({ access }) }),
+  doctorClaimAuth: (instId: string) => request<DoctorClaimAuth>(`/medico/instituciones/${encodeURIComponent(instId)}/reclamaciones`),
+  doctorGrant: (instId: string, instUserId: string, a: DoctorClaimAuth["authorization"]) => post(`/medico/instituciones/${encodeURIComponent(instId)}/reclamaciones/autorizaciones`, { instUserId, accept: true, version: a.version, textHash: a.textHash }),
+  doctorRevoke: (instId: string, grantId: string | "todas") => post(`/medico/instituciones/${encodeURIComponent(instId)}/reclamaciones/autorizaciones/${encodeURIComponent(grantId)}/revocar`),
   adminList: (token: string, status = "pendiente") => request<{ institutions: any[] }>(`/admin/instituciones?status=${status}`, {}, token),
   adminDecide: (token: string, id: string, approve: boolean, reason?: string) =>
     request(`/admin/instituciones/${encodeURIComponent(id)}/${approve ? "aprobar" : "rechazar"}`, { method: "POST", body: JSON.stringify({ reason }) }, token),
@@ -88,3 +101,10 @@ export const ROLE_LABEL: Record<string, string> = { owner: "Dueño", admin: "Adm
 export const USER_STATUS: Record<string, string> = { invitado: "Invitado", activo: "Activo", revocado: "Revocado" };
 export const TEMPLATE_LABEL: Record<string, string> = { recepcion: "Recepción", "recepcion-cobros": "Recepción y cobros", cobros: "Facturación" };
 export const hasPerm = (me: InstMe, p: string) => me.user.role === "owner" || me.user.permissions.includes(p);
+export type InstBooking = { id: string; doctorId: string; doctorName: string; start: string; end: string; status: string; patientName: string; phone: string; canManage: boolean };
+export type InstPanel = { medicosActivos: number; afiliacionesPendientes: number; usuariosActivos: number; medicosConAgendaCompartida: number; citasProximos7Dias: number };
+export type InstBillingRow = { id: string; number: number; doctorId: string; serviceDate: string; status: string; arsId: string | null; type: string; totals: { tarifaCents: number; cubreArsCents: number; pacientePagaCents: number }; glosas: { amountCents: number; status: string }[]; canClaim: boolean };
+export type DoctorClaimAuth = { authorization: { version: string; text: string; textHash: string }; staff: { id: string; name: string; role: string; billing: boolean; confidentialityAccepted: boolean; selectable: boolean }[]; grants: { id: string; instUserId: string; grantedAt: string }[] };
+export const AGENDA_ACCESS_LABEL: Record<string, string> = { none: "No compartir", view: "Recepción puede ver", manage: "Recepción puede ver y cancelar" };
+export const BOOKING_STATUS: Record<string, string> = { pending: "Pendiente", confirmed: "Confirmada", cancelled: "Cancelada", completed: "Completada", no_show: "No asistió" };
+export const money = (c: number) => `RD$ ${(c / 100).toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
