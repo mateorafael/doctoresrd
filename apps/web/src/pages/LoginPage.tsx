@@ -13,6 +13,7 @@ import { FREE_MODE } from "../utils/freeMode";
 import type { DictKey } from "../i18n/dict";
 import { normalizeCedula, normalizeRnc, type AccountAuthResponse } from "../utils/emr";
 import { Icon } from "../components/Icon";
+import { auxiliaresEnabled } from "../auxiliares/flag";
 
 /** URL ?tipo= values (Spanish, shareable) ↔ account roles. */
 const TIPO_TO_ROLE: Record<string, AccountRole> = { paciente: "patient", farmacia: "pharmacy", laboratorio: "laboratory" };
@@ -75,6 +76,11 @@ export function LoginPage() {
             <span className="muted small">{t("roleCardLabDesc")}</span>
           </button>
         </div>
+        {auxiliaresEnabled() ? (
+          <p className="muted small staff-login-entry">
+            <Link to="/auxiliares/entrar">{t("staffLoginLink")}</Link>
+          </p>
+        ) : null}
       </div>
     );
   }
