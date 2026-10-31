@@ -6,12 +6,15 @@ import { FactError, invalid } from "./context";
 export async function ledgerFor(db: Db, encounterId: string): Promise<LedgerOut & { charges: { cubre: number; paciente: number } }> {
   const e = await db.factEncounter.findUnique({ where: { id: encounterId } });
   if (!e) throw new FactError(404, "NOT_FOUND", "No encontrado.");
-  const [ch, pays, glosas] = await Promise.all([
+  const [ch, pays, glosas, ncs] = await Promise.all([
     db.factCharge.findMany({ where: { encounterId }, select: { cubreArsCents: true, pacientePagaCents: true } }),
     db.factPayment.findMany({ where: { encounterId }, select: { payer: true, amountCents: true } }),
     db.factGlosa.findMany({ where: { encounterId }, select: { amountCents: true, status: true } }),
+    db.factFiscalDoc.findMany({ where: { encounterId, kind: "nota_credito", status: { notIn: ["anulado", "rechazado"] } }, select: { recipient: true, amountCents: true } }),
   ]);
-  const cubre = ch.reduce((a, c) => a + c.cubreArsCents, 0), paciente = ch.reduce((a, c) => a + c.pacientePagaCents, 0);
+  // Notas de crédito reducen lo cobrable a cada destinatario (Fase 5A).
+  const nc = (r: string) => ncs.filter((x) => x.recipient === r).reduce((a, x) => a + x.amountCents, 0);
+  const cubre = ch.reduce((a, c) => a + c.cubreArsCents, 0) - nc("ars"), paciente = ch.reduce((a, c) => a + c.pacientePagaCents, 0) - nc("paciente");
   const paid = (p: string) => pays.filter((x) => x.payer === p).reduce((a, x) => a + x.amountCents, 0);
   const out = ledger({ confirmed: e.status !== "sin_facturar" && e.status !== "anulado", sent: !!e.arsSentAt, cubreArsCents: cubre, pacientePagaCents: paciente, arsPaidCents: paid("ars"), patientPaidCents: paid("paciente"), glosas });
   return { ...out, charges: { cubre, paciente } };

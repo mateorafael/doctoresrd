@@ -1,0 +1,65 @@
+/** Fase 5A — interfaz FiscalProvider. El adaptador real (DGII directo) llega en 5B; aquí solo el MOCK. */
+export type FiscalLine = { description: string; quantity: number; unitCents: number; amountCents: number };
+export type EmitInput = {
+  encf: string; ecfType: string; issuedAt: Date;
+  issuer: { taxId: string | null; name: string; address: string | null };
+  buyer: { taxId: string | null; name: string | null };
+  amountCents: number; itbisCents: number; lines: FiscalLine[];
+  /** Nota de crédito: comprobante modificado */
+  reference?: { encf: string; issuedAt: Date; reason: string };
+};
+export type EmitResult = {
+  status: "enviado" | "aceptado" | "aceptado_condicional" | "rechazado";
+  trackId?: string | null; reason?: string | null; signedXml?: string | null; qrUrl?: string | null; securityCode?: string | null;
+};
+export class ProviderTimeout extends Error { constructor() { super("timeout"); } }
+export class ProviderUnavailable extends Error {}
+
+export interface FiscalProvider {
+  readonly name: string;
+  /** Idempotente por e-NCF: reenviar el mismo e-NCF nunca crea otro comprobante. */
+  emit(doc: EmitInput): Promise<EmitResult>;
+  status(trackId: string, doc: EmitInput): Promise<EmitResult>;
+  creditNote(doc: EmitInput): Promise<EmitResult>;
+}
+
+/** MOCK (pruebas / sin proveedor). Comportamiento programable: aceptado (defecto), rechazado, timeout, condicional, enviado. */
+export class MockFiscalProvider implements FiscalProvider {
+  readonly name = "mock";
+  script: string[] = [];
+  received = new Map<string, EmitResult>();
+  emissions = 0;
+  private result(doc: EmitInput, s: string): EmitResult {
+    const trackId = `MOCK-${doc.encf}`;
+    if (s === "rechazado") return { status: "rechazado", trackId, reason: "MOCK: comprobante rechazado (simulado)" };
+    const base = { trackId, signedXml: `<!-- MOCK: no es un e-CF real --><MockECF encf="${doc.encf}" tipo="${doc.ecfType}" total="${doc.amountCents}"/>`, qrUrl: `mock://ecf/${doc.encf}`, securityCode: doc.encf.slice(-6) };
+    if (s === "enviado") return { status: "enviado", trackId };
+    return { ...base, status: s === "aceptado_condicional" ? "aceptado_condicional" : "aceptado" };
+  }
+  async emit(doc: EmitInput): Promise<EmitResult> {
+    const prev = this.received.get(doc.encf);
+    const s = this.script.shift() ?? "aceptado";
+    if (prev && prev.status !== "enviado") return prev; // idempotente
+    if (!prev) this.emissions++;
+    const r = this.result(doc, s === "timeout" ? "aceptado" : s);
+    this.received.set(doc.encf, r);
+    if (s === "timeout") throw new ProviderTimeout(); // recibido, pero sin respuesta
+    return r;
+  }
+  async status(_trackId: string, doc: EmitInput): Promise<EmitResult> {
+    const s = this.script.shift() ?? "aceptado";
+    if (s === "timeout") throw new ProviderTimeout();
+    const r = this.result(doc, s);
+    this.received.set(doc.encf, r);
+    return r;
+  }
+  creditNote(doc: EmitInput) { return this.emit(doc); }
+}
+
+let current: FiscalProvider | null = null;
+export function fiscalProvider(): FiscalProvider {
+  if (current) return current;
+  current = new MockFiscalProvider(); // 5B: selección por env (FISCAL_PROVIDER)
+  return current;
+}
+export function setFiscalProviderForTests(p: FiscalProvider | null): void { current = p; }

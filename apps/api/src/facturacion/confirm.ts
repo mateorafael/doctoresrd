@@ -1,6 +1,7 @@
 /** Fase 3B — confirmar encuentros: snapshot inmutable de precios en fact_charges. Idempotente y a prueba de carreras. */
 import type { Db } from "./db";
 import { priceEncounter } from "./pricing";
+import { createInitialDocs } from "./fiscal/service";
 
 export type ConfirmResult = { id: string; ok: true; charges: number; cubreArsCents: number; pacientePagaCents: number } | { id: string; ok: false; code: string; flags?: string[] };
 
@@ -25,6 +26,8 @@ export async function confirmEncounter(db: Db, entityId: string, id: string, by:
           manualReason: enc.lines.find((x) => x.id === l.id)?.manualReason ?? null, confirmedBy: by, confirmedAt: now,
         })),
       });
+      // No hay cobro sin comprobante (Fase 5A): pendiente_envio en la misma transacción.
+      await createInitialDocs(tx, entityId, id, { cubre: p.cubreArsCents, paciente: p.pacientePagaCents }, by);
     });
   } catch (e) {
     if ((e as Error).message === "CONFLICT" || (e as { code?: string }).code === "P2002") return { id, ok: false, code: "CONFLICTO" };

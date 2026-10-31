@@ -5,6 +5,7 @@ import { AUTH_LABEL, dateDr, factApi, STATUS_LABEL, TYPE_LABEL, type Ars, type E
 import { errText } from "./errText";
 import { Catalogo, Tarifarios } from "./Tarifarios";
 import { Cxc } from "./Cobros";
+import { Comprobantes } from "./Comprobantes";
 import { Encuentros } from "./Encuentros";
 export { errText };
 
@@ -85,6 +86,7 @@ export type Tab = { key: string; label: string; ownerOnly?: boolean; render: (ap
 export const TABS: Tab[] = [
   { key: "encuentros", label: "Encuentros", render: (api) => <Encuentros api={api} /> },
   { key: "cxc", label: "Cuentas por cobrar", render: (api, _e, o) => <Cxc api={api} isOwner={o} /> },
+  { key: "comprobantes", label: "Comprobantes", render: (api, _e, o) => <Comprobantes api={api} isOwner={o} /> },
   { key: "catalogo", label: "Catálogo", render: (api, _e, o) => <Catalogo api={api} isOwner={o} /> },
   { key: "tarifarios", label: "Tarifarios", render: (api, _e, o) => <Tarifarios api={api} isOwner={o} /> },
 ];

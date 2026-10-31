@@ -113,7 +113,25 @@ export function pagosRoutes(r: Router): void {
 export const SETTINGS: Record<string, (v: unknown) => unknown> = {
   recordatorioEnvioDias: (v) => intIn(v, 1, 365),
   recordatorioCobroDias: (v) => intIn(v, 1, 365),
+  // Tipos de e-CF: los define la entidad con su contador (no se asumen). Dos dígitos.
+  ecfTipoPaciente: ecfType, ecfTipoArs: ecfType, ecfTipoNotaCredito: ecfType,
+  retencionAnios: (v) => intIn(v, 10, 30),
+  arsRnc: (v) => {
+    if (!v || typeof v !== "object" || Array.isArray(v)) throw invalid("RNC por ARS inválido.");
+    const out: Record<string, string> = {};
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+      const d = String(x ?? "").replace(/\D/g, "");
+      if (d && d.length !== 9 && d.length !== 11) throw invalid("RNC de ARS inválido (9 u 11 dígitos).");
+      if (d) out[k.slice(0, 60)] = d;
+    }
+    return out;
+  },
 };
+function ecfType(v: unknown) {
+  if (v === null || v === "") return null;
+  if (typeof v !== "string" || !/^\d{2}$/.test(v)) throw invalid("Tipo de e-CF inválido (dos dígitos).");
+  return v;
+}
 function intIn(v: unknown, lo: number, hi: number) {
   const n = Number(v);
   if (!Number.isInteger(n) || n < lo || n > hi) throw invalid(`Valor fuera de rango (${lo}–${hi}).`);
