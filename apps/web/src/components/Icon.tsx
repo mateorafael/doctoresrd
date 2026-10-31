@@ -10,6 +10,7 @@ const PATHS: Record<string, string> = {
   pencil: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z",
   alert: "M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01",
   check: "M20 6 9 17l-5-5",
+  hospital: "M3 21h18M5 21V7l7-4 7 4v14M10 21v-4h4v4M12 8v4M10 10h4",
   flag: "M4 22V4m0 0h13l-2 4 2 4H4",
 };
 export type IconName = keyof typeof PATHS;

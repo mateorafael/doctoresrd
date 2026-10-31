@@ -2,6 +2,7 @@ import { InstAffiliations } from "./InstAffiliations";
 import { InstProfileEditor } from "./InstProfileEditor";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
+import { useI18n } from "../i18n/context";
 import { errMsg, hasPerm, instApi, type InstMe } from "./api";
 import { InstLegalGate, InstUsers } from "./InstUsers";
 import { InstAnnouncementsEditor } from "./InstExtras";
@@ -9,7 +10,9 @@ import { InstAgenda, InstBilling, InstPanelCard } from "./InstOperacion";
 
 const STATUS: Record<string, string> = { pendiente: "En revisión: verificaremos sus datos y le avisaremos por correo.", aprobada: "Verificada", rechazada: "No verificada", suspendida: "Suspendida" };
 
-export function InstLoginPage() {
+/** `onBack` given: rendered inside /login (?tipo=instituciones) with the same layout as the other roles. */
+export function InstLoginPage({ onBack }: { onBack?: () => void } = {}) {
+  const { t } = useI18n();
   const [me, setMe] = useState<InstMe | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -41,14 +44,24 @@ export function InstLoginPage() {
     setErr("");
     try { setMe(await instApi.login(email, password)); } catch (x) { setErr(errMsg(x)); }
   };
-  return (
-    <form className="card" onSubmit={submit} aria-label="Ingreso de institución">
-      <h1>Entrar como clínica u hospital</h1>
-      <label>Correo<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-      <label>Contraseña<input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+  const form = (
+    <form className={onBack ? "card stack-form narrow" : "card"} onSubmit={submit} aria-label="Ingreso de institución">
+      {onBack ? null : <h1>Entrar como clínica u hospital</h1>}
+      <label>Correo<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} /></label>
+      <label>Contraseña<input type="password" required maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
       {err ? <p role="alert" className="error">{err}</p> : null}
       <button type="submit" className="btn btn-primary">Entrar</button>
       <p className="muted small">¿Aún no tiene cuenta? <Link to="/instituciones/registro">Registre su institución</Link></p>
     </form>
+  );
+  if (!onBack) return form;
+  return (
+    <div className="page login-page">
+      <h1>Entrar como clínica u hospital</h1>
+      <button type="button" className="btn btn-secondary btn-small role-back" onClick={onBack}>
+        ← {t("roleBack")}
+      </button>
+      {form}
+    </div>
   );
 }
