@@ -1,26 +1,27 @@
 /**
- * Legal documents the staff must accept (spec B2.3c). Rule 3: NO legal text is written
- * here — only the mechanism. Each text is a clearly marked placeholder until a lawyer
- * provides it; the version is configurable (AUX_LEGAL_VERSION_<DOC>) so a new version
- * forces re-acceptance on the next login. The sha256 of the exact text is stored.
+ * Legal documents the staff must accept (spec B2.3c). The texts come verbatim from
+ * Compliance (legalTexts.ts); the version is configurable (AUX_LEGAL_VERSION_<DOC>,
+ * default "1.0") so a new version forces re-acceptance on the next login. The sha256
+ * of the exact text shown is stored with each acceptance.
  */
 import { sha256 } from "./crypto";
+import { LEGAL_TEXTS } from "./legalTexts";
 
 export const LEGAL_DOCS = ["privacidad", "terminos", "confidencialidad"] as const;
 export type LegalDoc = (typeof LEGAL_DOCS)[number];
 export const LEGAL_TITLES: Record<LegalDoc, string> = {
-  privacidad: "Política de Privacidad",
-  terminos: "Términos de Uso de la Plataforma",
-  confidencialidad: "Acuerdo de Confidencialidad",
+  privacidad: "Política de Privacidad para Auxiliares",
+  terminos: "Términos de Uso de la Plataforma para Auxiliares",
+  confidencialidad: "Acuerdo de Confidencialidad para Auxiliares",
 };
-export const LEGAL_PLACEHOLDER = "PENDIENTE: texto legal a redactar por abogado";
+export const LEGAL_DEFAULT_VERSION = "1.0";
 
 export type LegalDocument = { document: LegalDoc; title: string; version: string; text: string; textHash: string };
 
 export function currentLegalDocs(env: NodeJS.ProcessEnv = process.env): LegalDocument[] {
   return LEGAL_DOCS.map((d) => {
-    const version = (env[`AUX_LEGAL_VERSION_${d.toUpperCase()}`] ?? "").trim().slice(0, 40) || "pendiente-1";
-    const text = `${LEGAL_TITLES[d]}\n\n${LEGAL_PLACEHOLDER}`;
+    const version = (env[`AUX_LEGAL_VERSION_${d.toUpperCase()}`] ?? "").trim().slice(0, 40) || LEGAL_DEFAULT_VERSION;
+    const text = LEGAL_TEXTS[d];
     return { document: d, title: LEGAL_TITLES[d], version, text, textHash: sha256(text) };
   });
 }

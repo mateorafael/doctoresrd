@@ -148,7 +148,7 @@ describe("B2 flujo con AUXILIARES_ENABLED=1", () => {
     assert.equal(chk.status, 200);
     assert.equal(chk.body.needsPassword, true);
     assert.equal(chk.body.legal.length, 3);
-    assert.match(chk.body.legal[0].text, /PENDIENTE: texto legal a redactar por abogado/);
+    assert.match(chk.body.legal[0].text, /^# Política de Privacidad para Auxiliares/);
     const act = await activate(t, C1);
     assert.equal(act.status, 200, JSON.stringify(act.body));
     const lg = await login("maria@x.com");
