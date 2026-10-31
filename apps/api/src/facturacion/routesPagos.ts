@@ -1,0 +1,126 @@
+/** Fase 4 — pagos, envío a ARS (manual asistido), glosas, CxC y recordatorios. */
+import type { Request, Router } from "express";
+import { ctx, entityOf, factAudit, FactError, invalid, notFound, requireOwner, requirePerm, wrap } from "./context";
+import { factDb } from "./db";
+import { FACT_PERMS } from "./permissions";
+import { ledgerFor, receivables, registerPayment, reminders, resolveGlosa } from "./payments";
+import { parseMoneyCents } from "./text";
+
+const P = FACT_PERMS;
+const str = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
+const day = (v: unknown, label: string) => {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw invalid(`${label}: fecha inválida (AAAA-MM-DD).`);
+  const d = new Date(`${v}T12:00:00-04:00`);
+  if (d.getTime() > Date.now() + 86_400_000) throw invalid(`${label}: no puede ser futura.`);
+  return d;
+};
+const actorId = (req: Request) => `${ctx(req).actor.kind}:${ctx(req).actor.id}`;
+async function enc(req: Request, perm: string, id = req.params.id) {
+  const e = entityOf(req);
+  const x = await factDb().factEncounter.findFirst({ where: { id, entityId: e.id } });
+  if (!x) throw notFound();
+  await requirePerm(req, perm, x.professionalId);
+  return x;
+}
+const CHANNELS = ["portal", "correo", "fisico", "otro"];
+
+export function pagosRoutes(r: Router): void {
+  r.get("/encuentros/:id/cobros", wrap(async (req, res) => {
+    const x = await enc(req, P.ver);
+    const db = factDb();
+    const [payments, glosas] = await Promise.all([
+      db.factPayment.findMany({ where: { encounterId: x.id }, orderBy: { paidAt: "asc" } }),
+      db.factGlosa.findMany({ where: { encounterId: x.id }, include: { events: { orderBy: { at: "asc" } } }, orderBy: { createdAt: "asc" } }),
+    ]);
+    res.json({ ledger: x.status === "sin_facturar" ? null : await ledgerFor(db, x.id), payments, glosas, sent: { at: x.arsSentAt, channel: x.arsSentChannel, reference: x.arsSentReference } });
+  }));
+
+  r.post("/encuentros/:id/pagos", wrap(async (req, res) => {
+    const x = await enc(req, P.pagos);
+    const b = req.body ?? {};
+    const payer = b.payer === "ars" ? "ars" : b.payer === "paciente" ? "paciente" : null;
+    if (!payer) throw invalid("Indica quién paga (paciente o ars).");
+    if (payer === "ars" && !x.arsId) throw invalid("El encuentro no tiene ARS.");
+    const amountCents = parseMoneyCents(String(b.amount ?? ""));
+    if (amountCents === null || amountCents > 1e10) throw invalid("Monto inválido.");
+    const out = await registerPayment(factDb(), x.entityId, x.id, {
+      payer, method: String(b.method ?? ""), amountCents, paidAt: day(b.paidAt, "Fecha"), reference: str(b.reference, 80), batch: str(b.batch, 80), glosaReason: str(b.glosaReason, 500),
+    }, actorId(req));
+    await factAudit(req, ctx(req), "fact.pago.registrado", { object: x.id, after: { paymentId: out.payment?.id ?? null, payer, amountCents, glosaId: out.glosa?.id ?? null, glosaCents: out.glosa?.amountCents ?? 0, status: out.ledger.status } });
+    res.status(201).json(out);
+  }));
+
+  const markSent = async (req: Request, id: string, b: Record<string, unknown>) => {
+    const x = await enc(req, P.reclamos, id);
+    if (!x.arsId) throw new FactError(409, "SIN_ARS", "El encuentro no tiene ARS.");
+    if (x.status === "sin_facturar" || x.status === "anulado") throw new FactError(409, "NO_CONFIRMADO", "Confirma el encuentro antes de enviarlo.");
+    const channel = CHANNELS.includes(String(b.channel)) ? String(b.channel) : null;
+    if (!channel) throw invalid("Medio de envío inválido.");
+    const data = { arsSentAt: day(b.sentAt, "Fecha de envío"), arsSentChannel: channel, arsSentReference: str(b.reference, 80) };
+    await factDb().factEncounter.update({ where: { id: x.id }, data: { ...data, ...(x.status === "confirmado" ? { status: "enviado_ars" } : {}) } });
+    await factAudit(req, ctx(req), "fact.reclamo.enviado", { object: x.id, after: { channel, sentAt: data.arsSentAt } });
+    return { id: x.id, ok: true as const };
+  };
+  r.post("/encuentros/:id/enviado", wrap(async (req, res) => res.json(await markSent(req, req.params.id, req.body ?? {}))));
+  r.post("/encuentros/enviado-lote", wrap(async (req, res) => {
+    const ids = Array.isArray(req.body?.ids) ? (req.body.ids as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 200) : [];
+    if (!ids.length) throw invalid("Selecciona encuentros.");
+    const results = [];
+    for (const id of ids) {
+      try { results.push(await markSent(req, id, req.body)); } catch (e) {
+        if (e instanceof FactError && e.status !== 400) results.push({ id, ok: false, code: e.code }); else throw e;
+      }
+    }
+    res.json({ results });
+  }));
+
+  r.post("/glosas/:id/estado", wrap(async (req, res) => {
+    const e = entityOf(req);
+    const g = await factDb().factGlosa.findFirst({ where: { id: req.params.id, entityId: e.id } });
+    if (!g) throw notFound();
+    await enc(req, P.pagos, g.encounterId);
+    const to = String(req.body?.status ?? "");
+    const out = await resolveGlosa(factDb(), e.id, g.id, to, str(req.body?.note, 500), actorId(req));
+    await factAudit(req, ctx(req), "fact.glosa.estado", { object: g.id, before: { status: g.status }, after: { status: to, encounterId: g.encounterId } });
+    res.json(out);
+  }));
+
+  r.get("/cxc", wrap(async (req, res) => {
+    const e = entityOf(req);
+    await requirePerm(req, P.dashboards);
+    const asOf = typeof req.query.corte === "string" ? day(req.query.corte, "Corte") : new Date();
+    res.json({ asOf, rows: await receivables(factDb(), e.id, asOf) });
+  }));
+
+  r.get("/recordatorios", wrap(async (req, res) => {
+    const e = entityOf(req);
+    await requirePerm(req, P.reclamos);
+    res.json(await reminders(factDb(), e.id, (e.settings ?? {}) as Record<string, unknown>, new Date()));
+  }));
+
+  /** Ajustes de la entidad (solo propietario). Claves conocidas, validadas. */
+  r.patch("/entidad/ajustes", wrap(async (req, res) => {
+    const e = entityOf(req);
+    requireOwner(req);
+    const next = { ...((e.settings ?? {}) as Record<string, unknown>), ...parseSettings(req.body ?? {}) };
+    await factDb().factBillingEntity.update({ where: { id: e.id }, data: { settings: next as object } });
+    await factAudit(req, ctx(req), "fact.entidad.ajustes", { object: e.id, after: { keys: Object.keys(req.body ?? {}).filter((k) => k in SETTINGS) } });
+    res.json({ settings: next });
+  }));
+}
+
+/** Registry of entity settings; later phases add keys. */
+export const SETTINGS: Record<string, (v: unknown) => unknown> = {
+  recordatorioEnvioDias: (v) => intIn(v, 1, 365),
+  recordatorioCobroDias: (v) => intIn(v, 1, 365),
+};
+function intIn(v: unknown, lo: number, hi: number) {
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < lo || n > hi) throw invalid(`Valor fuera de rango (${lo}–${hi}).`);
+  return n;
+}
+export function parseSettings(b: Record<string, unknown>) {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(b)) if (k in SETTINGS) out[k] = SETTINGS[k](v);
+  return out;
+}
