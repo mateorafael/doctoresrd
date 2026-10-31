@@ -4,10 +4,10 @@ import { ownerToken } from "./api";
 
 export type PermDef = { key: string; name: string; description: string; category: string; risk: "normal" | "sensible" | "critico"; ownerOnlyGrant: boolean };
 export type Template = { key: string; name: string; permissions: string[] };
-export type Cell = { state: "concedido" | "con_vencimiento" | "pendiente"; expiresAt?: string | null; professionalIds?: string[] };
+export type Cell = { state: "concedido" | "con_vencimiento" | "pendiente"; expiresAt?: string | null; professionalIds?: string[]; mode?: "directo" | "con_aprobacion" };
 export type MatrixRow = { membershipId: string; status: string; title: string; name: string; template: string; self: boolean; cells: Record<string, Cell> };
 export type Matrix = { permissions: PermDef[]; templates: Template[]; rows: MatrixRow[] };
-export type Change = { membershipId: string; permission: string; op: "grant" | "revoke"; expiresAt?: string | null };
+export type Change = { membershipId: string; permission: string; op: "grant" | "revoke"; expiresAt?: string | null; mode?: "directo" | "con_aprobacion" };
 export type HistItem = { id: string; permission: string; permissionName: string; expiresAt: string | null; grantedAt: string; grantedByType: string; revokedAt: string | null; revokedReason: string | null; live: boolean };
 export type AccessReq = { id: string; membershipId: string; name: string; permission: string; permissionName: string; risk: string; reason: string; createdAt: string };
 
@@ -35,7 +35,7 @@ export function permApi(kind: "owner" | "staff") {
       else await request("/auxiliares/portal/reauth", { method: "POST", body: JSON.stringify({ password, code }) });
     },
     matrix: () => request<Matrix>(`${base}/permissions/matrix`, {}, tok),
-    bulk: (changes: Change[]) => post<{ ok: true; applied: number }>("/permissions/bulk", { changes }),
+    bulk: (changes: Change[]) => post<{ ok: true; applied?: number; pending?: boolean; requestId?: string }>("/permissions/bulk", { changes }),
     template: (id: string, template: string) => post<{ ok: true }>(`/staff/${encodeURIComponent(id)}/template`, { template }),
     history: (id: string) => request<{ items: HistItem[] }>(`${base}/staff/${encodeURIComponent(id)}/permissions/history`, {}, tok),
     requests: () => request<{ items: AccessReq[] }>(`${base}/access-requests`, {}, tok),
@@ -44,9 +44,29 @@ export function permApi(kind: "owner" | "staff") {
   };
 }
 
+/** B6 — approval queue ("con aprobación del profesional"). */
+export type ActionReq = { id: string; label: string; status: "pendiente" | "aprobada" | "rechazada" | "expirada" | "fallida"; requester: string; lines: string[]; payloadHash: string; createdAt: string; expiresAt: string; resolvedAt: string | null; resultCode: string | null; mine?: boolean };
+export const ACTION_STATUS: Record<ActionReq["status"], string> = { pendiente: "En espera de aprobación", aprobada: "Aprobada y ejecutada", rechazada: "Rechazada", expirada: "Vencida (no se ejecutó)", fallida: "No se ejecutó" };
+export function approvalsApi(kind: "owner" | "staff") {
+  const base = kind === "owner" ? "/auxiliares" : "/auxiliares/portal";
+  const tok = kind === "owner" ? ownerToken() : null;
+  let reauth: string | null = null;
+  const post = <T,>(p: string, b: unknown) => request<T>(`${base}${p}`, { ...(reauth ? { headers: { "x-drd-reauth": reauth } } : {}), method: "POST", body: JSON.stringify(b) }, tok);
+  return {
+    async reauth(password: string, code?: string) {
+      if (kind === "owner") reauth = (await request<{ reauthToken: string }>("/auxiliares/reauth", { method: "POST", body: JSON.stringify({ password }) }, tok)).reauthToken;
+      else await request("/auxiliares/portal/reauth", { method: "POST", body: JSON.stringify({ password, code }) });
+    },
+    list: () => request<{ items: ActionReq[] }>(`${base}/approvals`, {}, tok),
+    approve: (r: ActionReq) => post<{ ok: true }>(`/approvals/${encodeURIComponent(r.id)}/approve`, { payloadHash: r.payloadHash }),
+    reject: (r: ActionReq) => post<{ ok: true }>(`/approvals/${encodeURIComponent(r.id)}/reject`, {}),
+  };
+}
+export const myActionRequests = () => request<{ items: ActionReq[] }>("/auxiliares/portal/my-action-requests");
+
 /** Staff self-service. */
 export const myPermsApi = {
-  get: () => request<{ permissions: PermDef[]; granted: { permission: string; expiresAt: string | null }[]; requests: { id: string; permission: string; status: string; createdAt: string }[] }>("/auxiliares/portal/permissions"),
+  get: () => request<{ permissions: PermDef[]; granted: { permission: string; expiresAt: string | null; mode?: string }[]; requests: { id: string; permission: string; status: string; createdAt: string }[] }>("/auxiliares/portal/permissions"),
   ask: (permission: string, reason: string) => request<{ ok: true }>("/auxiliares/portal/access-requests", { method: "POST", body: JSON.stringify({ permission, reason }) }),
 };
 

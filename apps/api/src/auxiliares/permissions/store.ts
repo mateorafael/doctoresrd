@@ -7,7 +7,7 @@ export type GrantRow = {
   permission: string;
   /** Professionals of the entity this grant is limited to; empty = whole entity. */
   professionalIds: string[];
-  /** Only "directo" in B3 (B6 adds "aprobacion"). */
+  /** "directo" | "con_aprobacion" (B6, critical permissions only). */
   mode: string;
   expiresAt: Date | null;
   grantedByType: string;

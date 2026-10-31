@@ -76,6 +76,7 @@ if (auxiliaresEnabled()) {
   setInterval(() => void import("./auxiliares/notifications").then((m) => m.processEmailOutbox()).catch(() => {}), 60_000).unref();
   // B3: close expired permission grants (can() already ignores them; this audits + notifies).
   setInterval(() => void import("./auxiliares/permissions/service").then((m) => m.sweepExpiredGrants()).catch(() => {}), 5 * 60_000).unref();
+  setInterval(() => void import("./auxiliares/approvals/service").then((m) => m.sweepExpiredActions()).catch(() => {}), 5 * 60_000).unref();
   // B5: daily retention sweep (photo + email anonymized AUX_RETENTION_MONTHS after the last revocation, default 12).
   setInterval(() => void import("./auxiliares/staff/lifecycle").then((m) => m.anonymizationSweep()).catch(() => {}), 24 * 3_600_000).unref();
 }

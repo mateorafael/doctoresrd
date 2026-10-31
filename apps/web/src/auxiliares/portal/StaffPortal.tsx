@@ -6,6 +6,7 @@ import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode
 import { Link, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ApiError } from "../../api/client";
 import { PermisosView } from "../PermisosPage";
+import { ApprovalsPanel, MyActionRequests } from "../ApprovalsPanel";
 import { FirmasView, PrepararView } from "../FirmasPage";
 import { myPermsApi, type PermDef } from "../permApi";
 import { formatDr } from "../api";
@@ -318,7 +319,7 @@ function MyPermissions() {
       {msg ? <p role="status">{msg}</p> : null}
       <h3>Mis permisos</h3>
       {d.granted.length ? (
-        <ul>{d.granted.map((g) => <li key={g.permission}>{name(g.permission)}{g.expiresAt ? ` (vence ${formatDr(g.expiresAt)})` : ""}</li>)}</ul>
+        <ul>{d.granted.map((g) => <li key={g.permission}>{name(g.permission)}{g.mode === "con_aprobacion" ? " (con aprobación del profesional)" : ""}{g.expiresAt ? ` (vence ${formatDr(g.expiresAt)})` : ""}</li>)}</ul>
       ) : <p>Tu supervisor aún no te ha asignado permisos. Cuando lo haga, tus tareas aparecerán aquí.</p>}
       {held.has("gestionar_auxiliares") ? <p><Link to="/auxiliares/equipo">Gestionar permisos del equipo</Link></p> : null}
       {askable.length ? (
@@ -370,7 +371,9 @@ function HomePage() {
         <div style={st.card}>
           <h2>Hola, {me.user.firstNames}</h2>
           <p>Estás trabajando como auxiliar de <strong>{me.context?.ownerName}</strong>.</p>
+          <ApprovalsPanel kind="staff" />
           <MyPermissions />
+          <MyActionRequests />
           <p><Link to="/auxiliares/documentos">Documentos</Link></p>
           {me.contexts.length > 1 ? <Link to="/auxiliares/contexto">Cambiar de contexto</Link> : null}
         </div>

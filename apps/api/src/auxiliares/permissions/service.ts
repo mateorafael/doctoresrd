@@ -29,18 +29,25 @@ export async function effectiveGrants(membershipId: string, now = new Date()): P
   return (await getPermissionRepository().listGrants([membershipId])).filter((g) => isLive(g, now));
 }
 
-export async function holds(membershipId: string, permission: string, res: { chainKey?: string; professionalId?: string } = {}, now = new Date()): Promise<boolean> {
+/** B6 grant modes: "directo" acts at once; "con_aprobacion" (critical only) only lets staff REQUEST the action. */
+export const MODES = ["directo", "con_aprobacion"] as const;
+export type GrantMode = (typeof MODES)[number];
+export const modeOf = (g: Pick<GrantRow, "mode">): GrantMode => (g.mode === "con_aprobacion" ? "con_aprobacion" : "directo");
+
+/** Direct hold only: a "con_aprobacion" grant never lets the action run without a professional's approval. */
+export async function holds(membershipId: string, permission: string, res: { chainKey?: string; professionalId?: string; viaApproval?: boolean } = {}, now = new Date()): Promise<boolean> {
   if (!getPermission(permission)) return false;
   const m = await getStaffRepository().getMembership(membershipId);
   if (!m || m.status !== "activo") return false;
   if (res.chainKey && res.chainKey !== chainKeyOf(m.ownerType, m.ownerId)) return false;
-  return (await effectiveGrants(membershipId, now)).some((g) => g.permission === permission && (!g.professionalIds.length || (!!res.professionalId && g.professionalIds.includes(res.professionalId))));
+  const want: GrantMode = res.viaApproval ? "con_aprobacion" : "directo";
+  return (await effectiveGrants(membershipId, now)).some((g) => g.permission === permission && modeOf(g) === want && (!g.professionalIds.length || (!!res.professionalId && g.professionalIds.includes(res.professionalId))));
 }
 
 /** Who is changing permissions: the owner (bearer) or a staff member with gestionar_auxiliares. */
 export type Supervisor =
   | { type: "owner"; ownerType: OwnerType; ownerId: string; snapshot: ActorSnapshot; reauthFresh: boolean }
-  | { type: "staff"; ownerType: OwnerType; ownerId: string; membership: MembershipRow; snapshot: ActorSnapshot; reauthFresh: boolean };
+  | { type: "staff"; ownerType: OwnerType; ownerId: string; membership: MembershipRow; snapshot: ActorSnapshot; reauthFresh: boolean; /** B6: holds gestionar_auxiliares only "con_aprobacion" */ approval?: boolean };
 
 export class PermError extends Error {
   constructor(public status: number, public code: string, msg: string) {
@@ -50,7 +57,7 @@ export class PermError extends Error {
 const deny = (msg: string, code = "FORBIDDEN") => new PermError(403, code, msg);
 
 export type GrantChange = { membershipId: string; permission: string; op: "grant" | "revoke"; expiresAt?: string | null; professionalIds?: string[]; mode?: string };
-type Prepared = { m: MembershipRow; permission: string; op: "grant" | "revoke"; expiresAt: Date | null; professionalIds: string[] };
+type Prepared = { mode: GrantMode; m: MembershipRow; permission: string; op: "grant" | "revoke"; expiresAt: Date | null; professionalIds: string[] };
 
 /** Scope ⊆ ceiling scope (empty = whole entity). */
 const scopeWithin = (inner: string[], outer: string[]) => !outer.length || (inner.length > 0 && inner.every((p) => outer.includes(p)));
@@ -69,7 +76,9 @@ export async function prepareChange(s: Supervisor, c: GrantChange, now = new Dat
   if (c.op !== "grant" && c.op !== "revoke") throw new PermError(400, "VALIDATION_ERROR", "Operación inválida.");
   if (m.kind !== "auxiliar") throw deny("Solo se administran permisos de auxiliares.");
   if (m.status === "revocado") throw new PermError(409, "INVALID_STATE", "Esa persona ya no tiene acceso.");
-  if (c.mode !== undefined && c.mode !== "directo") throw new PermError(400, "VALIDATION_ERROR", "En esta versión los permisos solo se otorgan en modo directo.");
+  const mode: GrantMode = c.mode === undefined || c.mode === null || c.mode === "" ? "directo" : (c.mode as GrantMode);
+  if (!MODES.includes(mode)) throw new PermError(400, "VALIDATION_ERROR", "Modo inválido.");
+  if (mode === "con_aprobacion" && def.risk !== "critico") throw new PermError(400, "VALIDATION_ERROR", "El modo con aprobación solo aplica a permisos críticos.");
   let expiresAt: Date | null = null;
   if (c.op === "grant" && c.expiresAt) {
     expiresAt = new Date(c.expiresAt);
@@ -92,15 +101,16 @@ export async function prepareChange(s: Supervisor, c: GrantChange, now = new Dat
     const theirs = await effectiveGrants(m.id, now);
     for (const t of theirs) {
       const mineSame = mine.filter((g) => g.permission === t.permission);
-      if (!mineSame.some((g) => scopeWithin(t.professionalIds, g.professionalIds))) throw deny("No puedes administrar a alguien con más permisos que tú.");
+      if (!mineSame.some((g) => (modeOf(g) === "directo" || modeOf(t) === "con_aprobacion") && scopeWithin(t.professionalIds, g.professionalIds))) throw deny("No puedes administrar a alguien con más permisos que tú.");
     }
     if (c.op === "grant") {
       const ceil = mine.filter((g) => g.permission === def.key);
-      const ok = ceil.some((g) => scopeWithin(pids, g.professionalIds) && (!g.expiresAt || (expiresAt !== null && expiresAt <= new Date(g.expiresAt))));
+      // B6: a "con_aprobacion" ceiling can only be passed on "con_aprobacion" (never escalated to directo).
+      const ok = ceil.some((g) => (modeOf(g) === "directo" || mode === "con_aprobacion") && scopeWithin(pids, g.professionalIds) && (!g.expiresAt || (expiresAt !== null && expiresAt <= new Date(g.expiresAt))));
       if (!ok) throw deny("No puedes otorgar un permiso que no tienes, ni con mayor alcance o duración que el tuyo.");
     }
   }
-  return { m, permission: def.key, op: c.op, expiresAt, professionalIds: pids };
+  return { m, permission: def.key, op: c.op, expiresAt, professionalIds: pids, mode: c.op === "grant" ? mode : "directo" };
 }
 
 const PERM_NAME = (k: string) => getPermission(k)?.name ?? k;
@@ -119,11 +129,11 @@ export async function applyChange(s: Supervisor, p: Prepared, req: import("expre
   }
   for (const g of live) await r.updateGrant(g.id, { ...by, revokedReason: "replaced" });
   const g: GrantRow = {
-    id: newId("pg"), membershipId: p.m.id, permission: p.permission, professionalIds: p.professionalIds, mode: "directo", expiresAt: p.expiresAt,
+    id: newId("pg"), membershipId: p.m.id, permission: p.permission, professionalIds: p.professionalIds, mode: p.mode, expiresAt: p.expiresAt,
     grantedByType: s.type, grantedById: s.snapshot.userId ?? s.ownerId, grantedAt: now, revokedAt: null, revokedByType: null, revokedById: null, revokedReason: null,
   };
   await r.createGrant(g);
-  await logChange(s, p, "staff.permission_granted", req, { grant: g.id, risk: getPermission(p.permission)!.risk, expiresAt: p.expiresAt, professionalIds: p.professionalIds, replaced: live.map((x) => x.id), ...extra });
+  await logChange(s, p, "staff.permission_granted", req, { grant: g.id, risk: getPermission(p.permission)!.risk, mode: p.mode, expiresAt: p.expiresAt, professionalIds: p.professionalIds, replaced: live.map((x) => x.id), ...extra });
   await tellStaff(p.m, `Se te otorgó el permiso: ${PERM_NAME(p.permission)}${p.expiresAt ? " (con vencimiento)" : ""}.`);
   return g;
 }

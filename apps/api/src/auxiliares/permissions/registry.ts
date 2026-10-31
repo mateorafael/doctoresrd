@@ -11,6 +11,7 @@ export type PermissionDef = { key: string; name: string; description: string; ca
  */
 export const NON_DELEGABLE = new Set([
   "document.sign",
+  "action.approve",
   "signature.void_other",
   "owner.modify",
   "owner.transfer",

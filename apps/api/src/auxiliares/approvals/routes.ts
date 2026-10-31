@@ -1,0 +1,75 @@
+/**
+ * Auxiliares B6 — approval queue routes.
+ *  - ownerApprovalsRouter (bearer, under /auxiliares): /approvals, /approvals/:id/approve|reject
+ *  - staff (portal "ready": drd_staff cookie + CSRF): /approvals (firmantes), /my-action-requests
+ * Approve requires fresh re-auth (owner X-DRD-Reauth; staff portal /reauth) and the payloadHash shown.
+ */
+import { Router, type NextFunction, type Request, type Response } from "express";
+import { actorFromAuth, can, ownChainKey, type Actor } from "../can";
+import { ownerReauthFresh } from "../reauth";
+import { PermError, REAUTH_MS } from "../permissions/service";
+import { chainKeyOf, staffSnapshot } from "../staff/service";
+import { ready } from "../staff/portal";
+import { signerRefOf } from "../signing/signers";
+import "./permissionActions";
+import { approveAction, listForEntity, listForRequester, rejectAction, type Approver } from "./service";
+
+const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) => (req: Request, res: Response, next: NextFunction) => {
+  fn(req, res).catch((e) => (e instanceof PermError ? res.status(e.status).json({ error: e.message, code: e.code }) : next(e)));
+};
+const forbid = (res: Response) => res.status(403).json({ error: "Solo un profesional firmante puede ver y aprobar estas solicitudes.", code: "FORBIDDEN" });
+
+// ---------- owner ----------
+export const ownerApprovalsRouter = Router();
+async function ownerApprover(req: Request, res: Response): Promise<Approver | null> {
+  const a = actorFromAuth(req.auth);
+  if (!a || !(await can(a, "action.approve", { chainKey: ownChainKey(a) }))) return void forbid(res), null;
+  const { snapshotFor } = await import("../routes");
+  const ref = (await signerRefOf(a))?.ref ?? `${a.kind}:${a.id}`;
+  return { principal: a, snapshot: snapshotFor(a), ref, reauthFresh: ownerReauthFresh(req, a), req };
+}
+const ownerOf = (a: Actor) => ({ t: a.kind === "doctor" ? "doctor" : a.role, id: a.id });
+ownerApprovalsRouter.get("/approvals", wrap(async (req, res) => {
+  const ap = await ownerApprover(req, res);
+  if (!ap) return;
+  const o = ownerOf(ap.principal as Actor);
+  res.json({ items: await listForEntity(o.t, o.id, req.query.all !== "1") });
+}));
+ownerApprovalsRouter.post("/approvals/:id/approve", wrap(async (req, res) => {
+  const ap = await ownerApprover(req, res);
+  if (ap) res.json({ ok: true, ...(await approveAction(ap, req.params.id, req.body?.payloadHash)) });
+}));
+ownerApprovalsRouter.post("/approvals/:id/reject", wrap(async (req, res) => {
+  const ap = await ownerApprover(req, res);
+  if (ap) res.json({ ok: true, ...(await rejectAction(ap, req.params.id)) });
+}));
+
+// ---------- staff portal ----------
+const staffRouter = Router();
+async function staffApprover(req: Request, res: Response): Promise<Approver | null> {
+  const { user, membership: m, session } = req.staff!;
+  const principal = { kind: "staff" as const, id: user.id, membershipId: m!.id };
+  if (!(await can(principal, "action.approve", { chainKey: chainKeyOf(m!.ownerType, m!.ownerId) }))) return void forbid(res), null;
+  const ref = (await signerRefOf(principal))!.ref;
+  const fresh = !!session.reauthAt && Date.now() - new Date(session.reauthAt).getTime() <= REAUTH_MS;
+  return { principal, snapshot: staffSnapshot(user, m!), ref, reauthFresh: fresh, req };
+}
+staffRouter.get("/approvals", wrap(async (req, res) => {
+  const ap = await staffApprover(req, res);
+  if (!ap) return;
+  const m = req.staff!.membership!;
+  const items = (await listForEntity(m.ownerType, m.ownerId, req.query.all !== "1")).map((x) => ({ ...x, mine: x.requesterMembershipId === m.id }));
+  res.json({ items });
+}));
+staffRouter.post("/approvals/:id/approve", wrap(async (req, res) => {
+  const ap = await staffApprover(req, res);
+  if (ap) res.json({ ok: true, ...(await approveAction(ap, req.params.id, req.body?.payloadHash)) });
+}));
+staffRouter.post("/approvals/:id/reject", wrap(async (req, res) => {
+  const ap = await staffApprover(req, res);
+  if (ap) res.json({ ok: true, ...(await rejectAction(ap, req.params.id)) });
+}));
+staffRouter.get("/my-action-requests", wrap(async (req, res) => {
+  res.json({ items: await listForRequester(req.staff!.membership!.id) });
+}));
+ready.use(staffRouter);
