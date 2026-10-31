@@ -73,7 +73,6 @@ export function InstSearchPanel({ kind, cityName }: { kind?: "clinica" | "hospit
       <section aria-live="polite" className="search-results" aria-label="Clínicas y hospitales">
         <h2 className="section-title">Clínicas y hospitales</h2>
         {hits === null ? <p aria-busy="true">Cargando…</p> : hits.length ? <InstHitList hits={hits} /> : <p className="muted">No encontramos instituciones con esos criterios.</p>}
-        <p className="small inst-city-links">{CITIES_SEO.map((c) => <Link key={c.slug} to={`/clinicas/${c.slug}`}>Clínicas en {c.name}</Link>)}</p>
       </section>
     </>
   );

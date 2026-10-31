@@ -3616,7 +3616,6 @@ label,
 .search-tabs + .filters.card {
   border-top-left-radius: 0;
 }
-.inst-city-links a { margin-right: 0.75rem; display: inline-block; }
 @media (max-width: 640px) {
   .search-tab { flex: 1 1 0; padding: 0.65rem 0.5rem; text-align: center; }
   .search-tabs + .filters { border-top-right-radius: 0; }

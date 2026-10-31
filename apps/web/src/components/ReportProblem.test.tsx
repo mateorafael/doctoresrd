@@ -127,9 +127,8 @@ describe("Reportar problema form", () => {
     );
     assert.match(html, /<footer[\s\S]*Reportar problema[\s\S]*<\/footer>/);
     assert.match(html, /aria-haspopup="dialog"/);
-    // No footer credit line (removed by request; Rafael decides later).
-    assert.match(html, /Hecho con ❤️ en República Dominicana/);
-    assert.doesNotMatch(html, /Rafael Mateo|persona física|581-8823/);
+    assert.match(html, /Hecho con ❤️ por Rafael Mateo/);
+    assert.doesNotMatch(html, /persona física|581-8823|Jardines/);
     assert.doesNotMatch(html, /made with/);
   });
 });
