@@ -27,4 +27,8 @@ export function startFacturacionJobs(): void {
   // Cola fiscal (patrón outbox): reintentos con backoff; backfill de comprobantes de encuentros previos.
   const fiscal = () => void import("./fiscal/jobs").then((m) => m.fiscalTick()).catch(() => {});
   setInterval(fiscal, 30_000).unref();
+  // Excel mensual: el día 1 (o al arrancar si faltó) genera el del mes anterior por entidad.
+  const monthly = () => void Promise.all([import("./reports"), import("./db")]).then(([m, d]) => m.monthlyReportTick(d.factDb())).catch(() => {});
+  setTimeout(monthly, 60_000).unref();
+  setInterval(monthly, 3_600_000).unref();
 }

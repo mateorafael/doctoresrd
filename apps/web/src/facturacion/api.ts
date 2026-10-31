@@ -122,6 +122,8 @@ export function factApi(kind: FactKind) {
     claimCreate: (id: string) => send<{ claim: { id: string } }>("POST", `/encuentros/${id}/reclamacion`, {}),
     attachAdd: (id: string, b: { kind: string; reference: string }) => send<{ attachment: { id: string } }>("POST", `/encuentros/${id}/adjuntos`, b),
     attachDel: (id: string, aid: string) => send<{ ok: true }>("DELETE", `/encuentros/${id}/adjuntos/${aid}`, undefined),
+    dashboard: (desde: string, hasta: string, vista: DashView) => get<Dashboard>(`/dashboard?desde=${desde}&hasta=${hasta}&vista=${vista}`),
+    monthlyReports: () => get<{ reports: { id: string; period: string; createdAt: string }[] }>("/reportes/mensuales"),
     batches: () => get<{ batches: ClaimBatch[] }>("/reclamaciones/lotes"),
     batchCreate: (b: { arsId: string; periodo: string }) => send<{ batch: { id: string; cubreArsCents: number }; included: number; excluded: ClaimBatch["excluded"] }>("POST", "/reclamaciones/lotes", b),
     templates: () => get<{ defaultTitle: string; templates: { arsId: string; title: string; intro: string | null; footer: string | null }[] }>("/reclamaciones/plantillas"),
@@ -143,3 +145,13 @@ export function factApi(kind: FactKind) {
   };
 }
 export type FactApi = ReturnType<typeof factApi>;
+
+/** Fase 7 — dashboard */
+export type DashView = "todos" | "seguro" | "particular";
+export type Dashboard = {
+  vista: DashView; desde: string; hasta: string; encuentros: number; pacientes: number;
+  totales: Record<"ingresosBrutosCents" | "facturadoArsCents" | "cobradoArsCents" | "pendienteArsCents" | "copagosCents" | "particularesCents" | "cobradoPacientesCents" | "notasCreditoCents" | "netoCents" | "comprobantesAceptadosCents" | "itbisCents", number>;
+  cie10: { code: string; description: string; n: number }[];
+  porArs: { arsId: string; encuentros: number; facturadoCents: number; cobradoCents: number; pendienteCents: number }[];
+  serie: { fecha: string; arsCents: number; particularCents: number }[];
+};

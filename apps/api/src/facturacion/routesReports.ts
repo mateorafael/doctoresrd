@@ -1,0 +1,49 @@
+/** Fase 7 — dashboard y Excel mensual por entidad. Permisos: dashboards (ver) y descargar (archivos). Auditoría solo con IDs. */
+import type { Response, Router } from "express";
+import { ctx, entityOf, factAudit, notFound, requirePerm, wrap } from "./context";
+import { factDb } from "./db";
+import { FACT_PERMS } from "./permissions";
+import { monthRange } from "./claims";
+import { dashboard, dayRange, monthlyXlsx, parseView } from "./reports";
+
+const P = FACT_PERMS;
+const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const file = (res: Response, name: string, body: Buffer) => {
+  res.setHeader("Content-Type", XLSX);
+  res.setHeader("Content-Disposition", `attachment; filename="${name}"`);
+  res.setHeader("Cache-Control", "private, no-store");
+  res.send(body);
+};
+const q = (v: unknown) => (typeof v === "string" ? v : "");
+
+export function reportRoutes(r: Router): void {
+  r.get("/dashboard", wrap(async (req, res) => {
+    const e = entityOf(req);
+    await requirePerm(req, P.dashboards);
+    const { from, to } = dayRange(q(req.query.desde), q(req.query.hasta));
+    res.json(await dashboard(factDb(), e.id, from, to, parseView(req.query.vista)));
+  }));
+  r.get("/dashboard/excel", wrap(async (req, res) => {
+    const e = entityOf(req);
+    await requirePerm(req, P.descargar);
+    const mes = q(req.query.mes), vista = parseView(req.query.vista);
+    monthRange(mes);
+    const buf = await monthlyXlsx(factDb(), e.id, mes, vista);
+    await factAudit(req, ctx(req), "fact.reporte.excel", { object: `fact_billing_entity:${e.id}`, after: { year: Number(mes.slice(0, 4)), month: Number(mes.slice(5, 7)), vista } });
+    file(res, `facturacion-${mes}-${vista}.xlsx`, buf);
+  }));
+  r.get("/reportes/mensuales", wrap(async (req, res) => {
+    const e = entityOf(req);
+    await requirePerm(req, P.dashboards);
+    const rows = await factDb().factMonthlyReport.findMany({ where: { entityId: e.id }, orderBy: { period: "desc" }, take: 36, select: { id: true, period: true, sha256: true, createdAt: true } });
+    res.json({ reports: rows });
+  }));
+  r.get("/reportes/mensuales/:id/xlsx", wrap(async (req, res) => {
+    const e = entityOf(req);
+    await requirePerm(req, P.descargar);
+    const row = await factDb().factMonthlyReport.findFirst({ where: { id: req.params.id, entityId: e.id } });
+    if (!row) throw notFound();
+    await factAudit(req, ctx(req), "fact.reporte.mensual.descargado", { object: row.id, after: { year: Number(row.period.slice(0, 4)), month: Number(row.period.slice(5, 7)) } });
+    file(res, `facturacion-${row.period}.xlsx`, Buffer.from(row.file));
+  }));
+}
