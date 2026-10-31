@@ -41,6 +41,7 @@ const FacturacionPage = lazy(() => import("./facturacion/FacturacionPage").then(
 const StaffPortal = lazy(() => import("./auxiliares/portal/StaffPortal").then((m) => ({ default: m.StaffPortal })));
 const InstRegisterPage = lazy(() => import("./instituciones/InstRegisterPage").then((m) => ({ default: m.InstRegisterPage })));
 const InstLoginPage = lazy(() => import("./instituciones/InstLoginPage").then((m) => ({ default: m.InstLoginPage })));
+const InstPublicPage = lazy(() => import("./instituciones/InstPublicPage").then((m) => ({ default: m.InstPublicPage })));
 const AdminInstituciones = lazy(() => import("./instituciones/AdminInstituciones").then((m) => ({ default: m.AdminInstituciones })));
 const InstitutionTermsPage = lazy(() => import("./pages/TermsPage").then((m) => ({ default: m.InstitutionTermsPage })));
 const DoctorAreaPage = lazy(() => import("./pages/DoctorAreaPage").then((m) => ({ default: m.DoctorAreaPage })));
@@ -76,6 +77,7 @@ export default function App() {
             {institucionesEnabled() ? <Route path="terminos-instituciones" element={s(<InstitutionTermsPage />)} /> : null}
             {institucionesEnabled() ? <Route path="instituciones/registro" element={s(<InstRegisterPage />)} /> : null}
             {institucionesEnabled() ? <Route path="instituciones/ingresar" element={s(<InstLoginPage />)} /> : null}
+            {institucionesEnabled() ? <Route path="instituciones/:id" element={s(<InstPublicPage />)} /> : null}
             <Route path="paciente" element={s(<PatientProfilePage />)} />
             <Route path="paciente/citas" element={s(<PatientBookingsPage />)} />
             <Route path="paciente/accesos" element={s(<PatientAccessLogPage />)} />

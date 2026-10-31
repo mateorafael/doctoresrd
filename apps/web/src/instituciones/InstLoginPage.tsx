@@ -1,3 +1,4 @@
+import { InstAffiliations } from "./InstAffiliations";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { errMsg, instApi, type InstMe } from "./api";
@@ -15,6 +16,7 @@ export function InstLoginPage() {
       <div className="card">
         <h1>{me.institution.name}</h1>
         <p>Estado: {STATUS[me.institution.status] ?? me.institution.status}</p>
+        {me.institution.status === "aprobada" ? <InstAffiliations kind={me.institution.kind} /> : null}
         <button className="btn" onClick={() => instApi.logout().finally(() => setMe(null))}>Salir</button>
       </div>
     );

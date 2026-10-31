@@ -1,10 +1,13 @@
 import type { Express } from "express";
 import { institucionesEnabled } from "../config/features";
 import { instAdminRouter, instF1Router } from "./routesF1";
+import { doctorInstRouter, instF2Router } from "./routesF2";
 
 /** Called from createApp() only when INSTITUCIONES_ENABLED. Off → nothing mounted. */
 export function mountInstituciones(app: Express): void {
   if (!institucionesEnabled()) return;
   app.use("/admin/instituciones", instAdminRouter());
   app.use("/instituciones", instF1Router());
+  app.use("/instituciones", instF2Router());
+  app.use("/medico/instituciones", doctorInstRouter());
 }
