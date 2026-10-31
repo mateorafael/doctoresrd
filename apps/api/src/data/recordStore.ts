@@ -52,7 +52,14 @@ export type NewEntryInput = {
   createdAt?: string;
 };
 
-export type FulfillInput = { facilityId: string; name: string; at: string; labResults?: LabResultsLink | null };
+export type FulfillInput = {
+  facilityId: string;
+  name: string;
+  at: string;
+  labResults?: LabResultsLink | null;
+  /** Prescriptions: optional dispensed quantity per medication (index in `medications`). Additive. */
+  quantities?: { index: number; quantity: number }[];
+};
 
 /** Why a dispense was refused (thrown as `{ code }`). */
 export type FulfillRefusal = "ENTRY_NOT_FOUND" | "NOT_A_PRESCRIPTION" | "PRESCRIPTION_CORRECTED" | "ALREADY_DISPENSED";
@@ -188,6 +195,8 @@ function withAmendments(entries: RecordEntry[]): RecordEntry[] {
 type MemEntry = Omit<RecordEntry, "amendedByEntryIds">;
 
 export class MemoryRecordRepository implements RecordRepository {
+  /** Optional per-medication dispensed quantities (entryId → list). */
+  readonly dispensed = new Map<string, { index: number; quantity: number }[]>();
   readonly storage = "memory" as const;
   private entries: MemEntry[] = [];
   private files = new Map<string, StoredAttachment>();
@@ -274,6 +283,7 @@ export class MemoryRecordRepository implements RecordRepository {
       labResults: original!.type === "lab_order" ? (by.labResults ?? null) : null,
     }) as MemEntry;
     this.entries[i] = claimed;
+    if (by.quantities?.length) this.dispensed.set(entryId, by.quantities.map((q) => ({ ...q })));
     try {
       await getAccessLog().append(audit);
     } catch (err) {
@@ -490,6 +500,11 @@ export class PrismaRecordRepository implements RecordRepository {
           },
         });
         if (count !== 1) return false;
+        if (by.quantities?.length) {
+          await (tx as unknown as { dispenseQuantity: { createMany(a: unknown): Promise<unknown> } }).dispenseQuantity.createMany({
+            data: by.quantities.map((q) => ({ entryId, medIndex: q.index, quantity: q.quantity, facilityId: by.facilityId })),
+          });
+        }
         await tx.accessLog.create({ data: { ...log, createdAt: new Date(log.createdAt) } });
         return true;
       });
@@ -722,6 +737,7 @@ type PurgeDb = {
   };
   recordAttachment: { deleteMany(a: Row): Promise<{ count: number }> };
   facilityAlert: { deleteMany(a: Row): Promise<{ count: number }> };
+  dispenseQuantity?: { deleteMany(a: Row): Promise<{ count: number }> };
 };
 
 async function prismaPurgeUsers(db: PurgeDb, spec: PurgeSpec): Promise<RecordPurgeCounts> {
@@ -735,6 +751,7 @@ async function prismaPurgeUsers(db: PurgeDb, spec: PurgeSpec): Promise<RecordPur
     where: { OR: [{ facilityId: { in: facilityIds } }, { patientId: { in: spec.patientIds } }, { entryId: { in: ids } }, { correctionEntryId: { in: ids } }] },
   });
   const attachments = await db.recordAttachment.deleteMany({ where: { entryId: { in: ids } } });
+  await db.dispenseQuantity?.deleteMany({ where: { entryId: { in: ids } } });
   // Amend links first (FK is RESTRICT): afterwards the entries can go in any order.
   await db.medicalRecordEntry.updateMany({ where: { OR: [{ id: { in: ids } }, { amendsEntryId: { in: ids } }] }, data: { amendsEntryId: null } });
   const entries = await db.medicalRecordEntry.deleteMany({ where: { id: { in: ids } } });

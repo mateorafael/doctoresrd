@@ -8,6 +8,7 @@ import { I18nProvider } from "./i18n/context";
 import { DoctorProfilePage } from "./pages/DoctorProfilePage";
 import { publicRoutes } from "./seo/routes";
 import { auxiliaresEnabled } from "./auxiliares/flag";
+import { billingEnabled } from "./facturacion/flag";
 
 // Private / logged-in areas are split into their own chunks so the public pages
 // (home, specialties, doctor profiles) download and render faster.
@@ -35,6 +36,7 @@ const EquipoPage = lazy(() => import("./auxiliares/EquipoPage").then((m) => ({ d
 const FirmasPage = lazy(() => import("./auxiliares/FirmasPage").then((m) => ({ default: m.FirmasPage })));
 const AdminFirmantes = lazy(() => import("./auxiliares/FirmasPage").then((m) => ({ default: m.AdminFirmantesView })));
 const PermisosPage = lazy(() => import("./auxiliares/PermisosPage").then((m) => ({ default: m.PermisosPage })));
+const FacturacionPage = lazy(() => import("./facturacion/FacturacionPage").then((m) => ({ default: m.FacturacionPage })));
 const StaffPortal = lazy(() => import("./auxiliares/portal/StaffPortal").then((m) => ({ default: m.StaffPortal })));
 const DoctorAreaPage = lazy(() => import("./pages/DoctorAreaPage").then((m) => ({ default: m.DoctorAreaPage })));
 
@@ -73,6 +75,7 @@ export default function App() {
             {auxiliaresEnabled() ? <Route path="bitacora" element={s(<BitacoraPage />)} /> : null}
             {auxiliaresEnabled() ? <Route path="equipo" element={s(<EquipoPage />)} /> : null}
             {auxiliaresEnabled() ? <Route path="permisos" element={s(<PermisosPage />)} /> : null}
+            {billingEnabled() ? <Route path="facturacion" element={s(<FacturacionPage />)} /> : null}
             {auxiliaresEnabled() ? <Route path="firmas" element={s(<FirmasPage />)} /> : null}
             <Route path="buscar-paciente" element={s(<PatientSearchPage />)} />
             {/* Canonical public profile: /doctores/:id/:slug (old /doctors/:id is redirected). */}

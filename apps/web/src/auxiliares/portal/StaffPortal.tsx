@@ -10,6 +10,8 @@ import { ApprovalsPanel, MyActionRequests } from "../ApprovalsPanel";
 import { FirmasView, PrepararView } from "../FirmasPage";
 import { myPermsApi, type PermDef } from "../permApi";
 import { formatDr } from "../api";
+import { billingEnabled } from "../../facturacion/flag";
+import { FacturacionView } from "../../facturacion/FacturacionPage";
 import {
   errorText,
   LEGAL_ORDER,
@@ -322,6 +324,7 @@ function MyPermissions() {
         <ul>{d.granted.map((g) => <li key={g.permission}>{name(g.permission)}{g.mode === "con_aprobacion" ? " (con aprobación del profesional)" : ""}{g.expiresAt ? ` (vence ${formatDr(g.expiresAt)})` : ""}</li>)}</ul>
       ) : <p>Tu supervisor aún no te ha asignado permisos. Cuando lo haga, tus tareas aparecerán aquí.</p>}
       {held.has("gestionar_auxiliares") ? <p><Link to="/auxiliares/equipo">Gestionar permisos del equipo</Link></p> : null}
+      {billingEnabled() && [...held].some((k) => k.startsWith("fact_")) ? <p><Link to="/auxiliares/facturacion">Facturación</Link></p> : null}
       {askable.length ? (
         <form onSubmit={ask}>
           <h3>Solicitar acceso</h3>
@@ -472,6 +475,7 @@ export function StaffPortal() {
       <Route path="confirmar-correo" element={<ConfirmEmailPage />} />
       <Route path="seguridad" element={<SecurityPage />} />
       <Route path="equipo" element={<TeamPage />} />
+      {billingEnabled() ? <Route path="facturacion" element={<FacturacionView kind="staff" />} /> : null}
       <Route path="documentos" element={<DocsPage />} />
       <Route path="*" element={<LoginPage />} />
     </Routes>
