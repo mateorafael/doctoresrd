@@ -21,6 +21,8 @@ export type StaffUserRow = {
   recoveryCodeHashes: string[];
   photoEnc: string | null;
   activatedAt: Date | null;
+  deactivatedAt?: Date | null;
+  anonymizedAt?: Date | null;
   lastLoginAt: Date | null;
   createdAt: Date;
 };
@@ -87,7 +89,7 @@ export interface StaffRepository {
   createUser(u: StaffUserRow): Promise<void>;
   updateUser(id: string, patch: Partial<StaffUserRow>): Promise<void>;
   getMembership(id: string): Promise<MembershipRow | null>;
-  listMemberships(q: { staffUserId?: string; ownerType?: string; ownerId?: string }): Promise<MembershipRow[]>;
+  listMemberships(q: { staffUserId?: string; ownerType?: string; ownerId?: string; status?: string }): Promise<MembershipRow[]>;
   createMembership(m: MembershipRow): Promise<void>;
   updateMembership(id: string, patch: Partial<MembershipRow>): Promise<void>;
   createToken(t: TokenRow): Promise<void>;
@@ -130,9 +132,9 @@ export class MemoryStaffRepository implements StaffRepository {
     Object.assign(u, p);
   }
   async getMembership(id: string) { return clone(this.memberships.get(id) ?? null); }
-  async listMemberships(q: { staffUserId?: string; ownerType?: string; ownerId?: string }) {
+  async listMemberships(q: { staffUserId?: string; ownerType?: string; ownerId?: string; status?: string }) {
     return [...this.memberships.values()]
-      .filter((m) => (!q.staffUserId || m.staffUserId === q.staffUserId) && (!q.ownerType || m.ownerType === q.ownerType) && (!q.ownerId || m.ownerId === q.ownerId))
+      .filter((m) => (!q.staffUserId || m.staffUserId === q.staffUserId) && (!q.ownerType || m.ownerType === q.ownerType) && (!q.ownerId || m.ownerId === q.ownerId) && (!q.status || m.status === q.status))
       .map(clone);
   }
   async createMembership(m: MembershipRow) {
@@ -203,7 +205,7 @@ export class PrismaStaffRepository implements StaffRepository {
   async createUser(u: StaffUserRow) { await this.db.staffUser.create({ data: u }); }
   async updateUser(id: string, p: Partial<StaffUserRow>) { await this.db.staffUser.update({ where: { id }, data: p }); }
   getMembership(id: string) { return this.db.staffMembership.findUnique({ where: { id } }); }
-  listMemberships(q: { staffUserId?: string; ownerType?: string; ownerId?: string }) {
+  listMemberships(q: { staffUserId?: string; ownerType?: string; ownerId?: string; status?: string }) {
     const where: Record<string, string> = {};
     for (const [k, v] of Object.entries(q)) if (v) where[k] = v;
     return this.db.staffMembership.findMany({ where, orderBy: { invitedAt: "asc" } });

@@ -193,7 +193,7 @@ staffPortalRouter.post(
     if (!fresh || fresh.usedAt || fresh.invalidatedAt) return bad(res, GENERIC_LINK, "INVALID_LINK");
     await repo().updateToken(t.id, { usedAt: now });
     const newcomer = !u.activatedAt;
-    await repo().updateUser(u.id, { ...patch, ...(newcomer ? { activatedAt: now } : {}) });
+    await repo().updateUser(u.id, { ...patch, deactivatedAt: null, ...(newcomer ? { activatedAt: now } : {}) });
     for (const d of currentLegalDocs()) {
       await repo().addAcceptance({ id: newId("la"), staffUserId: u.id, document: d.document, version: d.version, textHash: d.textHash, ipHash: reqIpHash(req), userAgent: reqUa(req), acceptedAt: now });
     }

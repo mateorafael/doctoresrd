@@ -2,7 +2,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { formatDr, isOwnerSession } from "./api";
-import { errorText, photoSrc, readFileAsDataUrl, teamApi, type SessionItem, type TeamMember } from "./staffApi";
+import { errorText, photoSrc, readFileAsDataUrl, teamApi, type PendingItem, type SessionItem, type TeamMember } from "./staffApi";
 import { getSessionRole } from "../auth/accountSession";
 
 const STATUS: Record<TeamMember["status"], string> = { invitado: "Invitado", activo: "Activo", revocado: "Revocado" };
@@ -16,6 +16,7 @@ export function EquipoPage() {
   const [settings, setSettings] = useState<{ requireTotp: boolean; ownerIsProfessional: boolean | null } | null>(null);
   const [sessions, setSessions] = useState<Record<string, SessionItem[]>>({});
   const [msg, setMsg] = useState<string | null>(null);
+  const [revoking, setRevoking] = useState<TeamMember | null>(null);
   const load = () => {
     void teamApi.list().then((r) => setItems(r.items), (e) => setMsg(errorText(e)));
     void teamApi.settings().then(setSettings, () => null);
@@ -82,6 +83,13 @@ export function EquipoPage() {
           <button type="submit">Enviar invitación</button>
         </form>
       </section>
+      {revoking ? (
+        <RevokeDialog
+          member={revoking}
+          others={items.filter((x) => x.status === "activo" && x.membershipId !== revoking.membershipId)}
+          onClose={(done) => { setRevoking(null); if (done) { setMsg(done); load(); } }}
+        />
+      ) : null}
       <section className="card">
         <h2>Auxiliares</h2>
         {items.length === 0 ? <p>Aún no tienes auxiliares.</p> : null}
@@ -92,7 +100,7 @@ export function EquipoPage() {
               {m.lastAccessAt ? ` · último acceso ${formatDr(m.lastAccessAt)}` : ""}
               {m.totpEnabled ? " · 2FA activa" : ""}{" "}
               {m.status === "invitado" ? <button onClick={() => act(teamApi.resend(m.membershipId), "Invitación reenviada.")}>Reenviar</button> : null}{" "}
-              {m.status !== "revocado" ? <button onClick={() => window.confirm(`¿Revocar el acceso de ${m.name}? Se cerrarán sus sesiones de inmediato.`) && act(teamApi.revoke(m.membershipId), "Acceso revocado.")}>Revocar</button> : null}{" "}
+              {m.status !== "revocado" ? <button onClick={() => setRevoking(m)}>Revocar</button> : null}{" "}
               {m.status === "activo" ? <button onClick={() => teamApi.sessions(m.membershipId).then((r) => setSessions({ ...sessions, [m.membershipId]: r.items }))}>Sesiones</button> : null}
               {sessions[m.membershipId] ? (
                 <ul>{sessions[m.membershipId].map((s) => <li key={s.id}>{formatDr(s.createdAt)} → {formatDr(s.lastSeenAt)} {s.revokedAt ? "(cerrada)" : "(activa)"}</li>)}</ul>
@@ -102,5 +110,48 @@ export function EquipoPage() {
         </ul>
       </section>
     </div>
+  );
+}
+
+const DOC_STATUS: Record<string, string> = { borrador: "Borrador", pendiente_firma: "Esperando firma" };
+
+/** B5: revocation with hand-over of unsigned documents, optional email and password confirmation. */
+export function RevokeDialog({ member, others, onClose }: { member: TeamMember; others: TeamMember[]; onClose: (done?: string) => void }) {
+  const [pending, setPending] = useState<PendingItem[] | null>(null);
+  const [to, setTo] = useState("owner");
+  const [notifyStaff, setNotifyStaff] = useState(true);
+  const [pw, setPw] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { teamApi.pending(member.membershipId).then((r) => setPending(r.items), (x) => setErr(errorText(x))); }, [member.membershipId]);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    teamApi.revoke(member.membershipId, { password: pw, reassignTo: pending?.length ? to : undefined, notifyStaff }).then(
+      (r) => onClose(r.deactivated ? "Acceso revocado. La cuenta quedó desactivada porque no tenía otros accesos." : "Acceso revocado."),
+      (x) => setErr(errorText(x))
+    );
+  };
+  return (
+    <section className="card" role="dialog" aria-label="Revocar acceso">
+      <h2>Revocar el acceso de {member.name}</h2>
+      <p>Sus sesiones se cerrarán de inmediato. Su nombre y su cédula enmascarada se conservan en la auditoría. Para volver a darle acceso tendrás que invitarla de nuevo.</p>
+      {pending === null ? <p>Cargando documentos sin firmar…</p> : pending.length === 0 ? <p>No tiene documentos sin firmar.</p> : (
+        <>
+          <p>Tiene {pending.length} documento(s) sin firmar:</p>
+          <ul>{pending.map((d) => <li key={d.id}>{d.docType} · {DOC_STATUS[d.status] ?? d.status} · {d.reason === "asignado" ? "esperaba su firma: volverá a borrador" : "preparado por esta persona"}</li>)}</ul>
+          <label>Pasar los documentos preparados a{" "}
+            <select value={to} onChange={(e) => setTo(e.target.value)} aria-label="Pasar a">
+              <option value="owner">Mí (titular)</option>
+              {others.map((o) => <option key={o.membershipId} value={o.membershipId}>{o.name}</option>)}
+            </select>
+          </label>
+        </>
+      )}
+      <form onSubmit={submit}>
+        <label><input type="checkbox" checked={notifyStaff} onChange={(e) => setNotifyStaff(e.target.checked)} /> Enviarle un correo avisando de la revocación</label>
+        <label>Tu contraseña <input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" required /></label>
+        {err ? <p role="alert">{err}</p> : null}
+        <button type="submit" disabled={pending === null}>Confirmar revocación</button> <button type="button" onClick={() => onClose()}>Cancelar</button>
+      </form>
+    </section>
   );
 }
