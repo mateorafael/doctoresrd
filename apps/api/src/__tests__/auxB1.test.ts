@@ -151,7 +151,8 @@ describe("B1 bitácora", () => {
     });
     const s = JSON.stringify(row);
     for (const bad of ["00112345678", "diagnóstico", "maria@example.com", '"t"']) assert.ok(!s.includes(bad), bad);
-    assert.equal((row!.before as Record<string, unknown>).nombre, "A");
+    const b = row!.before as Record<string, unknown>;
+    assert.equal(b.nombre, "[omitido]");
   });
 
   it("fail-open: a write failure returns null, raises an alert and does not throw", async () => {
@@ -168,6 +169,40 @@ describe("B1 bitácora", () => {
     assert.equal(await audit.log({ chainKey: "doctor:doc-1", actor, action: "z.z" }), null);
     const ev = await events.query({ type: "audit.write_failed" });
     assert.equal(ev.items.length, 1, JSON.stringify(ev).slice(0, 300));
+  });
+});
+
+describe("Cumplimiento: sin datos personales del paciente en la bitácora", () => {
+  it("drops names, cédula, email, phone and free text in any key or value", async () => {
+    const row = await audit.log({
+      chainKey: "doctor:doc-1",
+      actor,
+      action: "patient.update",
+      object: "Juan Pérez",
+      patientId: "pat-abc",
+      after: {
+        status: "active",
+        when: "2026-10-31T12:00:00.000Z",
+        id: "pat-abc",
+        fullName: "Juan Pérez",
+        x1: "Juan Pérez",
+        x2: "juan@example.com",
+        x3: "8095551234",
+        x4: "001-1234567-8",
+        x5: "le duele la cabeza",
+        telefono: "809",
+        list: ["ok_value", "texto libre aquí"],
+      },
+    });
+    const a = row!.after as Record<string, unknown>;
+    assert.equal(a.status, "active");
+    assert.equal(a.when, "2026-10-31T12:00:00.000Z");
+    assert.equal(a.id, "pat-abc");
+    for (const k of ["fullName", "x1", "x2", "x3", "x4", "x5", "telefono"]) assert.equal(a[k], "[omitido]", k);
+    assert.deepEqual(a.list, ["ok_value", "[omitido]"]);
+    assert.equal(row!.object, "[omitido]");
+    const s = JSON.stringify(row);
+    for (const bad of ["Juan", "juan@", "8095551234", "1234567", "cabeza"]) assert.ok(!s.includes(bad), bad);
   });
 });
 
@@ -322,11 +357,11 @@ describe("B1 rutas con AUXILIARES_ENABLED=1", () => {
   });
 
   it("CSV export: escaped, formula-safe, audited", async () => {
-    await audit.log({ chainKey: "doctor:doc-1", actor, action: "a.b", object: '=HYPERLINK("x")' });
+    await audit.log({ chainKey: "doctor:doc-1", actor, action: "a.b", object: "+SUM:A1" });
     const r = await call(srv.base, "/auxiliares/audit.csv", doc1);
     assert.equal(r.status, 200);
     assert.match(String(r.headers.get("content-type")), /text\/csv/);
-    assert.ok(String(r.body).includes(`"'=HYPERLINK(""x"")"`));
+    assert.ok(String(r.body).includes(`'+SUM:A1`));
     const rows = await repo.chain("doctor:doc-1");
     assert.equal(rows.at(-1)!.action, "audit.exported");
     assert.ok((await verifyAudit("doctor:doc-1"))[0].ok);
