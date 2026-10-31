@@ -77,7 +77,7 @@ describe("búsqueda unificada doctores / clínicas", () => {
     assert.match(c, /aria-selected="true"[^>]*>Clínicas y hospitales</);
     assert.match(c, /data-testid="inst-search-form"/);
     assert.match(c, /Todas las ciudades/);
-    assert.match(c, /href="\/clinicas\/santiago"/);
+    assert.doesNotMatch(c, /href="\/clinicas\/|Clínicas en /);
     const layout = readFileSync(new URL("../components/Layout.tsx", import.meta.url), "utf8");
     assert.doesNotMatch(layout, /to="\/clinicas"/);
     delete process.env.VITE_INSTITUCIONES_ENABLED;
