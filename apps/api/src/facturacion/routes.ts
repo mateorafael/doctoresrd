@@ -10,7 +10,7 @@ import { FACT_PERMS } from "./permissions";
 import { projectEntity } from "./projection";
 import { tariffRoutes } from "./routesTariffs";
 import { calcRoutes } from "./routesCalc";
-import { priceEncounter } from "./pricing";
+import { priceEncounter, summaryFor } from "./pricing";
 import { getPatient } from "../data/accountStore";
 
 const P = FACT_PERMS;
@@ -104,7 +104,8 @@ export function buildFactRouter(): Router {
       factDb().factEncounter.count({ where }),
       factDb().factEncounter.findMany({ where, orderBy: [{ serviceDate: "desc" }, { number: "desc" }], skip: (page - 1) * 50, take: 50, include: { lines: { orderBy: { position: "asc" } } } }),
     ]);
-    res.json({ total, page, pageSize: 50, encounters: rows.map((x) => ({ ...x, patientName: patientLabel(x.patientId) })) });
+    const sums = await Promise.all(rows.map((x) => summaryFor(factDb(), x)));
+    res.json({ total, page, pageSize: 50, encounters: rows.map((x, i) => ({ ...x, patientName: patientLabel(x.patientId), calculo: sums[i] })) });
   }));
 
   r.get("/encuentros/:id", wrap(async (req, res) => {
@@ -113,7 +114,8 @@ export function buildFactRouter(): Router {
     if (!x) throw notFound();
     await requirePerm(req, P.ver, x.professionalId);
     const insurances = await ensurePatientInsurances(factDb(), x.patientId);
-    res.json({ encounter: { ...x, patientName: patientLabel(x.patientId) }, insurances, calculo: await priceEncounter(factDb(), x) });
+    const charges = x.status === "sin_facturar" ? [] : await factDb().factCharge.findMany({ where: { encounterId: x.id }, orderBy: { position: "asc" } });
+    res.json({ encounter: { ...x, patientName: patientLabel(x.patientId) }, insurances, calculo: await priceEncounter(factDb(), x), resumen: await summaryFor(factDb(), x), charges });
   }));
 
   // ---- CIE-10 ----

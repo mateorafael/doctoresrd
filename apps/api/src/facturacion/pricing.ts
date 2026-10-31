@@ -41,3 +41,17 @@ export async function priceEncounter(db: Db, enc: Enc): Promise<Priced> {
   });
   return { ...out, mode, arsId: policy?.arsId ?? null, plan: policy?.plan ?? null, tariffVersionId: version?.id ?? null, serviceIds };
 }
+
+export type Summary = { mode: string | null; tarifaCents: number; cubreArsCents: number; pacientePagaCents: number; flags: string[]; confirmable: boolean; claimable: boolean; snapshot: boolean };
+/** List row: confirmed encounters read their immutable charges; others are priced live. */
+export async function summaryFor(db: Db, enc: Enc): Promise<Summary> {
+  if (enc.status !== "sin_facturar") {
+    const ch = await db.factCharge.findMany({ where: { encounterId: enc.id } });
+    const s = (k: "tarifaCents" | "cubreArsCents" | "pacientePagaCents") => ch.reduce((a, c) => a + c[k], 0);
+    const auth = enc.authorizationStatus === "no_requerida" || (enc.authorizationStatus === "obtenida" && !!enc.authorizationNumber?.trim());
+    const needs = ch.some((c) => c.requiresAuth);
+    return { mode: ch[0]?.mode ?? null, tarifaCents: s("tarifaCents"), cubreArsCents: s("cubreArsCents"), pacientePagaCents: s("pacientePagaCents"), flags: needs && !auth ? ["falta_autorizacion"] : [], confirmable: false, claimable: ch[0]?.mode === "ars" && (!needs || auth), snapshot: true };
+  }
+  const p = await priceEncounter(db, enc);
+  return { mode: p.mode, tarifaCents: p.tarifaCents, cubreArsCents: p.cubreArsCents, pacientePagaCents: p.pacientePagaCents, flags: p.flags, confirmable: p.confirmable, claimable: p.claimable, snapshot: false };
+}

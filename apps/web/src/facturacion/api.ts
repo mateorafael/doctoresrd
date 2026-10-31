@@ -6,8 +6,18 @@ export type Entity = { id: string; type: "doctor" | "pharmacy" | "laboratory"; n
 export type Line = { id: string; position: number; kind: string; description: string; quantity: number; quantityRecorded: boolean; serviceId: string | null };
 export type Encounter = {
   id: string; number: number; patientId: string; patientName: string | null; professionalId: string; serviceDate: string; type: string; status: string;
-  dxPrimary: string | null; dxSecondary: string[]; arsId: string | null; plan: string | null; authorizationStatus: string; authorizationNumber: string | null; notes: string[]; backfilled: boolean; lines: Line[];
+  dxPrimary: string | null; dxSecondary: string[]; arsId: string | null; plan: string | null; authorizationStatus: string; authorizationNumber: string | null; notes: string[]; backfilled: boolean; lines: Line[]; billAs?: string | null; calculo?: Summary;
 };
+export type Summary = { mode: string | null; tarifaCents: number; cubreArsCents: number; pacientePagaCents: number; flags: string[]; confirmable: boolean; claimable: boolean; snapshot?: boolean };
+export type CalcLine = { id?: string; description: string; quantity: number; source: string | null; unitCents: number | null; tarifaCents: number; cubreArsCents: number; pacientePagaCents: number; coverageBp: number | null; copayCents: number; requiresAuth: boolean; flags: string[] };
+export type Calculo = Summary & { lines: CalcLine[]; arsId: string | null; plan: string | null; serviceIds: (string | null)[] };
+export type Charge = { id: string; lineId: string; description: string; quantity: number; unitCents: number; tarifaCents: number; cubreArsCents: number; pacientePagaCents: number; coverageBp: number; copayCents: number; source: string; manualReason: string | null };
+export type Detail = { encounter: Encounter; insurances: { id: string; arsName: string; plan: string | null; validTo: string | null; active: boolean }[]; calculo: Calculo; resumen: Summary; charges: Charge[] };
+export type ConfirmResult = { id: string; ok: boolean; code?: string; flags?: string[] };
+export const FLAG_LABEL: Record<string, string> = {
+  sin_tarifa: "Sin tarifa", cobertura_pendiente: "Cobertura pendiente de configurar", falta_autorizacion: "Falta número de autorización", seguro_vencido: "Seguro vencido",
+};
+export const BLOCKING_FLAGS = new Set(["sin_tarifa", "cobertura_pendiente", "seguro_vencido"]);
 export type Ars = { id: string; name: string; providerCode: string | null };
 
 export type Service = { id: string; code: string | null; description: string; kind: string; particularPriceCents: number | null; active: boolean };
@@ -72,7 +82,12 @@ export function factApi(kind: FactKind) {
     ars: () => get<{ ars: Ars[] }>("/ars"),
     setProviderCode: (arsId: string, code: string) => send("PUT", `/ars/${encodeURIComponent(arsId)}/codigo-prestador`, { code }),
     encounters: (q: Record<string, string>) => get<{ total: number; page: number; pageSize: number; encounters: Encounter[] }>(`/encuentros?${new URLSearchParams(q)}`),
-    encounter: (id: string) => get<{ encounter: Encounter; insurances: unknown[] }>(`/encuentros/${encodeURIComponent(id)}`),
+    encounter: (id: string) => get<Detail>(`/encuentros/${encodeURIComponent(id)}`),
+    patchEncounter: (id: string, b: Record<string, unknown>) => send<{ calculo: Calculo }>("PATCH", `/encuentros/${encodeURIComponent(id)}`, b),
+    patchLine: (id: string, lineId: string, b: Record<string, unknown>) => send<{ calculo: Calculo }>("PATCH", `/encuentros/${encodeURIComponent(id)}/lineas/${encodeURIComponent(lineId)}`, b),
+    confirm: (id: string) => send<ConfirmResult>("POST", `/encuentros/${encodeURIComponent(id)}/confirmar`, {}),
+    confirmBatch: (ids: string[]) => send<{ confirmed: number; results: ConfirmResult[] }>("POST", "/encuentros/confirmar-lote", { ids }),
+    icd10: (q: string) => get<{ codes: { code: string; description: string }[] }>(`/cie10?q=${encodeURIComponent(q)}`),
     services: (q = "") => get<{ services: Service[] }>(`/servicios?todos=1${q ? `&q=${encodeURIComponent(q)}` : ""}`),
     createService: (b: { code?: string; description: string; kind?: string; particularPrice?: string }) => send<{ service: Service }>("POST", "/servicios", b),
     updateService: (id: string, b: Record<string, unknown>) => send<{ service: Service }>("PATCH", `/servicios/${id}`, b),
