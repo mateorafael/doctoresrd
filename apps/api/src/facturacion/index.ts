@@ -24,4 +24,7 @@ export function startFacturacionJobs(): void {
   const run = () => void import("./projection").then((m) => m.projectAll()).catch(() => {});
   setTimeout(run, 5_000).unref(); // catch-up on boot
   setInterval(run, 60_000).unref();
+  // Cola fiscal (patrón outbox): reintentos con backoff; backfill de comprobantes de encuentros previos.
+  const fiscal = () => void import("./fiscal/jobs").then((m) => m.fiscalTick()).catch(() => {});
+  setInterval(fiscal, 30_000).unref();
 }

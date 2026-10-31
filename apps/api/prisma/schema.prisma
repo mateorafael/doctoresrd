@@ -1519,3 +1519,81 @@ model FactGlosaEvent {
   @@index([glosaId])
   @@map("fact_glosa_events")
 }
+
+/// Comprobante fiscal electrónico (e-CF) o nota de crédito (Fase 5A). Montos en centavos.
+model FactFiscalDoc {
+  id             String    @id @default(cuid())
+  entityId       String
+  encounterId    String
+  /// factura | nota_credito
+  kind           String
+  /// paciente | ars
+  recipient      String
+  /// Tipo de e-CF configurado por la entidad (null = pendiente de configurar)
+  ecfType        String?
+  /// Comprador: RNC o cédula y nombre (dato fiscal; nunca en logs ni auditoría)
+  buyerTaxId     String?
+  buyerName      String?
+  amountCents    Int
+  itbisCents     Int       @default(0)
+  /// pendiente_envio | enviado | aceptado | aceptado_condicional | rechazado | anulado
+  status         String    @default("pendiente_envio")
+  encf           String?  
+  trackId        String?
+  signedXml      String?
+  qrUrl          String?
+  securityCode   String?
+  issuedAt       DateTime?
+  acceptedAt     DateTime?
+  /// Motivo de rechazo devuelto por el proveedor (códigos / mensajes, sin PII)
+  rejectReason   String?
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime  @default(now())
+  lockedUntil    DateTime?
+  lastError      String?
+  idempotencyKey String    @unique
+  retentionUntil DateTime
+  /// Reemisión tras rechazo: comprobante que reemplaza
+  replacesId     String?
+  /// Nota de crédito: comprobante que modifica
+  referencesId   String?
+  creditReason   String?
+  createdBy      String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  events         FactFiscalEvent[]
+
+  @@index([entityId, status])
+  @@unique([entityId, encf])
+  @@index([encounterId])
+  @@index([status, nextAttemptAt])
+  @@map("fact_fiscal_docs")
+}
+
+model FactFiscalEvent {
+  id     String        @id @default(cuid())
+  docId  String
+  doc    FactFiscalDoc @relation(fields: [docId], references: [id], onDelete: Cascade)
+  from   String?
+  to     String
+  detail String?
+  at     DateTime      @default(now())
+
+  @@index([docId])
+  @@map("fact_fiscal_events")
+}
+
+/// Secuencia autorizada de e-NCF por tipo (configurada por el propietario)
+model FactEcfSequence {
+  id        String    @id @default(cuid())
+  entityId  String
+  ecfType   String
+  next      BigInt
+  last      BigInt
+  expiresAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@unique([entityId, ecfType])
+  @@map("fact_ecf_sequences")
+}

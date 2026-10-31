@@ -11,6 +11,7 @@ import { projectEntity } from "./projection";
 import { tariffRoutes } from "./routesTariffs";
 import { calcRoutes } from "./routesCalc";
 import { pagosRoutes } from "./routesPagos";
+import { fiscalRoutes } from "./routesFiscal";
 import { ledgerFor } from "./payments";
 import { priceEncounter, summaryFor } from "./pricing";
 import { getPatient } from "../data/accountStore";
@@ -131,6 +132,7 @@ export function buildFactRouter(): Router {
   tariffRoutes(r);
   calcRoutes(r);
   pagosRoutes(r);
+  fiscalRoutes(r);
   return r;
 }
 

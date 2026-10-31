@@ -73,6 +73,10 @@ export const COLOR_LABEL = { verde: "Todo cobrado", ambar: "Falta cobrar", rojo:
 export const METHOD_LABEL: Record<string, string> = { efectivo: "Efectivo", tarjeta: "Tarjeta", transferencia: "Transferencia", cheque: "Cheque", otro: "Otro" };
 export const GLOSA_LABEL: Record<string, string> = { abierta: "Abierta", aceptada: "Aceptada", reclamada: "Reclamada de nuevo", anulada: "Anulada" };
 
+export type FiscalDoc = { id: string; encounterId: string; kind: "factura" | "nota_credito"; recipient: "paciente" | "ars"; ecfType: string | null; amountCents: number; status: string; encf: string | null; issuedAt: string | null; rejectReason: string | null; attempts: number; lastError: string | null; replacesId: string | null; referencesId: string | null; createdAt: string };
+export type FiscalAlerts = { rechazados: number; reintentando: number; configuracionPendiente: number; total: number };
+export const FISCAL_LABEL: Record<string, string> = { pendiente_envio: "Por enviar", enviado: "Enviado, esperando respuesta", aceptado: "Aceptado", aceptado_condicional: "Aceptado condicional", rechazado: "Rechazado", anulado: "Anulado" };
+export const FISCAL_ERR: Record<string, string> = { TIPO_ECF_SIN_CONFIGURAR: "Tipo de e-CF pendiente de configurar", SECUENCIA_SIN_CONFIGURAR: "Secuencia de e-NCF pendiente de configurar", TIMEOUT: "Sin respuesta; se reintenta", PROVEEDOR_NO_DISPONIBLE: "Servicio no disponible; se reintenta" };
 export type FactKind = "owner" | "staff";
 export function factApi(kind: FactKind) {
   const base = kind === "owner" ? "/facturacion" : "/auxiliares/portal/facturacion";
@@ -102,6 +106,11 @@ export function factApi(kind: FactKind) {
     glosa: (id: string, status: string, note: string) => send("POST", `/glosas/${encodeURIComponent(id)}/estado`, { status, note }),
     cxc: (corte?: string) => get<{ asOf: string; rows: CxcRow[] }>(`/cxc${corte ? `?corte=${corte}` : ""}`),
     reminders: () => get<{ enviarDias: number; cobrarDias: number; porEnviar: { id: string; number: number }[]; porCobrar: { id: string; number: number }[] }>("/recordatorios"),
+    fiscal: (estado?: string) => get<{ docs: FiscalDoc[]; alertas: FiscalAlerts }>(`/comprobantes${estado ? `?estado=${estado}` : ""}`),
+    fiscalRetry: (id: string) => send<{ result: string }>("POST", `/comprobantes/${id}/reintentar`, {}),
+    fiscalReissue: (id: string, b: Record<string, unknown>) => send<{ doc: { id: string } }>("POST", `/comprobantes/${id}/reemitir`, b),
+    fiscalCredit: (id: string, b: Record<string, unknown>) => send<{ doc: { id: string } }>("POST", `/comprobantes/${id}/nota-credito`, b),
+    fiscalVoid: (id: string) => send<{ ok: true }>("POST", `/comprobantes/${id}/anular`, {}),
     saveSettings: (b: Record<string, unknown>) => send<{ settings: Record<string, unknown> }>("PATCH", "/entidad/ajustes", b),
     icd10: (q: string) => get<{ codes: { code: string; description: string }[] }>(`/cie10?q=${encodeURIComponent(q)}`),
     services: (q = "") => get<{ services: Service[] }>(`/servicios?todos=1${q ? `&q=${encodeURIComponent(q)}` : ""}`),
