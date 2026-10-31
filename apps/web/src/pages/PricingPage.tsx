@@ -13,7 +13,7 @@ import {
   PRICING_FALLBACK,
   formatDop,
   formatUsd,
-  quote,
+  annualUsd,
   type PricingConfig,
 } from "../utils/business";
 
@@ -25,13 +25,13 @@ function fmtDate(iso: string): string {
 }
 
 function PriceRow({ label, usd, cfg, months }: { label: string; usd: number; cfg: PricingConfig; months: number }) {
-  const q = quote("institution", 1, months === 1 ? "monthly" : "annual", cfg);
-  const perUnit = q.auxCents * (usd / PRICE_AUXILIAR_USD);
+  const usdTotal = months === 1 ? usd : annualUsd(usd);
+  const perUnit = Math.round(usdTotal * cfg.rate * 100);
   const itbis = Math.round(perUnit * ITBIS_RATE);
   return (
     <tr>
       <td>{label}</td>
-      <td><strong>{formatDop(perUnit)}</strong> <small>(equivalente a {formatUsd(usd * months)})</small></td>
+      <td><strong>{formatDop(perUnit)}</strong> <small>(equivalente a {formatUsd(usdTotal)})</small></td>
       <td>{formatDop(itbis)}</td>
       <td><strong>{formatDop(perUnit + itbis)}</strong></td>
     </tr>
@@ -55,7 +55,6 @@ export function PricingPage() {
       alive = false;
     };
   }, []);
-  const m = cfg.annualMonths;
   return (
     <article className="card legal-page pricing-page" data-testid="pricing-page">
       <h1>Precios</h1>
@@ -81,20 +80,21 @@ export function PricingPage() {
         </tbody>
       </table>
 
-      <h2>Plan anual ({m} meses de precio, 12 de servicio)</h2>
+      <h2>Plan anual (12 meses con 10% de descuento)</h2>
       <table className="pricing-table">
         <thead>
           <tr><th>Concepto</th><th>Precio</th><th>ITBIS (18%)</th><th>Total</th></tr>
         </thead>
         <tbody>
-          <PriceRow label="Plan Médico" usd={PRICE_DOCTOR_USD} cfg={cfg} months={m} />
-          <PriceRow label="Cada Profesional Auxiliar" usd={PRICE_AUXILIAR_USD} cfg={cfg} months={m} />
+          <PriceRow label="Plan Médico" usd={PRICE_DOCTOR_USD} cfg={cfg} months={12} />
+          <PriceRow label="Cada Profesional Auxiliar" usd={PRICE_AUXILIAR_USD} cfg={cfg} months={12} />
         </tbody>
       </table>
 
       <h2>Cómo se calcula</h2>
       <ul>
         <li>Médico: US$45 al mes + US$10 al mes por cada Profesional Auxiliar activo que haya creado.</li>
+        <li>Plan anual: 12 meses con 10% de descuento sobre todo — US$486 al año por médico y US$108 al año por cada Profesional Auxiliar, más ITBIS.</li>
         <li>Clínicas y hospitales: la cuenta es gratis; solo pagan US$10 al mes por cada Profesional Auxiliar activo. Sin auxiliares, no hay cobro.</li>
         <li>Farmacias y laboratorios: gratis.</li>
         <li>

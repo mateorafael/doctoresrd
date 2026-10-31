@@ -52,10 +52,13 @@ export function fillBusinessTokens(md: string, b: BusinessInfo): string {
 export const ITBIS_RATE = 0.18;
 export const PRICE_DOCTOR_USD = 45;
 export const PRICE_AUXILIAR_USD = 10;
-/** Anual = 10 pagos mensuales (Cláusulas v1.1): médico US$450/año, auxiliar US$100/año. Fijo, no configurable. */
-export const ANNUAL_MONTHS_DEFAULT = 10;
-export const PRICE_DOCTOR_ANNUAL_USD = PRICE_DOCTOR_USD * ANNUAL_MONTHS_DEFAULT;
-export const PRICE_AUXILIAR_ANNUAL_USD = PRICE_AUXILIAR_USD * ANNUAL_MONTHS_DEFAULT;
+/** Anual = 12 meses con 10% de descuento sobre todo (Cláusulas v1.2): médico US$486/año, auxiliar US$108/año, + ITBIS. Fijo, no configurable. */
+export const ANNUAL_MONTHS_DEFAULT = 12;
+export const ANNUAL_DISCOUNT = 0.1;
+/** Precio anual en US$ de un concepto mensual: 12 × mensual − 10%. */
+export const annualUsd = (monthlyUsd: number) => Math.round(monthlyUsd * ANNUAL_MONTHS_DEFAULT * (1 - ANNUAL_DISCOUNT) * 100) / 100;
+export const PRICE_DOCTOR_ANNUAL_USD = annualUsd(PRICE_DOCTOR_USD);
+export const PRICE_AUXILIAR_ANNUAL_USD = annualUsd(PRICE_AUXILIAR_USD);
 /** Tasa de venta de referencia del BCRD publicada el 30-oct-2026 (bancentral.gov.do). Configurable. */
 export const USD_DOP_RATE_DEFAULT = 60.5689;
 export const USD_DOP_RATE_DATE_DEFAULT = "2026-10-30";
@@ -85,12 +88,13 @@ export type Quote = {
 
 const cents = (dop: number) => Math.round(dop * 100);
 
-/** doctor: 45 + n×10; institución: n×10 (n=0 → total 0, sin cobro). ITBIS 18% aparte. */
+/** doctor: 45 + n×10 (anual: 486 + n×108); institución: n×10 (anual n×108) (n=0 → total 0, sin cobro). ITBIS 18% aparte. */
 export function quote(ownerType: BillingOwnerType, auxiliares: number, interval: BillingInterval, cfg: PricingConfig): Quote {
   const n = Math.max(0, Math.floor(auxiliares));
   const months = interval === "annual" ? ANNUAL_MONTHS_DEFAULT : 1;
-  const planUsd = (ownerType === "doctor" ? PRICE_DOCTOR_USD : 0) * months;
-  const auxUsd = PRICE_AUXILIAR_USD * n * months;
+  const per = (m: number) => (interval === "annual" ? annualUsd(m) : m);
+  const planUsd = ownerType === "doctor" ? per(PRICE_DOCTOR_USD) : 0;
+  const auxUsd = per(PRICE_AUXILIAR_USD) * n;
   const planCents = cents(planUsd * cfg.rate);
   const auxCents = cents(auxUsd * cfg.rate);
   const subtotalCents = planCents + auxCents;

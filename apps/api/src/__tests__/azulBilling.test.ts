@@ -243,7 +243,7 @@ describe("AZUL cancelación, reembolso, admin", () => {
     await assert.rejects(markManualPaid({ ...doc, interval: "monthly", reference: " ", by: "a" }), (e: AzulError) => e.code === "REFERENCE_REQUIRED");
     const p = await markManualPaid({ ...doc, interval: "annual", reference: "LP-123", by: "admin@x" });
     assert.equal(p.status, "approved");
-    assert.equal(p.planCents, 45 * 10 * 60 * 100);
+    assert.equal(p.planCents, 486 * 60 * 100);
     assert.equal((await store.getSub("doctor", "doc-1"))!.status, "active");
     const cfg = await savePricingOverride({ rate: "61.25", rateDate: "2026-11-02" }, "admin@x");
     assert.equal(cfg.rate, 61.25);
@@ -300,12 +300,14 @@ describe("AZUL HTTP", () => {
   });
 });
 
-it("v1.1: anual = US$450 médico / US$100 por auxiliar; línea RNC oculta sin PUBLIC_RNC", async () => {
+it("v1.2: anual = 12 meses −10%: US$486 médico / US$108 por auxiliar; línea RNC oculta sin PUBLIC_RNC", async () => {
   const { quote, fillBusinessTokens, PRICING_CLAUSES_MD_RAW, PAYMENT_TERMS_DOCS } = await import("@doctoresrd/shared");
   const q = quote("doctor", 2, "annual", { rate: 60, rateDate: "2026-10-30", annualMonths: 3 });
-  assert.equal(q.planUsd, 450);
-  assert.equal(q.auxUsd, 200);
-  assert.equal(quote("institution", 1, "annual", { rate: 60, rateDate: "2026-10-30", annualMonths: 10 }).auxUsd, 100);
+  assert.equal(q.planUsd, 486);
+  assert.equal(q.auxUsd, 216);
+  assert.equal(quote("institution", 1, "annual", { rate: 60, rateDate: "2026-10-30", annualMonths: 10 }).auxUsd, 108);
+  assert.match(PRICING_CLAUSES_MD_RAW, /Versión 1\.2 —/);
+  assert.match(PRICING_CLAUSES_MD_RAW, /US\$486 más ITBIS por año; cada cuenta de auxiliar, US\$108/);
   const b = { name: "X", rnc: "", address: "Calle 1, República Dominicana", phone: "849", email: "c@d" } as never;
   for (const d of PAYMENT_TERMS_DOCS) assert.ok(!/RNC:|\{\{RNC\}\}/.test(fillBusinessTokens(d, b)));
   assert.match(fillBusinessTokens(PRICING_CLAUSES_MD_RAW, { ...(b as object), rnc: "123" } as never), /^RNC: 123$/m);
