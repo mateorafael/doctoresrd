@@ -44,6 +44,7 @@ const InstActivatePage = lazy(() => import("./instituciones/InstActivatePage").t
 const InstLoginPage = lazy(() => import("./instituciones/InstLoginPage").then((m) => ({ default: m.InstLoginPage })));
 const InstPublicPage = lazy(() => import("./instituciones/InstPublicPage").then((m) => ({ default: m.InstPublicPage })));
 const InstSearchPage = lazy(() => import("./instituciones/InstSearch").then((m) => ({ default: m.InstSearchPage })));
+const AdminAzul = lazy(() => import("./facturacion/AdminAzul").then((m) => ({ default: m.AdminAzul })));
 const AdminInstituciones = lazy(() => import("./instituciones/AdminInstituciones").then((m) => ({ default: m.AdminInstituciones })));
 const InstitutionTermsPage = lazy(() => import("./pages/TermsPage").then((m) => ({ default: m.InstitutionTermsPage })));
 const DoctorAreaPage = lazy(() => import("./pages/DoctorAreaPage").then((m) => ({ default: m.DoctorAreaPage })));
@@ -68,6 +69,7 @@ export default function App() {
           {/* Admin is a separate app shell — not inside doctor Layout nav. */}
           <Route path="admin" element={<AdminShell />}>
             <Route index element={<AdminPage />} />
+            <Route path="pagos" element={<AdminAzul />} />
             {auxiliaresEnabled() ? <Route path="firmantes" element={<AdminFirmantes />} /> : null}
             {institucionesEnabled() ? <Route path="instituciones" element={<AdminInstituciones />} /> : null}
           </Route>

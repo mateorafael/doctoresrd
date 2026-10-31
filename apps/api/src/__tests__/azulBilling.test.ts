@@ -1,0 +1,301 @@
+/** AZUL (BILLING_MODE=azul) con AZUL simulado: hashes, checkout, retorno, renovación idempotente, dunning, suspensión, cancelación, reembolso, admin. */
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import type { Server } from "node:http";
+import { after, before, beforeEach, describe, it } from "node:test";
+import { quote } from "@doctoresrd/shared";
+import { createApp } from "../app";
+import { signToken } from "../middleware/auth";
+import { setAzulTransportForTests, type AzulWsResponse } from "../azul/client";
+import { requestHash, responseHash, verifyResponseHash } from "../azul/hash";
+import {
+  AzulError, PAYMENT_TERMS_HASH, RETRY_DAYS, cancelSubscription, handlePaymentPageReturn, markManualPaid, refundPayment, runBillingCycle,
+  savePricingOverride, startCheckout,
+} from "../azul/service";
+import { MemoryAzulStore, setAzulStoreForTests } from "../azul/store";
+import { clearSuspensionCache } from "../azul/suspension";
+import { getPricingConfig, setPricingOverride } from "../services/pricingConfig";
+
+const KEY = "test-auth-key-123";
+const ENV: Record<string, string> = {
+  BILLING_MODE: "azul", FREE_MODE: "0", AZUL_ENV: "test", AZUL_MERCHANT_ID: "39038540035", AZUL_MERCHANT_NAME: "DoctoresRD", AZUL_MERCHANT_TYPE: "E-Commerce",
+  AZUL_AUTH_KEY: KEY, AZUL_AUTH1: "a1", AZUL_AUTH2: "a2", AZUL_CERT_PATH: "/x.crt", AZUL_KEY_PATH: "/x.key", AZUL_RETURN_BASE_URL: "https://api.test", FRONTEND_URL: "https://web.test",
+};
+const saved: Record<string, string | undefined> = {};
+let store: MemoryAzulStore;
+let calls: Array<{ url: string; body: Record<string, unknown> }>;
+let reply: (url: string, body: Record<string, unknown>) => AzulWsResponse;
+const OK = (): AzulWsResponse => ({ IsoCode: "00", ResponseMessage: "APROBADA", AuthorizationCode: "OK1234", RRN: "123", AzulOrderId: "998877" });
+const DECLINE = (): AzulWsResponse => ({ IsoCode: "51", ResponseMessage: "DECLINADA", ErrorDescription: "" });
+
+before(() => {
+  for (const [k, v] of Object.entries(ENV)) (saved[k] = process.env[k]), (process.env[k] = v);
+  setPricingOverride({ rate: 60, rateDate: "2026-10-30", annualMonths: 10 });
+});
+after(() => {
+  for (const k of Object.keys(ENV)) saved[k] === undefined ? delete process.env[k] : (process.env[k] = saved[k]);
+  setAzulTransportForTests(null);
+  setAzulStoreForTests(null);
+  setPricingOverride(null);
+});
+beforeEach(() => {
+  store = new MemoryAzulStore();
+  setAzulStoreForTests(store);
+  calls = [];
+  reply = () => OK();
+  setAzulTransportForTests(async (url, body) => (calls.push({ url, body }), reply(url, body)));
+  clearSuspensionCache();
+});
+
+const doc = { ownerType: "doctor" as const, ownerId: "doc-1" };
+const inst = { ownerType: "institution" as const, ownerId: "inst-1" };
+
+function signedReturn(orderNumber: string, amount: string, extra: Record<string, string> = {}) {
+  const q: Record<string, string> = {
+    OrderNumber: orderNumber, Amount: amount, AuthorizationCode: "A1B2C3", DateTime: "20261031120000", ResponseCode: "ISO8583", IsoCode: "00",
+    ResponseMessage: "APROBADA", ErrorDescription: "", RRN: "000111", AzulOrderId: "445566", DataVaultToken: "TOK-ABC", DataVaultExpiration: "202912",
+    DataVaultBrand: "VISA", CardNumber: "411111******1111", ...extra,
+  };
+  q.AuthHash = responseHash(q, KEY);
+  return q;
+}
+
+async function activeDoctor(email = "dr@example.com") {
+  const c = await startCheckout({ ...doc, actorId: "doc-1", interval: "monthly", acceptTerms: true, email });
+  const out = await handlePaymentPageReturn("approved", signedReturn(c.orderNumber, c.fields.Amount));
+  assert.equal(out.outcome, "approved");
+  return (await store.getSub("doctor", "doc-1"))!;
+}
+
+describe("AZUL hashes", () => {
+  it("request AuthHash = HMAC-SHA512(UTF-16LE de la cadena + AuthKey), hex minúsculas", () => {
+    const r = { MerchantId: "1", MerchantName: "N", MerchantType: "E", CurrencyCode: "$", OrderNumber: "O", Amount: "100", ITBIS: "18", ApprovedUrl: "a", DeclinedUrl: "d", CancelUrl: "c",
+      UseCustomField1: "0", CustomField1Label: "", CustomField1Value: "", UseCustomField2: "0", CustomField2Label: "", CustomField2Value: "" };
+    const want = createHmac("sha512", KEY).update(Buffer.from("1NE$O10018adc00" + KEY, "utf16le")).digest("hex");
+    assert.equal(requestHash(r, KEY), want);
+    assert.match(want, /^[0-9a-f]{128}$/);
+  });
+  it("respuesta: válida, alterada y sin hash", () => {
+    const q = signedReturn("X1", "5310");
+    assert.equal(verifyResponseHash(q, KEY), true);
+    assert.equal(verifyResponseHash({ ...q, Amount: "1" }, KEY), false);
+    assert.equal(verifyResponseHash({ ...q, AuthHash: "" }, KEY), false);
+    assert.equal(verifyResponseHash(q, "otra"), false);
+  });
+});
+
+describe("AZUL checkout + retorno", () => {
+  it("exige aceptar términos; FREE_MODE bloquea; institución sin auxiliares no paga", async () => {
+    await assert.rejects(startCheckout({ ...doc, actorId: "d", interval: "monthly", acceptTerms: false }), (e: AzulError) => e.code === "TERMS_REQUIRED");
+    process.env.FREE_MODE = "1";
+    await assert.rejects(startCheckout({ ...doc, actorId: "d", interval: "monthly", acceptTerms: true }), (e: AzulError) => e.code === "FREE_MODE");
+    process.env.FREE_MODE = "0";
+    await assert.rejects(startCheckout({ ...inst, actorId: "u", interval: "monthly", acceptTerms: true }), (e: AzulError) => e.code === "NO_CHARGE");
+    assert.equal(store.acc.length, 0);
+  });
+  it("doctor: Payment Page con SaveToDataVault=1, monto en centavos, hash válido, aceptación guardada", async () => {
+    store.aux.set("doctor:doc-1", 2);
+    const c = await startCheckout({ ...doc, actorId: "doc-1", interval: "monthly", acceptTerms: true, email: "dr@example.com", ip: "1.2.3.4" });
+    const q = quote("doctor", 2, "monthly", getPricingConfig());
+    assert.equal(c.fields.Amount, String(q.totalCents));
+    assert.equal(c.fields.ITBIS, String(q.itbisCents));
+    assert.equal(q.planCents, 270000); // 45 × 60
+    assert.equal(q.auxCents, 120000); // 2 × 10 × 60
+    assert.equal(q.itbisCents, 70200);
+    assert.equal(c.fields.SaveToDataVault, "1");
+    assert.equal(c.action, "https://pruebas.azul.com.do/PaymentPage/");
+    assert.equal(c.fields.ApprovedUrl, "https://api.test/billing/azul/return/approved");
+    const { AuthHash, SaveToDataVault, Locale, ...req } = c.fields;
+    void SaveToDataVault; void Locale;
+    assert.equal(AuthHash, requestHash(req as never, KEY));
+    assert.equal(store.acc[0].hash, PAYMENT_TERMS_HASH);
+    assert.equal(store.acc[0].version, "1.0");
+    assert.notEqual(store.acc[0].ipHash, "1.2.3.4");
+  });
+  it("retorno aprobado: activa, guarda solo token/últimos 4/marca/vencimiento y recibo; repetir es idempotente", async () => {
+    const s = await activeDoctor();
+    assert.equal(s.status, "active");
+    assert.equal(s.dataVaultToken, "TOK-ABC");
+    assert.equal(s.cardLast4, "1111");
+    assert.equal(s.cardBrand, "VISA");
+    assert.equal(s.tokenExpiry, "202912");
+    const [p] = await store.listPayments(s.id);
+    assert.equal(p.status, "approved");
+    assert.match(p.receiptNumber!, /^DRD-R-\d{8}-/);
+    assert.equal(p.invoiceKind, "receipt");
+    assert.equal(JSON.stringify([...store.subs.values()]).includes("411111"), false);
+    const again = await handlePaymentPageReturn("approved", signedReturn(p.orderNumber, String(p.totalCents)));
+    assert.equal(again.outcome, "approved");
+    assert.equal((await store.listPayments(s.id)).length, 1);
+  });
+  it("retorno con hash o monto alterado no activa nada", async () => {
+    const c = await startCheckout({ ...doc, actorId: "doc-1", interval: "monthly", acceptTerms: true });
+    const bad = { ...signedReturn(c.orderNumber, c.fields.Amount), ResponseMessage: "APROBADA!" };
+    assert.equal((await handlePaymentPageReturn("approved", bad)).outcome, "invalid");
+    assert.equal((await handlePaymentPageReturn("approved", signedReturn(c.orderNumber, "1"))).outcome, "invalid");
+    assert.equal((await store.getSub("doctor", "doc-1"))!.status, "pending");
+  });
+  it("rechazado y cancelado", async () => {
+    const c = await startCheckout({ ...doc, actorId: "doc-1", interval: "annual", acceptTerms: true });
+    assert.equal((await handlePaymentPageReturn("declined", signedReturn(c.orderNumber, c.fields.Amount, { IsoCode: "51", ResponseMessage: "DECLINADA" }))).outcome, "declined");
+    const c2 = await startCheckout({ ...doc, actorId: "doc-1", interval: "annual", acceptTerms: true });
+    assert.equal((await handlePaymentPageReturn("cancel", { OrderNumber: c2.orderNumber })).outcome, "canceled");
+  });
+});
+
+describe("AZUL renovación (cron)", () => {
+  it("cobra por token con MerchantInitiatedIndicator, cuenta auxiliares al cierre y no cobra dos veces", async () => {
+    const s = await activeDoctor();
+    store.aux.set("doctor:doc-1", 3);
+    const end = s.currentPeriodEnd!;
+    const rep = await runBillingCycle(new Date(end.getTime() + 1000));
+    assert.equal(rep.charged, 1);
+    assert.equal(calls.length, 1);
+    assert.match(calls[0].url, /\?ProcessPost$/);
+    assert.equal(calls[0].body.DataVaultToken, "TOK-ABC");
+    assert.equal(calls[0].body.MerchantInitiatedIndicator, "1");
+    assert.equal(calls[0].body.TrxType, "Sale");
+    assert.equal(calls[0].body.CardNumber, "");
+    assert.equal(calls[0].body.Amount, String(quote("doctor", 3, "monthly", getPricingConfig()).totalCents));
+    const s2 = (await store.getSub("doctor", "doc-1"))!;
+    assert.ok(s2.currentPeriodEnd! > end);
+    const rep2 = await runBillingCycle(new Date(end.getTime() + 2000));
+    assert.equal(rep2.charged, 0);
+    assert.equal(calls.length, 1);
+  });
+  it("dunning: reintentos días 1, 3 y 7; luego suspendida", async () => {
+    const s = await activeDoctor();
+    reply = () => DECLINE();
+    const t0 = s.currentPeriodEnd!.getTime() + 1000;
+    await runBillingCycle(new Date(t0));
+    let cur = (await store.getSub("doctor", "doc-1"))!;
+    assert.equal(cur.status, "past_due");
+    assert.equal(cur.nextRetryAt!.getTime(), t0 + RETRY_DAYS[0] * 86_400_000);
+    await runBillingCycle(new Date(t0 + 3600_000)); // aún no toca
+    assert.equal(calls.length, 1);
+    for (const d of RETRY_DAYS) await runBillingCycle(new Date(t0 + d * 86_400_000));
+    cur = (await store.getSub("doctor", "doc-1"))!;
+    assert.equal(calls.length, 4);
+    assert.equal(cur.status, "suspended");
+    assert.equal(cur.nextRetryAt, null);
+    await runBillingCycle(new Date(t0 + 30 * 86_400_000));
+    assert.equal(calls.length, 4);
+  });
+  it("past_due que se recupera en el reintento vuelve a active", async () => {
+    const s = await activeDoctor();
+    let n = 0;
+    reply = () => (n++ === 0 ? DECLINE() : OK());
+    const t0 = s.currentPeriodEnd!.getTime() + 1000;
+    await runBillingCycle(new Date(t0));
+    await runBillingCycle(new Date(t0 + 86_400_000));
+    const cur = (await store.getSub("doctor", "doc-1"))!;
+    assert.equal(cur.status, "active");
+    assert.equal(cur.failedAttempts, 0);
+  });
+  it("institución con 0 auxiliares: el periodo avanza sin cobro", async () => {
+    store.aux.set("institution:inst-1", 1);
+    const c = await startCheckout({ ...inst, actorId: "u", interval: "monthly", acceptTerms: true });
+    await handlePaymentPageReturn("approved", signedReturn(c.orderNumber, c.fields.Amount));
+    store.aux.set("institution:inst-1", 0);
+    const s = (await store.getSub("institution", "inst-1"))!;
+    const rep = await runBillingCycle(new Date(s.currentPeriodEnd!.getTime() + 1));
+    assert.equal(rep.rolledFree, 1);
+    assert.equal(calls.length, 0);
+  });
+  it("FREE_MODE encendido: el cron no cobra", async () => {
+    const s = await activeDoctor();
+    process.env.FREE_MODE = "1";
+    try {
+      assert.equal((await runBillingCycle(new Date(s.currentPeriodEnd!.getTime() + 1))).charged, 0);
+    } finally {
+      process.env.FREE_MODE = "0";
+    }
+    assert.equal(calls.length, 0);
+  });
+});
+
+describe("AZUL cancelación, reembolso, admin", () => {
+  it("cancelar: acceso hasta fin de periodo, luego canceled y token eliminado en AZUL", async () => {
+    const s = await activeDoctor();
+    await cancelSubscription(doc);
+    assert.equal((await store.getSub("doctor", "doc-1"))!.status, "active");
+    await runBillingCycle(new Date(s.currentPeriodEnd!.getTime() + 1));
+    const cur = (await store.getSub("doctor", "doc-1"))!;
+    assert.equal(cur.status, "canceled");
+    assert.equal(cur.dataVaultToken, null);
+    assert.match(calls[0].url, /\?ProcessDatavault$/);
+    assert.equal(calls[0].body.TrxType, "DELETE");
+  });
+  it("reembolso con AzulOrderId y OriginalDate; nota de crédito; no dos veces", async () => {
+    const s = await activeDoctor();
+    const [p] = await store.listPayments(s.id);
+    const r = await refundPayment(p.id, "admin@x");
+    assert.equal(r.status, "refunded");
+    assert.equal(calls[0].body.TrxType, "Refund");
+    assert.equal(calls[0].body.AzulOrderId, "445566");
+    assert.match(String(calls[0].body.OriginalDate), /^\d{8}$/);
+    const refundRow = (await store.listPayments(s.id)).find((x) => x.kind === "refund")!;
+    assert.equal(refundRow.totalCents, -p.totalCents);
+    assert.match(refundRow.receiptNumber!, /^DRD-NC-/);
+    await assert.rejects(refundPayment(p.id, "admin@x"), (e: AzulError) => e.code === "NOT_REFUNDABLE");
+  });
+  it("Link de Pagos marcado como pagado activa y extiende; tasa del admin se guarda", async () => {
+    await assert.rejects(markManualPaid({ ...doc, interval: "monthly", reference: " ", by: "a" }), (e: AzulError) => e.code === "REFERENCE_REQUIRED");
+    const p = await markManualPaid({ ...doc, interval: "annual", reference: "LP-123", by: "admin@x" });
+    assert.equal(p.status, "approved");
+    assert.equal(p.planCents, 45 * 10 * 60 * 100);
+    assert.equal((await store.getSub("doctor", "doc-1"))!.status, "active");
+    const cfg = await savePricingOverride({ rate: "61.25", rateDate: "2026-11-02" }, "admin@x");
+    assert.equal(cfg.rate, 61.25);
+    assert.deepEqual(store.settings.get("pricing"), { rate: 61.25, rateDate: "2026-11-02" });
+    await assert.rejects(savePricingOverride({ rate: "x", rateDate: "2026-11-02" }, "a"), (e: AzulError) => e.code === "BAD_RATE");
+    setPricingOverride({ rate: 60, rateDate: "2026-10-30", annualMonths: 10 });
+  });
+});
+
+describe("AZUL HTTP", () => {
+  async function withApp(fn: (base: string) => Promise<void>) {
+    const server: Server = await new Promise((r) => { const s = createApp().listen(0, "127.0.0.1", () => r(s)); });
+    try {
+      await fn(`http://127.0.0.1:${(server.address() as { port: number }).port}`);
+    } finally {
+      server.close();
+    }
+  }
+  const auth = (id: string) => ({ Authorization: `Bearer ${signToken({ sub: id, role: "doctor", email: `${id}@example.com` })}`, "Content-Type": "application/json" });
+
+  it("suspendido: escribir 402, leer y pagos siguen", async () => {
+    await activeDoctor();
+    const s = (await store.getSub("doctor", "doc-1"))!;
+    await store.updateSub(s.id, { status: "suspended" });
+    await withApp(async (base) => {
+      const w = await fetch(`${base}/doctors/me`, { method: "PATCH", headers: auth("doc-1"), body: "{}" });
+      assert.equal(w.status, 402);
+      assert.equal((await w.json()).code, "SUBSCRIPTION_SUSPENDED");
+      const g = await fetch(`${base}/billing/azul`, { headers: auth("doc-1") });
+      assert.equal(g.status, 200);
+      const body = await g.json();
+      assert.equal(body.subscription.status, "suspended");
+      assert.equal(body.subscription.card.last4, "1111");
+      assert.equal(JSON.stringify(body).includes("TOK-ABC"), false);
+      const other = await fetch(`${base}/doctors/me`, { method: "PATCH", headers: auth("doc-2"), body: "{}" });
+      assert.notEqual(other.status, 402);
+    });
+  });
+  it("checkout HTTP exige términos; retorno redirige al área", async () => {
+    await withApp(async (base) => {
+      const no = await fetch(`${base}/billing/azul/checkout`, { method: "POST", headers: auth("doc-9"), body: JSON.stringify({ interval: "monthly" }) });
+      assert.equal(no.status, 400);
+      const ok = await fetch(`${base}/billing/azul/checkout`, { method: "POST", headers: auth("doc-9"), body: JSON.stringify({ interval: "monthly", acceptTerms: true, termsVersion: "1.0" }) });
+      assert.equal(ok.status, 200);
+      const c = await ok.json();
+      const q = new URLSearchParams(signedReturn(c.orderNumber, c.fields.Amount));
+      const r = await fetch(`${base}/billing/azul/return/approved?${q}`, { redirect: "manual" });
+      assert.equal(r.status, 303);
+      assert.equal(r.headers.get("location"), "https://web.test/area?seccion=plan&pago=approved");
+    });
+  });
+  it("admin sin sesión: 401", async () => {
+    await withApp(async (base) => assert.equal((await fetch(`${base}/admin/azul`)).status, 401));
+  });
+});

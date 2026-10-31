@@ -19,6 +19,7 @@ export function AdminShell() {
                 <Link to="/admin/instituciones">Instituciones</Link>
               </>
             ) : null}
+            <Link to="/admin/pagos">Pagos</Link>
             <button
               type="button"
               className="lang-toggle"

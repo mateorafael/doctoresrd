@@ -1,3 +1,4 @@
+import { AzulBillingPanel } from "../facturacion/AzulBilling";
 import { DoctorInstituciones } from "../instituciones/DoctorInstituciones";
 import { WhatsappFields } from "../components/WhatsappFields";
 import { FREE_MODE } from "../utils/freeMode";
@@ -185,6 +186,7 @@ export function DoctorAreaPage() {
       )}
 
       <DoctorAreaPlanSection v={view} />
+      <AzulBillingPanel base="/billing/azul" />
 
       <DoctorAreaCalendarSection v={view} />
 
