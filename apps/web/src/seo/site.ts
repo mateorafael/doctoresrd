@@ -13,7 +13,7 @@ export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;
 export const LOGO_PATH = "/logo-doctoresrd.jpg";
 export const ICON_PATH = "/icon-512.png";
-export const LEGAL_NAME = "Rafael Mateo, persona física";
+export const LEGAL_NAME = "DoctoresRD.com";
 export const DEFAULT_DESCRIPTION =
   "Busca doctor en República Dominicana y agenda tu cita médica en línea: pediatras, ginecólogos, cardiólogos, dermatólogos y más especialistas cerca de ti en DoctoresRD.";
 
