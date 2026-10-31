@@ -43,6 +43,7 @@ import { getMediaStore, isServableImageMime, setMediaSecurityHeaders } from "./s
 import { verifyMediaSignature } from "./services/mediaSigning";
 import { rateLimitByIp } from "./services/rateLimit";
 import { auxiliaresEnabled } from "./config/features";
+import { staffPortalRouter } from "./auxiliares/staff/portal";
 import { auxiliaresRouter } from "./auxiliares/routes";
 
 /** Per-IP ceiling across the whole API (abuse/scraping guard; normal use is far below). */
@@ -162,14 +163,17 @@ export function createApp(): Express {
 
   // Only the photo/cover uploads may send big bodies; everything else ≤ 200 KB.
   app.use(
-    ["/doctors/me/photo", "/doctors/me/cover", "/patients/me/photo", "/facilities/me/photo", "/patients/unclaimed"],
+    ["/doctors/me/photo", "/doctors/me/cover", "/patients/me/photo", "/facilities/me/photo", "/patients/unclaimed", "/auxiliares/portal/activate/complete", "/auxiliares/portal/photo"],
     express.json({ limit: UPLOAD_BODY_LIMIT })
   );
   app.use("/patients/:id/records", express.json({ limit: RECORD_BODY_LIMIT }));
   app.use("/referrals", express.json({ limit: "400kb" }));
   app.use(express.json({ limit: JSON_BODY_LIMIT }));
   // Auxiliares (AUXILIARES_ENABLED, default off): not mounted at all when off.
-  if (auxiliaresEnabled()) app.use("/auxiliares", auxiliaresRouter);
+  if (auxiliaresEnabled()) {
+    app.use("/auxiliares/portal", staffPortalRouter); // staff (drd_staff cookie) — before the professional router
+    app.use("/auxiliares", auxiliaresRouter);
+  }
   app.use(
     "/uploads",
     express.static(path.join(process.cwd(), "uploads"), {

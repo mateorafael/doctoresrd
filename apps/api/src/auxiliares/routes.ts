@@ -7,10 +7,12 @@ import { audit, buildActorSnapshot, getAuditRepository, type ActorSnapshot, type
 import { actorFromAuth, can, ownChainKey, type Actor } from "./can";
 import { getNotificationRepository, renderNotification, type RecipientType } from "./notifications";
 import { rateLimitByAccount } from "./security";
+import { teamRouter } from "./staff/team";
 
 /** Mounted at /auxiliares ONLY when AUXILIARES_ENABLED (app.ts); otherwise 404 as today. */
 export const auxiliaresRouter = Router();
 auxiliaresRouter.use(requireRoles("doctor", "pharmacy", "laboratory"));
+auxiliaresRouter.use(teamRouter);
 
 const DAY_MS = 86_400_000;
 const PAGE = 50;

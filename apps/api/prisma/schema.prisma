@@ -794,29 +794,29 @@ model RateLimitHit {
 /// Append-only (trigger + drd_app has only SELECT/INSERT). Hash chain per chainKey
 /// (owner entity, e.g. "doctor:<id>"): hash = sha256(prevHash + canonicalJSON(event)).
 model AuditEvent {
-  id            String   @id
+  id           String   @id
   /// Owner entity whose chain this event belongs to ("doctor:<id>", "facility:<id>", "platform")
-  chainKey      String
+  chainKey     String
   /// 1, 2, 3… within the chain
-  seq           Int
-  prevHash      String
-  hash          String
+  seq          Int
+  prevHash     String
+  hash         String
   /// Actor snapshot at the time of the event (masked cédula only) + stored display text
-  actor         Json
-  actorUserId   String?
-  membershipId  String?
-  actorDisplay  String
-  action        String
+  actor        Json
+  actorUserId  String?
+  membershipId String?
+  actorDisplay String
+  action       String
   /// e.g. "patient:<id>", "notification:<id>"
-  object        String?
-  patientId     String?
+  object       String?
+  patientId    String?
   /// Non-sensitive before / after values (redacted on write)
-  before        Json?
-  after         Json?
+  before       Json?
+  after        Json?
   /// Salted SHA-256 of the client IP (decision 5: never the raw IP)
-  ipHash        String?
-  userAgent     String?
-  createdAt     DateTime
+  ipHash       String?
+  userAgent    String?
+  createdAt    DateTime
 
   @@unique([chainKey, seq])
   @@index([chainKey, createdAt])
@@ -828,20 +828,155 @@ model AuditEvent {
 
 /// Generic in-app notifications (bell) with optional email via Resend + retries.
 model Notification {
-  id               String    @id
+  id            String    @id
   /// doctor | pharmacy | laboratory | patient | admin | staff
-  recipientType    String
-  recipientId      String
-  type             String
-  payload          Json      @default("{}")
-  readAt           DateTime?
+  recipientType String
+  recipientId   String
+  type          String
+  payload       Json      @default("{}")
+  readAt        DateTime?
   /// none | pending | sent | failed | skipped
-  emailStatus      String    @default("none")
-  emailAttempts    Int       @default(0)
-  emailNextAt      DateTime?
-  createdAt        DateTime  @default(now())
+  emailStatus   String    @default("none")
+  emailAttempts Int       @default(0)
+  emailNextAt   DateTime?
+  createdAt     DateTime  @default(now())
 
   @@index([recipientType, recipientId, createdAt])
   @@index([emailStatus, emailNextAt])
   @@map("notifications")
+}
+
+// ───────────── Auxiliares B2: staff identity, memberships, invitations, sessions ─────────────
+
+/// A person who works for one or more owners (doctor / pharmacy / laboratory). Never a patient.
+model StaffUser {
+  id                 String    @id
+  title              String
+  firstNames         String
+  lastNames          String
+  /// AES-256-GCM (fieldCrypto); lookup only through cedulaBidx
+  cedulaEnc          String
+  /// HMAC-SHA256(BLIND_INDEX_KEY, cédula) — one person per cédula
+  cedulaBidx         String    @unique
+  /// Lower-cased login email (not secret; never logged unmasked)
+  email              String    @unique
+  profession         String?
+  passwordHash       String?
+  /// Bumped on password change / reset → other sessions revoked
+  sessionVersion     Int       @default(0)
+  /// TOTP secret (base32) encrypted with fieldCrypto; null = 2FA off
+  totpSecretEnc      String?
+  totpEnabledAt      DateTime?
+  totpLastStep       Int?
+  /// sha256 of each unused one-time recovery code
+  recoveryCodeHashes String[]  @default([])
+  /// Encrypted base64 WebP (decision 11), EXIF removed, ≤ 512 px
+  photoEnc           String?
+  activatedAt        DateTime?
+  lastLoginAt        DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  memberships StaffMembership[]
+
+  @@map("staff_users")
+}
+
+/// Working relationship of a StaffUser with one owner entity (the context).
+model StaffMembership {
+  id              String    @id
+  staffUserId     String
+  /// "doctor" | "pharmacy" | "laboratory" (decision 12)
+  ownerType       String
+  ownerId         String
+  /// "auxiliar" (B2) | "firmante" (B4)
+  kind            String    @default("auxiliar")
+  /// "invitado" | "activo" | "revocado"
+  status          String    @default("invitado")
+  /// Professionals served (scope); empty = whole entity
+  professionalIds String[]  @default([])
+  /// Starting template (B3 adds real templates; B2 only "sin_permisos")
+  template        String    @default("sin_permisos")
+  invitedById     String
+  invitedAt       DateTime  @default(now())
+  activatedAt     DateTime?
+  revokedAt       DateTime?
+  lastAccessAt    DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  staffUser StaffUser @relation(fields: [staffUserId], references: [id], onDelete: Cascade)
+
+  @@unique([staffUserId, ownerType, ownerId])
+  @@index([ownerType, ownerId])
+  @@map("staff_memberships")
+}
+
+/// One-time tokens (invitation, password reset, email change). Only the sha256 is stored.
+model StaffToken {
+  id             String    @id
+  /// "invite" | "reset" | "email_change"
+  purpose        String
+  tokenHash      String    @unique
+  staffUserId    String
+  membershipId   String?
+  /// email_change: the new address (pending confirmation)
+  newEmail       String?
+  expiresAt      DateTime
+  usedAt         DateTime?
+  invalidatedAt  DateTime?
+  failedAttempts Int       @default(0)
+  createdAt      DateTime  @default(now())
+
+  @@index([staffUserId, purpose])
+  @@map("staff_tokens")
+}
+
+/// Staff sessions (decision 1): the JWT only carries `sid`; this row decides.
+model StaffSession {
+  id             String    @id
+  staffUserId    String
+  /// Selected context; null until chosen (users with several memberships)
+  membershipId   String?
+  sessionVersion Int
+  /// Password / TOTP re-authentication time (B3: 5-minute window)
+  reauthAt       DateTime?
+  ipHash         String?
+  userAgent      String?
+  createdAt      DateTime  @default(now())
+  lastSeenAt     DateTime  @default(now())
+  revokedAt      DateTime?
+  /// "logout" | "password" | "context" | "idle" | "absolute" | "revoked" | "admin"
+  revokedReason  String?
+
+  @@index([staffUserId])
+  @@map("staff_sessions")
+}
+
+/// Acceptance of each legal text (version + sha256 of the exact text), with IP hash and UA.
+model StaffLegalAcceptance {
+  id          String   @id
+  staffUserId String
+  /// "privacidad" | "terminos" | "confidencialidad"
+  document    String
+  version     String
+  textHash    String
+  ipHash      String?
+  userAgent   String?
+  acceptedAt  DateTime @default(now())
+
+  @@index([staffUserId, document])
+  @@map("staff_legal_acceptances")
+}
+
+/// Per-owner settings for the Auxiliares module (owner professional flag, 2FA requirement).
+model StaffEntitySettings {
+  /// "doctor:<id>" | "pharmacy:<id>" | "laboratory:<id>"
+  ownerKey            String   @id
+  /// Facilities: null = legacy (cannot sign until configured). Doctors are always professionals.
+  ownerIsProfessional Boolean?
+  requireTotp         Boolean  @default(false)
+  updatedAt           DateTime @updatedAt
+
+  @@map("staff_entity_settings")
 }

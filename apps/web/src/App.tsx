@@ -31,6 +31,8 @@ const PatientSearchPage = lazy(() =>
 );
 const BookingPage = lazy(() => import("./pages/BookingPage").then((m) => ({ default: m.BookingPage })));
 const BitacoraPage = lazy(() => import("./auxiliares/BitacoraPage").then((m) => ({ default: m.BitacoraPage })));
+const EquipoPage = lazy(() => import("./auxiliares/EquipoPage").then((m) => ({ default: m.EquipoPage })));
+const StaffPortal = lazy(() => import("./auxiliares/portal/StaffPortal").then((m) => ({ default: m.StaffPortal })));
 const DoctorAreaPage = lazy(() => import("./pages/DoctorAreaPage").then((m) => ({ default: m.DoctorAreaPage })));
 
 function Loading() {
@@ -54,6 +56,8 @@ export default function App() {
           <Route path="admin" element={<AdminShell />}>
             <Route index element={<AdminPage />} />
           </Route>
+          {/* Auxiliares staff portal: own shell, own login (flag off → not routed at all). */}
+          {auxiliaresEnabled() ? <Route path="auxiliares/*" element={<StaffPortal />} /> : null}
           <Route element={<Layout />}>
             {publicRoutes()}
             <Route path="login" element={s(<LoginPage />)} />
@@ -63,6 +67,7 @@ export default function App() {
             <Route path="farmacia" element={s(<FacilityProfilePage kind="pharmacy" />)} />
             <Route path="laboratorio" element={s(<FacilityProfilePage kind="laboratory" />)} />
             {auxiliaresEnabled() ? <Route path="bitacora" element={s(<BitacoraPage />)} /> : null}
+            {auxiliaresEnabled() ? <Route path="equipo" element={s(<EquipoPage />)} /> : null}
             <Route path="buscar-paciente" element={s(<PatientSearchPage />)} />
             {/* Canonical public profile: /doctores/:id/:slug (old /doctors/:id is redirected). */}
             <Route path="doctores/:id/:slug?" element={<DoctorProfilePage />} />
