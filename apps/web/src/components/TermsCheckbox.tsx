@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { useI18n } from "../i18n/context";
 import { PATIENT_CONSENT_MD } from "../legal/texts";
+import { consentWithAdenda } from "../legal/adenda";
 import { LegalDoc } from "./LegalDoc";
 
 /**
@@ -33,7 +34,7 @@ export function TermsCheckbox({
   if (kind === "patient") {
     return (
       <div className="card legal-consent" data-testid="terms-checkbox">
-        <LegalDoc md={PATIENT_CONSENT_MD} skipTitle checkbox={{ checked, onChange }} />
+        <LegalDoc md={consentWithAdenda(PATIENT_CONSENT_MD)} skipTitle checkbox={{ checked, onChange }} />
         <p className="muted small">Al aceptar también aceptas los {base}.</p>
       </div>
     );

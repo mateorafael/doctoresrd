@@ -1702,3 +1702,107 @@ model FactMonthlyReport {
   @@unique([entityId, period])
   @@map("fact_monthly_reports")
 }
+
+/// Instituciones F1: clínica u hospital (cuenta verificada por el admin). Escrita directo en Postgres.
+model InstInstitution {
+  id              String    @id
+  /// "clinica" | "hospital"
+  kind            String
+  name            String
+  /// 9 u 11 dígitos (misma validación que facturación)
+  rnc             String    @unique
+  /// Permiso de habilitación de Salud Pública (texto libre configurable)
+  healthPermit    String
+  address         String
+  city            String
+  phone           String
+  email           String
+  responsibleName String
+  /// "pendiente" | "aprobada" | "rechazada" | "suspendida"
+  status          String    @default("pendiente")
+  reviewedAt      DateTime?
+  reviewedBy      String?
+  /// Aceptación legal: versión + sha256 del texto exacto
+  termsVersion    String
+  termsHash       String
+  privacyVersion  String
+  acceptedAt      DateTime  @default(now())
+  ipHash          String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  sites       InstSite[]
+  departments InstDepartment[]
+  users       InstUser[]
+
+  @@index([status])
+  @@map("inst_institutions")
+}
+
+model InstSite {
+  id            String   @id
+  institutionId String
+  name          String
+  address       String
+  city          String
+  phone         String?
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  institution InstInstitution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+
+  @@index([institutionId])
+  @@map("inst_sites")
+}
+
+/// Solo hospitales: departamento que agrupa especialidades (ids del catálogo existente).
+model InstDepartment {
+  id            String   @id
+  institutionId String
+  name          String
+  specialtyIds  String[] @default([])
+  createdAt     DateTime @default(now())
+
+  institution InstInstitution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+
+  @@index([institutionId])
+  @@map("inst_departments")
+}
+
+/// Usuarios de la institución: dueño (responsable), administradores y auxiliares (F4).
+model InstUser {
+  id             String    @id
+  institutionId  String
+  email          String    @unique
+  name           String
+  passwordHash   String?
+  /// "owner" | "admin" | "staff"
+  role           String
+  /// Permisos inst.* otorgados (owner los tiene todos)
+  permissions    String[]  @default([])
+  /// "invitado" | "activo" | "revocado"
+  status         String    @default("activo")
+  sessionVersion Int       @default(0)
+  lastLoginAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  institution InstInstitution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+
+  @@index([institutionId])
+  @@map("inst_users")
+}
+
+/// Sesiones (cookie drd_inst lleva solo sid). reauthAt = re-confirmación de contraseña.
+model InstSession {
+  id             String    @id
+  userId         String
+  sessionVersion Int
+  reauthAt       DateTime?
+  createdAt      DateTime  @default(now())
+  lastSeenAt     DateTime  @default(now())
+  revokedAt      DateTime?
+
+  @@index([userId])
+  @@map("inst_sessions")
+}
