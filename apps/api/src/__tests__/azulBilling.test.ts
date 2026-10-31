@@ -312,3 +312,13 @@ it("v1.2: anual = 12 meses −10%: US$486 médico / US$108 por auxiliar; línea 
   for (const d of PAYMENT_TERMS_DOCS) assert.ok(!/RNC:|\{\{RNC\}\}/.test(fillBusinessTokens(d, b)));
   assert.match(fillBusinessTokens(PRICING_CLAUSES_MD_RAW, { ...(b as object), rnc: "123" } as never), /^RNC: 123$/m);
 });
+
+it("plan elegido al registrarse: se guarda (mensual/anual), se ignora lo inválido y nunca rompe", async () => {
+  const { saveSignupPlan, getSignupPlan } = await import("../azul/signupPlan");
+  setAzulStoreForTests(new MemoryAzulStore());
+  assert.equal((await saveSignupPlan("doctor", "doc-plan-1", "annual"))?.interval, "annual");
+  assert.equal((await getSignupPlan("doctor", "doc-plan-1"))?.interval, "annual");
+  assert.equal(await saveSignupPlan("doctor", "doc-plan-2", "weekly"), null);
+  assert.equal(await getSignupPlan("doctor", "doc-plan-2"), null);
+  assert.equal((await saveSignupPlan("doctor", "doc-plan-3", "monthly"))?.interval, "monthly");
+});

@@ -535,3 +535,9 @@ progress, meter { appearance: none; height: 0.75rem; border: 1px solid var(--bor
   .site-footer__cols { gap: 0 1rem; }
   .site-footer__business .site-footer__h { margin-top: 0.375rem; }
 }
+/* Paso de plan en el registro */
+.signup-plan{border:1px solid var(--border,#e2e8f0);border-radius:10px;padding:10px 12px;margin:10px 0;display:grid;gap:8px}
+.signup-plan legend{font-weight:600;padding:0 4px}
+.signup-plan .plan-option{display:block;border:1px solid var(--border,#e2e8f0);border-radius:8px;padding:8px 10px;cursor:pointer}
+.signup-plan .plan-option.is-selected{border-color:var(--primary,#0e7490);background:rgba(14,116,144,.06)}
+.signup-plan p{margin:0}

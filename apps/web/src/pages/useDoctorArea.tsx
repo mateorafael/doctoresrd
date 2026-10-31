@@ -18,6 +18,8 @@ import { calendarErrorKey } from "../utils/calendarReason";
 import { billingConflictKey, boostUiState, formatRdDate, msUntilBoostExpires, msUntilSubscriptionEnds, subscriptionUiState, verificationUiState } from "../utils/billingState";
 import { sanitizeLanguageList } from "../utils/languagesCatalog";
 import { adminLoginErrorMessage } from "../utils/adminLoginError";
+import { useSignupPricing } from "../facturacion/SignupPlanStep";
+import type { BillingInterval } from "../utils/business";
 import { PLAN_AMOUNT_DOP, formatDop, type PlanInterval } from "../utils/planPricing";
 import { cancelResultMessageKey, fillTemplate, refreshAfterCancel } from "../utils/bookingCancel";
 
@@ -152,6 +154,10 @@ export function useDoctorArea() {
   // Item 20: plan picked in the chooser, and "just signed up" (onboarding prompt).
   const [planChoice, setPlanChoice] = useState<PlanInterval>("monthly");
   const [justRegistered, setJustRegistered] = useState(false);
+  const [regPlan, setRegPlan] = useState<BillingInterval>("monthly");
+  const signupPricing = useSignupPricing();
+  /** FREE_MODE apagado + BILLING_MODE=azul: tras crear la cuenta se muestra el checkout de AZUL de inmediato. */
+  const [startCheckout, setStartCheckout] = useState(false);
 
   const persist = (tok: string, doc: DoctorSummary) => {
     setToken(tok);
@@ -588,12 +594,13 @@ export function useDoctorArea() {
     setLoginBusy(true);
     setLoginError(null);
     try {
-      const res = await api.doctorRegister(email, password, regName);
+      const res = await api.doctorRegister(email, password, regName, regPlan);
       if (!res.doctor) {
         setLoginError(t("errorGeneric"));
         return;
       }
       setJustRegistered(true);
+      setStartCheckout(!signupPricing.freeMode && signupPricing.billingMode === "azul");
       persist(res.token, res.doctor);
     } catch (err) {
       setLoginError(err instanceof ApiError ? err.message : t("errorGeneric"));
@@ -823,7 +830,7 @@ export function useDoctorArea() {
   }
 
 
-  return { t, lang, navigate, stored, token, setToken, doctor, setDoctor, mode, setMode, forgot, setForgot, regAcceptTerms, setRegAcceptTerms, email, setEmail, password, setPassword, resetToken, resetPassword, setResetPassword, resetDone, setResetDone, regName, setRegName, loginBusy, setLoginBusy, loginError, setLoginError, name, setName, websiteUrl, setWebsiteUrl, publicationsUrl, setPublicationsUrl, instagramUrl, setInstagramUrl, urlErrors, setUrlErrors, whatsapp, setWhatsapp, setUrlDrafts, photoUrl, setPhotoUrl, coverUrl, setCoverUrl, locations, setLocations, showGenerateAdvanced, setShowGenerateAdvanced, bio, setBio, educationRows, setEducationRows, educationErrRow, setEducationErrRow, languages, setLanguages, gender, setGender, specialties, setSpecialties, specialtyId, setSpecialtyId, subspecialtyId, setSubspecialtyId, photoBusy, setPhotoBusy, coverBusy, setCoverBusy, profileMsg, setProfileMsg, profileErr, setProfileErr, profileBusy, setProfileBusy, bookings, setBookings, bookingsLoading, setBookingsLoading, bookingsError, setBookingsError, cancelTargetId, setCancelTargetId, cancelReason, setCancelReason, cancelBusy, setCancelBusy, cancelMsg, setCancelMsg, blocks, setBlocks, blocksLoading, setBlocksLoading, blocksError, setBlocksError, gridReloadKey, setGridReloadKey, agendaCell, setAgendaCell, agendaMsg, setAgendaMsg, focusBookingId, setFocusBookingId, pendingReviews, setPendingReviews, pendingLoading, setPendingLoading, pendingError, setPendingError, pendingMsg, setPendingMsg, pendingBusyId, setPendingBusyId, genResult, setGenResult, genBusy, setGenBusy, genError, setGenError, billing, setBilling, billingBusy, setBillingBusy, billingMsg, setBillingMsg, billingErr, setBillingErr, subCancelOpen, setSubCancelOpen, subChangeBusy, setSubChangeBusy, verifyBusy, setVerifyBusy, verifyMsg, setVerifyMsg, verifyErr, setVerifyErr, nowTick, setNowTick, calendarStatus, setCalendarStatus, calendarBusy, setCalendarBusy, calendarMsg, setCalendarMsg, calendarErr, setCalendarErr, exequaturNumber, setExequaturNumber, exequaturSpecialtyId, setExequaturSpecialtyId, planChoice, setPlanChoice, justRegistered, setJustRegistered, persist, logout, loadBookings, loadBlocks, focusBooking, openBookingInCalendar, scheduleReady, onAgendaChanged, openCancel, closeCancel, confirmCancel, loadPendingReviews, moderateReview, loadBilling, boostExpiryMs, boostExpiryAt, hasDoctor, subEndsMs, subEndsAt, handleBillingError, loadCalendar, onLogin, onResetPassword, onRegister, onSaveProfile, onGenerateSlots, runBilling, changeSubscription, onConnectCalendar, onDisconnectCalendar };
+  return { regPlan, setRegPlan, signupPricing, startCheckout, t, lang, navigate, stored, token, setToken, doctor, setDoctor, mode, setMode, forgot, setForgot, regAcceptTerms, setRegAcceptTerms, email, setEmail, password, setPassword, resetToken, resetPassword, setResetPassword, resetDone, setResetDone, regName, setRegName, loginBusy, setLoginBusy, loginError, setLoginError, name, setName, websiteUrl, setWebsiteUrl, publicationsUrl, setPublicationsUrl, instagramUrl, setInstagramUrl, urlErrors, setUrlErrors, whatsapp, setWhatsapp, setUrlDrafts, photoUrl, setPhotoUrl, coverUrl, setCoverUrl, locations, setLocations, showGenerateAdvanced, setShowGenerateAdvanced, bio, setBio, educationRows, setEducationRows, educationErrRow, setEducationErrRow, languages, setLanguages, gender, setGender, specialties, setSpecialties, specialtyId, setSpecialtyId, subspecialtyId, setSubspecialtyId, photoBusy, setPhotoBusy, coverBusy, setCoverBusy, profileMsg, setProfileMsg, profileErr, setProfileErr, profileBusy, setProfileBusy, bookings, setBookings, bookingsLoading, setBookingsLoading, bookingsError, setBookingsError, cancelTargetId, setCancelTargetId, cancelReason, setCancelReason, cancelBusy, setCancelBusy, cancelMsg, setCancelMsg, blocks, setBlocks, blocksLoading, setBlocksLoading, blocksError, setBlocksError, gridReloadKey, setGridReloadKey, agendaCell, setAgendaCell, agendaMsg, setAgendaMsg, focusBookingId, setFocusBookingId, pendingReviews, setPendingReviews, pendingLoading, setPendingLoading, pendingError, setPendingError, pendingMsg, setPendingMsg, pendingBusyId, setPendingBusyId, genResult, setGenResult, genBusy, setGenBusy, genError, setGenError, billing, setBilling, billingBusy, setBillingBusy, billingMsg, setBillingMsg, billingErr, setBillingErr, subCancelOpen, setSubCancelOpen, subChangeBusy, setSubChangeBusy, verifyBusy, setVerifyBusy, verifyMsg, setVerifyMsg, verifyErr, setVerifyErr, nowTick, setNowTick, calendarStatus, setCalendarStatus, calendarBusy, setCalendarBusy, calendarMsg, setCalendarMsg, calendarErr, setCalendarErr, exequaturNumber, setExequaturNumber, exequaturSpecialtyId, setExequaturSpecialtyId, planChoice, setPlanChoice, justRegistered, setJustRegistered, persist, logout, loadBookings, loadBlocks, focusBooking, openBookingInCalendar, scheduleReady, onAgendaChanged, openCancel, closeCancel, confirmCancel, loadPendingReviews, moderateReview, loadBilling, boostExpiryMs, boostExpiryAt, hasDoctor, subEndsMs, subEndsAt, handleBillingError, loadCalendar, onLogin, onResetPassword, onRegister, onSaveProfile, onGenerateSlots, runBilling, changeSubscription, onConnectCalendar, onDisconnectCalendar };
 }
 
 export type DoctorArea = ReturnType<typeof useDoctorArea>;

@@ -265,11 +265,11 @@ export const api = {
       body: JSON.stringify({ email, password }),
     }),
 
-  doctorRegister: (email: string, password: string, name: string) =>
+  doctorRegister: (email: string, password: string, name: string, plan?: "monthly" | "annual") =>
     request<AuthTokenResponse>("/auth/doctor/register", {
       method: "POST",
       // The form only submits with the terms checkbox ticked (required).
-      body: JSON.stringify({ email, password, name, acceptTerms: true, termsVersion: LEGAL_VERSION }),
+      body: JSON.stringify({ email, password, name, acceptTerms: true, termsVersion: LEGAL_VERSION, ...(plan ? { plan } : {}) }),
     }),
 
   /** Complete an admin-generated reset link (/doctor?resetToken=…). */

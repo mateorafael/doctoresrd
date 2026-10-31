@@ -6,7 +6,7 @@ import { request } from "../api/client";
 type Quote = { interval: "monthly" | "annual"; auxiliares: number; planUsd: number; auxUsd: number; subtotalUsd: number; subtotalCents: number; itbisCents: number; totalCents: number; rate: number; rateDate: string };
 type Sub = { status: string; interval: string; cancelAtPeriodEnd: boolean; currentPeriodEnd: string | null; card: { last4: string | null; brand: string | null; expiry: string | null } | null; failedAttempts: number; nextRetryAt: string | null } | null;
 export type AzulPayment = { id: string; kind: string; status: string; orderNumber: string; interval: string; auxCount: number; totalCents: number; itbisCents: number; paidAt: string | null; receiptNumber: string | null; invoiceKind: string | null; reference: string | null; responseMessage: string | null; createdAt: string; periodStart: string; periodEnd: string };
-type State = { enabled: boolean; freeMode: boolean; available: boolean; termsVersion: string; subscription: Sub; payments: AzulPayment[]; quotes: { monthly: Quote; annual: Quote } };
+type State = { chosenInterval?: "monthly" | "annual" | null; enabled: boolean; freeMode: boolean; available: boolean; termsVersion: string; subscription: Sub; payments: AzulPayment[]; quotes: { monthly: Quote; annual: Quote } };
 
 export const rd = (c: number) => `RD$${(c / 100).toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const fecha = (s: string | null) => (s ? new Date(s).toLocaleDateString("es-DO", { timeZone: "America/Santo_Domingo" }) : "—");
@@ -35,15 +35,22 @@ export function submitToAzul(action: string, fields: Record<string, string>) {
   f.submit();
 }
 
-export function AzulBillingPanel({ base }: { base: string }) {
+export function AzulBillingPanel({ base, initialInterval, focus }: { base: string; initialInterval?: "monthly" | "annual"; focus?: boolean }) {
   const [st, setSt] = useState<State | null>(null);
-  const [interval, setInterval] = useState<"monthly" | "annual">("monthly");
+  const [interval, setInterval] = useState<"monthly" | "annual">(initialInterval ?? "monthly");
+  const [picked, setPicked] = useState(Boolean(initialInterval));
   const [accept, setAccept] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [result] = useState(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("pago")));
   const load = useCallback(() => request<State>(base).then(setSt).catch(() => setSt(null)), [base]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!picked && st?.chosenInterval) { setInterval(st.chosenInterval); setPicked(true); }
+  }, [st, picked]);
+  useEffect(() => {
+    if (focus && st?.enabled && !st.freeMode && typeof document !== "undefined") document.querySelector("[data-testid=azul-billing]")?.scrollIntoView({ block: "start" });
+  }, [focus, st]);
   if (!st || !st.enabled || st.freeMode) return null;
   const sub = st.subscription;
   const q = st.quotes[interval];
@@ -61,7 +68,7 @@ export function AzulBillingPanel({ base }: { base: string }) {
   const res = result ? RESULT[result] : null;
   return (
     <section className="card" data-testid="azul-billing">
-      <h2>Pago con tarjeta</h2>
+      <h2>{focus ? "Completa tu suscripción" : "Pago con tarjeta"}</h2>
       {res ? <p className={`status status-${res[0]}`} role="status">{res[1]}</p> : null}
       {sub ? (
         <div>
@@ -80,8 +87,8 @@ export function AzulBillingPanel({ base }: { base: string }) {
             {!sub || sub.status === "pending" || sub.status === "canceled" ? (
               <fieldset>
                 <legend>Frecuencia</legend>
-                <label><input type="radio" checked={interval === "monthly"} onChange={() => setInterval("monthly")} /> Mensual</label>{" "}
-                <label><input type="radio" checked={interval === "annual"} onChange={() => setInterval("annual")} /> Anual</label>
+                <label><input type="radio" checked={interval === "monthly"} onChange={() => { setInterval("monthly"); setPicked(true); }} /> Mensual</label>{" "}
+                <label><input type="radio" checked={interval === "annual"} onChange={() => { setInterval("annual"); setPicked(true); }} /> Anual</label>
               </fieldset>
             ) : null}
             <p className="small">

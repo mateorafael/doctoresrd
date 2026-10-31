@@ -47,6 +47,7 @@ import { recordEvent } from "../observability/events";
 import { isFreeMode } from "../services/freeMode";
 import { getPricingConfig } from "../services/pricingConfig";
 import { ITBIS_RATE, PRICE_AUXILIAR_USD, PRICE_DOCTOR_USD } from "@doctoresrd/shared";
+import { azulBillingEnabled } from "../azul/service";
 
 export const billingRouter = Router();
 
@@ -119,7 +120,7 @@ billingRouter.post("/subscribe", requireDoctorAuth, async (req, res) => {
 billingRouter.get("/pricing", (_req, res) => {
   const cfg = getPricingConfig();
   res.set("Cache-Control", "public, max-age=300");
-  res.json({ ...cfg, currency: "DOP", itbisRate: ITBIS_RATE, doctorUsd: PRICE_DOCTOR_USD, auxiliarUsd: PRICE_AUXILIAR_USD, freeMode: isFreeMode() });
+  res.json({ ...cfg, currency: "DOP", itbisRate: ITBIS_RATE, doctorUsd: PRICE_DOCTOR_USD, auxiliarUsd: PRICE_AUXILIAR_USD, freeMode: isFreeMode(), billingMode: azulBillingEnabled() ? "azul" : null });
 });
 
 /** Public price list (item 20) so clients never hard-code a stale price. */
