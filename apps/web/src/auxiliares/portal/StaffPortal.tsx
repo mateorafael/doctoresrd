@@ -1,3 +1,4 @@
+import { publicIdentity } from "../../utils/business";
 /**
  * Auxiliares B2 — staff portal (own entry, own login, visually distinct from the
  * professionals' portal). Mounted at /auxiliares/* only when VITE_AUXILIARES_ENABLED.
@@ -64,12 +65,12 @@ const Err = ({ m }: { m: string | null }) => (m ? <p role="alert" style={st.err}
 /** Minimal, safe rendering of the Compliance markdown (headings, bold, paragraphs; /terminos as a link). No HTML injection. */
 export function LegalText({ text }: { text: string }) {
   const inline = (line: string, k: string) =>
-    line.split(/(\*\*[^*]+\*\*|\/terminos\b)/g).map((part, i) =>
-      part.startsWith("**") && part.endsWith("**") ? <strong key={`${k}-${i}`}>{part.slice(2, -2)}</strong> : part === "/terminos" ? <a key={`${k}-${i}`} href="/terminos" target="_blank" rel="noopener">/terminos</a> : part,
+    line.split(/(\*\*[^*]+\*\*|\[Ver datos de contacto\]\(\/contacto\)|\/terminos\b)/g).map((part, i) =>
+      part.startsWith("**") && part.endsWith("**") ? <strong key={`${k}-${i}`}>{part.slice(2, -2)}</strong> : part === "[Ver datos de contacto](/contacto)" ? <a key={`${k}-${i}`} href="/contacto" target="_blank" rel="noopener">Ver datos de contacto</a> : part === "/terminos" ? <a key={`${k}-${i}`} href="/terminos" target="_blank" rel="noopener">/terminos</a> : part,
     );
   return (
     <>
-      {text.split("\n").map((line, i) => {
+      {publicIdentity(text).split("\n").map((line, i) => {
         const h = /^(#{1,3})\s+(.*)$/.exec(line);
         if (h) return <p key={i} style={{ fontWeight: 700, margin: "6px 0" }}>{inline(h[2]!, String(i))}</p>;
         return line.trim() ? <p key={i} style={{ margin: "4px 0" }}>{inline(line, String(i))}</p> : null;

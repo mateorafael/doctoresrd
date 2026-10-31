@@ -21,7 +21,7 @@ describe("Términos v1.1 + sign-up checkboxes", () => {
   it("terms page shows v1.1 and the operator without an RNC number", () => {
     const t = text(wrap(createElement(TermsPage)));
     assert.ok(t.includes("Versión 1.1"));
-    assert.ok(t.includes("Rafael Mateo, persona física"));
+    assert.ok(t.includes("DoctoresRD.com (Ver datos de contacto)") && !t.includes("Rafael Mateo"));
     assert.ok(!/RNC\s*[:#]?\s*\d/.test(t));
   });
   it("default checkbox is unchecked, required and links the documents", () => {

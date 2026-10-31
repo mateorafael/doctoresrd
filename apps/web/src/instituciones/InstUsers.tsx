@@ -1,3 +1,4 @@
+import { LegalDoc } from "../components/LegalDoc";
 import { useEffect, useState, type FormEvent } from "react";
 import { errMsg, instApi, PERM_LABEL, ROLE_LABEL, TEMPLATE_LABEL, USER_STATUS, type InstLegalDoc, type InstMe, type InstUserRow } from "./api";
 
@@ -16,7 +17,7 @@ export function InstLegalList({ docs, msg, onAccept }: { docs: InstLegalDoc[] | 
     <section className="card" aria-label="Documentos por aceptar">
       <h2>{d.title}</h2>
       <p className="muted small">Versión {d.version}. Debe aceptarlo para usar la cuenta.</p>
-      <pre className="legal-text" style={{ whiteSpace: "pre-wrap", maxHeight: 360, overflow: "auto" }}>{d.text}</pre>
+      <div className="legal-text" style={{ maxHeight: 360, overflow: "auto" }}><LegalDoc md={d.text} /></div>
       {msg ? <p role="alert" className="error">{msg}</p> : null}
       <button className="btn btn-primary" onClick={() => onAccept(d)}>He leído y acepto</button>
     </section>

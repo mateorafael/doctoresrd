@@ -40,6 +40,7 @@ export function businessLine(b: BusinessInfo): string {
  * La dirección configurada ya termina en "República Dominicana": no se repite.
  */
 export function fillBusinessTokens(md: string, b: BusinessInfo): string {
+  md = publicIdentity(md);
   let out = b.rnc ? md.split("{{RNC}}").join(b.rnc) : md.replace(/^RNC: \{\{RNC\}\}[ \t]*\r?\n/gm, "").replace(/,?\s*RNC:? \{\{RNC\}\}/g, "");
   const country = ", República Dominicana";
   const addr = b.address.endsWith("República Dominicana") ? b.address.slice(0, -country.length) : b.address;
@@ -122,8 +123,26 @@ export const PAYMENT_TERMS_VERSION = "1.1";
  */
 export function withBusinessIdentity(md: string, b: BusinessInfo): string {
   const addr = `domicilio en ${b.address}`;
-  return md
+  return publicIdentity(md)
     .replace(/RNC y domicilio disponibles a solicitud/g, b.rnc ? `RNC ${b.rnc}, ${addr}` : addr)
     .replace(/con RNC disponible a solicitud/g, b.rnc ? `con RNC ${b.rnc}, ${addr}` : `con ${addr}`)
     .replace(/RNC disponible a solicitud/g, b.rnc ? `RNC ${b.rnc}, ${addr}` : addr);
+}
+
+/** Enlace que sustituye nombre, domicilio y teléfono del titular fuera de /contacto. */
+export const CONTACT_LINK_MD = "[Ver datos de contacto](/contacto)";
+/**
+ * Solo /contacto muestra nombre, domicilio y teléfono del titular. Para el resto de páginas
+ * se sustituyen por un enlace a /contacto al mostrar el texto (el texto aceptado y su hash no cambian).
+ */
+export function publicIdentity(md: string): string {
+  const L = CONTACT_LINK_MD;
+  return md
+    .replace(/Rafael Mateo, persona física\. Domicilio: \{\{DIRECCION\}\}, República Dominicana\. Teléfono: \{\{TELEFONO\}\}\./g, `DoctoresRD.com (${L}).`)
+    .replace(/Rafael Mateo, persona física,? (?:con )?RNC (?:y domicilio disponibles|disponible) a solicitud,?/g, (m) => `DoctoresRD.com (${L})${m.endsWith(",") ? "," : ""}`)
+    .replace(/Rafael Mateo, persona física \(DoctoresRD\)/g, `DoctoresRD (${L})`)
+    .replace(/Rafael Mateo, persona física,?/g, (m) => `DoctoresRD.com (${L})${m.endsWith(",") ? "," : ""}`)
+    .replace(/ o llame al \{\{TELEFONO\}\}/g, ` (${L})`)
+    .replace(/\{\{TELEFONO\}\}/g, L)
+    .replace(/\{\{DIRECCION\}\}(, República Dominicana)?/g, L);
 }

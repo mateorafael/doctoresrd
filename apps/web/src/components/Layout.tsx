@@ -145,7 +145,7 @@ export function Layout() {
         <div className="site-footer__bottom">
           <span className="site-footer__brands"><PaymentBrands /></span>
           <span className="site-footer__copy">© {new Date().getFullYear()} DoctoresRD.com</span>
-          <span className="site-footer__credit">Hecho con ❤️ por Rafael Mateo</span>
+          <span className="site-footer__credit">Hecho con ❤️ en República Dominicana</span>
         </div>
       </footer>
       <TermsGate sessionKey={role} />

@@ -1,6 +1,7 @@
 /** Minimal Markdown renderer for the v1.0 legal texts (headings, lists, paragraphs, **bold**, [links](/x), "[ ]" checkbox). */
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { publicIdentity } from "../utils/business";
 
 function inline(s: string): ReactNode[] {
   const out: ReactNode[] = [];
@@ -30,7 +31,7 @@ export function LegalDoc({ md, checkbox, skipTitle }: { md: string; checkbox?: L
     blocks.push(list.ordered ? <ol key={blocks.length}>{items}</ol> : <ul key={blocks.length}>{items}</ul>);
     list = null;
   };
-  for (const raw of md.split("\n")) {
+  for (const raw of publicIdentity(md).split("\n")) {
     const line = raw.trim();
     const ol = /^\d+\.\s+(.*)$/.exec(line);
     const ul = /^[-*]\s+(.*)$/.exec(line);

@@ -22,19 +22,20 @@ describe("datos del comercio y políticas de pago", () => {
   it("rellena tokens sin duplicar el país ni dejar tokens", () => {
     const md = fillBusinessTokens(DELIVERY_POLICY_MD_RAW, businessInfo("402-2627477-3"));
     assert.doesNotMatch(md, /\{\{/);
-    assert.match(md, /Domicilio: Los Jardines Metropolitanos, Callejón 10, Casa 9, Santiago, República Dominicana\. Teléfono: 849-581-8823\.\nRNC: 402-2627477-3\n/);
+    assert.match(md, /Comercio: DoctoresRD\.com \(\[Ver datos de contacto\]\(\/contacto\)\)\.\nRNC: 402-2627477-3\n/);
     assert.doesNotMatch(md, /República Dominicana, República Dominicana/);
   });
   it("PUBLIC_RNC vacío omite la línea del RNC por completo", () => {
     const md = fillBusinessTokens(DELIVERY_POLICY_MD_RAW, businessInfo(""));
     assert.doesNotMatch(md, /RNC|\{\{/);
-    assert.match(md, /persona física\. Domicilio: Los Jardines[^\n]*\n\n1\./);
+    assert.match(md, /\(\[Ver datos de contacto\]\(\/contacto\)\)\.\n\n1\./);
     assert.doesNotMatch(withBusinessIdentity("X, RNC y domicilio disponibles a solicitud (", businessInfo("")), /RNC/);
   });
   it("términos y privacidad ya no dicen 'a solicitud'", () => {
     for (const md of [PRIVACY_MD, TERMS_MD, PROVIDER_TERMS_MD]) {
       assert.doesNotMatch(md, /a solicitud/);
-      assert.match(md, /persona física, domicilio en Los Jardines/);
+      assert.match(md, /\[Ver datos de contacto\]\(\/contacto\)/);
+      assert.doesNotMatch(md, /Rafael Mateo|persona física|Jardines|581-8823/);
       assert.doesNotMatch(md, /RNC 402|RNC y domicilio|RNC,/);
     }
   });
@@ -42,7 +43,8 @@ describe("datos del comercio y políticas de pago", () => {
     for (const P of [RefundPolicyPage, PaymentSecurityPage, DeliveryPolicyPage, PricingClausesPage]) {
       const html = wrap(createElement(P));
       assert.doesNotMatch(html, /\{\{|PENDIENTE/);
-      assert.match(html, /849-581-8823/);
+      assert.doesNotMatch(html, /Rafael Mateo|persona física|Jardines|581-8823/);
+      assert.match(html, /href="\/contacto"[^>]*>Ver datos de contacto/);
       assert.doesNotMatch(html, /RNC 402|RNC ,|RNC\s*\./);
     }
   });
