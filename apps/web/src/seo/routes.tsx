@@ -7,6 +7,9 @@ import { Route } from "react-router-dom";
 import { HomePage } from "../pages/HomePage";
 import { PrivacyPage } from "../pages/PrivacyPage";
 import { PatientConsentPage, ProviderTermsPage, TermsPage } from "../pages/TermsPage";
+import { PricingPage } from "../pages/PricingPage";
+import { ContactPage } from "../pages/ContactPage";
+import { DeliveryPolicyPage, PaymentSecurityPage, PricingClausesPage, RefundPolicyPage } from "../pages/PaymentPolicyPages";
 import { homeMeta, privacyMeta, termsMeta } from "./content";
 import { SpecialtiesIndexPage, SpecialtyPage } from "./pages";
 import { useSeo } from "./useSeo";
@@ -41,5 +44,11 @@ export function publicRoutes() {
     <Route key="terms" path="terminos" element={<TermsRoute />} />,
     <Route key="terms-prov" path="terminos-proveedores" element={<ProviderTermsPage />} />,
     <Route key="consent" path="consentimiento" element={<PatientConsentPage />} />,
+    <Route key="pricing" path="precios" element={<PricingPage />} />,
+    <Route key="contact" path="contacto" element={<ContactPage />} />,
+    <Route key="refunds" path="reembolsos" element={<RefundPolicyPage />} />,
+    <Route key="pay-sec" path="seguridad-pagos" element={<PaymentSecurityPage />} />,
+    <Route key="delivery" path="entrega" element={<DeliveryPolicyPage />} />,
+    <Route key="pay-terms" path="terminos-pagos" element={<PricingClausesPage />} />,
   ];
 }

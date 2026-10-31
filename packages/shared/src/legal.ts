@@ -11,10 +11,7 @@ export const LEGAL_OPERATOR_NAME = "Rafael Mateo, persona física";
 export const LEGAL_OPERATOR_ADDRESS =
   "Los Jardines Metropolitanos, Callejón 10, Casa 9, Santiago, República Dominicana";
 
-/**
- * The operator's RNC is intentionally NOT published (owner's decision). Never put
- * the number in the code or on the site; the pages only say it is given on request.
- */
+/** @deprecated El RNC ahora se publica (business.ts, PUBLIC_RNC). Se conserva por compatibilidad. */
 export const LEGAL_OPERATOR_RNC_NOTE = "disponible a solicitud";
 
 /** True when the account must (re)accept the current terms. */
