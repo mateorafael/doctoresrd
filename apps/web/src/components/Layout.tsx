@@ -137,9 +137,6 @@ export function Layout() {
           <div className="site-footer__col site-footer__business" data-testid="footer-business">
             <h2 className="site-footer__h">Contacto</h2>
             <ul>
-              <li>{BUSINESS.name}{BUSINESS.rnc ? <> · RNC {BUSINESS.rnc}</> : null}</li>
-              <li className="site-footer__addr">{BUSINESS.address}</li>
-              <li>Tel. <a href={`tel:+1${BUSINESS.phone.replace(/\D/g, "")}`}>{BUSINESS.phone}</a></li>
               <li><a href={`mailto:${BUSINESS.email}`}>{BUSINESS.email}</a></li>
               <li><Link to="/contacto">Contacto</Link></li>
             </ul>
