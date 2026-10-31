@@ -4,6 +4,7 @@ import { AUTH_LABEL, dateDr, factApi, STATUS_LABEL, TYPE_LABEL, type Ars, type E
 
 import { errText } from "./errText";
 import { Catalogo, Tarifarios } from "./Tarifarios";
+import { Encuentros } from "./Encuentros";
 export { errText };
 
 /** Encounter table (presentational; tested). */
@@ -30,29 +31,6 @@ export function EncounterTable({ rows, onOpen }: { rows: Encounter[]; onOpen?: (
         ))}
       </tbody>
     </table>
-  );
-}
-
-function Encuentros({ api }: { api: FactApi }) {
-  const [q, setQ] = useState<Record<string, string>>({});
-  const [data, setData] = useState<{ total: number; encounters: Encounter[] } | null>(null);
-  const [msg, setMsg] = useState("");
-  useEffect(() => {
-    api.encounters(q).then(setData, (e) => setMsg(errText(e)));
-  }, [JSON.stringify(q)]);
-  const set = (k: string, v: string) => setQ((o) => { const n = { ...o, [k]: v }; if (!v) delete n[k]; return n; });
-  return (
-    <section>
-      <h2>Encuentros</h2>
-      <div className="fact-filters">
-        <label>Desde <input type="date" value={q.desde ?? ""} onChange={(e) => set("desde", e.target.value)} /></label>
-        <label> Hasta <input type="date" value={q.hasta ?? ""} onChange={(e) => set("hasta", e.target.value)} /></label>
-        <label> Estado <select value={q.estado ?? ""} onChange={(e) => set("estado", e.target.value)}><option value="">Todos</option>{Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-        <label> Tipo <select value={q.tipo ?? ""} onChange={(e) => set("tipo", e.target.value)}><option value="">Todos</option>{Object.entries(TYPE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-      </div>
-      {msg ? <p role="alert">{msg}</p> : null}
-      {data ? <><p>{data.total} encuentro(s)</p><EncounterTable rows={data.encounters} /></> : <p aria-busy="true">Cargando…</p>}
-    </section>
   );
 }
 

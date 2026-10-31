@@ -1250,6 +1250,8 @@ model FactEncounter {
   backfilled          Boolean             @default(false)
   /// null = automatic (ARS if an active policy exists); "particular" = billed as private by choice
   billAs              String?
+  confirmedAt         DateTime?
+  confirmedBy         String?
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt
   lines               FactEncounterLine[]
@@ -1422,4 +1424,38 @@ model FactHeaderSynonym {
   synonym String @unique
 
   @@map("fact_header_synonyms")
+}
+
+/// Fase 3B — cargo confirmado: snapshot inmutable del cálculo (nunca se edita ni borra; correcciones con nota de crédito).
+model FactCharge {
+  id                String   @id @default(cuid())
+  entityId          String
+  encounterId       String
+  lineId            String
+  position          Int
+  serviceId         String?
+  description       String
+  quantity          Int
+  /// "ars" | "particular"
+  mode              String
+  /// "tarifario" | "particular" | "manual"
+  source            String
+  arsId             String?
+  plan              String?
+  tariffVersionId   String?
+  unitCents         Int
+  tarifaCents       Int
+  coverageBp        Int
+  copayCents        Int
+  cubreArsCents     Int
+  pacientePagaCents Int
+  requiresAuth      Boolean
+  manualReason      String?
+  confirmedBy       String
+  confirmedAt       DateTime @default(now())
+
+  @@unique([lineId])
+  @@index([entityId, confirmedAt])
+  @@index([encounterId])
+  @@map("fact_charges")
 }

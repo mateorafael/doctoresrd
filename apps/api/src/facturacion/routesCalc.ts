@@ -4,6 +4,7 @@ import { ctx, entityOf, factAudit, FactError, invalid, notFound, requirePerm, wr
 import { factDb } from "./db";
 import { FACT_PERMS } from "./permissions";
 import { priceEncounter } from "./pricing";
+import { confirmEncounter } from "./confirm";
 import { parseMoneyCents, parsePercentBp } from "./text";
 
 const P = FACT_PERMS;
@@ -36,7 +37,16 @@ export function calcRoutes(r: Router): void {
   r.patch("/encuentros/:id", wrap(async (req, res) => {
     const x = await editable(req);
     const b = req.body ?? {};
-    const data: { billAs?: string | null; authorizationStatus?: string; authorizationNumber?: string | null } = {};
+    const data: { billAs?: string | null; authorizationStatus?: string; authorizationNumber?: string | null; dxPrimary?: string | null; dxSecondary?: string[] } = {};
+    if ("dxPrimary" in b || "dxSecondary" in b) {
+      const prim = b.dxPrimary == null || b.dxPrimary === "" ? null : String(b.dxPrimary).trim().toUpperCase();
+      const sec: string[] = Array.isArray(b.dxSecondary) ? [...new Set<string>(b.dxSecondary.map((c: unknown) => String(c).trim().toUpperCase()).filter(Boolean))].slice(0, 12) : x.dxSecondary;
+      const want = [...(prim ? [prim] : []), ...sec];
+      const found = await factDb().factIcd10Code.count({ where: { code: { in: want } } });
+      if (found !== new Set(want).size) throw invalid("Código CIE-10 no encontrado en el catálogo.", "CIE10_INVALIDO");
+      if ("dxPrimary" in b) data.dxPrimary = prim;
+      data.dxSecondary = sec;
+    }
     if ("billAs" in b) {
       if (b.billAs !== null && b.billAs !== "particular") throw invalid("billAs inválido.");
       data.billAs = b.billAs;
@@ -54,7 +64,7 @@ export function calcRoutes(r: Router): void {
     await factAudit(req, ctx(req), "fact.encuentro.editado", {
       object: `fact_encounter:${x.id}`,
       before: { billAs: x.billAs, authorizationStatus: x.authorizationStatus, hasAuthNumber: !!x.authorizationNumber },
-      after: { billAs: u.billAs, authorizationStatus: u.authorizationStatus, hasAuthNumber: !!u.authorizationNumber },
+      after: { billAs: u.billAs, authorizationStatus: u.authorizationStatus, hasAuthNumber: !!u.authorizationNumber, dxChanged: "dxPrimary" in data },
     });
     res.json({ encounter: u, calculo: await priceEncounter(factDb(), u) });
   }));
@@ -92,5 +102,33 @@ export function calcRoutes(r: Router): void {
       after: { serviceId: nl.serviceId, manualPriceCents: nl.manualPriceCents, manualCoverageBp: nl.manualCoverageBp, manualCopayCents: nl.manualCopayCents },
     });
     res.json({ encounter: u, calculo: await priceEncounter(factDb(), u) });
+  }));
+
+  const actorRef = (req: Request) => { const a = ctx(req).actor; return `${a.kind}:${a.id}`; };
+  const confirmOne = async (req: Request, id: string) => {
+    const e = entityOf(req);
+    const x = await factDb().factEncounter.findFirst({ where: { id, entityId: e.id }, select: { professionalId: true } });
+    if (!x) return { id, ok: false as const, code: "NOT_FOUND" };
+    try { await requirePerm(req, P.confirmar, x.professionalId); } catch { return { id, ok: false as const, code: "FORBIDDEN" }; }
+    const r = await confirmEncounter(factDb(), e.id, id, actorRef(req));
+    if (r.ok) await factAudit(req, ctx(req), "fact.encuentro.confirmado", { object: `fact_encounter:${id}`, before: { status: "sin_facturar" }, after: { status: "confirmado", charges: r.charges, cubreArsCents: r.cubreArsCents, pacientePagaCents: r.pacientePagaCents } });
+    return r;
+  };
+
+  r.post("/encuentros/confirmar-lote", wrap(async (req, res) => {
+    entityOf(req);
+    await requirePerm(req, P.confirmar);
+    const ids: unknown = req.body?.ids;
+    if (!Array.isArray(ids) || !ids.length || ids.length > 100 || !ids.every((i) => typeof i === "string")) throw invalid("Envía entre 1 y 100 encuentros.");
+    const results = [];
+    for (const id of new Set(ids as string[])) results.push(await confirmOne(req, id));
+    res.json({ confirmed: results.filter((x) => x.ok).length, results });
+  }));
+
+  r.post("/encuentros/:id/confirmar", wrap(async (req, res) => {
+    const r0 = await confirmOne(req, req.params.id);
+    if (r0.ok) return res.json(r0);
+    const status = r0.code === "NOT_FOUND" ? 404 : r0.code === "FORBIDDEN" ? 403 : 409;
+    res.status(status).json({ error: { BLOQUEADO: "Hay avisos que impiden confirmar.", YA_CONFIRMADO: "Ya estaba confirmado.", CONFLICTO: "El encuentro cambió; vuelve a intentarlo.", NOT_FOUND: "No encontrado.", FORBIDDEN: "No tienes permiso para esta acción.", NO_CONFIRMABLE: "Este encuentro no se puede confirmar." }[r0.code], ...r0 });
   }));
 }
