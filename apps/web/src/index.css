@@ -3586,3 +3586,38 @@ label,
 .notif-panel ul { list-style: none; margin: 0 0 0.5rem; padding: 0; }
 .notif-panel li { padding: 0.35rem 0; border-bottom: 1px solid #eee; }
 .notif-panel li.unread strong { font-weight: 700; }
+
+/* Búsqueda unificada: pestañas Doctores | Clínicas y hospitales sobre la tarjeta de filtros. */
+.search-tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0 0 -1px;
+  position: relative;
+  z-index: 1;
+}
+.search-tab {
+  flex: 0 1 auto;
+  padding: 0.6rem 1.1rem;
+  border: 1px solid var(--border);
+  border-bottom-color: transparent;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.search-tab.is-active {
+  background: var(--surface);
+  color: var(--primary-text);
+  box-shadow: inset 0 3px 0 var(--primary);
+}
+.search-tabs + .filters,
+.search-tabs + .filters.card {
+  border-top-left-radius: 0;
+}
+.inst-city-links a { margin-right: 0.75rem; display: inline-block; }
+@media (max-width: 640px) {
+  .search-tab { flex: 1 1 0; padding: 0.65rem 0.5rem; text-align: center; }
+  .search-tabs + .filters { border-top-right-radius: 0; }
+}

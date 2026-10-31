@@ -1,6 +1,7 @@
-import { InstSearchHits } from "../instituciones/InstSearch";
+import { InstSearchHits, InstSearchPanel } from "../instituciones/InstSearch";
+import { institucionesEnabled } from "../instituciones/flag";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   DEFAULT_SEARCH_RADIUS_KM,
   SEARCH_RADIUS_OPTIONS_KM,
@@ -33,6 +34,9 @@ function initialQuery(): string {
 
 export function HomePage() {
   const { t, lang } = useI18n();
+  const [sp, setSp] = useSearchParams();
+  const clinicMode = institucionesEnabled() && sp.get("buscar") === "clinicas";
+  const setMode = (m: "doctores" | "clinicas") => setSp(m === "clinicas" ? { buscar: "clinicas" } : {}, { replace: true });
   const [specialties, setSpecialties] = useState<Specialty[]>([]);
   const [doctors, setDoctors] = useState<PublicDoctorSummary[] | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
@@ -157,14 +161,21 @@ export function HomePage() {
   }
 
   // Before any search the page is just the search card, centered in the hero area.
-  const idle = !hasSearched && !loading;
+  const idle = !hasSearched && !loading && !clinicMode;
+  const tabs = institucionesEnabled() ? (
+    <div className="search-tabs" role="tablist" aria-label="¿Qué quieres buscar?" data-testid="search-tabs">
+      <button type="button" role="tab" aria-selected={!clinicMode} className={`search-tab${!clinicMode ? " is-active" : ""}`} onClick={() => setMode("doctores")}>Doctores</button>
+      <button type="button" role="tab" aria-selected={clinicMode} className={`search-tab${clinicMode ? " is-active" : ""}`} onClick={() => setMode("clinicas")}>Clínicas y hospitales</button>
+    </div>
+  ) : null;
 
   return (
     <div className={`page home-page${idle ? " home-page--idle" : ""}`}>
       {/* Item 21: the search card speaks for itself; keep a heading for screen readers / SEO. */}
       <h1 className="visually-hidden">{t("searchTitle")}</h1>
       {idle && <HeroTypewriter />}
-
+      {tabs}
+      {clinicMode ? <InstSearchPanel /> : (<>
       <form className="filters card" onSubmit={onSubmit}>
         <div className="filter-grid">
           <label>
@@ -322,6 +333,7 @@ export function HomePage() {
         <InstSearchHits q={nameQ} />
         </>
       )}
+      </>)}
     </div>
   );
 }
