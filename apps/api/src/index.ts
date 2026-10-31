@@ -84,6 +84,25 @@ if (auxiliaresEnabled()) {
   setInterval(() => void import("./auxiliares/staff/lifecycle").then((m) => m.anonymizationSweep()).catch(() => {}), 24 * 3_600_000).unref();
 }
 
+// AZUL: tasa guardada por el admin (siempre) + cobros por token, reintentos y cancelaciones (BILLING_MODE=azul), cada hora.
+if (!useFakeData) void import("./azul/service").then((m) => m.loadPricingOverride()).catch(() => {});
+{
+  let azulRunning = false;
+  setInterval(() => {
+    if (azulRunning) return;
+    azulRunning = true;
+    void import("./azul/service")
+      .then(async (m) => {
+        if (!m.azulBillingEnabled()) return;
+        const rep = await m.runBillingCycle();
+        await m.sweepCanceledTokens();
+        if (rep.charged + rep.failed + rep.suspended + rep.canceled) logger.info({ azul: rep }, "azul: ciclo de cobro");
+      })
+      .catch((err) => logger.error({ err }, "azul: ciclo falló"))
+      .finally(() => (azulRunning = false));
+  }, 60 * 60_000).unref();
+}
+
 async function main(): Promise<void> {
   const app = createApp();
   // Listen right away; in database mode every route but /health answers

@@ -1947,3 +1947,101 @@ model InstReview {
   @@index([institutionId, status])
   @@map("inst_reviews")
 }
+
+/// AZUL: suscripción del dueño (doctor o institución). Solo se guarda el token DataVault, nunca datos de tarjeta.
+model AzulSubscription {
+  id                 String    @id
+  /// "doctor" | "institution"
+  ownerType          String
+  ownerId            String
+  /// "monthly" | "annual"
+  interval           String
+  /// "pending" | "active" | "past_due" | "suspended" | "canceled"
+  status             String    @default("pending")
+  cancelAtPeriodEnd  Boolean   @default(false)
+  currentPeriodStart DateTime?
+  currentPeriodEnd   DateTime?
+  dataVaultToken     String?
+  cardLast4          String?
+  cardBrand          String?
+  /// YYYYMM
+  tokenExpiry        String?
+  failedAttempts     Int       @default(0)
+  pastDueSince       DateTime?
+  nextRetryAt        DateTime?
+  billingEmail       String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  payments AzulPayment[]
+
+  @@unique([ownerType, ownerId])
+  @@index([status, currentPeriodEnd])
+  @@map("azul_subscriptions")
+}
+
+/// AZUL: cada intento de cobro (Payment Page, cobro por token, Link de Pagos manual, reembolso).
+model AzulPayment {
+  id                String    @id
+  subscriptionId    String
+  /// "initial" | "renewal" | "update_card" | "manual" | "refund"
+  kind              String
+  /// Clave idempotente (también CustomOrderId en AZUL)
+  orderNumber       String    @unique
+  periodStart       DateTime
+  periodEnd         DateTime
+  interval          String
+  auxCount          Int       @default(0)
+  planCents         Int
+  auxCents          Int
+  subtotalCents     Int
+  itbisCents        Int
+  totalCents        Int
+  rate              Float
+  /// "pending" | "approved" | "declined" | "error" | "refunded"
+  status            String    @default("pending")
+  isoCode           String?
+  responseMessage   String?
+  authorizationCode String?
+  rrn               String?
+  azulOrderId       String?
+  attempt           Int       @default(1)
+  reference         String?
+  receiptNumber     String?
+  invoiceKind       String?
+  refundOfId        String?
+  paidAt            DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  subscription AzulSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([subscriptionId, createdAt])
+  @@map("azul_payments")
+}
+
+/// Aceptación de "Términos y políticas de pago" en el checkout (versión + hash del texto).
+model AzulTermsAcceptance {
+  id         String   @id
+  ownerType  String
+  ownerId    String
+  actorId    String
+  version    String
+  hash       String
+  ipHash     String?
+  userAgent  String?
+  acceptedAt DateTime @default(now())
+
+  @@index([ownerType, ownerId])
+  @@map("azul_terms_acceptances")
+}
+
+/// AZUL: ajustes del admin (p. ej. tasa USD→DOP). value = JSON.
+model AzulSetting {
+  key       String   @id
+  value     Json
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+
+  @@map("azul_settings")
+}

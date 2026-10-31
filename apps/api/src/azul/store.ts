@@ -1,0 +1,111 @@
+/** Persistencia AZUL: Prisma (producción) o memoria (pruebas / modo fake). */
+import type { AzulPayment, AzulSubscription, AzulTermsAcceptance, PrismaClient } from "@prisma/client";
+import { useFakeData } from "../config/dataMode";
+
+export type Sub = AzulSubscription;
+export type Pay = AzulPayment;
+export type SubPatch = Partial<Omit<Sub, "id" | "createdAt" | "updatedAt">>;
+export type PayPatch = Partial<Omit<Pay, "id" | "createdAt" | "updatedAt">>;
+export type NewPay = Omit<Pay, "createdAt" | "updatedAt" | "status" | "attempt" | "isoCode" | "responseMessage" | "authorizationCode" | "rrn" | "azulOrderId" | "reference" | "receiptNumber" | "invoiceKind" | "refundOfId" | "paidAt"> & Partial<Pay>;
+
+export interface AzulStore {
+  getSub(ownerType: string, ownerId: string): Promise<Sub | null>;
+  getSubById(id: string): Promise<Sub | null>;
+  upsertSub(ownerType: string, ownerId: string, create: Omit<Sub, "createdAt" | "updatedAt">, patch: SubPatch): Promise<Sub>;
+  updateSub(id: string, patch: SubPatch): Promise<Sub>;
+  listSubs(filter?: { status?: string[] }): Promise<Sub[]>;
+  createPayment(p: NewPay): Promise<Pay | null>; // null = orderNumber ya existe (idempotencia)
+  getPaymentByOrder(orderNumber: string): Promise<Pay | null>;
+  getPayment(id: string): Promise<Pay | null>;
+  updatePayment(id: string, patch: PayPatch): Promise<Pay>;
+  listPayments(subscriptionId?: string, limit?: number): Promise<Pay[]>;
+  addAcceptance(a: Omit<AzulTermsAcceptance, "acceptedAt">): Promise<void>;
+  lastAcceptance(ownerType: string, ownerId: string): Promise<AzulTermsAcceptance | null>;
+  countActiveAuxiliares(ownerType: string, ownerId: string): Promise<number>;
+  getSetting(key: string): Promise<unknown>;
+  setSetting(key: string, value: unknown, by: string | null): Promise<void>;
+}
+
+const PAY_DEFAULTS = { status: "pending", attempt: 1, isoCode: null, responseMessage: null, authorizationCode: null, rrn: null, azulOrderId: null, reference: null, receiptNumber: null, invoiceKind: null, refundOfId: null, paidAt: null };
+
+export class MemoryAzulStore implements AzulStore {
+  subs = new Map<string, Sub>();
+  pays = new Map<string, Pay>();
+  acc: AzulTermsAcceptance[] = [];
+  aux = new Map<string, number>();
+  settings = new Map<string, unknown>();
+  async getSub(t: string, o: string) { return [...this.subs.values()].find((s) => s.ownerType === t && s.ownerId === o) ?? null; }
+  async getSubById(id: string) { return this.subs.get(id) ?? null; }
+  async upsertSub(t: string, o: string, create: Omit<Sub, "createdAt" | "updatedAt">, patch: SubPatch) {
+    const cur = await this.getSub(t, o);
+    if (cur) return this.updateSub(cur.id, patch);
+    const s = { ...create, createdAt: new Date(), updatedAt: new Date() } as Sub;
+    this.subs.set(s.id, s);
+    return { ...s };
+  }
+  async updateSub(id: string, patch: SubPatch) {
+    const s = this.subs.get(id);
+    if (!s) throw new Error("sub no existe");
+    Object.assign(s, patch, { updatedAt: new Date() });
+    return { ...s };
+  }
+  async listSubs(f?: { status?: string[] }) { return [...this.subs.values()].filter((s) => !f?.status || f.status.includes(s.status)).map((s) => ({ ...s })); }
+  async createPayment(p: NewPay) {
+    if ([...this.pays.values()].some((x) => x.orderNumber === p.orderNumber)) return null;
+    const row = { ...PAY_DEFAULTS, ...p, createdAt: new Date(), updatedAt: new Date() } as Pay;
+    this.pays.set(row.id, row);
+    return { ...row };
+  }
+  async getPaymentByOrder(n: string) { const p = [...this.pays.values()].find((x) => x.orderNumber === n); return p ? { ...p } : null; }
+  async getPayment(id: string) { const p = this.pays.get(id); return p ? { ...p } : null; }
+  async updatePayment(id: string, patch: PayPatch) { const p = this.pays.get(id)!; Object.assign(p, patch, { updatedAt: new Date() }); return { ...p }; }
+  async listPayments(subId?: string, limit = 200) { return [...this.pays.values()].filter((p) => !subId || p.subscriptionId === subId).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, limit); }
+  async addAcceptance(a: Omit<AzulTermsAcceptance, "acceptedAt">) { this.acc.push({ ...a, acceptedAt: new Date() }); }
+  async lastAcceptance(t: string, o: string) { return [...this.acc].reverse().find((a) => a.ownerType === t && a.ownerId === o) ?? null; }
+  async countActiveAuxiliares(t: string, o: string) { return this.aux.get(`${t}:${o}`) ?? 0; }
+  async getSetting(k: string) { return this.settings.get(k); }
+  async setSetting(k: string, v: unknown) { this.settings.set(k, v); }
+}
+
+export class PrismaAzulStore implements AzulStore {
+  constructor(private db: () => PrismaClient) {}
+  getSub(ownerType: string, ownerId: string) { return this.db().azulSubscription.findUnique({ where: { ownerType_ownerId: { ownerType, ownerId } } }); }
+  getSubById(id: string) { return this.db().azulSubscription.findUnique({ where: { id } }); }
+  upsertSub(ownerType: string, ownerId: string, create: Omit<Sub, "createdAt" | "updatedAt">, patch: SubPatch) {
+    return this.db().azulSubscription.upsert({ where: { ownerType_ownerId: { ownerType, ownerId } }, create, update: patch });
+  }
+  updateSub(id: string, patch: SubPatch) { return this.db().azulSubscription.update({ where: { id }, data: patch }); }
+  listSubs(f?: { status?: string[] }) { return this.db().azulSubscription.findMany({ where: f?.status ? { status: { in: f.status } } : {}, orderBy: { createdAt: "desc" }, take: 1000 }); }
+  async createPayment(p: NewPay) {
+    try {
+      return await this.db().azulPayment.create({ data: p });
+    } catch (e) {
+      if ((e as { code?: string }).code === "P2002") return null;
+      throw e;
+    }
+  }
+  getPaymentByOrder(orderNumber: string) { return this.db().azulPayment.findUnique({ where: { orderNumber } }); }
+  getPayment(id: string) { return this.db().azulPayment.findUnique({ where: { id } }); }
+  updatePayment(id: string, patch: PayPatch) { return this.db().azulPayment.update({ where: { id }, data: patch }); }
+  listPayments(subscriptionId?: string, limit = 200) { return this.db().azulPayment.findMany({ where: subscriptionId ? { subscriptionId } : {}, orderBy: { createdAt: "desc" }, take: limit }); }
+  async addAcceptance(a: Omit<AzulTermsAcceptance, "acceptedAt">) { await this.db().azulTermsAcceptance.create({ data: a }); }
+  lastAcceptance(ownerType: string, ownerId: string) { return this.db().azulTermsAcceptance.findFirst({ where: { ownerType, ownerId }, orderBy: { acceptedAt: "desc" } }); }
+  countActiveAuxiliares(ownerType: string, ownerId: string) { return this.db().staffMembership.count({ where: { ownerType, ownerId, kind: "auxiliar", status: "activo" } }); }
+  async getSetting(key: string) { return (await this.db().azulSetting.findUnique({ where: { key } }))?.value; }
+  async setSetting(key: string, value: unknown, by: string | null) {
+    await this.db().azulSetting.upsert({ where: { key }, create: { key, value: value as object, updatedBy: by }, update: { value: value as object, updatedBy: by } });
+  }
+}
+
+let store: AzulStore | null = null;
+export function azulStore(): AzulStore {
+  if (!store) {
+    store = useFakeData
+      ? new MemoryAzulStore()
+      : new PrismaAzulStore(() => (require("../db/prisma") as typeof import("../db/prisma")).prisma); // eslint-disable-line @typescript-eslint/no-var-requires
+  }
+  return store;
+}
+export function setAzulStoreForTests(s: AzulStore | null): void {
+  store = s;
+}

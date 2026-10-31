@@ -32,12 +32,13 @@ export { adminResolveVerification, resubmitVerification } from "./billingVerific
 
 export const log = moduleLogger("billing");
 
-export type BillingMode = "fake" | "stripe";
+export type BillingMode = "fake" | "stripe" | "azul";
 
 export function getBillingMode(): BillingMode {
   const explicit = process.env.BILLING_MODE?.trim().toLowerCase();
   if (explicit === "fake") return "fake";
   if (explicit === "stripe") return "stripe";
+  if (explicit === "azul") return "azul";
   const key = process.env.STRIPE_SECRET_KEY?.trim();
   return key ? "stripe" : "fake";
 }

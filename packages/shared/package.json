@@ -12,6 +12,10 @@
     "./emr": {
       "types": "./src/emr.ts",
       "default": "./src/emr.ts"
+    },
+    "./paymentTerms": {
+      "types": "./src/paymentTerms.ts",
+      "default": "./src/paymentTerms.ts"
     }
   },
   "scripts": {

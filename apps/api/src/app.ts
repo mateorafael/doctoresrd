@@ -44,6 +44,9 @@ import { verifyMediaSignature } from "./services/mediaSigning";
 import { rateLimitByIp } from "./services/rateLimit";
 import { auxiliaresEnabled, billingEnabled, institucionesEnabled } from "./config/features";
 import { mountInstituciones } from "./instituciones";
+import { adminAzulRouter, azulReturnRouter, doctorAzulRouter } from "./azul/routes";
+import { azulSuspensionMiddleware } from "./azul/suspension";
+import { azulBillingEnabled } from "./azul/service";
 import { mountFacturacion } from "./facturacion";
 import { staffPortalRouter } from "./auxiliares/staff/portal";
 import { auxiliaresRouter } from "./auxiliares/routes";
@@ -149,6 +152,9 @@ export function createApp(): Express {
     })
   );
 
+  // AZUL Payment Page vuelve al navegador (GET o POST desde pagos.azul.com.do): antes del CSRF.
+  if (azulBillingEnabled()) app.use(azulReturnRouter());
+
   // httpOnly cookie sessions + CSRF check + Bearer→cookie transition.
   app.use(authCookieMiddleware(allowedOrigins));
 
@@ -174,6 +180,7 @@ export function createApp(): Express {
   app.use("/patients/:id/records", express.json({ limit: RECORD_BODY_LIMIT }));
   app.use("/referrals", express.json({ limit: "400kb" }));
   app.use(express.json({ limit: JSON_BODY_LIMIT }));
+  app.use(azulSuspensionMiddleware);
   // Auxiliares (AUXILIARES_ENABLED, default off): not mounted at all when off.
   if (auxiliaresEnabled()) {
     app.use("/admin/auxiliares", requireAdminAuth, adminSignersRouter); // B4: signer verification
@@ -262,6 +269,8 @@ export function createApp(): Express {
   app.use("/admin", adminAccessLogRouter);
   app.use("/admin/users", adminUsersRouter);
   app.use("/admin", adminRouter);
+  app.use("/admin/azul", requireAdminAuth, adminAzulRouter());
+  if (azulBillingEnabled()) app.use("/billing/azul", doctorAzulRouter());
   app.use("/billing", billingRouter);
 
   app.use(notFoundHandler);
