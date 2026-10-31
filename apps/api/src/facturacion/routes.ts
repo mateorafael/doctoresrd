@@ -9,6 +9,8 @@ import { arsName, ensurePatientInsurances } from "./insurance";
 import { FACT_PERMS } from "./permissions";
 import { projectEntity } from "./projection";
 import { tariffRoutes } from "./routesTariffs";
+import { calcRoutes } from "./routesCalc";
+import { priceEncounter } from "./pricing";
 import { getPatient } from "../data/accountStore";
 
 const P = FACT_PERMS;
@@ -111,7 +113,7 @@ export function buildFactRouter(): Router {
     if (!x) throw notFound();
     await requirePerm(req, P.ver, x.professionalId);
     const insurances = await ensurePatientInsurances(factDb(), x.patientId);
-    res.json({ encounter: { ...x, patientName: patientLabel(x.patientId) }, insurances });
+    res.json({ encounter: { ...x, patientName: patientLabel(x.patientId) }, insurances, calculo: await priceEncounter(factDb(), x) });
   }));
 
   // ---- CIE-10 ----
@@ -122,6 +124,7 @@ export function buildFactRouter(): Router {
   }));
 
   tariffRoutes(r);
+  calcRoutes(r);
   return r;
 }
 
