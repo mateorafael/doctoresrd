@@ -33,7 +33,7 @@ const st: Record<string, CSSProperties> = {
   ghost: { background: "transparent", color: C.brand, border: `1px solid ${C.brand}`, borderRadius: 8, padding: "6px 12px", cursor: "pointer" },
   err: { color: "#b3261e" },
   avatar: { width: 40, height: 40, borderRadius: "50%", objectFit: "cover", background: "#ddd" },
-  legal: { whiteSpace: "pre-wrap", background: "#faf9fd", border: "1px solid #e4def3", borderRadius: 8, padding: 10, maxHeight: 160, overflow: "auto", fontSize: 14 },
+  legal: { background: "#faf9fd", border: "1px solid #e4def3", borderRadius: 8, padding: 10, maxHeight: 160, overflow: "auto", fontSize: 14 },
 };
 
 function Shell({ me, children }: { me?: StaffMe | null; children: ReactNode }) {
@@ -57,6 +57,23 @@ function Shell({ me, children }: { me?: StaffMe | null; children: ReactNode }) {
 }
 const Err = ({ m }: { m: string | null }) => (m ? <p role="alert" style={st.err}>{m}</p> : null);
 
+/** Minimal, safe rendering of the Compliance markdown (headings, bold, paragraphs; /terminos as a link). No HTML injection. */
+export function LegalText({ text }: { text: string }) {
+  const inline = (line: string, k: string) =>
+    line.split(/(\*\*[^*]+\*\*|\/terminos\b)/g).map((part, i) =>
+      part.startsWith("**") && part.endsWith("**") ? <strong key={`${k}-${i}`}>{part.slice(2, -2)}</strong> : part === "/terminos" ? <a key={`${k}-${i}`} href="/terminos" target="_blank" rel="noopener">/terminos</a> : part,
+    );
+  return (
+    <>
+      {text.split("\n").map((line, i) => {
+        const h = /^(#{1,3})\s+(.*)$/.exec(line);
+        if (h) return <p key={i} style={{ fontWeight: 700, margin: "6px 0" }}>{inline(h[2]!, String(i))}</p>;
+        return line.trim() ? <p key={i} style={{ margin: "4px 0" }}>{inline(line, String(i))}</p> : null;
+      })}
+    </>
+  );
+}
+
 function LegalChecks({ docs, value, onChange }: { docs: LegalDoc[]; value: Record<string, boolean>; onChange: (v: Record<string, boolean>) => void }) {
   const ordered = [...docs].sort((a, b) => LEGAL_ORDER.indexOf(a.document) - LEGAL_ORDER.indexOf(b.document));
   return (
@@ -64,8 +81,9 @@ function LegalChecks({ docs, value, onChange }: { docs: LegalDoc[]; value: Recor
       {ordered.map((d) => (
         <div key={d.document} style={{ marginBottom: 12 }}>
           <h4 style={{ margin: "8px 0 4px" }}>{d.title} <small>(versión {d.version})</small></h4>
-          <div style={st.legal}>{d.text}</div>
+          <div style={st.legal}><LegalText text={d.text} /></div>
           <label><input type="checkbox" checked={Boolean(value[d.document])} onChange={(e) => onChange({ ...value, [d.document]: e.target.checked })} /> He leído y acepto: {d.title}</label>
+          {d.document === "terminos" ? <p style={{ margin: "4px 0" }}><small>Consulta también los <a href="/terminos" target="_blank" rel="noopener">Términos de Servicio generales</a>.</small></p> : null}
         </div>
       ))}
     </>
