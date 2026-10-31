@@ -20,7 +20,9 @@ export function reportRoutes(r: Router): void {
   r.get("/dashboard", wrap(async (req, res) => {
     const e = entityOf(req);
     await requirePerm(req, P.dashboards);
-    const { from, to } = dayRange(q(req.query.desde), q(req.query.hasta));
+    // Sin fechas: mes en curso (hora RD) en vez de error.
+    const today = new Date(Date.now() - 4 * 3_600_000).toISOString().slice(0, 10);
+    const { from, to } = dayRange(q(req.query.desde) || `${today.slice(0, 8)}01`, q(req.query.hasta) || today);
     res.json(await dashboard(factDb(), e.id, from, to, parseView(req.query.vista)));
   }));
   r.get("/dashboard/excel", wrap(async (req, res) => {

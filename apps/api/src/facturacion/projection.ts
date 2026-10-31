@@ -161,7 +161,7 @@ export async function projectEntity(e: FactBillingEntity, opts: { from?: Date; l
           progressed++;
           continue;
         }
-        logger.warn({ err: (err as Error).message, entityId: e.id, entryId: entry.id }, "facturacion: projection failed");
+        logger.warn({ err: (err as { code?: string; name?: string }).code ?? (err as Error).name, entityId: e.id, entryId: entry.id }, "facturacion: projection failed");
       }
     }
     if (!progressed) break;
