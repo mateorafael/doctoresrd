@@ -1,5 +1,6 @@
 /** /login: Clínicas y Hospitales is a first-class role card (flag-gated) that opens the institution login. */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { afterEach, describe, it } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -34,5 +35,17 @@ describe("/login Clínicas y Hospitales card", () => {
   it("flag off: no card, and ?tipo=instituciones falls back to the picker", () => {
     assert.ok(!render("/login").includes("Clínicas y Hospitales"));
     assert.ok(!render("/login?tipo=instituciones").includes("Ingreso de institución"));
+  });
+});
+
+describe("Instituciones go-live wiring", () => {
+  const src = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
+  it("billing (F5) parts are hidden while billing is off", () => {
+    assert.match(src("./InstLoginPage.tsx"), /billingEnabled\(\) && hasPerm\(me, "inst\.billing\.view"\)/);
+    assert.match(src("./DoctorInstituciones.tsx"), /billingEnabled\(\) \? <DoctorClaimAuth/);
+  });
+  it("prerender/sitemap include institution search pages; admin nav links Instituciones", () => {
+    assert.match(src("../../scripts/prerender.mjs"), /ssr\.INSTITUCIONES_ON[\s\S]*\/hospitales\/\$\{city\.slug\}/);
+    assert.match(src("../components/AdminShell.tsx"), /to="\/admin\/instituciones"/);
   });
 });

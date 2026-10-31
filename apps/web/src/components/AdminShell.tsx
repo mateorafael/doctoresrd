@@ -1,4 +1,5 @@
-import { Outlet } from "react-router-dom";
+import { Link, Outlet } from "react-router-dom";
+import { institucionesEnabled } from "../instituciones/flag";
 import { useI18n } from "../i18n/context";
 import { Logo } from "./Logo";
 
@@ -12,6 +13,12 @@ export function AdminShell() {
         <div className="header-inner">
           <Logo suffix={`· ${t("adminDoctors")}`} />
           <nav className="nav" aria-label={t("adminDoctors")}>
+            {institucionesEnabled() ? (
+              <>
+                <Link to="/admin">{t("adminDoctors")}</Link>
+                <Link to="/admin/instituciones">Instituciones</Link>
+              </>
+            ) : null}
             <button
               type="button"
               className="lang-toggle"
