@@ -119,6 +119,13 @@ async function main() {
   addPage("/especialidades", undefined, 0.9, "weekly", siteLastmod);
   addPage("/privacidad", undefined, 0.2, "yearly", ssr.LEGAL_VERSION);
   addPage("/terminos", undefined, 0.2, "yearly", ssr.LEGAL_VERSION);
+  if (ssr.INSTITUCIONES_ON) {
+    addPage("/clinicas", undefined, 0.7, "weekly", siteLastmod);
+    for (const city of CITIES_SEO) {
+      addPage(`/clinicas/${city.slug}`, undefined, 0.6, "weekly", siteLastmod);
+      addPage(`/hospitales/${city.slug}`, undefined, 0.6, "weekly", siteLastmod);
+    }
+  }
   for (const s of SPECIALTIES_SEO) {
     const doctors = allDoctors.filter((d) => d.specialtyId === s.id).map(toSeoDoctor);
     const specRaw = allDoctors.filter((d) => d.specialtyId === s.id);

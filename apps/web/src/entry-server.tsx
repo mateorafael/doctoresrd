@@ -8,6 +8,8 @@ import { Layout } from "./components/Layout";
 import { ReportProblemProvider } from "./components/ReportProblem";
 import { I18nProvider } from "./i18n/context";
 import { publicRoutes } from "./seo/routes";
+import { institucionesEnabled } from "./instituciones/flag";
+import { InstSearchPage } from "./instituciones/InstSearch";
 import { SeoServerProvider, type SeoServerState } from "./seo/useSeo";
 
 export { renderHeadHtml, injectHead, injectRoot, seoDataScript, NOINDEX_ROBOTS } from "./seo/meta";
@@ -17,6 +19,8 @@ export { specialtyIndexable } from "./seo/content";
 export { toSeoDoctor } from "./seo/pages";
 export { SITE_URL } from "./seo/site";
 export { LEGAL_VERSION } from "./utils/legal";
+/** Instituciones (Clínicas y Hospitales) public search pages are prerendered only when the flag is on. */
+export const INSTITUCIONES_ON = institucionesEnabled();
 
 export function render(url: string, data?: unknown): { html: string; state: SeoServerState } {
   const state: SeoServerState = { data };
@@ -26,7 +30,12 @@ export function render(url: string, data?: unknown): { html: string; state: SeoS
         <StaticRouter location={url}>
           <ReportProblemProvider>
             <Routes>
-              <Route element={<Layout />}>{publicRoutes()}</Route>
+              <Route element={<Layout />}>
+                {publicRoutes()}
+                {institucionesEnabled() ? <Route path="clinicas" element={<InstSearchPage />} /> : null}
+                {institucionesEnabled() ? <Route path="clinicas/:ciudad" element={<InstSearchPage kind="clinica" />} /> : null}
+                {institucionesEnabled() ? <Route path="hospitales/:ciudad" element={<InstSearchPage kind="hospital" />} /> : null}
+              </Route>
             </Routes>
           </ReportProblemProvider>
         </StaticRouter>

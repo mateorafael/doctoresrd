@@ -3,6 +3,7 @@ import { InstProfileEditor } from "./InstProfileEditor";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useI18n } from "../i18n/context";
+import { billingEnabled } from "../facturacion/flag";
 import { errMsg, hasPerm, instApi, type InstMe } from "./api";
 import { InstLegalGate, InstUsers } from "./InstUsers";
 import { InstAnnouncementsEditor } from "./InstExtras";
@@ -32,7 +33,7 @@ export function InstLoginPage({ onBack }: { onBack?: () => void } = {}) {
             {hasPerm(me, "inst.affiliations.manage") ? <InstAffiliations kind={me.institution.kind} /> : null}
             {hasPerm(me, "inst.staff.manage") ? <InstPanelCard /> : null}
             {hasPerm(me, "inst.agenda.view") ? <InstAgenda /> : null}
-            {hasPerm(me, "inst.billing.view") ? <InstBilling owner={me.user.role === "owner"} /> : null}
+            {billingEnabled() && hasPerm(me, "inst.billing.view") ? <InstBilling owner={me.user.role === "owner"} /> : null}
             {me.user.role !== "staff" ? <InstUsers me={me} /> : null}
           </>
         ) : null}

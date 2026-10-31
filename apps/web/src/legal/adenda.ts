@@ -1,7 +1,7 @@
 /**
  * Adenda v1.2 de Compliance (adenda-politica-privacidad-v1.2.md), texto exacto.
- * Se muestra SOLO si está activo Instituciones o Facturación. LEGAL_VERSION sigue en 1.1
- * hasta el go-live (ver checklist).
+ * Se muestra SOLO si está activo Instituciones o Facturación. Con la adenda activa,
+ * privacidad y consentimiento se muestran como versión 1.2 (LEGAL_VERSION 1.2).
  */
 import { billingEnabled } from "../facturacion/flag";
 import { institucionesEnabled } from "../instituciones/flag";
@@ -15,9 +15,9 @@ const block = "\n" + ADENDA_V12_BULLETS.join("\n") + "\n";
 
 /** Destinatarios: al final de la sección 4 (acceso a sus datos por terceros). */
 export function privacyWithAdenda(md: string, on = adendaActive()): string {
-  return on ? md.replace("\n\n## 5. ", `\n${block}\n## 5. `) : md;
+  return on ? md.replace("Versión 1.1 — Vigente desde 30 de octubre de 2026", "Versión 1.2 — Vigente desde 31 de octubre de 2026").replace("\n\n## 5. ", `\n${block}\n## 5. `) : md;
 }
 /** Autorizaciones: tras la última autorización numerada. */
 export function consentWithAdenda(md: string, on = adendaActive()): string {
-  return on ? md.replace("\n\nHe leído la", `\n${block}\nHe leído la`) : md;
+  return on ? md.replace("Versión 1.1 — 30 de octubre de 2026", "Versión 1.2 — 31 de octubre de 2026").replace("\n\nHe leído la", `\n${block}\nHe leído la`) : md;
 }
