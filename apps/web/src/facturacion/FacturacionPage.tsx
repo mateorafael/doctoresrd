@@ -1,3 +1,4 @@
+import { Dashboard } from "./Dashboard";
 import { Reclamaciones } from "./Reclamaciones";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { isOwnerSession } from "../auxiliares/api";
@@ -89,6 +90,7 @@ export const TABS: Tab[] = [
   { key: "cxc", label: "Cuentas por cobrar", render: (api, _e, o) => <Cxc api={api} isOwner={o} /> },
   { key: "comprobantes", label: "Comprobantes", render: (api, _e, o) => <Comprobantes api={api} isOwner={o} /> },
   { key: "reclamaciones", label: "Reclamaciones ARS", render: (api, _e, o) => <Reclamaciones api={api} isOwner={o} /> },
+  { key: "dashboard", label: "Dashboard", render: (api) => <Dashboard api={api} /> },
   { key: "catalogo", label: "Catálogo", render: (api, _e, o) => <Catalogo api={api} isOwner={o} /> },
   { key: "tarifarios", label: "Tarifarios", render: (api, _e, o) => <Tarifarios api={api} isOwner={o} /> },
 ];

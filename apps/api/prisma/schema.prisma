@@ -1687,3 +1687,18 @@ model FactClaimBatch {
   @@index([entityId, arsId, period])
   @@map("fact_claim_batches")
 }
+
+/// Fase 7 — Excel mensual autogenerado el día 1 (job). Un archivo por entidad y periodo.
+model FactMonthlyReport {
+  id        String   @id @default(cuid())
+  entityId  String
+  /// AAAA-MM
+  period    String
+  file      Bytes
+  sha256    String
+  createdBy String
+  createdAt DateTime @default(now())
+
+  @@unique([entityId, period])
+  @@map("fact_monthly_reports")
+}

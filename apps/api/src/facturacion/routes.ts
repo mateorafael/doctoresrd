@@ -12,6 +12,7 @@ import { tariffRoutes } from "./routesTariffs";
 import { calcRoutes } from "./routesCalc";
 import { pagosRoutes } from "./routesPagos";
 import { claimRoutes } from "./routesClaims";
+import { reportRoutes } from "./routesReports";
 import { fiscalRoutes } from "./routesFiscal";
 import { ledgerFor } from "./payments";
 import { priceEncounter, summaryFor } from "./pricing";
@@ -135,6 +136,7 @@ export function buildFactRouter(): Router {
   pagosRoutes(r);
   fiscalRoutes(r);
   claimRoutes(r);
+  reportRoutes(r);
   return r;
 }
 
