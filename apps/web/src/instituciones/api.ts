@@ -50,6 +50,15 @@ export const instApi = {
   doctorClaimAuth: (instId: string) => request<DoctorClaimAuth>(`/medico/instituciones/${encodeURIComponent(instId)}/reclamaciones`),
   doctorGrant: (instId: string, instUserId: string, a: DoctorClaimAuth["authorization"]) => post(`/medico/instituciones/${encodeURIComponent(instId)}/reclamaciones/autorizaciones`, { instUserId, accept: true, version: a.version, textHash: a.textHash }),
   doctorRevoke: (instId: string, grantId: string | "todas") => post(`/medico/instituciones/${encodeURIComponent(instId)}/reclamaciones/autorizaciones/${encodeURIComponent(grantId)}/revocar`),
+  announcements: () => request<{ announcements: InstAnnouncement[] }>("/instituciones/anuncios"),
+  addAnnouncement: (b: { title: string; body: string; expiresAt?: string }) => post<{ announcement: InstAnnouncement }>("/instituciones/anuncios", b),
+  removeAnnouncement: (id: string) => request(`/instituciones/anuncios/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  publicAnnouncements: (id: string) => request<{ announcements: InstAnnouncement[] }>(`/instituciones/publico/institucion/${encodeURIComponent(id)}/anuncios`),
+  publicReviews: (id: string) => request<InstReviews>(`/instituciones/publico/institucion/${encodeURIComponent(id)}/resenas`),
+  canReview: (id: string, token: string) => request<{ eligible: boolean; mine: { rating: number; comment: string | null } | null }>(`/instituciones/publico/institucion/${encodeURIComponent(id)}/resenas/puedo`, {}, token),
+  saveReview: (id: string, token: string, rating: number, comment: string) => request(`/instituciones/publico/institucion/${encodeURIComponent(id)}/resenas`, { method: "PUT", body: JSON.stringify({ rating, comment }) }, token),
+  adminReviews: (token: string, status = "publicada") => request<{ reviews: { id: string; institutionId: string; rating: number; comment: string | null; status: string; createdAt: string }[] }>(`/admin/instituciones/resenas?status=${status}`, {}, token),
+  adminModerate: (token: string, id: string, act: "ocultar" | "publicar") => request(`/admin/instituciones/resenas/${encodeURIComponent(id)}/${act}`, { method: "POST" }, token),
   adminList: (token: string, status = "pendiente") => request<{ institutions: any[] }>(`/admin/instituciones?status=${status}`, {}, token),
   adminDecide: (token: string, id: string, approve: boolean, reason?: string) =>
     request(`/admin/instituciones/${encodeURIComponent(id)}/${approve ? "aprobar" : "rechazar"}`, { method: "POST", body: JSON.stringify({ reason }) }, token),
@@ -108,3 +117,6 @@ export type DoctorClaimAuth = { authorization: { version: string; text: string; 
 export const AGENDA_ACCESS_LABEL: Record<string, string> = { none: "No compartir", view: "Recepción puede ver", manage: "Recepción puede ver y cancelar" };
 export const BOOKING_STATUS: Record<string, string> = { pending: "Pendiente", confirmed: "Confirmada", cancelled: "Cancelada", completed: "Completada", no_show: "No asistió" };
 export const money = (c: number) => `RD$ ${(c / 100).toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export type InstAnnouncement = { id: string; title: string; body: string; createdAt: string; expiresAt: string | null };
+export type InstReviews = { count: number; average: number | null; reviews: { id: string; rating: number; comment: string | null; createdAt: string }[] };
+export const stars = (n: number) => "★".repeat(n) + "☆".repeat(5 - n);
