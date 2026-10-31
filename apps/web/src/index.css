@@ -3579,3 +3579,10 @@ label,
 .access-folder__chevron { width: 1em; color: #667; }
 .access-folder__count { margin-left: auto; font-weight: 500; font-size: 0.85em; color: #556; }
 .access-folder__body { padding: 0 0.9rem 0.9rem; }
+
+/* Auxiliares (behind VITE_AUXILIARES_ENABLED) */
+.notif-bell { position: relative; }
+.notif-panel { position: absolute; right: 0; top: 100%; z-index: 50; min-width: 18rem; max-height: 24rem; overflow: auto; background: var(--surface, #fff); border: 1px solid #ccc; border-radius: 8px; padding: 0.75rem; }
+.notif-panel ul { list-style: none; margin: 0 0 0.5rem; padding: 0; }
+.notif-panel li { padding: 0.35rem 0; border-bottom: 1px solid #eee; }
+.notif-panel li.unread strong { font-weight: 700; }

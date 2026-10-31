@@ -34,6 +34,7 @@ export const EVENT_TYPES = [
   "admin.action",
   "error.unhandled",
   "client.error",
+  "audit.write_failed",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
@@ -117,6 +118,7 @@ export const EVENT_TYPE_LABELS: Record<"es" | "en", Record<EventType, string>> =
     "admin.action": "Acción de administrador",
     "error.unhandled": "Error del servidor",
     "client.error": "Error en el navegador",
+    "audit.write_failed": "Bitácora: no se pudo registrar un evento",
   },
   en: {
     "booking.created": "Booking created",
@@ -146,6 +148,7 @@ export const EVENT_TYPE_LABELS: Record<"es" | "en", Record<EventType, string>> =
     "admin.action": "Admin action",
     "error.unhandled": "Server error",
     "client.error": "Browser error",
+    "audit.write_failed": "Audit log write failed",
   },
 };
 

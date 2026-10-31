@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { auxiliaresEnabled } from "./config/features";
 import { useFakeData } from "./db/prisma";
 import { createApp } from "./app";
 import { getAllowedCorsOrigins } from "./config/origins";
@@ -69,6 +70,11 @@ setInterval(() => {
   const h = Number(new Date().toLocaleString("en-US", { timeZone: "America/Santo_Domingo", hour: "numeric", hour12: false }));
   if (h >= 3 && !useFakeData) void import("./services/backup").then((m) => m.backupTick((o, msg) => logger.info(o, msg))).catch(() => {});
 }, 15 * 60_000).unref();
+
+// Auxiliares notifications: email retries (only with AUXILIARES_ENABLED).
+if (auxiliaresEnabled()) {
+  setInterval(() => void import("./auxiliares/notifications").then((m) => m.processEmailOutbox()).catch(() => {}), 60_000).unref();
+}
 
 async function main(): Promise<void> {
   const app = createApp();

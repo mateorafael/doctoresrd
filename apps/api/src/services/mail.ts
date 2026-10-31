@@ -27,6 +27,8 @@ export type MailMessage = {
   text: string;
   html?: string;
   replyTo?: string;
+  /** Overrides MAIL_FROM (Auxiliares: no-responder@doctoresrd.com). */
+  from?: string;
   /** Short label for logs only (e.g. "booking_cancelled"). */
   tag?: string;
   /** Doctor the email relates to (Registro filter only; never sent). */
@@ -97,7 +99,7 @@ export async function sendMail(msg: MailMessage): Promise<MailResult> {
 
   const replyTo = msg.replyTo ?? process.env.MAIL_REPLY_TO?.trim();
   const body: Record<string, unknown> = {
-    from: process.env.MAIL_FROM!.trim(),
+    from: msg.from?.trim() || process.env.MAIL_FROM!.trim(),
     to: [msg.to.trim()],
     subject: msg.subject,
     text: msg.text,

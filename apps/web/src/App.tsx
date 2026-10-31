@@ -7,6 +7,7 @@ import { ReportProblemProvider } from "./components/ReportProblem";
 import { I18nProvider } from "./i18n/context";
 import { DoctorProfilePage } from "./pages/DoctorProfilePage";
 import { publicRoutes } from "./seo/routes";
+import { auxiliaresEnabled } from "./auxiliares/flag";
 
 // Private / logged-in areas are split into their own chunks so the public pages
 // (home, specialties, doctor profiles) download and render faster.
@@ -29,6 +30,7 @@ const PatientSearchPage = lazy(() =>
   import("./pages/PatientSearchPage").then((m) => ({ default: m.PatientSearchPage }))
 );
 const BookingPage = lazy(() => import("./pages/BookingPage").then((m) => ({ default: m.BookingPage })));
+const BitacoraPage = lazy(() => import("./auxiliares/BitacoraPage").then((m) => ({ default: m.BitacoraPage })));
 const DoctorAreaPage = lazy(() => import("./pages/DoctorAreaPage").then((m) => ({ default: m.DoctorAreaPage })));
 
 function Loading() {
@@ -60,6 +62,7 @@ export default function App() {
             <Route path="paciente/accesos" element={s(<PatientAccessLogPage />)} />
             <Route path="farmacia" element={s(<FacilityProfilePage kind="pharmacy" />)} />
             <Route path="laboratorio" element={s(<FacilityProfilePage kind="laboratory" />)} />
+            {auxiliaresEnabled() ? <Route path="bitacora" element={s(<BitacoraPage />)} /> : null}
             <Route path="buscar-paciente" element={s(<PatientSearchPage />)} />
             {/* Canonical public profile: /doctores/:id/:slug (old /doctors/:id is redirected). */}
             <Route path="doctores/:id/:slug?" element={<DoctorProfilePage />} />

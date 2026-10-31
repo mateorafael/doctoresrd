@@ -784,3 +784,64 @@ model RateLimitHit {
   @@index([limiter, key, at])
   @@map("rate_limit_hits")
 }
+
+// ---------------------------------------------------------------------------
+// Auxiliares B1 (behind AUXILIARES_ENABLED): generic hash-chained audit log and
+// generic notifications. Read/written directly through Prisma (never the
+// in-memory cache). access_logs is untouched.
+// ---------------------------------------------------------------------------
+
+/// Append-only (trigger + drd_app has only SELECT/INSERT). Hash chain per chainKey
+/// (owner entity, e.g. "doctor:<id>"): hash = sha256(prevHash + canonicalJSON(event)).
+model AuditEvent {
+  id            String   @id
+  /// Owner entity whose chain this event belongs to ("doctor:<id>", "facility:<id>", "platform")
+  chainKey      String
+  /// 1, 2, 3… within the chain
+  seq           Int
+  prevHash      String
+  hash          String
+  /// Actor snapshot at the time of the event (masked cédula only) + stored display text
+  actor         Json
+  actorUserId   String?
+  membershipId  String?
+  actorDisplay  String
+  action        String
+  /// e.g. "patient:<id>", "notification:<id>"
+  object        String?
+  patientId     String?
+  /// Non-sensitive before / after values (redacted on write)
+  before        Json?
+  after         Json?
+  /// Salted SHA-256 of the client IP (decision 5: never the raw IP)
+  ipHash        String?
+  userAgent     String?
+  createdAt     DateTime
+
+  @@unique([chainKey, seq])
+  @@index([chainKey, createdAt])
+  @@index([chainKey, action])
+  @@index([chainKey, patientId])
+  @@index([chainKey, actorUserId])
+  @@map("audit_events")
+}
+
+/// Generic in-app notifications (bell) with optional email via Resend + retries.
+model Notification {
+  id               String    @id
+  /// doctor | pharmacy | laboratory | patient | admin | staff
+  recipientType    String
+  recipientId      String
+  type             String
+  payload          Json      @default("{}")
+  readAt           DateTime?
+  /// none | pending | sent | failed | skipped
+  emailStatus      String    @default("none")
+  emailAttempts    Int       @default(0)
+  emailNextAt      DateTime?
+  createdAt        DateTime  @default(now())
+
+  @@index([recipientType, recipientId, createdAt])
+  @@index([emailStatus, emailNextAt])
+  @@map("notifications")
+}

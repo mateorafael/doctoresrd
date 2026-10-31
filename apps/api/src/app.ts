@@ -42,6 +42,8 @@ import { getDataBackend, persistenceMiddleware, readinessMiddleware } from "./da
 import { getMediaStore, isServableImageMime, setMediaSecurityHeaders } from "./services/media";
 import { verifyMediaSignature } from "./services/mediaSigning";
 import { rateLimitByIp } from "./services/rateLimit";
+import { auxiliaresEnabled } from "./config/features";
+import { auxiliaresRouter } from "./auxiliares/routes";
 
 /** Per-IP ceiling across the whole API (abuse/scraping guard; normal use is far below). */
 export const GLOBAL_REQUESTS_PER_IP_PER_MINUTE = 300;
@@ -166,6 +168,8 @@ export function createApp(): Express {
   app.use("/patients/:id/records", express.json({ limit: RECORD_BODY_LIMIT }));
   app.use("/referrals", express.json({ limit: "400kb" }));
   app.use(express.json({ limit: JSON_BODY_LIMIT }));
+  // Auxiliares (AUXILIARES_ENABLED, default off): not mounted at all when off.
+  if (auxiliaresEnabled()) app.use("/auxiliares", auxiliaresRouter);
   app.use(
     "/uploads",
     express.static(path.join(process.cwd(), "uploads"), {
