@@ -468,3 +468,32 @@ export function privacyMeta(): SeoMeta {
     jsonLd: [breadcrumbLd([{ name: "Inicio", path: "/" }, { name: "Privacidad", path: "/privacidad" }])],
   };
 }
+
+/* ------------------------------------------------------ Pagos y contacto */
+
+export function paymentPolicyMeta(path: string, name: string, description: string): SeoMeta {
+  return {
+    title: `${name} | DoctoresRD`,
+    description,
+    canonical: path,
+    jsonLd: [breadcrumbLd([{ name: "Inicio", path: "/" }, { name, path }])],
+  };
+}
+
+export function pricingMeta(): SeoMeta {
+  return {
+    title: "Precios | DoctoresRD",
+    description: "Precios de DoctoresRD: plan para médicos y Profesionales Auxiliares, en RD$ con ITBIS desglosado. Farmacias, laboratorios, clínicas y hospitales gratis.",
+    canonical: "/precios",
+    jsonLd: [breadcrumbLd([{ name: "Inicio", path: "/" }, { name: "Precios", path: "/precios" }])],
+  };
+}
+
+export function contactMeta(): SeoMeta {
+  return {
+    title: "Contacto | DoctoresRD",
+    description: "Datos de contacto de DoctoresRD: teléfono, correo y dirección en Santiago, República Dominicana.",
+    canonical: "/contacto",
+    jsonLd: [breadcrumbLd([{ name: "Inicio", path: "/" }, { name: "Contacto", path: "/contacto" }])],
+  };
+}

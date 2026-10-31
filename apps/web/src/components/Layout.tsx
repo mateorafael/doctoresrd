@@ -1,4 +1,7 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
+import { PaymentBrands } from "./PaymentBrands";
+import { PAYMENT_POLICY_LINKS } from "../legal/pagos";
+import { BUSINESS } from "../utils/business";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useI18n } from "../i18n/context";
 import { Logo } from "./Logo";
@@ -119,6 +122,26 @@ export function Layout() {
           <Link to="/especialidades" className="site-footer__specialties">
             {t("footerSpecialties")}
           </Link>
+        </p>
+        <p className="site-footer__links site-footer__payments">
+          <Link to="/precios">Precios</Link>
+          {PAYMENT_POLICY_LINKS.map((l) => (
+            <Fragment key={l.path}>
+              <span aria-hidden> · </span>
+              <Link to={l.path}>{l.label}</Link>
+            </Fragment>
+          ))}
+          <span aria-hidden> · </span>
+          <Link to="/contacto">Contacto</Link>
+        </p>
+        <p className="site-footer__brands">
+          <PaymentBrands />
+        </p>
+        <p className="site-footer__business" data-testid="footer-business">
+          {BUSINESS.name}
+          {BUSINESS.rnc ? <> · RNC {BUSINESS.rnc}</> : null} · {BUSINESS.address} · Tel.{" "}
+          <a href={`tel:+1${BUSINESS.phone.replace(/\D/g, "")}`}>{BUSINESS.phone}</a> ·{" "}
+          <a href={`mailto:${BUSINESS.email}`}>{BUSINESS.email}</a>
         </p>
         <p className="site-footer__credit">Hecho con ❤️ por Rafael Mateo</p>
       </footer>

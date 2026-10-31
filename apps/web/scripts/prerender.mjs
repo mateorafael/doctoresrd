@@ -119,6 +119,9 @@ async function main() {
   addPage("/especialidades", undefined, 0.9, "weekly", siteLastmod);
   addPage("/privacidad", undefined, 0.2, "yearly", ssr.LEGAL_VERSION);
   addPage("/terminos", undefined, 0.2, "yearly", ssr.LEGAL_VERSION);
+  addPage("/precios", undefined, 0.5, "monthly", siteLastmod);
+  addPage("/contacto", undefined, 0.3, "yearly", siteLastmod);
+  for (const p of ["/terminos-pagos", "/reembolsos", "/seguridad-pagos", "/entrega"]) addPage(p, undefined, 0.2, "yearly", "2026-10-31");
   if (ssr.INSTITUCIONES_ON) {
     addPage("/clinicas", undefined, 0.7, "weekly", siteLastmod);
     for (const city of CITIES_SEO) {

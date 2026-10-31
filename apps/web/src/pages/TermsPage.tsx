@@ -3,8 +3,12 @@ import { consentWithAdenda } from "../legal/adenda";
 import { INST_TERMS_MD } from "../legal/instituciones";
 import { PATIENT_CONSENT_MD, PROVIDER_TERMS_MD, TERMS_MD } from "../legal/texts";
 
+/** Enlace visible al anexo de pagos (forma parte de los Términos). */
+export const TERMS_ANNEX_NOTE =
+  "\n**Anexo de pagos.** Forman parte de estos Términos las [Cláusulas de Precios y Renovación](/terminos-pagos), la [Política de Reembolso y Cancelación](/reembolsos), la [Política de Seguridad de Pagos](/seguridad-pagos) y la [Política de Entrega](/entrega).\n";
+
 export function TermsPage() {
-  return <LegalPage md={TERMS_MD} />;
+  return <LegalPage md={TERMS_MD + TERMS_ANNEX_NOTE} />;
 }
 
 export function ProviderTermsPage() {

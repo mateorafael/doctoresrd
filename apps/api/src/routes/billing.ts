@@ -45,6 +45,8 @@ export function safeReturnUrl(raw: unknown, fallback: string): string {
 }
 import { recordEvent } from "../observability/events";
 import { isFreeMode } from "../services/freeMode";
+import { getPricingConfig } from "../services/pricingConfig";
+import { ITBIS_RATE, PRICE_AUXILIAR_USD, PRICE_DOCTOR_USD } from "@doctoresrd/shared";
 
 export const billingRouter = Router();
 
@@ -111,6 +113,13 @@ billingRouter.post("/subscribe", requireDoctorAuth, async (req, res) => {
       ["INVALID_PLAN", "MISSING_FIELDS", "INVALID_SPECIALTY"]
     );
   }
+});
+
+/** Precios públicos de /precios (AZUL): tasa USD→DOP con su fecha y meses del plan anual. */
+billingRouter.get("/pricing", (_req, res) => {
+  const cfg = getPricingConfig();
+  res.set("Cache-Control", "public, max-age=300");
+  res.json({ ...cfg, currency: "DOP", itbisRate: ITBIS_RATE, doctorUsd: PRICE_DOCTOR_USD, auxiliarUsd: PRICE_AUXILIAR_USD, freeMode: isFreeMode() });
 });
 
 /** Public price list (item 20) so clients never hard-code a stale price. */
