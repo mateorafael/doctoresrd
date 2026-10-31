@@ -106,7 +106,7 @@ export const PERM_LABEL: Record<string, string> = {
   "inst.announcements.manage": "Publicar anuncios",
   "inst.reviews.moderate": "Responder reseñas de la institución",
 };
-export const ROLE_LABEL: Record<string, string> = { owner: "Dueño", admin: "Administrador", staff: "Auxiliar" };
+export const ROLE_LABEL: Record<string, string> = { owner: "Dueño", admin: "Administrador", staff: "Profesional Auxiliar" };
 export const USER_STATUS: Record<string, string> = { invitado: "Invitado", activo: "Activo", revocado: "Revocado" };
 export const TEMPLATE_LABEL: Record<string, string> = { recepcion: "Recepción", "recepcion-cobros": "Recepción y cobros", cobros: "Facturación" };
 export const hasPerm = (me: InstMe, p: string) => me.user.role === "owner" || me.user.permissions.includes(p);

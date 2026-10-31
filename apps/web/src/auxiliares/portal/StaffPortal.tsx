@@ -3,7 +3,7 @@
  * professionals' portal). Mounted at /auxiliares/* only when VITE_AUXILIARES_ENABLED.
  */
 import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
-import { Link, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ApiError } from "../../api/client";
 import { PermisosView } from "../PermisosPage";
 import { ApprovalsPanel, MyActionRequests } from "../ApprovalsPanel";
@@ -45,13 +45,13 @@ function Shell({ me, children }: { me?: StaffMe | null; children: ReactNode }) {
   return (
     <div style={st.shell} data-portal="auxiliares">
       <header style={st.bar}>
-        <strong>DoctoresRD · Portal de auxiliares</strong>
+        <strong>DoctoresRD · Portal de Profesionales Auxiliares</strong>
         {me ? (
           <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 10 }}>
             {photoSrc(me.user.photoUrl) ? <img style={st.avatar} src={photoSrc(me.user.photoUrl)!} alt="" /> : null}
             <span data-testid="staff-display">{me.display}</span>
             <Link to="/auxiliares/seguridad" style={{ color: "#fff" }}>Seguridad</Link>
-            <button style={{ ...st.ghost, color: "#fff", borderColor: "#fff" }} onClick={() => void staffApi.logout().finally(() => nav("/auxiliares/entrar"))}>Salir</button>
+            <button style={{ ...st.ghost, color: "#fff", borderColor: "#fff" }} onClick={() => void staffApi.logout().finally(() => nav("/login?tipo=auxiliares"))}>Salir</button>
           </span>
         ) : null}
       </header>
@@ -94,44 +94,12 @@ function LegalChecks({ docs, value, onChange }: { docs: LegalDoc[]; value: Recor
   );
 }
 
-function LoginPage() {
-  const nav = useNavigate();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [code, setCode] = useState("");
-  const [needsTotp, setNeedsTotp] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setErr(null);
-    try {
-      const r = await staffApi.login(email, password, needsTotp ? code : undefined);
-      if (r.needsTotp) return setNeedsTotp(true);
-      nav(r.needsContext ? "/auxiliares/contexto" : "/auxiliares");
-    } catch (x) {
-      setErr(errorText(x));
-    }
-  }
-  return (
-    <Shell>
-      <form style={st.card} onSubmit={submit}>
-        <h2>Entrar como auxiliar</h2>
-        <p>¿Eres médico, farmacia o laboratorio? <Link to="/login">Entra al portal de profesionales</Link>.</p>
-        <label>Correo<input style={st.input} type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
-        <label>Contraseña<input style={st.input} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
-        {needsTotp ? <label>Código de verificación (o código de recuperación)<input style={st.input} inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} required /></label> : null}
-        <Err m={err} />
-        <button style={st.btn} type="submit">Entrar</button> <Link to="/auxiliares/recuperar">Olvidé mi contraseña</Link>
-      </form>
-    </Shell>
-  );
-}
 
 function ContextPage() {
   const nav = useNavigate();
   const [me, setMe] = useState<StaffMe | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => void staffApi.me().then(setMe, () => nav("/auxiliares/entrar")), [nav]);
+  useEffect(() => void staffApi.me().then(setMe, () => nav("/login?tipo=auxiliares")), [nav]);
   return (
     <Shell>
       <div style={st.card}>
@@ -181,7 +149,7 @@ function ActivatePage() {
       setErr(errorText(x));
     }
   }
-  if (done) return <Shell><div style={st.card}><h2>¡Listo! Tu acceso está activo.</h2><button style={st.btn} onClick={() => nav("/auxiliares/entrar")}>Entrar</button></div></Shell>;
+  if (done) return <Shell><div style={st.card}><h2>¡Listo! Tu acceso está activo.</h2><button style={st.btn} onClick={() => nav("/login?tipo=auxiliares")}>Entrar</button></div></Shell>;
   return (
     <Shell>
       {!info ? (
@@ -241,7 +209,7 @@ function ResetPage() {
     <Shell>
       <form style={st.card} onSubmit={(e) => { e.preventDefault(); void staffApi.reset(token ?? "", pw).then(() => setOk(true), (x) => setMsg(errorText(x))); }}>
         <h2>Nueva contraseña</h2>
-        {ok ? <p role="status">Contraseña cambiada. Se cerraron tus sesiones. <Link to="/auxiliares/entrar">Entrar</Link></p> : (
+        {ok ? <p role="status">Contraseña cambiada. Se cerraron tus sesiones. <Link to="/login?tipo=auxiliares">Entrar</Link></p> : (
           <>
             <label>Contraseña nueva<input style={st.input} type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} required /></label>
             <small>{passwordHint(pw) ?? ""}</small>
@@ -258,7 +226,7 @@ function ConfirmEmailPage() {
   const token = tokenFromHash(useLocation().hash);
   const [msg, setMsg] = useState("Confirmando…");
   useEffect(() => void staffApi.confirmEmail(token ?? "").then(() => setMsg("Tu nuevo correo quedó confirmado."), (x) => setMsg(errorText(x))), [token]);
-  return <Shell><div style={st.card}><p role="status">{msg}</p><Link to="/auxiliares/entrar">Entrar</Link></div></Shell>;
+  return <Shell><div style={st.card}><p role="status">{msg}</p><Link to="/login?tipo=auxiliares">Entrar</Link></div></Shell>;
 }
 
 /** Loads /me and routes to whatever is still pending (context, legal re-acceptance, required 2FA). */
@@ -272,7 +240,7 @@ function useMe() {
         if (m.needsContext) nav("/auxiliares/contexto");
       },
       (e) => {
-        if (e instanceof ApiError && e.status === 401) nav("/auxiliares/entrar");
+        if (e instanceof ApiError && e.status === 401) nav("/login?tipo=auxiliares");
       }
     );
   useEffect(() => void reload(), []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -467,7 +435,7 @@ export function StaffPortal() {
   return (
     <Routes>
       <Route index element={<HomePage />} />
-      <Route path="entrar" element={<LoginPage />} />
+      <Route path="entrar" element={<Navigate to="/login?tipo=auxiliares" replace />} />
       <Route path="contexto" element={<ContextPage />} />
       <Route path="activar" element={<ActivatePage />} />
       <Route path="recuperar" element={<ForgotPage />} />
@@ -477,7 +445,7 @@ export function StaffPortal() {
       <Route path="equipo" element={<TeamPage />} />
       {billingEnabled() ? <Route path="facturacion" element={<FacturacionView kind="staff" />} /> : null}
       <Route path="documentos" element={<DocsPage />} />
-      <Route path="*" element={<LoginPage />} />
+      <Route path="*" element={<Navigate to="/login?tipo=auxiliares" replace />} />
     </Routes>
   );
 }
