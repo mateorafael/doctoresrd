@@ -96,7 +96,7 @@ describe("Instituciones F2 (Postgres)", { skip: !DB_URL && "TEST_DATABASE_URL no
     const pi = await call(`/instituciones/publico/institucion/${h.id}`);
     assert.equal(pi.status, 200);
     assert.ok(pi.body.institution.doctors.some((d: any) => d.id === docA.id));
-    assert.ok(!/rnc|email|phone|healthPermit/i.test(JSON.stringify(pi.body)), "perfil público sin datos de cuenta");
+    assert.ok(!/"rnc"|"email"|healthPermit|responsibleName|termsHash/i.test(JSON.stringify(pi.body)), "perfil público sin datos de cuenta");
     const hist = await call(`/instituciones/afiliaciones/${id}/historial`, { cookie: h.cookie });
     assert.deepEqual(hist.body.events.map((x: any) => x.action), ["invited", "accepted"]);
     const ev = audits.rows.filter((r) => r.chainKey === `institution:${h.id}` && /affiliation/.test(r.action));

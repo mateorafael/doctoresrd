@@ -131,12 +131,6 @@ export function instF2Router(): Router {
   r.get("/publico/medico/:doctorId", wrap(async (req, res) => {
     res.json({ atiendeEn: await publicAffiliations(req.params.doctorId) });
   }));
-  r.get("/publico/institucion/:id", wrap(async (req, res) => {
-    const i = await instDb().instInstitution.findFirst({ where: { id: req.params.id, status: "aprobada" }, include: { sites: { where: { active: true } }, departments: true, affiliations: { where: { status: "activa" }, take: 200 } } });
-    if (!i) throw notFound();
-    const docs = i.affiliations.map((a) => findDoctor(a.doctorId)).filter(isListedDoctor).map(doctorCard);
-    res.json({ institution: { id: i.id, name: i.name, kind: i.kind, city: i.city, sites: i.sites.map((s) => ({ id: s.id, name: s.name, address: s.address, city: s.city })), departments: i.departments.map((d) => ({ id: d.id, name: d.name })), doctors: docs } });
-  }));
   return r;
 }
 

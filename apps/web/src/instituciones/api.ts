@@ -23,6 +23,12 @@ export const instApi = {
   doctorAct: (id: string, act: "aceptar" | "rechazar" | "terminar") => post<{ affiliation: Affiliation }>(`/medico/instituciones/afiliaciones/${encodeURIComponent(id)}/${act}`),
   atiendeEn: (doctorId: string) => request<{ atiendeEn: AtiendeEn[] }>(`/instituciones/publico/medico/${encodeURIComponent(doctorId)}`),
   publicInstitution: (id: string) => request<{ institution: PublicInstitution }>(`/instituciones/publico/institucion/${encodeURIComponent(id)}`),
+  search: (q: { q?: string; ciudad?: string; ars?: string; servicio?: string; tipo?: string }) => {
+    const p = new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]);
+    return request<{ institutions: InstHit[] }>(`/instituciones/publico/buscar?${p}`);
+  },
+  savePublicProfile: (b: Record<string, unknown>) => request<{ ok: true }>("/instituciones/perfil-publico", { method: "PATCH", body: JSON.stringify(b) }),
+  setSiteLocation: (id: string, lat: number | null, lng: number | null) => request(`/instituciones/sedes/${encodeURIComponent(id)}/ubicacion`, { method: "PATCH", body: JSON.stringify({ lat, lng }) }),
   adminList: (token: string, status = "pendiente") => request<{ institutions: any[] }>(`/admin/instituciones?status=${status}`, {}, token),
   adminDecide: (token: string, id: string, approve: boolean, reason?: string) =>
     request(`/admin/instituciones/${encodeURIComponent(id)}/${approve ? "aprobar" : "rechazar"}`, { method: "POST", body: JSON.stringify({ reason }) }, token),
@@ -31,9 +37,31 @@ export const errMsg = (e: unknown) => (e as { message?: string })?.message || "O
 export type InstDoctorCard = { id: string; name: string; specialtyId: string; specialtyName: string; photoUrl: string | null; locationLabel: string | null };
 export type Affiliation = { id: string; institutionId: string; doctorId: string; status: string; initiatedBy: string; siteId: string | null; departmentId: string | null; days: number[]; startTime: string | null; endTime: string | null; office: string | null };
 export type AtiendeEn = { institutionId: string; name: string; kind: string; city: string; site: { name: string; address: string; city: string } | null; department: string | null; days: number[]; startTime: string | null; endTime: string | null; office: string | null };
-export type PublicInstitution = { id: string; name: string; kind: string; city: string; sites: { id: string; name: string; address: string; city: string }[]; departments: { id: string; name: string }[]; doctors: InstDoctorCard[] };
+export type InstHours = { "24h"?: true } & Record<string, { open: string; close: string } | true | undefined>;
+export type PublicInstitution = { id: string; name: string; kind: string; city: string; address: string; phone: string; description: string | null; hours: InstHours | null; photos: string[]; services: string[]; insurers: string[]; sites: { id: string; name: string; address: string; city: string; phone: string | null; lat: number | null; lng: number | null }[]; departments: { id: string; name: string }[]; doctors: (InstDoctorCard & { departmentId: string | null; departmentName: string | null })[] };
+export type InstHit = { id: string; name: string; kind: string; city: string; services: string[]; insurers: string[]; photo: string | null };
+export const SERVICE_LABEL: Record<string, string> = { emergencia: "Emergencia", laboratorio: "Laboratorio", imagenes: "Imágenes", farmacia: "Farmacia" };
+export const KIND_LABEL: Record<string, string> = { hospital: "Hospital", clinica: "Clínica" };
 export const AFF_STATUS: Record<string, string> = { pendiente_medico: "Pendiente del médico", pendiente_institucion: "Pendiente de la institución", activa: "Activa", rechazada: "Rechazada", terminada: "Terminada" };
 export const DAY_NAMES = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 export const scheduleText = (a: { days: number[]; startTime: string | null; endTime: string | null }) =>
   [a.days.map((d) => DAY_NAMES[d]).join(", "), a.startTime && a.endTime ? `${a.startTime}–${a.endTime}` : ""].filter(Boolean).join(" · ");
 export const instPath = (id: string) => `/instituciones/${encodeURIComponent(id)}`;
+export const mapUrl = (lat: number, lng: number) => `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}`;
+export const hoursLines = (h: InstHours | null): string[] => {
+  if (!h) return [];
+  if (h["24h"]) return ["Abierto 24 horas"];
+  return ["1", "2", "3", "4", "5", "6", "0"].filter((d) => h[d] && h[d] !== true).map((d) => { const x = h[d] as { open: string; close: string }; return `${DAY_NAMES[Number(d)]}: ${x.open}–${x.close}`; });
+};
+/** Médicos agrupados: hospital → departamento › especialidad; clínica → especialidad. */
+export function groupDoctors(kind: string, docs: PublicInstitution["doctors"]): { title: string; groups: { title: string; doctors: PublicInstitution["doctors"] }[] }[] {
+  const bySpec = (list: PublicInstitution["doctors"]) => {
+    const m = new Map<string, PublicInstitution["doctors"]>();
+    for (const d of list) m.set(d.specialtyName, [...(m.get(d.specialtyName) ?? []), d]);
+    return [...m].sort(([a], [b]) => a.localeCompare(b, "es")).map(([title, doctors]) => ({ title, doctors }));
+  };
+  if (kind !== "hospital") return [{ title: "", groups: bySpec(docs) }];
+  const m = new Map<string, PublicInstitution["doctors"]>();
+  for (const d of docs) { const k = d.departmentName ?? "Otros médicos"; m.set(k, [...(m.get(k) ?? []), d]); }
+  return [...m].sort(([a], [b]) => (a === "Otros médicos" ? 1 : b === "Otros médicos" ? -1 : a.localeCompare(b, "es"))).map(([title, list]) => ({ title, groups: bySpec(list) }));
+}

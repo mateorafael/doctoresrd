@@ -1,3 +1,4 @@
+import { InstSearchHits } from "../instituciones/InstSearch";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -259,6 +260,7 @@ export function HomePage() {
       </form>
 
       {hasSearched && (
+        <>
         <section aria-live="polite" className="search-results" ref={resultsRef}>
           <h2 className="section-title">{t("results")}</h2>
           {locationNote && !error && (
@@ -317,6 +319,8 @@ export function HomePage() {
             </ul>
           )}
         </section>
+        <InstSearchHits q={nameQ} />
+        </>
       )}
     </div>
   );

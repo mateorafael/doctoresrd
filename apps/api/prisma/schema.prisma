@@ -1730,6 +1730,16 @@ model InstInstitution {
   ipHash          String?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
+  /// F3 perfil público (todo configurable por la institución)
+  description     String?
+  /// {"0":{"open":"08:00","close":"17:00"},...} o {"24h":true}
+  hours           Json?
+  /// URLs https de fotos (no se almacenan archivos)
+  photos          String[]  @default([])
+  /// subconjunto de emergencia|laboratorio|imagenes|farmacia
+  services        String[]  @default([])
+  /// ARS aceptadas: texto libre que escribe la institución
+  insurers        String[]  @default([])
 
   sites        InstSite[]
   departments  InstDepartment[]
@@ -1737,6 +1747,7 @@ model InstInstitution {
   affiliations InstAffiliation[]
 
   @@index([status])
+  @@index([status, city])
   @@map("inst_institutions")
 }
 
@@ -1749,6 +1760,8 @@ model InstSite {
   phone         String?
   active        Boolean  @default(true)
   createdAt     DateTime @default(now())
+  lat           Float?
+  lng           Float?
 
   institution InstInstitution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
 
