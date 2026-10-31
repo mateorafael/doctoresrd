@@ -32,6 +32,7 @@ const PatientSearchPage = lazy(() =>
 const BookingPage = lazy(() => import("./pages/BookingPage").then((m) => ({ default: m.BookingPage })));
 const BitacoraPage = lazy(() => import("./auxiliares/BitacoraPage").then((m) => ({ default: m.BitacoraPage })));
 const EquipoPage = lazy(() => import("./auxiliares/EquipoPage").then((m) => ({ default: m.EquipoPage })));
+const PermisosPage = lazy(() => import("./auxiliares/PermisosPage").then((m) => ({ default: m.PermisosPage })));
 const StaffPortal = lazy(() => import("./auxiliares/portal/StaffPortal").then((m) => ({ default: m.StaffPortal })));
 const DoctorAreaPage = lazy(() => import("./pages/DoctorAreaPage").then((m) => ({ default: m.DoctorAreaPage })));
 
@@ -68,6 +69,7 @@ export default function App() {
             <Route path="laboratorio" element={s(<FacilityProfilePage kind="laboratory" />)} />
             {auxiliaresEnabled() ? <Route path="bitacora" element={s(<BitacoraPage />)} /> : null}
             {auxiliaresEnabled() ? <Route path="equipo" element={s(<EquipoPage />)} /> : null}
+            {auxiliaresEnabled() ? <Route path="permisos" element={s(<PermisosPage />)} /> : null}
             <Route path="buscar-paciente" element={s(<PatientSearchPage />)} />
             {/* Canonical public profile: /doctores/:id/:slug (old /doctors/:id is redirected). */}
             <Route path="doctores/:id/:slug?" element={<DoctorProfilePage />} />

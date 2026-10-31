@@ -258,7 +258,7 @@ staffPortalRouter.post(
 );
 
 /** TOTP code or a one-time recovery code (consumed). */
-async function checkSecondFactor(u: StaffUserRow, code: unknown): Promise<boolean> {
+export async function checkSecondFactor(u: StaffUserRow, code: unknown): Promise<boolean> {
   if (!u.totpSecretEnc) return false;
   if (typeof code !== "string") return false;
   const step = verifyTotp(decryptField(u.totpSecretEnc), code, Date.now(), u.totpLastStep);
@@ -463,7 +463,7 @@ authed.post(
 );
 
 // Everything below needs a context, current legal acceptances and (if required) 2FA set up.
-const ready = Router();
+export const ready = Router();
 authed.use(
   wrap(async (req, res) => {
     const { user, membership } = req.staff!;

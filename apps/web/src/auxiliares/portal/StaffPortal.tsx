@@ -5,6 +5,8 @@
 import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { Link, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ApiError } from "../../api/client";
+import { PermisosView } from "../PermisosPage";
+import { myPermsApi, type PermDef } from "../permApi";
 import { formatDr } from "../api";
 import {
   errorText,
@@ -269,6 +271,64 @@ function LegalGate({ me, reload }: { me: StaffMe; reload: () => void }) {
   );
 }
 
+function MyPermissions() {
+  const [d, setD] = useState<Awaited<ReturnType<typeof myPermsApi.get>> | null>(null);
+  const [perm, setPerm] = useState("");
+  const [reason, setReason] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  const load = () => void myPermsApi.get().then(setD, (e) => setMsg(errorText(e)));
+  useEffect(load, []);
+  if (!d) return <p aria-busy="true">{msg}</p>;
+  const name = (k: string) => d.permissions.find((p: PermDef) => p.key === k)?.name ?? k;
+  const held = new Set(d.granted.map((g) => g.permission));
+  const askable = d.permissions.filter((p) => !held.has(p.key) && !d.requests.some((r) => r.status === "pendiente" && r.permission === p.key));
+  async function ask(e: FormEvent) {
+    e.preventDefault();
+    try {
+      await myPermsApi.ask(perm, reason);
+      setMsg("Solicitud enviada a tu supervisor.");
+      setPerm("");
+      setReason("");
+      load();
+    } catch (x) {
+      setMsg(errorText(x));
+    }
+  }
+  return (
+    <div>
+      {msg ? <p role="status">{msg}</p> : null}
+      <h3>Mis permisos</h3>
+      {d.granted.length ? (
+        <ul>{d.granted.map((g) => <li key={g.permission}>{name(g.permission)}{g.expiresAt ? ` (vence ${formatDr(g.expiresAt)})` : ""}</li>)}</ul>
+      ) : <p>Tu supervisor aún no te ha asignado permisos. Cuando lo haga, tus tareas aparecerán aquí.</p>}
+      {held.has("gestionar_auxiliares") ? <p><Link to="/auxiliares/equipo">Gestionar permisos del equipo</Link></p> : null}
+      {askable.length ? (
+        <form onSubmit={ask}>
+          <h3>Solicitar acceso</h3>
+          <label>Permiso <select value={perm} onChange={(e) => setPerm(e.target.value)} required><option value="">Elige…</option>{askable.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}</select></label>
+          <label> Motivo <input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} required placeholder="Explica para qué lo necesitas (máx. 300)" /></label>
+          <p><small>No escribas datos de pacientes en el motivo.</small></p>
+          <button type="submit">Enviar solicitud</button>
+        </form>
+      ) : null}
+      {d.requests.length ? <><h3>Mis solicitudes</h3><ul>{d.requests.map((r) => <li key={r.id}>{name(r.permission)}: {r.status} ({formatDr(r.createdAt)})</li>)}</ul></> : null}
+    </div>
+  );
+}
+
+function TeamPage() {
+  const { me } = useMe();
+  if (!me) return <Shell><div aria-busy="true" /></Shell>;
+  return (
+    <Shell me={me}>
+      <div style={st.card}>
+        <h2>Permisos del equipo</h2>
+        <PermisosView kind="staff" />
+      </div>
+    </Shell>
+  );
+}
+
 function HomePage() {
   const { me, reload } = useMe();
   if (!me) return <Shell><div aria-busy="true" /></Shell>;
@@ -280,7 +340,7 @@ function HomePage() {
         <div style={st.card}>
           <h2>Hola, {me.user.firstNames}</h2>
           <p>Estás trabajando como auxiliar de <strong>{me.context?.ownerName}</strong>.</p>
-          <p>Tu supervisor aún no te ha asignado permisos. Cuando lo haga, tus tareas aparecerán aquí.</p>
+          <MyPermissions />
           {me.contexts.length > 1 ? <Link to="/auxiliares/contexto">Cambiar de contexto</Link> : null}
         </div>
       )}
@@ -377,6 +437,7 @@ export function StaffPortal() {
       <Route path="restablecer" element={<ResetPage />} />
       <Route path="confirmar-correo" element={<ConfirmEmailPage />} />
       <Route path="seguridad" element={<SecurityPage />} />
+      <Route path="equipo" element={<TeamPage />} />
       <Route path="*" element={<LoginPage />} />
     </Routes>
   );

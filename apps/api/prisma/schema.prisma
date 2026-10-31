@@ -906,6 +906,8 @@ model StaffMembership {
   updatedAt       DateTime  @updatedAt
 
   staffUser StaffUser @relation(fields: [staffUserId], references: [id], onDelete: Cascade)
+  grants         StaffPermissionGrant[]
+  accessRequests StaffAccessRequest[]
 
   @@unique([staffUserId, ownerType, ownerId])
   @@index([ownerType, ownerId])
@@ -979,4 +981,53 @@ model StaffEntitySettings {
   updatedAt           DateTime @updatedAt
 
   @@map("staff_entity_settings")
+}
+
+/// Auxiliares B3: one delegable permission granted to a membership. Rows are never deleted:
+/// a change closes the live row (revokedAt) and opens a new one, so this is also the history.
+model StaffPermissionGrant {
+  id              String    @id
+  membershipId    String
+  /// Key from the central registry (permissions/registry.ts)
+  permission      String
+  /// Limited to these professionals of the entity; empty = whole entity
+  professionalIds String[]  @default([])
+  /// "directo" (B3); "aprobacion" arrives with B6
+  mode            String    @default("directo")
+  expiresAt       DateTime?
+  /// "owner" | "staff"
+  grantedByType   String
+  grantedById     String
+  grantedAt       DateTime  @default(now())
+  revokedAt       DateTime?
+  revokedByType   String?
+  revokedById     String?
+  /// "manual" | "expired" | "replaced"
+  revokedReason   String?
+
+  membership StaffMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([membershipId])
+  @@index([revokedAt, expiresAt])
+  @@map("staff_permission_grants")
+}
+
+/// Auxiliares B3: "Solicitar acceso". The free-text reason lives only here (never in audit_events).
+model StaffAccessRequest {
+  id             String    @id
+  membershipId   String
+  permission     String
+  reason         String
+  /// "pendiente" | "aprobada" | "rechazada"
+  status         String    @default("pendiente")
+  createdAt      DateTime  @default(now())
+  resolvedAt     DateTime?
+  resolvedByType String?
+  resolvedById   String?
+  grantId        String?
+
+  membership StaffMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([membershipId, status])
+  @@map("staff_access_requests")
 }
