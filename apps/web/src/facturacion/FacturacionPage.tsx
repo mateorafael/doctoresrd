@@ -1,3 +1,4 @@
+import { Reclamaciones } from "./Reclamaciones";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { isOwnerSession } from "../auxiliares/api";
 import { AUTH_LABEL, dateDr, factApi, STATUS_LABEL, TYPE_LABEL, type Ars, type Encounter, type Entity, type FactApi, type FactKind } from "./api";
@@ -87,6 +88,7 @@ export const TABS: Tab[] = [
   { key: "encuentros", label: "Encuentros", render: (api) => <Encuentros api={api} /> },
   { key: "cxc", label: "Cuentas por cobrar", render: (api, _e, o) => <Cxc api={api} isOwner={o} /> },
   { key: "comprobantes", label: "Comprobantes", render: (api, _e, o) => <Comprobantes api={api} isOwner={o} /> },
+  { key: "reclamaciones", label: "Reclamaciones ARS", render: (api, _e, o) => <Reclamaciones api={api} isOwner={o} /> },
   { key: "catalogo", label: "Catálogo", render: (api, _e, o) => <Catalogo api={api} isOwner={o} /> },
   { key: "tarifarios", label: "Tarifarios", render: (api, _e, o) => <Tarifarios api={api} isOwner={o} /> },
 ];

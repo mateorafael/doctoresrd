@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { AUTH_LABEL, BLOCKING_FLAGS, dateDr, FLAG_LABEL, money, pct, STATUS_LABEL, TYPE_LABEL, type Detail, type Encounter, type FactApi, type Service, type Summary } from "./api";
 import { errText } from "./errText";
 import { CobroBadge, CobrosPanel } from "./Cobros";
+import { ClaimPanel } from "./Reclamaciones";
 
 /** "Cubre ARS" se muestra como deducción. */
 export const deduction = (c: number) => (c ? `−${money(c)}` : money(0));
@@ -111,6 +112,7 @@ function DetailView({ api, id, canEdit, onClose }: { api: FactApi; id: string; c
       {open ? <p><button type="button" disabled={!c.confirmable} onClick={() => act(api.confirm(id), "Encuentro confirmado.")}>Confirmar cargos</button>{!c.confirmable ? " Resuelve los avisos marcados para confirmar." : ""}</p> : null}
       {msg ? <p role="status">{msg}</p> : null}
       {e.status !== "sin_facturar" && e.status !== "anulado" ? <CobrosPanel api={api} id={id} canPay={canEdit} onChanged={() => setChanged(true)} /> : null}
+      {e.arsId && e.status !== "sin_facturar" && e.status !== "anulado" ? <ClaimPanel api={api} id={id} canAct={canEdit} /> : null}
     </section>
   );
 }
