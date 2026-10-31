@@ -1252,6 +1252,10 @@ model FactEncounter {
   billAs              String?
   confirmedAt         DateTime?
   confirmedBy         String?
+  /// Envío manual asistido a la ARS (Fase 4)
+  arsSentAt           DateTime?
+  arsSentChannel      String?
+  arsSentReference    String?
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt
   lines               FactEncounterLine[]
@@ -1458,4 +1462,60 @@ model FactCharge {
   @@index([entityId, confirmedAt])
   @@index([encounterId])
   @@map("fact_charges")
+}
+
+/// Pagos del paciente o de la ARS (Fase 4). Montos en centavos.
+model FactPayment {
+  id          String   @id @default(cuid())
+  entityId    String
+  encounterId String
+  /// paciente | ars
+  payer       String
+  /// efectivo | tarjeta | transferencia (paciente); transferencia | cheque | otro (ARS)
+  method      String
+  amountCents Int
+  paidAt      DateTime
+  reference   String?
+  /// Lote de pago de la ARS
+  batch       String?
+  createdBy   String
+  createdAt   DateTime @default(now())
+
+  @@index([entityId, paidAt])
+  @@index([encounterId])
+  @@map("fact_payments")
+}
+
+/// Glosa: diferencia no pagada por la ARS, con motivo obligatorio (Fase 4)
+model FactGlosa {
+  id          String   @id @default(cuid())
+  entityId    String
+  encounterId String
+  paymentId   String?
+  amountCents Int
+  reason      String
+  /// abierta | aceptada | reclamada | anulada
+  status      String   @default("abierta")
+  createdBy   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  events      FactGlosaEvent[]
+
+  @@index([entityId, status])
+  @@index([encounterId])
+  @@map("fact_glosas")
+}
+
+model FactGlosaEvent {
+  id        String    @id @default(cuid())
+  glosaId   String
+  glosa     FactGlosa @relation(fields: [glosaId], references: [id], onDelete: Cascade)
+  fromStatus String?
+  toStatus  String
+  note      String?
+  by        String
+  at        DateTime  @default(now())
+
+  @@index([glosaId])
+  @@map("fact_glosa_events")
 }

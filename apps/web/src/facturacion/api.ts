@@ -6,7 +6,7 @@ export type Entity = { id: string; type: "doctor" | "pharmacy" | "laboratory"; n
 export type Line = { id: string; position: number; kind: string; description: string; quantity: number; quantityRecorded: boolean; serviceId: string | null };
 export type Encounter = {
   id: string; number: number; patientId: string; patientName: string | null; professionalId: string; serviceDate: string; type: string; status: string;
-  dxPrimary: string | null; dxSecondary: string[]; arsId: string | null; plan: string | null; authorizationStatus: string; authorizationNumber: string | null; notes: string[]; backfilled: boolean; lines: Line[]; billAs?: string | null; calculo?: Summary;
+  dxPrimary: string | null; dxSecondary: string[]; arsId: string | null; plan: string | null; authorizationStatus: string; authorizationNumber: string | null; notes: string[]; backfilled: boolean; lines: Line[]; billAs?: string | null; calculo?: Summary; cobro?: Cobro | null;
 };
 export type Summary = { mode: string | null; tarifaCents: number; cubreArsCents: number; pacientePagaCents: number; flags: string[]; confirmable: boolean; claimable: boolean; snapshot?: boolean };
 export type CalcLine = { id?: string; description: string; quantity: number; source: string | null; unitCents: number | null; tarifaCents: number; cubreArsCents: number; pacientePagaCents: number; coverageBp: number | null; copayCents: number; requiresAuth: boolean; flags: string[] };
@@ -64,6 +64,15 @@ export function parseMoney(v: string): number | null {
 }
 export const dateDr = (iso: string) => new Date(iso).toLocaleDateString("es-DO", { timeZone: "America/Santo_Domingo", year: "numeric", month: "2-digit", day: "2-digit" });
 
+export type Cobro = { status: string; color: "gris" | "ambar" | "rojo" | "verde"; arsPendienteCents: number; pacientePendienteCents: number; glosaAbiertaCents: number; glosaAceptadaCents: number; charges: { cubre: number; paciente: number } };
+export type Payment = { id: string; payer: "paciente" | "ars"; method: string; amountCents: number; paidAt: string; reference: string | null; batch: string | null };
+export type Glosa = { id: string; amountCents: number; reason: string; status: string; createdAt: string; events: { id: string; fromStatus: string | null; toStatus: string; note: string | null; at: string }[] };
+export type Cobros = { ledger: Cobro | null; payments: Payment[]; glosas: Glosa[]; sent: { at: string | null; channel: string | null; reference: string | null } };
+export type CxcRow = { key: string; "0-30": number; "31-60": number; "61-90": number; "+90": number; total: number; glosaAbierta: number; encuentros: number };
+export const COLOR_LABEL = { verde: "Todo cobrado", ambar: "Falta cobrar", rojo: "Glosa abierta", gris: "Sin confirmar" } as const;
+export const METHOD_LABEL: Record<string, string> = { efectivo: "Efectivo", tarjeta: "Tarjeta", transferencia: "Transferencia", cheque: "Cheque", otro: "Otro" };
+export const GLOSA_LABEL: Record<string, string> = { abierta: "Abierta", aceptada: "Aceptada", reclamada: "Reclamada de nuevo", anulada: "Anulada" };
+
 export type FactKind = "owner" | "staff";
 export function factApi(kind: FactKind) {
   const base = kind === "owner" ? "/facturacion" : "/auxiliares/portal/facturacion";
@@ -87,6 +96,13 @@ export function factApi(kind: FactKind) {
     patchLine: (id: string, lineId: string, b: Record<string, unknown>) => send<{ calculo: Calculo }>("PATCH", `/encuentros/${encodeURIComponent(id)}/lineas/${encodeURIComponent(lineId)}`, b),
     confirm: (id: string) => send<ConfirmResult>("POST", `/encuentros/${encodeURIComponent(id)}/confirmar`, {}),
     confirmBatch: (ids: string[]) => send<{ confirmed: number; results: ConfirmResult[] }>("POST", "/encuentros/confirmar-lote", { ids }),
+    cobros: (id: string) => get<Cobros>(`/encuentros/${encodeURIComponent(id)}/cobros`),
+    pay: (id: string, b: Record<string, unknown>) => send<{ ledger: Cobro }>("POST", `/encuentros/${encodeURIComponent(id)}/pagos`, b),
+    markSent: (id: string, b: Record<string, unknown>) => send("POST", `/encuentros/${encodeURIComponent(id)}/enviado`, b),
+    glosa: (id: string, status: string, note: string) => send("POST", `/glosas/${encodeURIComponent(id)}/estado`, { status, note }),
+    cxc: (corte?: string) => get<{ asOf: string; rows: CxcRow[] }>(`/cxc${corte ? `?corte=${corte}` : ""}`),
+    reminders: () => get<{ enviarDias: number; cobrarDias: number; porEnviar: { id: string; number: number }[]; porCobrar: { id: string; number: number }[] }>("/recordatorios"),
+    saveSettings: (b: Record<string, unknown>) => send<{ settings: Record<string, unknown> }>("PATCH", "/entidad/ajustes", b),
     icd10: (q: string) => get<{ codes: { code: string; description: string }[] }>(`/cie10?q=${encodeURIComponent(q)}`),
     services: (q = "") => get<{ services: Service[] }>(`/servicios?todos=1${q ? `&q=${encodeURIComponent(q)}` : ""}`),
     createService: (b: { code?: string; description: string; kind?: string; particularPrice?: string }) => send<{ service: Service }>("POST", "/servicios", b),

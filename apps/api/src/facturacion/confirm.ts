@@ -14,7 +14,7 @@ export async function confirmEncounter(db: Db, entityId: string, id: string, by:
   try {
     await db.$transaction(async (tx) => {
       // Optimistic lock: nothing changed since it was priced, and still unconfirmed.
-      const u = await tx.factEncounter.updateMany({ where: { id, entityId, status: "sin_facturar", updatedAt: enc.updatedAt }, data: { status: "confirmado", confirmedAt: now, confirmedBy: by } });
+      const u = await tx.factEncounter.updateMany({ where: { id, entityId, status: "sin_facturar", updatedAt: enc.updatedAt }, data: { status: "confirmado", confirmedAt: now, confirmedBy: by, arsId: p.mode === "ars" ? p.arsId : null, plan: p.mode === "ars" ? p.plan : null } });
       if (u.count !== 1) throw new Error("CONFLICT");
       await tx.factCharge.createMany({
         data: p.lines.map((l, i) => ({

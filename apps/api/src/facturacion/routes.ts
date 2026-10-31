@@ -10,6 +10,8 @@ import { FACT_PERMS } from "./permissions";
 import { projectEntity } from "./projection";
 import { tariffRoutes } from "./routesTariffs";
 import { calcRoutes } from "./routesCalc";
+import { pagosRoutes } from "./routesPagos";
+import { ledgerFor } from "./payments";
 import { priceEncounter, summaryFor } from "./pricing";
 import { getPatient } from "../data/accountStore";
 
@@ -105,7 +107,8 @@ export function buildFactRouter(): Router {
       factDb().factEncounter.findMany({ where, orderBy: [{ serviceDate: "desc" }, { number: "desc" }], skip: (page - 1) * 50, take: 50, include: { lines: { orderBy: { position: "asc" } } } }),
     ]);
     const sums = await Promise.all(rows.map((x) => summaryFor(factDb(), x)));
-    res.json({ total, page, pageSize: 50, encounters: rows.map((x, i) => ({ ...x, patientName: patientLabel(x.patientId), calculo: sums[i] })) });
+    const cobros = await Promise.all(rows.map((x) => (x.status === "sin_facturar" || x.status === "anulado" ? null : ledgerFor(factDb(), x.id))));
+    res.json({ total, page, pageSize: 50, encounters: rows.map((x, i) => ({ ...x, patientName: patientLabel(x.patientId), calculo: sums[i], cobro: cobros[i] })) });
   }));
 
   r.get("/encuentros/:id", wrap(async (req, res) => {
@@ -127,6 +130,7 @@ export function buildFactRouter(): Router {
 
   tariffRoutes(r);
   calcRoutes(r);
+  pagosRoutes(r);
   return r;
 }
 

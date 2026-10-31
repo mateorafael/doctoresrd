@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { AUTH_LABEL, BLOCKING_FLAGS, dateDr, FLAG_LABEL, money, pct, STATUS_LABEL, TYPE_LABEL, type Detail, type Encounter, type FactApi, type Service, type Summary } from "./api";
 import { errText } from "./errText";
+import { CobroBadge, CobrosPanel } from "./Cobros";
 
 /** "Cubre ARS" se muestra como deducción. */
 export const deduction = (c: number) => (c ? `−${money(c)}` : money(0));
@@ -28,7 +29,7 @@ export function BillingTable({ rows, selected, onToggle, onOpen }: { rows: Encou
               <td>{c?.mode === "particular" ? "Particular" : e.arsId ? `${e.arsId}${e.plan ? ` · ${e.plan}` : ""}` : "Particular"}</td>
               <td>{c ? money(c.tarifaCents) : ""}</td><td>{c ? deduction(c.cubreArsCents) : ""}</td><td>{c ? money(c.pacientePagaCents) : ""}</td>
               <td><FlagList flags={c?.flags ?? []} /></td>
-              <td>{STATUS_LABEL[e.status] ?? e.status}</td>
+              <td>{STATUS_LABEL[e.status] ?? e.status}{e.status !== "sin_facturar" ? <> <CobroBadge c={e.cobro} /></> : null}</td>
             </tr>
           );
         })}
@@ -109,6 +110,7 @@ function DetailView({ api, id, canEdit, onClose }: { api: FactApi; id: string; c
       </table>
       {open ? <p><button type="button" disabled={!c.confirmable} onClick={() => act(api.confirm(id), "Encuentro confirmado.")}>Confirmar cargos</button>{!c.confirmable ? " Resuelve los avisos marcados para confirmar." : ""}</p> : null}
       {msg ? <p role="status">{msg}</p> : null}
+      {e.status !== "sin_facturar" && e.status !== "anulado" ? <CobrosPanel api={api} id={id} canPay={canEdit} onChanged={() => setChanged(true)} /> : null}
     </section>
   );
 }
