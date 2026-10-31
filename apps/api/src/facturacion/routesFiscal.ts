@@ -4,11 +4,13 @@ import { ctx, entityOf, factAudit, invalid, notFound, requireOwner, requirePerm,
 import { factDb } from "./db";
 import { FACT_PERMS } from "./permissions";
 import { parseMoneyCents } from "./text";
-import { creditNote, fiscalAlerts, processDoc, reissue, voidDoc } from "./fiscal/service";
+import { creditNote, enqueueMail, fiscalAlerts, processDoc, reissue, release, voidDoc } from "./fiscal/service";
+import { fiscalPdf } from "./fiscal/pdf";
+import { processMail } from "./fiscal/delivery";
 
 const P = FACT_PERMS;
 const actorId = (req: Request) => `${ctx(req).actor.kind}:${ctx(req).actor.id}`;
-const LIST = { id: true, encounterId: true, kind: true, recipient: true, ecfType: true, amountCents: true, itbisCents: true, status: true, encf: true, trackId: true, issuedAt: true, acceptedAt: true, rejectReason: true, attempts: true, lastError: true, replacesId: true, referencesId: true, createdAt: true } as const;
+const LIST = { id: true, encounterId: true, kind: true, recipient: true, ecfType: true, amountCents: true, itbisCents: true, status: true, encf: true, trackId: true, issuedAt: true, acceptedAt: true, rejectReason: true, attempts: true, lastError: true, replacesId: true, referencesId: true, releasedAt: true, createdAt: true } as const;
 async function doc(req: Request, perm: string) {
   const e = entityOf(req);
   const d = await factDb().factFiscalDoc.findFirst({ where: { id: req.params.id, entityId: e.id } });
@@ -37,7 +39,39 @@ export function fiscalRoutes(r: Router): void {
     const d = await doc(req, P.ver);
     const events = await factDb().factFiscalEvent.findMany({ where: { docId: d.id }, orderBy: { at: "asc" } });
     const replacedBy = await factDb().factFiscalDoc.findFirst({ where: { replacesId: d.id }, select: { id: true, status: true, encf: true } });
-    res.json({ doc: { ...d, idempotencyKey: undefined, lockedUntil: undefined }, events, replacedBy });
+    const mails = await factDb().factFiscalMail.findMany({ where: { docId: d.id }, select: { id: true, status: true, attempts: true, lastError: true, sentAt: true, createdAt: true }, orderBy: { createdAt: "asc" } });
+    res.json({ doc: { ...d, idempotencyKey: undefined, lockedUntil: undefined }, events, replacedBy, mails });
+  }));
+  r.post("/comprobantes/:id/emitir", wrap(async (req, res) => {
+    const d = await doc(req, P.pagos);
+    await release(factDb(), d.entityId, d.id);
+    const r2 = await processDoc(factDb(), d.id);
+    await factAudit(req, ctx(req), "fact.comprobante.emitido", { object: d.id, after: { result: r2 } });
+    res.json({ result: r2, doc: await factDb().factFiscalDoc.findUnique({ where: { id: d.id }, select: LIST }) });
+  }));
+  r.get("/comprobantes/:id/pdf", wrap(async (req, res) => {
+    const d = await doc(req, P.ver);
+    const { filename, pdf } = await fiscalPdf(factDb(), d.entityId, d.id);
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.send(pdf);
+  }));
+  r.get("/comprobantes/:id/xml", wrap(async (req, res) => {
+    const d = await doc(req, P.ver);
+    if (!d.signedXml || (d.status !== "aceptado" && d.status !== "aceptado_condicional")) throw invalid("El XML firmado solo se descarga de un comprobante aceptado.", "NO_ACEPTADO");
+    res.setHeader("Content-Type", "application/xml");
+    res.setHeader("Content-Disposition", `attachment; filename="${d.encf}.xml"`);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.send(d.signedXml);
+  }));
+  r.post("/comprobantes/:id/enviar-correo", wrap(async (req, res) => {
+    const d = await doc(req, P.pagos);
+    const m = await enqueueMail(factDb(), d.id, actorId(req), true);
+    await factDb().factFiscalMail.updateMany({ where: { id: m.id, status: "pendiente" }, data: { nextAttemptAt: new Date() } }); // Resend Idempotency-Key evita duplicados
+    const r2 = await processMail(factDb(), m.id);
+    await factAudit(req, ctx(req), "fact.comprobante.correo", { object: d.id, after: { mailId: m.id, result: r2 } });
+    res.json({ result: r2, mail: await factDb().factFiscalMail.findUnique({ where: { id: m.id }, select: { id: true, status: true, attempts: true, lastError: true, sentAt: true } }) });
   }));
   r.post("/comprobantes/:id/reintentar", wrap(async (req, res) => {
     const d = await doc(req, P.pagos);

@@ -1,4 +1,5 @@
-/** Fase 5A — interfaz FiscalProvider. El adaptador real (DGII directo) llega en 5B; aquí solo el MOCK. */
+/** Fase 5A/5B — interfaz FiscalProvider. MOCK por defecto; adaptador DGII directo con FISCAL_PROVIDER=dgii (./dgii). */
+import { DgiiFiscalProvider } from "./dgii/client";
 export type FiscalLine = { description: string; quantity: number; unitCents: number; amountCents: number };
 export type EmitInput = {
   encf: string; ecfType: string; issuedAt: Date;
@@ -6,7 +7,9 @@ export type EmitInput = {
   buyer: { taxId: string | null; name: string | null };
   amountCents: number; itbisCents: number; lines: FiscalLine[];
   /** Nota de crédito: comprobante modificado */
-  reference?: { encf: string; issuedAt: Date; reason: string };
+  reference?: { encf: string; issuedAt: Date; reason: string; originalAmountCents?: number };
+  /** Opciones DGII configurables por entidad (5B). */
+  options?: import("./dgii/xml").EcfOptions;
 };
 export type EmitResult = {
   status: "enviado" | "aceptado" | "aceptado_condicional" | "rechazado";
@@ -59,7 +62,7 @@ export class MockFiscalProvider implements FiscalProvider {
 let current: FiscalProvider | null = null;
 export function fiscalProvider(): FiscalProvider {
   if (current) return current;
-  current = new MockFiscalProvider(); // 5B: selección por env (FISCAL_PROVIDER)
+  current = process.env.FISCAL_PROVIDER === "dgii" ? new DgiiFiscalProvider() : new MockFiscalProvider();
   return current;
 }
 export function setFiscalProviderForTests(p: FiscalProvider | null): void { current = p; }

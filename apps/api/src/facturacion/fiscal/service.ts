@@ -4,8 +4,12 @@ import type { Db, Tx } from "../db";
 import { FactError, invalid } from "../context";
 import { getPatient } from "../../data/accountStore";
 import { arsName } from "../insurance";
+import { DgiiDataError, type EcfOptions } from "./dgii/xml";
 import { fiscalProvider, ProviderTimeout, type EmitInput, type EmitResult } from "./provider";
 
+export const CONFIG_CODES = ["TIPO_ECF_SIN_CONFIGURAR", "SECUENCIA_SIN_CONFIGURAR", "TIPO_INGRESOS_SIN_CONFIGURAR", "TIPO_PAGO_SIN_CONFIGURAR",
+  "INDICADOR_FACTURACION_SIN_CONFIGURAR", "INDICADOR_BIEN_SERVICIO_SIN_CONFIGURAR", "EMISOR_SIN_RNC", "EMISOR_SIN_DIRECCION", "COMPRADOR_SIN_RNC",
+  "SECUENCIA_SIN_VENCIMIENTO", "TIPO_ECF_NO_SOPORTADO", "ITBIS_GRAVADO_NO_SOPORTADO", "OPCIONES_DGII_SIN_CONFIGURAR", "ENCF_INVALIDO", "NOTA_SIN_REFERENCIA", "TOTALES_INCONSISTENTES"];
 export const FINAL = ["aceptado", "aceptado_condicional", "rechazado", "anulado"];
 /** Backoff tras el intento n: 1, 5, 15, 60, 240 min; luego cada 6 h (alerta visible desde el 3.º intento). */
 const BACKOFF_MIN = [1, 5, 15, 60, 240, 360];
@@ -17,6 +21,8 @@ type Settings = Record<string, unknown>;
 const s = (v: unknown) => (typeof v === "string" && v ? v : null);
 export const ecfTypeFor = (st: Settings, kind: string, recipient: string) =>
   kind === "nota_credito" ? s(st.ecfTipoNotaCredito) : recipient === "ars" ? s(st.ecfTipoArs) : s(st.ecfTipoPaciente);
+/** 5B: "emitir y enviar automáticamente al confirmar" (por entidad; defecto sí = comportamiento 5A). */
+export const autoEmit = (st: Settings) => st.emitirAutomatico !== false;
 export function retentionUntil(st: Settings, from = new Date()): Date {
   const y = Number.isInteger(st.retencionAnios) && (st.retencionAnios as number) >= 10 ? (st.retencionAnios as number) : 10;
   const d = new Date(from); d.setUTCFullYear(d.getUTCFullYear() + y); return d;
@@ -31,6 +37,7 @@ export async function createInitialDocs(tx: Tx, entityId: string, encounterId: s
     await tx.factFiscalDoc.create({ data: {
       entityId, encounterId, kind: "factura", recipient, ecfType: ecfTypeFor(st, "factura", recipient), amountCents,
       idempotencyKey: `${encounterId}:factura:${recipient}:1`, retentionUntil: retentionUntil(st), createdBy: by,
+      releasedAt: autoEmit(st) ? new Date() : null,
       events: { create: { to: "pendiente_envio" } },
     } });
   return rows.length;
@@ -67,10 +74,20 @@ async function buildInput(db: Db, docId: string): Promise<EmitInput> {
   let reference: EmitInput["reference"];
   if (d.kind === "nota_credito") {
     const o = await db.factFiscalDoc.findUniqueOrThrow({ where: { id: d.referencesId! } });
-    reference = { encf: o.encf!, issuedAt: o.issuedAt!, reason: d.creditReason ?? "" };
+    reference = { encf: o.encf!, issuedAt: o.issuedAt!, reason: d.creditReason ?? "", originalAmountCents: o.amountCents };
     lines = [{ description: "Nota de crédito", quantity: 1, unitCents: d.amountCents, amountCents: d.amountCents }];
   }
+  const st = (ent.settings ?? {}) as Settings;
+  const seq = await db.factEcfSequence.findUnique({ where: { entityId_ecfType: { entityId: d.entityId, ecfType: d.ecfType! } } });
+  const options: EcfOptions = {
+    tipoIngresos: s(st.ecfTipoIngresos) ?? "",
+    tipoPago: (d.recipient === "ars" ? s(st.ecfTipoPagoArs) ?? "2" : s(st.ecfTipoPagoPaciente) ?? "1"),
+    indicadorFacturacion: s(st.ecfIndicadorFacturacion) ?? "",
+    indicadorBienoServicio: s(st.ecfBienServicio) ?? "2",
+    fechaVencimientoSecuencia: seq?.expiresAt ?? null,
+  };
   return {
+    options,
     encf: d.encf!, ecfType: d.ecfType!, issuedAt: d.issuedAt!,
     issuer: { taxId: ent.rnc ?? ent.cedula, name: ent.name, address: ent.address },
     buyer: { taxId: d.buyerTaxId, name: d.buyerName }, amountCents: d.amountCents, itbisCents: d.itbisCents, lines, reference,
@@ -92,7 +109,7 @@ function apply(r: EmitResult) {
 /** Procesa un comprobante debido (claim con lock para varias instancias). */
 export async function processDoc(db: Db, id: string, now = new Date()): Promise<string> {
   const claim = await db.factFiscalDoc.updateMany({
-    where: { id, status: { in: ["pendiente_envio", "enviado"] }, nextAttemptAt: { lte: now }, OR: [{ lockedUntil: null }, { lockedUntil: { lt: now } }] },
+    where: { id, status: { in: ["pendiente_envio", "enviado"] }, releasedAt: { not: null }, nextAttemptAt: { lte: now }, OR: [{ lockedUntil: null }, { lockedUntil: { lt: now } }] },
     data: { lockedUntil: new Date(now.getTime() + LOCK_MS) },
   });
   if (claim.count !== 1) return "skip";
@@ -119,8 +136,13 @@ export async function processDoc(db: Db, id: string, now = new Date()): Promise<
     const p = fiscalProvider();
     const r = d.status === "enviado" && d.trackId ? await p.status(d.trackId, input) : d.kind === "nota_credito" ? await p.creditNote(input) : await p.emit(input);
     await transition(db, id, d.status, { ...apply(r), attempts, lastError: null, nextAttemptAt: new Date(now.getTime() + (r.status === "enviado" ? 60_000 : 0)) }, r.status === "rechazado" ? "rechazo" : null);
+    if ((r.status === "aceptado" || r.status === "aceptado_condicional") && d.recipient === "paciente" && autoEmit(st)) await enqueueMail(db, id, "system");
     return r.status;
   } catch (err) {
+    if (err instanceof DgiiDataError) { // dato/configuración faltante: no consume intentos
+      await transition(db, id, d.status, { lastError: err.code, nextAttemptAt: new Date(now.getTime() + 3_600_000) });
+      return "config";
+    }
     const code = err instanceof ProviderTimeout ? "TIMEOUT" : "PROVEEDOR_NO_DISPONIBLE";
     const next = new Date(now.getTime() + BACKOFF_MIN[Math.min(attempts - 1, BACKOFF_MIN.length - 1)] * 60_000);
     await transition(db, id, d.status, { attempts, lastError: attempts >= MAX_ATTEMPTS ? `${code}_AGOTADO` : code, nextAttemptAt: attempts >= MAX_ATTEMPTS ? new Date(now.getTime() + 86_400_000) : next });
@@ -132,7 +154,7 @@ let queue: Promise<unknown> = Promise.resolve();
 /** Barrido de la cola (serializado en proceso; lock por fila entre instancias). */
 export function sweepFiscal(db: Db, now = new Date(), limit = 50): Promise<number> {
   const run = queue.then(async () => {
-    const due = await db.factFiscalDoc.findMany({ where: { status: { in: ["pendiente_envio", "enviado"] }, nextAttemptAt: { lte: now } }, select: { id: true }, orderBy: { nextAttemptAt: "asc" }, take: limit });
+    const due = await db.factFiscalDoc.findMany({ where: { status: { in: ["pendiente_envio", "enviado"] }, releasedAt: { not: null }, nextAttemptAt: { lte: now } }, select: { id: true }, orderBy: { nextAttemptAt: "asc" }, take: limit });
     let n = 0;
     for (const d of due) if ((await processDoc(db, d.id, now)) !== "skip") n++;
     return n;
@@ -152,7 +174,7 @@ export async function reissue(db: Db, entityId: string, id: string, fix: { buyer
     entityId, encounterId: d.encounterId, kind: d.kind, recipient: d.recipient, ecfType: ecfTypeFor(st, d.kind, d.recipient) ?? d.ecfType,
     buyerTaxId: fix.buyerTaxId !== undefined ? fix.buyerTaxId : d.buyerTaxId, buyerName: fix.buyerName !== undefined ? fix.buyerName : d.buyerName,
     amountCents: d.amountCents, itbisCents: d.itbisCents, referencesId: d.referencesId, creditReason: d.creditReason,
-    replacesId: d.id, idempotencyKey: `${d.id}:reemision`, retentionUntil: retentionUntil(st), createdBy: by, events: { create: { to: "pendiente_envio", detail: "reemision" } },
+    replacesId: d.id, releasedAt: new Date(), idempotencyKey: `${d.id}:reemision`, retentionUntil: retentionUntil(st), createdBy: by, events: { create: { to: "pendiente_envio", detail: "reemision" } },
   } });
 }
 
@@ -167,7 +189,7 @@ export async function creditNote(db: Db, entityId: string, id: string, amountCen
   return db.factFiscalDoc.create({ data: {
     entityId, encounterId: d.encounterId, kind: "nota_credito", recipient: d.recipient, ecfType: ecfTypeFor(st, "nota_credito", d.recipient),
     buyerTaxId: d.buyerTaxId, buyerName: d.buyerName, amountCents, referencesId: d.id, creditReason: reason,
-    idempotencyKey: `${d.id}:nc:${randomUUID()}`, retentionUntil: retentionUntil(st), createdBy: by, events: { create: { to: "pendiente_envio", detail: "nota_credito" } },
+    releasedAt: new Date(), idempotencyKey: `${d.id}:nc:${randomUUID()}`, retentionUntil: retentionUntil(st), createdBy: by, events: { create: { to: "pendiente_envio", detail: "nota_credito" } },
   } });
 }
 
@@ -182,12 +204,31 @@ export async function voidDoc(db: Db, entityId: string, id: string) {
   return { ...d, status: "anulado" };
 }
 
+/** "Emitir" manual cuando la entidad no emite automáticamente. Idempotente. */
+export async function release(db: Db, entityId: string, id: string) {
+  const d = await db.factFiscalDoc.findFirst({ where: { id, entityId } });
+  if (!d) throw new FactError(404, "NOT_FOUND", "No encontrado.");
+  if (d.status !== "pendiente_envio") throw new FactError(409, "YA_EMITIDO", "Solo se emite un comprobante pendiente.");
+  if (!d.releasedAt) await db.factFiscalDoc.update({ where: { id }, data: { releasedAt: new Date(), nextAttemptAt: new Date() } });
+  return { ...d, releasedAt: d.releasedAt ?? new Date() };
+}
+
+/** Encola el correo del comprobante al paciente (idempotente: no duplica uno pendiente o ya enviado salvo reenvío explícito). */
+export async function enqueueMail(db: Db, docId: string, by: string, resend = false) {
+  const d = await db.factFiscalDoc.findUniqueOrThrow({ where: { id: docId } });
+  if (d.recipient !== "paciente") throw new FactError(409, "NO_PACIENTE", "Solo se envía al paciente.");
+  if (d.status !== "aceptado" && d.status !== "aceptado_condicional") throw new FactError(409, "NO_ACEPTADO", "Solo se envía un comprobante aceptado.");
+  const open = await db.factFiscalMail.findFirst({ where: { docId, status: resend ? "pendiente" : { in: ["pendiente", "enviado"] } } });
+  if (open) return open;
+  return db.factFiscalMail.create({ data: { entityId: d.entityId, docId, createdBy: by } });
+}
+
 /** Alertas visibles: rechazados sin reemitir, reintentos ≥ 3, configuración pendiente. */
 export async function fiscalAlerts(db: Db, entityId: string) {
   const [rech, stuck, config] = await Promise.all([
     db.factFiscalDoc.count({ where: { entityId, status: "rechazado", NOT: { id: { in: (await db.factFiscalDoc.findMany({ where: { entityId, replacesId: { not: null } }, select: { replacesId: true } })).map((x) => x.replacesId!) } } } }),
     db.factFiscalDoc.count({ where: { entityId, status: { in: ["pendiente_envio", "enviado"] }, attempts: { gte: ALERT_ATTEMPTS } } }),
-    db.factFiscalDoc.count({ where: { entityId, status: "pendiente_envio", lastError: { in: ["TIPO_ECF_SIN_CONFIGURAR", "SECUENCIA_SIN_CONFIGURAR"] } } }),
+    db.factFiscalDoc.count({ where: { entityId, status: "pendiente_envio", lastError: { in: CONFIG_CODES } } }),
   ]);
   return { rechazados: rech, reintentando: stuck, configuracionPendiente: config, total: rech + stuck + config };
 }
