@@ -62,3 +62,24 @@ describe("pie: columna Contacto", () => {
     for (const x of ["BUSINESS.name", "BUSINESS.address", "BUSINESS.phone"]) assert.ok(!col.includes(x), x);
   });
 });
+
+describe("búsqueda unificada doctores / clínicas", () => {
+  it("pestañas en la portada, panel de clínicas con ciudad/tipo y sin enlace en el pie", async () => {
+    process.env.VITE_INSTITUCIONES_ENABLED = "1";
+    const { HomePage } = await import("../pages/HomePage");
+    const { I18nProvider } = await import("../i18n/context");
+    const r = (url: string) => renderToStaticMarkup(createElement(I18nProvider as never, null, createElement(MemoryRouter, { initialEntries: [url] }, createElement(HomePage))));
+    const d = r("/");
+    assert.match(d, /data-testid="search-tabs"/);
+    assert.match(d, /aria-selected="true"[^>]*>Doctores</);
+    assert.doesNotMatch(d, /inst-search-form/);
+    const c = r("/?buscar=clinicas");
+    assert.match(c, /aria-selected="true"[^>]*>Clínicas y hospitales</);
+    assert.match(c, /data-testid="inst-search-form"/);
+    assert.match(c, /Todas las ciudades/);
+    assert.match(c, /href="\/clinicas\/santiago"/);
+    const layout = readFileSync(new URL("../components/Layout.tsx", import.meta.url), "utf8");
+    assert.doesNotMatch(layout, /to="\/clinicas"/);
+    delete process.env.VITE_INSTITUCIONES_ENABLED;
+  });
+});

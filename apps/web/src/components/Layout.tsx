@@ -8,7 +8,6 @@ import { Logo } from "./Logo";
 import { ReportProblemButton } from "./ReportProblem";
 import { TermsGate } from "./TermsGate";
 import { auxiliaresEnabled } from "../auxiliares/flag";
-import { institucionesEnabled } from "../instituciones/flag";
 import { NotificationBell } from "../auxiliares/NotificationBell";
 import {
   DOCTOR_AUTH_EVENT,
@@ -112,7 +111,6 @@ export function Layout() {
             <ul>
               <li><Link to="/">Buscar médico</Link></li>
               <li><Link to="/especialidades" className="site-footer__specialties">{t("footerSpecialties")}</Link></li>
-              {institucionesEnabled() ? <li><Link to="/clinicas">Clínicas</Link></li> : null}
               <li><Link to="/precios">Precios</Link></li>
               <li><ReportProblemButton /></li>
             </ul>
