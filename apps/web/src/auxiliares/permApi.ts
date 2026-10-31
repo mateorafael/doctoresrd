@@ -58,7 +58,8 @@ export function approvalsApi(kind: "owner" | "staff") {
       else await request("/auxiliares/portal/reauth", { method: "POST", body: JSON.stringify({ password, code }) });
     },
     list: () => request<{ items: ActionReq[] }>(`${base}/approvals`, {}, tok),
-    approve: (r: ActionReq) => post<{ ok: true }>(`/approvals/${encodeURIComponent(r.id)}/approve`, { payloadHash: r.payloadHash }),
+    /** The password goes in the approve request itself (login or an earlier reauth never count). */
+    approve: (r: ActionReq, password: string) => post<{ ok: true }>(`/approvals/${encodeURIComponent(r.id)}/approve`, { payloadHash: r.payloadHash, password }),
     reject: (r: ActionReq) => post<{ ok: true }>(`/approvals/${encodeURIComponent(r.id)}/reject`, {}),
   };
 }

@@ -30,7 +30,8 @@ export function signApi(kind: "owner" | "staff") {
     },
     list: (status?: string) => request<{ mySignerRef: string | null; items: SignDoc[] }>(`${base}/documents${status ? `?status=${enc(status)}` : ""}`, {}, tok),
     get: (id: string) => request<SignDoc>(`${base}/documents/${enc(id)}`, {}, tok),
-    sign: (ids: string[]) => post<SignResult>("/documents/sign", { ids }),
+    /** The password goes in the sign request itself (login or an earlier reauth never count). */
+    sign: (ids: string[], password: string) => post<SignResult>("/documents/sign", { ids, password }),
     void: (id: string, reason: string) => post<{ ok: true }>(`/documents/${enc(id)}/void`, { reason }),
     giveBack: (id: string) => post<{ ok: true }>(`/documents/${enc(id)}/return`),
     reassign: (id: string, signer: string) => post<SignDoc>(`/documents/${enc(id)}/reassign`, { signer }),

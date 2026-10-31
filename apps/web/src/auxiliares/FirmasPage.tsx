@@ -6,14 +6,14 @@ import { getSessionRole } from "../auth/accountSession";
 import { adminSignApi, signApi, STATUS_LABEL, summary, type SignContext, type SignDoc, type Signer } from "./signApi";
 
 /** Re-authentication modal shared by the views. */
-function Reauth({ staff, onOk, onCancel }: { staff: boolean; onOk: (pw: string, code?: string) => Promise<void>; onCancel: () => void }) {
+function Reauth({ staff, onOk, onCancel, text = "Para anular, confirma tu contraseña.", label = "Confirmar identidad" }: { staff: boolean; onOk: (pw: string, code?: string) => Promise<void>; onCancel: () => void; text?: string; label?: string }) {
   const [pw, setPw] = useState("");
   const [code, setCode] = useState("");
   const [err, setErr] = useState<string | null>(null);
   return (
-    <div role="dialog" aria-modal="true" aria-label="Confirmar identidad">
+    <div role="dialog" aria-modal="true" aria-label={label}>
       <form onSubmit={(e) => { e.preventDefault(); onOk(pw, code || undefined).catch((x) => setErr(errorText(x))); }}>
-        <p>Para firmar o anular, confirma tu contraseña.</p>
+        <p>{text}</p>
         {err ? <p role="alert">{err}</p> : null}
         <label>Contraseña <input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} required /></label>
         {staff ? <label> Código de verificación (si lo tienes activado) <input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} /></label> : null}
@@ -30,6 +30,7 @@ export function FirmasView({ kind }: { kind: "owner" | "staff" }) {
   const [me, setMe] = useState<string | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [ask, setAsk] = useState<null | (() => Promise<unknown>)>(null);
+  const [signing, setSigning] = useState<string[] | null>(null);
   const [voiding, setVoiding] = useState<{ id: string; reason: string } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const load = () => void api.list().then((r) => { setDocs(r.items); setMe(r.mySignerRef); }, (e) => setMsg(errorText(e)));
@@ -65,7 +66,7 @@ export function FirmasView({ kind }: { kind: "owner" | "staff" }) {
                 <td><button type="button" onClick={() => run(() => api.giveBack(d.id), () => "Documento devuelto a borrador.")}>Devolver</button></td>
               </tr>))}
             </tbody></table>
-          <p><button type="button" disabled={!sel.size} onClick={() => run(() => api.sign([...sel]), signed)}>Firmar seleccionados ({sel.size})</button></p>
+          <p><button type="button" disabled={!sel.size} onClick={() => setSigning([...sel])}>Firmar seleccionados ({sel.size})</button></p>
           <p><small>Al firmar confirmas que revisaste cada documento. Tu firma queda registrada con tu credencial y la fecha.</small></p>
         </>
       ) : <p>No tienes documentos por firmar.</p>}
@@ -81,6 +82,7 @@ export function FirmasView({ kind }: { kind: "owner" | "staff" }) {
           <button type="submit">Anular firma</button> <button type="button" onClick={() => setVoiding(null)}>Cancelar</button>
         </form>
       ) : null}
+      {signing ? <Reauth staff={false} label="Confirma tu contraseña para firmar" text="Confirma tu contraseña para firmar. Se pide cada vez que firmas." onCancel={() => setSigning(null)} onOk={async (pw) => { const r = await api.sign(signing, pw); setSigning(null); setMsg(signed(r)); setSel(new Set()); load(); }} /> : null}
       {ask ? <Reauth staff={kind === "staff"} onCancel={() => setAsk(null)} onOk={async (pw, code) => { await api.reauth(pw, code); const fn = ask; setAsk(null); await run(fn, (r) => (r && typeof r === "object" && "results" in r ? signed(r) : "Listo.")); }} /> : null}
     </div>
   );

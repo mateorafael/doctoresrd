@@ -2,11 +2,11 @@
  * Auxiliares B6 — approval queue routes.
  *  - ownerApprovalsRouter (bearer, under /auxiliares): /approvals, /approvals/:id/approve|reject
  *  - staff (portal "ready": drd_staff cookie + CSRF): /approvals (firmantes), /my-action-requests
- * Approve requires fresh re-auth (owner X-DRD-Reauth; staff portal /reauth) and the payloadHash shown.
+ * Approve requires the password in the same request (login/earlier reauth never count) and the payloadHash shown.
  */
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { actorFromAuth, can, ownChainKey, type Actor } from "../can";
-import { ownerReauthFresh } from "../reauth";
+import { confirmPasswordNow, ownerReauthFresh } from "../reauth";
 import { PermError, REAUTH_MS } from "../permissions/service";
 import { chainKeyOf, staffSnapshot } from "../staff/service";
 import { ready } from "../staff/portal";
@@ -37,7 +37,10 @@ ownerApprovalsRouter.get("/approvals", wrap(async (req, res) => {
 }));
 ownerApprovalsRouter.post("/approvals/:id/approve", wrap(async (req, res) => {
   const ap = await ownerApprover(req, res);
-  if (ap) res.json({ ok: true, ...(await approveAction(ap, req.params.id, req.body?.payloadHash)) });
+  if (!ap) return;
+  const a = ap.principal as Actor;
+  if (!(await confirmPasswordNow(req, res, { kind: "owner", actor: a }, "approve", { chainKey: ownChainKey(a), actor: ap.snapshot }))) return;
+  res.json({ ok: true, ...(await approveAction({ ...ap, reauthFresh: true }, req.params.id, req.body?.payloadHash)) });
 }));
 ownerApprovalsRouter.post("/approvals/:id/reject", wrap(async (req, res) => {
   const ap = await ownerApprover(req, res);
@@ -63,7 +66,10 @@ staffRouter.get("/approvals", wrap(async (req, res) => {
 }));
 staffRouter.post("/approvals/:id/approve", wrap(async (req, res) => {
   const ap = await staffApprover(req, res);
-  if (ap) res.json({ ok: true, ...(await approveAction(ap, req.params.id, req.body?.payloadHash)) });
+  if (!ap) return;
+  const { user, membership: m } = req.staff!;
+  if (!(await confirmPasswordNow(req, res, { kind: "staff", userId: user.id, passwordHash: user.passwordHash }, "approve", { chainKey: chainKeyOf(m!.ownerType, m!.ownerId), actor: ap.snapshot }))) return;
+  res.json({ ok: true, ...(await approveAction({ ...ap, reauthFresh: true }, req.params.id, req.body?.payloadHash)) });
 }));
 staffRouter.post("/approvals/:id/reject", wrap(async (req, res) => {
   const ap = await staffApprover(req, res);
