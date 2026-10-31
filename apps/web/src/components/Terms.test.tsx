@@ -37,7 +37,7 @@ describe("Términos v1.1 + sign-up checkboxes", () => {
     assert.equal(termsConsent().termsVersion, LEGAL_VERSION);
   });
   it("version is 1.1 so everyone re-accepts once", () => {
-    assert.equal(LEGAL_VERSION, "1.2");
+    assert.equal(LEGAL_VERSION, "1.3");
   });
   it("the gate never blocks the legal pages or /login", () => {
     assert.match(src("./TermsGate.tsx"), /EXEMPT_PATHS = \["\/terminos", "\/privacidad", "\/terminos-proveedores", "\/consentimiento", "\/login"\]/);

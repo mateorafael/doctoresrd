@@ -22,5 +22,5 @@ function num(v: string | undefined, d: number): number {
 export const PRICING_FALLBACK: PricingConfig = {
   rate: num(env.VITE_USD_DOP_RATE, USD_DOP_RATE_DEFAULT),
   rateDate: env.VITE_USD_DOP_RATE_DATE || USD_DOP_RATE_DATE_DEFAULT,
-  annualMonths: num(env.VITE_ANNUAL_MONTHS, ANNUAL_MONTHS_DEFAULT),
+  annualMonths: ANNUAL_MONTHS_DEFAULT,
 };

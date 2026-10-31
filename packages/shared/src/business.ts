@@ -40,7 +40,7 @@ export function businessLine(b: BusinessInfo): string {
  * La dirección configurada ya termina en "República Dominicana": no se repite.
  */
 export function fillBusinessTokens(md: string, b: BusinessInfo): string {
-  let out = b.rnc ? md.split("{{RNC}}").join(b.rnc) : md.replace(/,?\s*RNC \{\{RNC\}\}/g, "");
+  let out = b.rnc ? md.split("{{RNC}}").join(b.rnc) : md.replace(/^RNC: \{\{RNC\}\}[ \t]*\r?\n/gm, "").replace(/,?\s*RNC:? \{\{RNC\}\}/g, "");
   const country = ", República Dominicana";
   const addr = b.address.endsWith("República Dominicana") ? b.address.slice(0, -country.length) : b.address;
   out = out.split("{{DIRECCION}}").join(addr).split("{{TELEFONO}}").join(b.phone);
@@ -52,8 +52,10 @@ export function fillBusinessTokens(md: string, b: BusinessInfo): string {
 export const ITBIS_RATE = 0.18;
 export const PRICE_DOCTOR_USD = 45;
 export const PRICE_AUXILIAR_USD = 10;
-/** Anual = 10 meses (2 meses gratis), configurable. */
+/** Anual = 10 pagos mensuales (Cláusulas v1.1): médico US$450/año, auxiliar US$100/año. Fijo, no configurable. */
 export const ANNUAL_MONTHS_DEFAULT = 10;
+export const PRICE_DOCTOR_ANNUAL_USD = PRICE_DOCTOR_USD * ANNUAL_MONTHS_DEFAULT;
+export const PRICE_AUXILIAR_ANNUAL_USD = PRICE_AUXILIAR_USD * ANNUAL_MONTHS_DEFAULT;
 /** Tasa de venta de referencia del BCRD publicada el 30-oct-2026 (bancentral.gov.do). Configurable. */
 export const USD_DOP_RATE_DEFAULT = 60.5689;
 export const USD_DOP_RATE_DATE_DEFAULT = "2026-10-30";
@@ -86,7 +88,7 @@ const cents = (dop: number) => Math.round(dop * 100);
 /** doctor: 45 + n×10; institución: n×10 (n=0 → total 0, sin cobro). ITBIS 18% aparte. */
 export function quote(ownerType: BillingOwnerType, auxiliares: number, interval: BillingInterval, cfg: PricingConfig): Quote {
   const n = Math.max(0, Math.floor(auxiliares));
-  const months = interval === "annual" ? cfg.annualMonths : 1;
+  const months = interval === "annual" ? ANNUAL_MONTHS_DEFAULT : 1;
   const planUsd = (ownerType === "doctor" ? PRICE_DOCTOR_USD : 0) * months;
   const auxUsd = PRICE_AUXILIAR_USD * n * months;
   const planCents = cents(planUsd * cfg.rate);
@@ -108,7 +110,7 @@ export function formatUsd(v: number): string {
 }
 
 /** Versión del anexo de pagos (Cláusulas de Precios y Renovación + políticas de pago). Se acepta en el checkout. */
-export const PAYMENT_TERMS_VERSION = "1.0";
+export const PAYMENT_TERMS_VERSION = "1.1";
 
 /**
  * Sustituye en los textos legales existentes "RNC y domicilio disponibles a solicitud"

@@ -22,13 +22,13 @@ describe("datos del comercio y políticas de pago", () => {
   it("rellena tokens sin duplicar el país ni dejar tokens", () => {
     const md = fillBusinessTokens(DELIVERY_POLICY_MD_RAW, businessInfo("402-2627477-3"));
     assert.doesNotMatch(md, /\{\{/);
-    assert.match(md, /RNC 402-2627477-3, Los Jardines Metropolitanos, Callejón 10, Casa 9, Santiago, República Dominicana\. Teléfono 849-581-8823/);
+    assert.match(md, /Domicilio: Los Jardines Metropolitanos, Callejón 10, Casa 9, Santiago, República Dominicana\. Teléfono: 849-581-8823\.\nRNC: 402-2627477-3\n/);
     assert.doesNotMatch(md, /República Dominicana, República Dominicana/);
   });
   it("PUBLIC_RNC vacío omite la línea del RNC por completo", () => {
     const md = fillBusinessTokens(DELIVERY_POLICY_MD_RAW, businessInfo(""));
     assert.doesNotMatch(md, /RNC|\{\{/);
-    assert.match(md, /persona física, Los Jardines/);
+    assert.match(md, /persona física\. Domicilio: Los Jardines[^\n]*\n\n1\./);
     assert.doesNotMatch(withBusinessIdentity("X, RNC y domicilio disponibles a solicitud (", businessInfo("")), /RNC/);
   });
   it("términos y privacidad ya no dicen 'a solicitud'", () => {
