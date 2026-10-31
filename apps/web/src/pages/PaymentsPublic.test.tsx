@@ -50,7 +50,9 @@ describe("datos del comercio y políticas de pago", () => {
     const html = wrap(createElement(PricingPage));
     assert.match(html, /equivalente a US\$45/);
     assert.match(html, /equivalente a US\$10/);
-    assert.match(html, /equivalente a US\$450/);
+    assert.match(html, /equivalente a US\$486/);
+    assert.match(html, /equivalente a US\$108/);
+    assert.match(html, /12 meses con 10% de descuento/);
     assert.match(html, /ITBIS \(18%\)/);
     assert.match(html, /Pagos procesados por AZUL/);
     assert.match(html, /aria-label="Visa"/);
@@ -65,7 +67,7 @@ describe("datos del comercio y políticas de pago", () => {
     assert.match(html, /Los Jardines Metropolitanos/);
     assert.match(html, /contacto@doctoresrd.com/);
   });
-  it("cotización: médico 45+n×10, institución n×10, ITBIS 18%, anual 10 meses", () => {
+  it("cotización: médico 45+n×10, institución n×10, ITBIS 18%, anual 12 meses −10%", () => {
     const cfg = { rate: 60, rateDate: "2026-10-30", annualMonths: 10 };
     const d = quote("doctor", 2, "monthly", cfg);
     assert.equal(d.subtotalUsd, 65);
@@ -73,7 +75,7 @@ describe("datos del comercio y políticas de pago", () => {
     assert.equal(d.itbisCents, 70200);
     assert.equal(d.totalCents, 460200);
     assert.equal(quote("institution", 0, "monthly", cfg).totalCents, 0);
-    assert.equal(quote("institution", 3, "annual", cfg).subtotalUsd, 300);
-    assert.equal(quote("doctor", 0, "annual", cfg).subtotalUsd, 450);
+    assert.equal(quote("institution", 3, "annual", cfg).subtotalUsd, 324);
+    assert.equal(quote("doctor", 0, "annual", cfg).subtotalUsd, 486);
   });
 });

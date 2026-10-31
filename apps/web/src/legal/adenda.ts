@@ -1,7 +1,7 @@
 /**
  * Adenda v1.2 de Compliance (adenda-politica-privacidad-v1.2.md), texto exacto.
  * Se muestra SOLO si está activo Instituciones o Facturación. Con la adenda activa,
- * La etiqueta de versión (1.3, LEGAL_VERSION 1.3) ya está en los textos fuente.
+ * La etiqueta de versión ya está en los textos fuente.
  */
 import { billingEnabled } from "../facturacion/flag";
 import { institucionesEnabled } from "../instituciones/flag";
