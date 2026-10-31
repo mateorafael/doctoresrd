@@ -12,6 +12,7 @@ import {
 } from "./service";
 import { azulStore } from "./store";
 import { getSignupPlan } from "./signupPlan";
+import { F607_HEADER, azulTotals, build607, periodOf, toCsv } from "./fiscal";
 
 type H = (req: Request, res: Response) => Promise<unknown>;
 const wrap = (h: H) => (req: Request, res: Response, next: NextFunction) => {
@@ -54,12 +55,12 @@ async function ownerState(o: Owner) {
   };
 }
 
-function ownerRoutes(r: Router, owner: (req: Request) => Owner, actor: (req: Request) => { id: string; email: string | null }) {
+function ownerRoutes(r: Router, owner: (req: Request) => Owner, actor: (req: Request) => { id: string; email: string | null }, defaultTaxId: (req: Request) => string | null = () => null) {
   r.get("/", wrap(async (req, res) => res.json(await ownerState(owner(req)))));
   r.post("/checkout", wrap(async (req, res) => {
     const a = actor(req);
     const out = await startCheckout({
-      ...owner(req), actorId: a.id, email: a.email, interval: interval(req.body?.interval), acceptTerms: req.body?.acceptTerms,
+      ...owner(req), actorId: a.id, email: a.email, interval: interval(req.body?.interval), acceptTerms: req.body?.acceptTerms, buyerTaxId: req.body?.buyerTaxId || defaultTaxId(req),
       termsVersion: req.body?.termsVersion, ip: req.ip ?? null, userAgent: req.get("user-agent") ?? null,
     });
     res.json(out);
@@ -89,7 +90,8 @@ export function institutionAzulRouter(): Router {
   ownerRoutes(
     r,
     (req) => ({ ownerType: "institution", ownerId: req.inst!.institution.id }),
-    (req) => ({ id: req.inst!.user.id, email: req.inst!.institution.email || req.inst!.user.email })
+    (req) => ({ id: req.inst!.user.id, email: req.inst!.institution.email || req.inst!.user.email }),
+    (req) => req.inst!.institution.rnc ?? null
   );
   return r;
 }
@@ -102,7 +104,9 @@ export function adminAzulRouter(): Router {
     const subs = await st.listSubs();
     const payments = await st.listPayments(undefined, 300);
     const byId = new Map(subs.map((s) => [s.id, s]));
+    const month = periodOf(new Date());
     res.json({
+      totals: { all: azulTotals(payments), month: { period: month, ...azulTotals(payments.filter((p) => p.paidAt && periodOf(p.paidAt) === month)) } },
       enabled: azulBillingEnabled(), freeMode: isFreeMode(), env: getAzulConfig().env, missingEnv: missingAzulEnv(), pricing: getPricingConfig(),
       subscriptions: subs.map((s) => ({ id: s.id, ownerType: s.ownerType, ownerId: s.ownerId, email: s.billingEmail, ...publicSub(s) })),
       payments: payments.map((p) => ({ ...publicPayment(p), ownerType: byId.get(p.subscriptionId)?.ownerType ?? null, ownerId: byId.get(p.subscriptionId)?.ownerId ?? null })),
@@ -112,8 +116,20 @@ export function adminAzulRouter(): Router {
     const b = req.body ?? {};
     if (b.ownerType !== "doctor" && b.ownerType !== "institution") throw new AzulError("BAD_OWNER", 400, "Tipo de cuenta inválido.");
     if (typeof b.ownerId !== "string" || !b.ownerId.trim()) throw new AzulError("BAD_OWNER", 400, "Falta la cuenta.");
-    const p = await markManualPaid({ ownerType: b.ownerType, ownerId: b.ownerId.trim(), interval: interval(b.interval), reference: String(b.reference ?? ""), by: req.auth?.email ?? req.auth?.sub ?? "admin", email: typeof b.email === "string" ? b.email : null });
+    const p = await markManualPaid({ ownerType: b.ownerType, ownerId: b.ownerId.trim(), interval: interval(b.interval), reference: String(b.reference ?? ""), by: req.auth?.email ?? req.auth?.sub ?? "admin", email: typeof b.email === "string" ? b.email : null, viaCard: b.viaCard !== false, buyerTaxId: b.buyerTaxId });
     res.json({ payment: publicPayment(p) });
+  }));
+  /** Formato 607 (ventas) del periodo YYYYMM, con la retención ITBIS 2% de AZUL en columna aparte. */
+  r.get("/607", wrap(async (req, res) => {
+    const period = String(req.query.period ?? periodOf(new Date()));
+    if (!/^\d{6}$/.test(period)) throw new AzulError("BAD_PERIOD", 400, "Periodo inválido (AAAAMM).");
+    const { rows, totals } = build607(await azulStore().listPayments(undefined, 5000), period);
+    if (req.query.format === "json") return res.json({ period, header: F607_HEADER, rows, totals });
+    const money = (c: number) => (c / 100).toFixed(2);
+    const csv = toCsv([F607_HEADER, ...rows, [], ["Totales", "", "", "", "", "", "", money(totals.subtotalCents), money(totals.itbisCents), "", "", "", "", "", "", "", "", "", money(totals.totalCents), "", "", "", "", money(totals.itbisRetainedCents)], ["ITBIS neto a pagar (facturado − retenido por AZUL, crédito IT-1)", money(totals.itbisNetCents)]]);
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="607-${period}.csv"`);
+    res.send(csv);
   }));
   r.post("/payments/:id/refund", wrap(async (req, res) => res.json({ payment: publicPayment(await refundPayment(String(req.params.id), req.auth?.email ?? "admin")) })));
   r.put("/pricing", wrap(async (req, res) => res.json({ pricing: await savePricingOverride(req.body ?? {}, req.auth?.email ?? "admin") })));

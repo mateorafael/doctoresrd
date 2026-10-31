@@ -6,7 +6,7 @@ export type Sub = AzulSubscription;
 export type Pay = AzulPayment;
 export type SubPatch = Partial<Omit<Sub, "id" | "createdAt" | "updatedAt">>;
 export type PayPatch = Partial<Omit<Pay, "id" | "createdAt" | "updatedAt">>;
-export type NewPay = Omit<Pay, "createdAt" | "updatedAt" | "status" | "attempt" | "isoCode" | "responseMessage" | "authorizationCode" | "rrn" | "azulOrderId" | "reference" | "receiptNumber" | "invoiceKind" | "refundOfId" | "paidAt"> & Partial<Pay>;
+export type NewPay = Omit<Pay, "createdAt" | "updatedAt" | "status" | "attempt" | "isoCode" | "responseMessage" | "authorizationCode" | "rrn" | "azulOrderId" | "reference" | "receiptNumber" | "invoiceKind" | "refundOfId" | "paidAt" | "buyerTaxId" | "itbisRetainedCents"> & Partial<Pay>;
 
 export interface AzulStore {
   getSub(ownerType: string, ownerId: string): Promise<Sub | null>;
@@ -26,7 +26,7 @@ export interface AzulStore {
   setSetting(key: string, value: unknown, by: string | null): Promise<void>;
 }
 
-const PAY_DEFAULTS = { status: "pending", attempt: 1, isoCode: null, responseMessage: null, authorizationCode: null, rrn: null, azulOrderId: null, reference: null, receiptNumber: null, invoiceKind: null, refundOfId: null, paidAt: null };
+const PAY_DEFAULTS = { status: "pending", attempt: 1, isoCode: null, responseMessage: null, authorizationCode: null, rrn: null, azulOrderId: null, reference: null, receiptNumber: null, invoiceKind: null, refundOfId: null, paidAt: null, buyerTaxId: null, itbisRetainedCents: 0 };
 
 export class MemoryAzulStore implements AzulStore {
   subs = new Map<string, Sub>();

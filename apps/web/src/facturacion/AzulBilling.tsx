@@ -5,7 +5,7 @@ import { request } from "../api/client";
 
 type Quote = { interval: "monthly" | "annual"; auxiliares: number; planUsd: number; auxUsd: number; subtotalUsd: number; subtotalCents: number; itbisCents: number; totalCents: number; rate: number; rateDate: string };
 type Sub = { status: string; interval: string; cancelAtPeriodEnd: boolean; currentPeriodEnd: string | null; card: { last4: string | null; brand: string | null; expiry: string | null } | null; failedAttempts: number; nextRetryAt: string | null } | null;
-export type AzulPayment = { id: string; kind: string; status: string; orderNumber: string; interval: string; auxCount: number; totalCents: number; itbisCents: number; paidAt: string | null; receiptNumber: string | null; invoiceKind: string | null; reference: string | null; responseMessage: string | null; createdAt: string; periodStart: string; periodEnd: string };
+export type AzulPayment = { id: string; kind: string; status: string; orderNumber: string; interval: string; auxCount: number; totalCents: number; itbisCents: number; paidAt: string | null; receiptNumber: string | null; invoiceKind: string | null; reference: string | null; responseMessage: string | null; createdAt: string; periodStart: string; periodEnd: string; itbisRetainedCents?: number; hasBuyerTaxId?: boolean };
 type State = { chosenInterval?: "monthly" | "annual" | null; enabled: boolean; freeMode: boolean; available: boolean; termsVersion: string; subscription: Sub; payments: AzulPayment[]; quotes: { monthly: Quote; annual: Quote } };
 
 export const rd = (c: number) => `RD$${(c / 100).toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -40,6 +40,7 @@ export function AzulBillingPanel({ base, initialInterval, focus }: { base: strin
   const [interval, setInterval] = useState<"monthly" | "annual">(initialInterval ?? "monthly");
   const [picked, setPicked] = useState(Boolean(initialInterval));
   const [accept, setAccept] = useState(false);
+  const [taxId, setTaxId] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [result] = useState(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("pago")));
@@ -100,10 +101,14 @@ export function AzulBillingPanel({ base, initialInterval, focus }: { base: strin
             {q.totalCents > 0 ? (
               <>
                 <label className="small">
+                  RNC o cédula para factura de crédito fiscal (opcional; sin él se emite factura de consumo){" "}
+                  <input inputMode="numeric" maxLength={13} value={taxId} onChange={(e) => setTaxId(e.target.value)} data-testid="azul-rnc" aria-label="RNC o cédula" />
+                </label>
+                <label className="small">
                   <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} data-testid="azul-accept" />{" "}
                   Acepto los <Link to="/terminos-pagos" target="_blank">Términos y políticas de pago</Link> (<Link to="/reembolsos" target="_blank">reembolsos</Link>, <Link to="/seguridad-pagos" target="_blank">seguridad</Link>).
                 </label>
-                <button className="btn btn-primary" disabled={busy || !accept} onClick={() => act("checkout", { interval, acceptTerms: true, termsVersion: st.termsVersion })}>
+                <button className="btn btn-primary" disabled={busy || !accept} onClick={() => act("checkout", { interval, acceptTerms: true, termsVersion: st.termsVersion, ...(taxId.replace(/\D/g, "") ? { buyerTaxId: taxId.replace(/\D/g, "") } : {}) })}>
                   {sub?.status === "past_due" || sub?.status === "suspended" ? "Pagar ahora" : "Pagar con tarjeta"}
                 </button>
                 <p className="muted small">Serás dirigido a la página segura de AZUL. No guardamos los datos de tu tarjeta.</p>

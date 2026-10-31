@@ -39,3 +39,17 @@ describe("paso de plan en el registro de médico", () => {
     assert.match(page, /startCheckout \? <AzulBillingPanel base="\/billing\/azul" initialInterval=\{regPlan\} focus \/>/);
   });
 });
+
+describe("casilla de términos", () => {
+  it("muestra la LEGAL_VERSION vigente, no 1.0", async () => {
+    const { TermsCheckbox } = await import("../components/TermsCheckbox");
+    const { LEGAL_VERSION } = await import("../utils/legal");
+    const { I18nProvider } = await import("../i18n/context");
+    for (const kind of ["provider", "patient", undefined] as const) {
+      const h = renderToStaticMarkup(createElement(I18nProvider as never, null, createElement(MemoryRouter, null, createElement(TermsCheckbox as never, { kind, checked: false, onChange: () => undefined }))));
+      if (kind !== "patient") assert.ok(h.includes(`(versión ${LEGAL_VERSION})`), String(kind));
+      assert.ok(!h.includes("versión 1.0"));
+    }
+    assert.equal(LEGAL_VERSION, "1.4");
+  });
+});

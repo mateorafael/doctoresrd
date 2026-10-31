@@ -23,6 +23,7 @@ import * as ws from "./client";
 import { getAzulConfig, paymentPageReady, webservicesReady } from "./config";
 import { requestHash, verifyResponseHash, type PaymentPageRequest, type PaymentPageResponse } from "./hash";
 import { issueCreditNote, issueInvoice } from "./invoice";
+import { acquirerRetentionCents, normalizeTaxId } from "./fiscal";
 import { azulStore, type Pay, type Sub } from "./store";
 
 const log = moduleLogger("azul");
@@ -85,6 +86,7 @@ export function publicPayment(p: Pay) {
     planCents: p.planCents, auxCents: p.auxCents, subtotalCents: p.subtotalCents, itbisCents: p.itbisCents, totalCents: p.totalCents,
     rate: p.rate, periodStart: p.periodStart.toISOString(), periodEnd: p.periodEnd.toISOString(), paidAt: p.paidAt?.toISOString() ?? null,
     responseMessage: p.responseMessage, receiptNumber: p.receiptNumber, invoiceKind: p.invoiceKind, reference: p.reference, createdAt: p.createdAt.toISOString(),
+    itbisRetainedCents: p.itbisRetainedCents ?? 0, hasBuyerTaxId: !!p.buyerTaxId,
   };
 }
 
@@ -96,6 +98,8 @@ export type CheckoutInput = Owner & {
   acceptTerms: unknown;
   termsVersion?: unknown;
   email?: string | null;
+  /** RNC/cédula para factura de crédito fiscal (e-CF 31). */
+  buyerTaxId?: unknown;
   ip?: string | null;
   userAgent?: string | null;
 };
@@ -122,8 +126,8 @@ export async function startCheckout(i: CheckoutInput): Promise<CheckoutResult> {
   const sub = await st.upsertSub(
     i.ownerType, i.ownerId,
     { id: randomUUID(), ownerType: i.ownerType, ownerId: i.ownerId, interval, status: "pending", cancelAtPeriodEnd: false, currentPeriodStart: null, currentPeriodEnd: null,
-      dataVaultToken: null, cardLast4: null, cardBrand: null, tokenExpiry: null, failedAttempts: 0, pastDueSince: null, nextRetryAt: null, billingEmail: i.email ?? null },
-    { ...(recovering ? {} : { interval }), ...(i.email ? { billingEmail: i.email } : {}) }
+      dataVaultToken: null, cardLast4: null, cardBrand: null, tokenExpiry: null, failedAttempts: 0, pastDueSince: null, nextRetryAt: null, billingEmail: i.email ?? null, buyerTaxId: normalizeTaxId(i.buyerTaxId) },
+    { ...(recovering ? {} : { interval }), ...(i.email ? { billingEmail: i.email } : {}), ...(normalizeTaxId(i.buyerTaxId) ? { buyerTaxId: normalizeTaxId(i.buyerTaxId) } : {}) }
   );
   await st.addAcceptance({
     id: randomUUID(), ownerType: i.ownerType, ownerId: i.ownerId, actorId: i.actorId, version: PAYMENT_TERMS_VERSION, hash: PAYMENT_TERMS_HASH,
@@ -131,7 +135,7 @@ export async function startCheckout(i: CheckoutInput): Promise<CheckoutResult> {
   });
   const orderNumber = newOrderNumber(recovering ? "U" : "I");
   await st.createPayment({
-    id: randomUUID(), subscriptionId: sub.id, kind: recovering ? "update_card" : "initial", orderNumber, periodStart, periodEnd, interval, auxCount: q.auxiliares,
+    id: randomUUID(), subscriptionId: sub.id, kind: recovering ? "update_card" : "initial", orderNumber, periodStart, periodEnd, interval, auxCount: q.auxiliares, buyerTaxId: sub.buyerTaxId ?? null,
     planCents: q.planCents, auxCents: q.auxCents, subtotalCents: q.subtotalCents, itbisCents: q.itbisCents, totalCents: q.totalCents, rate: q.rate,
   });
 
@@ -181,7 +185,7 @@ export async function handlePaymentPageReturn(result: string, q: PaymentPageResp
   if (token && sub.dataVaultToken && sub.dataVaultToken !== token) void safeDeleteToken(sub.dataVaultToken);
   const paid = await st.updatePayment(pay.id, {
     status: "approved", isoCode: q.IsoCode ?? null, responseMessage: (q.ResponseMessage ?? "APROBADA").slice(0, 200), authorizationCode: q.AuthorizationCode ?? null,
-    rrn: q.RRN ?? null, azulOrderId: q.AzulOrderId ?? null, paidAt: new Date(),
+    rrn: q.RRN ?? null, azulOrderId: q.AzulOrderId ?? null, paidAt: new Date(), itbisRetainedCents: acquirerRetentionCents(pay.totalCents),
   });
   const updated = await st.updateSub(sub.id, {
     ...card, status: "active", currentPeriodStart: pay.periodStart, currentPeriodEnd: pay.periodEnd, failedAttempts: 0, pastDueSince: null, nextRetryAt: null, cancelAtPeriodEnd: false,
@@ -191,7 +195,7 @@ export async function handlePaymentPageReturn(result: string, q: PaymentPageResp
 }
 
 async function finalizeApproved(p: Pay, s: Sub): Promise<void> {
-  const inv = issueInvoice(p);
+  const inv = issueInvoice(p, p.buyerTaxId);
   await azulStore().updatePayment(p.id, { receiptNumber: inv.number, invoiceKind: inv.kind });
   if (s.billingEmail) {
     const lines = inv.lines.map((l) => `- ${l.description}${l.quantity > 1 ? ` × ${l.quantity}` : ""}: ${formatDop(l.totalCents)}`).join("\n");
@@ -267,7 +271,7 @@ async function chargeRenewal(s: Sub, attempt: number, now: Date, rep: CycleRepor
   }
   const orderNumber = `R${s.id.replace(/-/g, "").slice(0, 8)}${ymd(periodStart)}${attempt}`.toUpperCase();
   const pay = await st.createPayment({
-    id: randomUUID(), subscriptionId: s.id, kind: "renewal", orderNumber, periodStart, periodEnd, interval: s.interval, auxCount: q.auxiliares,
+    id: randomUUID(), subscriptionId: s.id, kind: "renewal", orderNumber, periodStart, periodEnd, interval: s.interval, auxCount: q.auxiliares, buyerTaxId: s.buyerTaxId ?? null,
     planCents: q.planCents, auxCents: q.auxCents, subtotalCents: q.subtotalCents, itbisCents: q.itbisCents, totalCents: q.totalCents, rate: q.rate, attempt,
   });
   if (!pay) {
@@ -295,7 +299,7 @@ async function chargeRenewal(s: Sub, attempt: number, now: Date, rep: CycleRepor
   if (approved) {
     const paid = await st.updatePayment(pay.id, {
       status: "approved", isoCode: res.IsoCode ?? null, responseMessage: (res.ResponseMessage ?? "APROBADA").slice(0, 200), authorizationCode: res.AuthorizationCode ?? null,
-      rrn: res.RRN ?? null, azulOrderId: res.AzulOrderId ?? null, paidAt: now,
+      rrn: res.RRN ?? null, azulOrderId: res.AzulOrderId ?? null, paidAt: now, itbisRetainedCents: acquirerRetentionCents(pay.totalCents),
     });
     const upd = await st.updateSub(s.id, { status: "active", currentPeriodStart: periodStart, currentPeriodEnd: periodEnd, failedAttempts: 0, pastDueSince: null, nextRetryAt: null });
     await finalizeApproved(paid, upd);
@@ -362,7 +366,8 @@ export async function sweepCanceledTokens(): Promise<void> {
 // ---------- Admin ----------
 
 /** Pago recibido por Link de Pagos AZUL (fuera del sistema): el admin lo marca como pagado. */
-export async function markManualPaid(a: Owner & { interval: BillingInterval; reference: string; by: string; email?: string | null }): Promise<Pay> {
+/** viaCard: Link de Pagos de AZUL (tarjeta => AZUL retiene 2%); false = transferencia (sin retención). */
+export async function markManualPaid(a: Owner & { interval: BillingInterval; reference: string; by: string; email?: string | null; viaCard?: boolean; buyerTaxId?: unknown }): Promise<Pay> {
   if (!a.reference?.trim()) throw new AzulError("REFERENCE_REQUIRED", 400, "Indica la referencia del Link de Pagos.");
   const st = azulStore();
   const now = new Date();
@@ -370,13 +375,14 @@ export async function markManualPaid(a: Owner & { interval: BillingInterval; ref
   const interval = a.interval === "annual" ? "annual" : "monthly";
   const sub = ex ?? (await st.upsertSub(a.ownerType, a.ownerId, {
     id: randomUUID(), ownerType: a.ownerType, ownerId: a.ownerId, interval, status: "pending", cancelAtPeriodEnd: false, currentPeriodStart: null, currentPeriodEnd: null,
-    dataVaultToken: null, cardLast4: null, cardBrand: null, tokenExpiry: null, failedAttempts: 0, pastDueSince: null, nextRetryAt: null, billingEmail: a.email ?? null,
+    dataVaultToken: null, cardLast4: null, cardBrand: null, tokenExpiry: null, failedAttempts: 0, pastDueSince: null, nextRetryAt: null, billingEmail: a.email ?? null, buyerTaxId: normalizeTaxId(a.buyerTaxId),
   }, {}));
   const periodStart = sub.currentPeriodEnd && (sub.status === "active" || sub.status === "past_due") && (sub.status === "past_due" || sub.currentPeriodEnd > now) ? sub.currentPeriodEnd : now;
   const periodEnd = addInterval(periodStart, interval);
   const q = await currentQuote(a, interval);
   const pay = await st.createPayment({
     id: randomUUID(), subscriptionId: sub.id, kind: "manual", orderNumber: newOrderNumber("M"), periodStart, periodEnd, interval, auxCount: q.auxiliares,
+    buyerTaxId: normalizeTaxId(a.buyerTaxId) ?? sub.buyerTaxId ?? null, itbisRetainedCents: a.viaCard === false ? 0 : acquirerRetentionCents(q.totalCents),
     planCents: q.planCents, auxCents: q.auxCents, subtotalCents: q.subtotalCents, itbisCents: q.itbisCents, totalCents: q.totalCents, rate: q.rate,
     status: "approved", paidAt: now, reference: `${a.reference.trim().slice(0, 100)} (por ${a.by})`, responseMessage: "Link de Pagos (manual)",
   });
@@ -399,7 +405,7 @@ export async function refundPayment(id: string, by: string): Promise<Pay> {
   const r = await st.createPayment({
     id: randomUUID(), subscriptionId: p.subscriptionId, kind: "refund", orderNumber: `F${p.orderNumber}`.slice(0, 40), periodStart: p.periodStart, periodEnd: p.periodEnd,
     interval: p.interval, auxCount: p.auxCount, planCents: -p.planCents, auxCents: -p.auxCents, subtotalCents: -p.subtotalCents, itbisCents: -p.itbisCents, totalCents: -p.totalCents,
-    rate: p.rate, status: "approved", paidAt: new Date(), refundOfId: p.id, azulOrderId: res.AzulOrderId ?? null, responseMessage: (res.ResponseMessage ?? "").slice(0, 200), reference: `por ${by}`,
+    rate: p.rate, status: "approved", paidAt: new Date(), refundOfId: p.id, buyerTaxId: p.buyerTaxId ?? null, itbisRetainedCents: -(p.itbisRetainedCents ?? 0), azulOrderId: res.AzulOrderId ?? null, responseMessage: (res.ResponseMessage ?? "").slice(0, 200), reference: `por ${by}`,
   });
   if (!r) throw new AzulError("ALREADY_REFUNDED", 409, "Ese pago ya fue reembolsado.");
   const cn = issueCreditNote(p, r);
