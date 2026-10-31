@@ -4,6 +4,8 @@ import { useI18n } from "../i18n/context";
 import { Logo } from "./Logo";
 import { ReportProblemButton } from "./ReportProblem";
 import { TermsGate } from "./TermsGate";
+import { auxiliaresEnabled } from "../auxiliares/flag";
+import { NotificationBell } from "../auxiliares/NotificationBell";
 import {
   DOCTOR_AUTH_EVENT,
   isDoctorLoggedIn,
@@ -73,6 +75,7 @@ export function Layout() {
                 </NavLink>
               ))}
             </nav>
+            {auxiliaresEnabled() ? <NotificationBell sessionKey={role} /> : null}
             <button
               type="button"
               className="lang-toggle"

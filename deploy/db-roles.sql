@@ -21,3 +21,13 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE O
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO drd_app;
 -- The migration history is the migrator's business only.
 REVOKE INSERT, UPDATE, DELETE ON _prisma_migrations FROM drd_app;
+-- Auxiliares B1: the hash-chained audit log is append-only for the app role
+-- (the trigger also blocks UPDATE/DELETE/TRUNCATE for everyone).
+DO $$ BEGIN
+  IF to_regclass('public.audit_events') IS NOT NULL THEN
+    REVOKE UPDATE, DELETE, TRUNCATE ON audit_events FROM drd_app;
+  END IF;
+  IF to_regclass('public.notifications') IS NOT NULL THEN
+    REVOKE DELETE, TRUNCATE ON notifications FROM drd_app;
+  END IF;
+END $$;
