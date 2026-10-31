@@ -9,12 +9,14 @@ import { getNotificationRepository, renderNotification, type RecipientType } fro
 import { rateLimitByAccount } from "./security";
 import { teamRouter } from "./staff/team";
 import { ownerPermissionsRouter } from "./permissions/routes";
+import { ownerSigningRouter } from "./signing/routes";
 
 /** Mounted at /auxiliares ONLY when AUXILIARES_ENABLED (app.ts); otherwise 404 as today. */
 export const auxiliaresRouter = Router();
 auxiliaresRouter.use(requireRoles("doctor", "pharmacy", "laboratory"));
 auxiliaresRouter.use(teamRouter);
 auxiliaresRouter.use(ownerPermissionsRouter);
+auxiliaresRouter.use(ownerSigningRouter);
 
 const DAY_MS = 86_400_000;
 const PAGE = 50;

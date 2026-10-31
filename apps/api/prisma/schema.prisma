@@ -978,9 +978,83 @@ model StaffEntitySettings {
   /// Facilities: null = legacy (cannot sign until configured). Doctors are always professionals.
   ownerIsProfessional Boolean?
   requireTotp         Boolean  @default(false)
+  /// B4: when false, auxiliares cannot prepare documents for signature.
+  signatureRequired   Boolean  @default(true)
   updatedAt           DateTime @updatedAt
 
   @@map("staff_entity_settings")
+}
+
+/// Auxiliares B4: professionals who may sign for a pharmacy / laboratory (admin-verified).
+model FacilitySigner {
+  id               String    @id
+  ownerType        String
+  ownerId          String
+  /// null = the facility owner account itself (only when ownerIsProfessional).
+  membershipId     String?
+  displayName      String
+  credentialLabel  String
+  credentialNumber String
+  /// pendiente_verificacion | verificado | rechazado | inactivo
+  status           String    @default("pendiente_verificacion")
+  createdAt        DateTime  @default(now())
+  createdByType    String
+  createdById      String
+  verifiedAt       DateTime?
+  verifiedById     String?
+  deactivatedAt    DateTime?
+
+  @@index([ownerType, ownerId])
+  @@map("facility_signers")
+}
+
+/// Auxiliares B4: a document an auxiliar prepares and a professional signs. Signed content is frozen (trigger).
+model SignableDocument {
+  id                  String    @id
+  docType             String
+  schemaVersion       Int
+  ownerType           String
+  ownerId             String
+  patientId           String
+  /// borrador | pendiente_firma | firmado | descartado
+  status              String    @default("borrador")
+  content             Json
+  /// "doctor:<id>" | "signer:<FacilitySigner.id>"
+  assignedSigner      String?
+  preparedByType      String
+  preparedById        String
+  preparedMembershipId String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  submittedAt         DateTime?
+  signedAt            DateTime?
+  materializedEntryId String?
+
+  @@index([ownerType, ownerId, status])
+  @@map("signable_documents")
+}
+
+/// Auxiliares B4: append-only signature rows (only a single void update is allowed; trigger).
+model DocumentSignature {
+  id               String    @id
+  documentId       String
+  docType          String
+  schemaVersion    Int
+  signerRef        String
+  signerName       String
+  credentialLabel  String
+  credentialNumber String
+  sha256           String
+  signedContent    Json
+  signedAt         DateTime  @default(now())
+  ipHash           String?
+  batchId          String?
+  voidedAt         DateTime?
+  voidReason       String?
+  voidedByRef      String?
+
+  @@index([documentId])
+  @@map("document_signatures")
 }
 
 /// Auxiliares B3: one delegable permission granted to a membership. Rows are never deleted:

@@ -511,8 +511,9 @@ recordsPatientRouter.post("/code-suggestions", requireRoles("doctor"), (req, res
   })().catch(next);
 });
 
-recordsPatientRouter.post("/:id/records", requireRoles("doctor", "laboratory"), (req, res, next) => {
-  (async () => {
+/** Shared with B4 signing (materialization runs the SAME checks as the direct call). */
+export function addRecordHandler(req: Request, res: Response): Promise<void> {
+  return (async () => {
     const { sub, role } = req.auth!;
     const key = `${role}:${sub}`;
     if (recordAddLimiter.isLimited(key)) {
@@ -788,7 +789,10 @@ recordsPatientRouter.post("/:id/records", requireRoles("doctor", "laboratory"), 
     }
     log.info({ actor: key, patientId: p.id, type, entryId: entry.id, amends: amendsEntryId, files: attachments.length }, "record entry added");
     res.status(201).json(entry);
-  })().catch(next);
+  })();
+}
+recordsPatientRouter.post("/:id/records", requireRoles("doctor", "laboratory"), (req, res, next) => {
+  addRecordHandler(req, res).catch(next);
 });
 
 /* ------------------------------------------------------------------ */
@@ -1092,8 +1096,9 @@ function labOrderRefusal(code: string, e: RecordEntry | null): Fail {
   }
 }
 
-recordFilesRouter.post("/:entryId/fulfill", requireRoles("pharmacy", "laboratory"), (req, res, next) => {
-  (async () => {
+/** Shared with B4 signing (materialization runs the SAME checks as the direct call). */
+export function fulfillRecordHandler(req: Request, res: Response): Promise<void> {
+  return (async () => {
     const { sub, role } = req.auth!;
     const key = `${role}:${sub}`;
     if (recordAddLimiter.isLimited(key)) {
@@ -1147,5 +1152,8 @@ recordFilesRouter.post("/:entryId/fulfill", requireRoles("pharmacy", "laboratory
       log.error({ err: { message: (err as Error)?.message }, actor: key }, "dispense failed (not marked, not logged)");
       fail(res, LOG_FAILED);
     }
-  })().catch(next);
+  })();
+}
+recordFilesRouter.post("/:entryId/fulfill", requireRoles("pharmacy", "laboratory"), (req, res, next) => {
+  fulfillRecordHandler(req, res).catch(next);
 });
