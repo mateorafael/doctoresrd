@@ -1558,10 +1558,13 @@ model FactFiscalDoc {
   /// Nota de crédito: comprobante que modifica
   referencesId   String?
   creditReason   String?
+  /// 5B: liberado a la cola de emisión (null = espera "Emitir" manual)
+  releasedAt     DateTime?
   createdBy      String
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
   events         FactFiscalEvent[]
+  mails          FactFiscalMail[]
 
   @@index([entityId, status])
   @@unique([entityId, encf])
@@ -1596,4 +1599,26 @@ model FactEcfSequence {
 
   @@unique([entityId, ecfType])
   @@map("fact_ecf_sequences")
+}
+
+/// Fase 5B — envío del comprobante al paciente (cola tipo outbox + registro de entrega). Sin dirección guardada: se resuelve al enviar.
+model FactFiscalMail {
+  id            String        @id @default(cuid())
+  entityId      String
+  docId         String
+  doc           FactFiscalDoc @relation(fields: [docId], references: [id])
+  /// pendiente | enviado | fallido | sin_correo
+  status        String        @default("pendiente")
+  attempts      Int           @default(0)
+  nextAttemptAt DateTime      @default(now())
+  lastError     String?
+  providerId    String?
+  sentAt        DateTime?
+  createdBy     String
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([status, nextAttemptAt])
+  @@index([docId])
+  @@map("fact_fiscal_mails")
 }

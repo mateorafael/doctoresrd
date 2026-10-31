@@ -73,10 +73,12 @@ export const COLOR_LABEL = { verde: "Todo cobrado", ambar: "Falta cobrar", rojo:
 export const METHOD_LABEL: Record<string, string> = { efectivo: "Efectivo", tarjeta: "Tarjeta", transferencia: "Transferencia", cheque: "Cheque", otro: "Otro" };
 export const GLOSA_LABEL: Record<string, string> = { abierta: "Abierta", aceptada: "Aceptada", reclamada: "Reclamada de nuevo", anulada: "Anulada" };
 
-export type FiscalDoc = { id: string; encounterId: string; kind: "factura" | "nota_credito"; recipient: "paciente" | "ars"; ecfType: string | null; amountCents: number; status: string; encf: string | null; issuedAt: string | null; rejectReason: string | null; attempts: number; lastError: string | null; replacesId: string | null; referencesId: string | null; createdAt: string };
+export type FiscalDoc = { id: string; encounterId: string; kind: "factura" | "nota_credito"; recipient: "paciente" | "ars"; ecfType: string | null; amountCents: number; status: string; encf: string | null; issuedAt: string | null; rejectReason: string | null; attempts: number; lastError: string | null; replacesId: string | null; referencesId: string | null; createdAt: string; releasedAt?: string | null };
+export type FiscalMail = { id: string; status: string; attempts: number; lastError: string | null; sentAt: string | null; createdAt: string };
+export const MAIL_LABEL: Record<string, string> = { pendiente: "En cola", enviando: "Enviando", enviado: "Enviado", sin_correo: "Paciente sin correo (descargable)", fallido: "No se pudo enviar" };
 export type FiscalAlerts = { rechazados: number; reintentando: number; configuracionPendiente: number; total: number };
 export const FISCAL_LABEL: Record<string, string> = { pendiente_envio: "Por enviar", enviado: "Enviado, esperando respuesta", aceptado: "Aceptado", aceptado_condicional: "Aceptado condicional", rechazado: "Rechazado", anulado: "Anulado" };
-export const FISCAL_ERR: Record<string, string> = { TIPO_ECF_SIN_CONFIGURAR: "Tipo de e-CF pendiente de configurar", SECUENCIA_SIN_CONFIGURAR: "Secuencia de e-NCF pendiente de configurar", TIMEOUT: "Sin respuesta; se reintenta", PROVEEDOR_NO_DISPONIBLE: "Servicio no disponible; se reintenta" };
+export const FISCAL_ERR: Record<string, string> = { TIPO_ECF_SIN_CONFIGURAR: "Tipo de e-CF pendiente de configurar", SECUENCIA_SIN_CONFIGURAR: "Secuencia de e-NCF pendiente de configurar", TIMEOUT: "Sin respuesta; se reintenta", PROVEEDOR_NO_DISPONIBLE: "Servicio no disponible; se reintenta", TIPO_INGRESOS_SIN_CONFIGURAR: "Tipo de ingresos pendiente de configurar", EMISOR_SIN_RNC: "Falta el RNC del emisor", EMISOR_SIN_DIRECCION: "Falta la dirección del emisor", COMPRADOR_SIN_RNC: "Falta el RNC del comprador", SECUENCIA_SIN_VENCIMIENTO: "Falta la fecha de vencimiento de la secuencia", ITBIS_GRAVADO_NO_SOPORTADO: "ITBIS gravado aún no soportado", NOTA_SIN_REFERENCIA: "Nota de crédito sin comprobante de referencia", CORREO_NO_CONFIGURADO: "Envío de correo no configurado", CORREO_INVALIDO: "Correo del paciente inválido", ENVIO_FALLIDO: "Falló el envío; se reintenta" };
 export type FactKind = "owner" | "staff";
 export function factApi(kind: FactKind) {
   const base = kind === "owner" ? "/facturacion" : "/auxiliares/portal/facturacion";
@@ -110,6 +112,9 @@ export function factApi(kind: FactKind) {
     fiscalRetry: (id: string) => send<{ result: string }>("POST", `/comprobantes/${id}/reintentar`, {}),
     fiscalReissue: (id: string, b: Record<string, unknown>) => send<{ doc: { id: string } }>("POST", `/comprobantes/${id}/reemitir`, b),
     fiscalCredit: (id: string, b: Record<string, unknown>) => send<{ doc: { id: string } }>("POST", `/comprobantes/${id}/nota-credito`, b),
+    fiscalDetail: (id: string) => get<{ doc: FiscalDoc; mails: FiscalMail[] }>(`/comprobantes/${id}`),
+    fiscalEmit: (id: string) => send<{ result: string }>("POST", `/comprobantes/${id}/emitir`, {}),
+    fiscalMail: (id: string) => send<{ mail: FiscalMail }>("POST", `/comprobantes/${id}/enviar-correo`, {}),
     fiscalVoid: (id: string) => send<{ ok: true }>("POST", `/comprobantes/${id}/anular`, {}),
     saveSettings: (b: Record<string, unknown>) => send<{ settings: Record<string, unknown> }>("PATCH", "/entidad/ajustes", b),
     icd10: (q: string) => get<{ codes: { code: string; description: string }[] }>(`/cie10?q=${encodeURIComponent(q)}`),

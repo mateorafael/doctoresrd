@@ -116,6 +116,13 @@ export const SETTINGS: Record<string, (v: unknown) => unknown> = {
   // Tipos de e-CF: los define la entidad con su contador (no se asumen). Dos dígitos.
   ecfTipoPaciente: ecfType, ecfTipoArs: ecfType, ecfTipoNotaCredito: ecfType,
   retencionAnios: (v) => intIn(v, 10, 30),
+  // 5B — opciones DGII (enumeraciones de los XSD oficiales v1.0). Decisiones de negocio: las elige la entidad.
+  ecfTipoIngresos: (v) => oneOf(v, ["01", "02", "03", "04", "05", "06"], "Tipo de ingresos"),
+  ecfTipoPagoPaciente: (v) => oneOf(v, ["1", "2", "3"], "Tipo de pago"),
+  ecfTipoPagoArs: (v) => oneOf(v, ["1", "2", "3"], "Tipo de pago"),
+  ecfIndicadorFacturacion: (v) => oneOf(v, ["4"], "Indicador de facturación (solo 4 = exento soportado)"),
+  ecfBienServicio: (v) => oneOf(v, ["1", "2"], "Bien o servicio"),
+  emitirAutomatico: (v) => { if (typeof v !== "boolean") throw invalid("Valor inválido."); return v; },
   arsRnc: (v) => {
     if (!v || typeof v !== "object" || Array.isArray(v)) throw invalid("RNC por ARS inválido.");
     const out: Record<string, string> = {};
@@ -127,6 +134,11 @@ export const SETTINGS: Record<string, (v: unknown) => unknown> = {
     return out;
   },
 };
+function oneOf(v: unknown, allowed: string[], label: string) {
+  if (v === null || v === "") return null;
+  if (typeof v !== "string" || !allowed.includes(v)) throw invalid(`${label}: valor inválido.`);
+  return v;
+}
 function ecfType(v: unknown) {
   if (v === null || v === "") return null;
   if (typeof v !== "string" || !/^\d{2}$/.test(v)) throw invalid("Tipo de e-CF inválido (dos dígitos).");

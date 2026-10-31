@@ -33,6 +33,10 @@ export type MailMessage = {
   tag?: string;
   /** Doctor the email relates to (Registro filter only; never sent). */
   doctorId?: string;
+  /** Adjuntos (Resend: filename + content base64). */
+  attachments?: { filename: string; content: string }[];
+  /** Resend Idempotency-Key: reintentos no duplican el correo. */
+  idempotencyKey?: string;
 };
 
 export type MailResult =
@@ -105,6 +109,7 @@ export async function sendMail(msg: MailMessage): Promise<MailResult> {
     text: msg.text,
     ...(msg.html ? { html: msg.html } : {}),
     ...(replyTo ? { reply_to: replyTo } : {}),
+    ...(msg.attachments?.length ? { attachments: msg.attachments } : {}),
   };
 
   try {
@@ -113,6 +118,7 @@ export async function sendMail(msg: MailMessage): Promise<MailResult> {
       headers: {
         Authorization: `Bearer ${process.env.RESEND_API_KEY!.trim()}`,
         "Content-Type": "application/json",
+        ...(msg.idempotencyKey ? { "Idempotency-Key": msg.idempotencyKey } : {}),
       },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
