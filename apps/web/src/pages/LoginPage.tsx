@@ -15,10 +15,13 @@ import { normalizeCedula, normalizeRnc, type AccountAuthResponse } from "../util
 import { Icon } from "../components/Icon";
 import { auxiliaresEnabled } from "../auxiliares/flag";
 import { institucionesEnabled } from "../instituciones/flag";
+import { InstLoginPage } from "../instituciones/InstLoginPage";
 import { StaffLoginForm } from "../auxiliares/StaffLoginForm";
 
 /** ?tipo= value for Profesionales Auxiliares (staff auth backend, not an AccountRole). */
 export const AUX_TIPO = "auxiliares";
+/** ?tipo= value for Clínicas y Hospitales (institution auth backend). */
+export const INST_TIPO = "instituciones";
 
 /** URL ?tipo= values (Spanish, shareable) ↔ account roles. */
 const TIPO_TO_ROLE: Record<string, AccountRole> = { paciente: "patient", farmacia: "pharmacy", laboratorio: "laboratory" };
@@ -56,6 +59,7 @@ export function LoginPage() {
     setParams(next);
   };
 
+  if (institucionesEnabled() && tipo === INST_TIPO) return <InstLoginPage onBack={() => pick(null)} />;
   if (aux) return <StaffLoginForm onBack={() => pick(null)} />;
 
   if (!role) {
@@ -91,12 +95,14 @@ export function LoginPage() {
               <span className="muted small">{t("roleCardAuxDesc")}</span>
             </button>
           ) : null}
+          {institucionesEnabled() ? (
+            <button type="button" className="card role-card role-card--instituciones" onClick={() => pick(INST_TIPO)}>
+              <span className="role-card__icon" aria-hidden><Icon name="hospital" size={26} /></span>
+              <strong>{t("roleCardInst")}</strong>
+              <span className="muted small">{t("roleCardInstDesc")}</span>
+            </button>
+          ) : null}
         </div>
-        {institucionesEnabled() ? (
-          <p className="muted small staff-login-entry">
-            <Link to="/instituciones/ingresar">{t("instLoginLink")}</Link>
-          </p>
-        ) : null}
       </div>
     );
   }
