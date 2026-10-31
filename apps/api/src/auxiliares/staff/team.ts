@@ -208,7 +208,7 @@ teamRouter.get(
     const o = await ownerOf(req, res);
     if (!o) return;
     const s = await repo().getSettings(ownerKeyOf(o.ownerType, o.ownerId));
-    res.json({ requireTotp: Boolean(s?.requireTotp), ownerIsProfessional: o.ownerType === "doctor" ? true : (s?.ownerIsProfessional ?? null) });
+    res.json({ requireTotp: Boolean(s?.requireTotp), ownerIsProfessional: o.ownerType === "doctor" ? true : (s?.ownerIsProfessional ?? null), signatureRequired: s?.signatureRequired ?? true });
   })
 );
 teamRouter.put(
@@ -219,6 +219,7 @@ teamRouter.put(
     const b = req.body ?? {};
     if (typeof b.requireTotp !== "boolean") return bad(res, "requireTotp debe ser verdadero o falso.");
     if (b.ownerIsProfessional !== undefined && b.ownerIsProfessional !== null && typeof b.ownerIsProfessional !== "boolean") return bad(res, "ownerIsProfessional inválido.");
+    if (b.signatureRequired !== undefined && typeof b.signatureRequired !== "boolean") return bad(res, "signatureRequired inválido.");
     const key = ownerKeyOf(o.ownerType, o.ownerId);
     const prev = await repo().getSettings(key);
     const next = {
@@ -226,9 +227,10 @@ teamRouter.put(
       requireTotp: b.requireTotp,
       // Self-declaration only; it grants nothing until a signer is verified by an admin (B4).
       ownerIsProfessional: o.ownerType === "doctor" ? true : b.ownerIsProfessional === undefined ? (prev?.ownerIsProfessional ?? null) : b.ownerIsProfessional,
+      signatureRequired: b.signatureRequired === undefined ? (prev?.signatureRequired ?? true) : b.signatureRequired,
     };
     await repo().upsertSettings(next);
-    await ownerAudit(req, o, "staff.settings_changed", `settings:${o.ownerType}`, { requireTotp: next.requireTotp, ownerIsProfessional: next.ownerIsProfessional });
+    await ownerAudit(req, o, "staff.settings_changed", `settings:${o.ownerType}`, { requireTotp: next.requireTotp, ownerIsProfessional: next.ownerIsProfessional, signatureRequired: next.signatureRequired });
     res.json(next);
   })
 );

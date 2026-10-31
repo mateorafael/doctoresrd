@@ -6,6 +6,7 @@ import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode
 import { Link, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ApiError } from "../../api/client";
 import { PermisosView } from "../PermisosPage";
+import { FirmasView, PrepararView } from "../FirmasPage";
 import { myPermsApi, type PermDef } from "../permApi";
 import { formatDr } from "../api";
 import {
@@ -347,6 +348,17 @@ function TeamPage() {
   );
 }
 
+function DocsPage() {
+  const { me } = useMe();
+  if (!me) return <Shell><div aria-busy="true" /></Shell>;
+  return (
+    <Shell me={me}>
+      <div style={st.card}><h2>Documentos por firmar</h2><FirmasView kind="staff" /></div>
+      <div style={st.card}><PrepararView /></div>
+    </Shell>
+  );
+}
+
 function HomePage() {
   const { me, reload } = useMe();
   if (!me) return <Shell><div aria-busy="true" /></Shell>;
@@ -359,6 +371,7 @@ function HomePage() {
           <h2>Hola, {me.user.firstNames}</h2>
           <p>Estás trabajando como auxiliar de <strong>{me.context?.ownerName}</strong>.</p>
           <MyPermissions />
+          <p><Link to="/auxiliares/documentos">Documentos</Link></p>
           {me.contexts.length > 1 ? <Link to="/auxiliares/contexto">Cambiar de contexto</Link> : null}
         </div>
       )}
@@ -456,6 +469,7 @@ export function StaffPortal() {
       <Route path="confirmar-correo" element={<ConfirmEmailPage />} />
       <Route path="seguridad" element={<SecurityPage />} />
       <Route path="equipo" element={<TeamPage />} />
+      <Route path="documentos" element={<DocsPage />} />
       <Route path="*" element={<LoginPage />} />
     </Routes>
   );

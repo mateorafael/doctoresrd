@@ -400,7 +400,9 @@ describe("(k) propietario no profesional: crea auxiliares pero no firma", () => 
     assert.equal(await can(fac, "staff.manage", { chainKey: "facility:fac-1" }), true);
     assert.equal(await can(fac, "staff.manage", { chainKey: "facility:fac-2" }), false);
     assert.equal(await can(fac, "document.sign"), false);
-    assert.equal(await can(doc, "document.sign"), true);
+    assert.equal(await can(doc, "document.sign"), false); // B4: only with the assigned document
+    assert.equal(await can(doc, "document.sign", { chainKey: "doctor:doc-1", signerRef: "doctor:doc-1" }), true);
+    assert.equal(await can(doc, "document.sign", { chainKey: "doctor:doc-1", signerRef: "doctor:doc-2" }), false);
     assert.equal(await can({ kind: "staff", id: "stf-1", membershipId: "m" }, "document.sign"), false);
     assert.equal(await can({ kind: "staff", id: "stf-1", membershipId: "m" }, "staff.manage", { chainKey: "doctor:doc-1" }), false);
   });

@@ -45,6 +45,8 @@ import { rateLimitByIp } from "./services/rateLimit";
 import { auxiliaresEnabled } from "./config/features";
 import { staffPortalRouter } from "./auxiliares/staff/portal";
 import { auxiliaresRouter } from "./auxiliares/routes";
+import { requireAdminAuth } from "./middleware/auth";
+import { adminSignersRouter } from "./auxiliares/signing/routes";
 
 /** Per-IP ceiling across the whole API (abuse/scraping guard; normal use is far below). */
 export const GLOBAL_REQUESTS_PER_IP_PER_MINUTE = 300;
@@ -171,6 +173,7 @@ export function createApp(): Express {
   app.use(express.json({ limit: JSON_BODY_LIMIT }));
   // Auxiliares (AUXILIARES_ENABLED, default off): not mounted at all when off.
   if (auxiliaresEnabled()) {
+    app.use("/admin/auxiliares", requireAdminAuth, adminSignersRouter); // B4: signer verification
     app.use("/auxiliares/portal", staffPortalRouter); // staff (drd_staff cookie) — before the professional router
     app.use("/auxiliares", auxiliaresRouter);
   }

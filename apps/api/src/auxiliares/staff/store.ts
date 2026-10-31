@@ -78,7 +78,7 @@ export type AcceptanceRow = {
   userAgent: string | null;
   acceptedAt: Date;
 };
-export type SettingsRow = { ownerKey: string; ownerIsProfessional: boolean | null; requireTotp: boolean };
+export type SettingsRow = { ownerKey: string; ownerIsProfessional: boolean | null; requireTotp: boolean; signatureRequired?: boolean };
 
 export interface StaffRepository {
   getUser(id: string): Promise<StaffUserRow | null>;
@@ -236,7 +236,7 @@ export class PrismaStaffRepository implements StaffRepository {
   listAcceptances(uid: string) { return this.db.staffLegalAcceptance.findMany({ where: { staffUserId: uid }, orderBy: { acceptedAt: "asc" } }); }
   getSettings(k: string) { return this.db.staffEntitySettings.findUnique({ where: { ownerKey: k } }); }
   async upsertSettings(s: SettingsRow) {
-    await this.db.staffEntitySettings.upsert({ where: { ownerKey: s.ownerKey }, create: s, update: { ownerIsProfessional: s.ownerIsProfessional, requireTotp: s.requireTotp } });
+    await this.db.staffEntitySettings.upsert({ where: { ownerKey: s.ownerKey }, create: s, update: { ownerIsProfessional: s.ownerIsProfessional, requireTotp: s.requireTotp, ...(s.signatureRequired === undefined ? {} : { signatureRequired: s.signatureRequired }) } });
   }
 }
 

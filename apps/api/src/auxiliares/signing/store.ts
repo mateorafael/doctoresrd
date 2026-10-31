@@ -1,0 +1,166 @@
+/** Auxiliares B4 — signing storage (memory in fake mode/tests, Postgres otherwise). */
+import { useFakeData } from "../../config/dataMode";
+
+export type SignerStatus = "pendiente_verificacion" | "verificado" | "rechazado" | "inactivo";
+export type SignerRow = {
+  id: string;
+  ownerType: string;
+  ownerId: string;
+  membershipId: string | null;
+  displayName: string;
+  credentialLabel: string;
+  credentialNumber: string;
+  status: SignerStatus;
+  createdAt: Date;
+  createdByType: string;
+  createdById: string;
+  verifiedAt: Date | null;
+  verifiedById: string | null;
+  deactivatedAt: Date | null;
+};
+export type DocStatus = "borrador" | "pendiente_firma" | "firmado" | "descartado";
+export type DocRow = {
+  id: string;
+  docType: string;
+  schemaVersion: number;
+  ownerType: string;
+  ownerId: string;
+  patientId: string;
+  status: DocStatus;
+  content: Record<string, unknown>;
+  assignedSigner: string | null;
+  preparedByType: string;
+  preparedById: string;
+  preparedMembershipId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  submittedAt: Date | null;
+  signedAt: Date | null;
+  materializedEntryId: string | null;
+};
+export type SignatureRow = {
+  id: string;
+  documentId: string;
+  docType: string;
+  schemaVersion: number;
+  signerRef: string;
+  signerName: string;
+  credentialLabel: string;
+  credentialNumber: string;
+  sha256: string;
+  signedContent: Record<string, unknown>;
+  signedAt: Date;
+  ipHash: string | null;
+  batchId: string | null;
+  voidedAt: Date | null;
+  voidReason: string | null;
+  voidedByRef: string | null;
+};
+
+export interface SigningRepository {
+  createSigner(s: SignerRow): Promise<void>;
+  getSigner(id: string): Promise<SignerRow | null>;
+  listSigners(q: { ownerType?: string; ownerId?: string; status?: SignerStatus; membershipId?: string }): Promise<SignerRow[]>;
+  updateSigner(id: string, p: Partial<SignerRow>): Promise<void>;
+  createDoc(d: DocRow): Promise<void>;
+  getDoc(id: string): Promise<DocRow | null>;
+  listDocs(q: { ownerType: string; ownerId: string; status?: DocStatus; assignedSigner?: string; preparedMembershipId?: string }): Promise<DocRow[]>;
+  /** Compare-and-set on status: returns false when the status was no longer `expect`. */
+  updateDoc(id: string, expect: DocStatus, p: Partial<DocRow>): Promise<boolean>;
+  createSignature(s: SignatureRow): Promise<void>;
+  listSignatures(documentId: string): Promise<SignatureRow[]>;
+  /** Voids once (false if already voided). */
+  voidSignature(id: string, p: { voidedAt: Date; voidReason: string; voidedByRef: string }): Promise<boolean>;
+  /** Admin full-user purge (inside its transaction). */
+  purge(patientIds: string[], ownerIds: string[], tx?: unknown): Promise<number>;
+}
+
+const copy = <T>(v: T): T => structuredClone(v);
+const match = (row: Record<string, unknown>, q: Record<string, unknown>) => Object.entries(q).every(([k, v]) => v === undefined || row[k] === v);
+
+export class MemorySigningRepository implements SigningRepository {
+  signers: SignerRow[] = [];
+  docs: DocRow[] = [];
+  sigs: SignatureRow[] = [];
+  async createSigner(s: SignerRow) { this.signers.push(copy(s)); }
+  async getSigner(id: string) { const s = this.signers.find((x) => x.id === id); return s ? copy(s) : null; }
+  async listSigners(q: Record<string, unknown>) { return this.signers.filter((s) => match(s, q)).map(copy); }
+  async updateSigner(id: string, p: Partial<SignerRow>) { const s = this.signers.find((x) => x.id === id); if (s) Object.assign(s, copy(p)); }
+  async createDoc(d: DocRow) { this.docs.push(copy(d)); }
+  async getDoc(id: string) { const d = this.docs.find((x) => x.id === id); return d ? copy(d) : null; }
+  async listDocs(q: Record<string, unknown>) {
+    return this.docs.filter((d) => match(d, q)).sort((a, b) => +b.updatedAt - +a.updatedAt).slice(0, 200).map(copy);
+  }
+  async updateDoc(id: string, expect: DocStatus, p: Partial<DocRow>) {
+    const d = this.docs.find((x) => x.id === id);
+    if (!d || d.status !== expect) return false;
+    if (d.status === "firmado" && (p.content !== undefined || (p.status && !["firmado", "borrador"].includes(p.status)))) throw new Error("signable_documents: signed content is immutable");
+    Object.assign(d, copy(p), { updatedAt: new Date() });
+    return true;
+  }
+  async createSignature(s: SignatureRow) { this.sigs.push(copy(s)); }
+  async listSignatures(documentId: string) { return this.sigs.filter((s) => s.documentId === documentId).sort((a, b) => +a.signedAt - +b.signedAt).map(copy); }
+  async voidSignature(id: string, p: { voidedAt: Date; voidReason: string; voidedByRef: string }) {
+    const s = this.sigs.find((x) => x.id === id);
+    if (!s || s.voidedAt) return false;
+    Object.assign(s, p);
+    return true;
+  }
+  async purge(patientIds: string[], ownerIds: string[]) {
+    const gone = new Set(this.docs.filter((d) => patientIds.includes(d.patientId) || ownerIds.includes(d.ownerId)).map((d) => d.id));
+    this.docs = this.docs.filter((d) => !gone.has(d.id));
+    this.sigs = this.sigs.filter((s) => !gone.has(s.documentId));
+    this.signers = this.signers.filter((s) => !ownerIds.includes(s.ownerId));
+    return gone.size;
+  }
+}
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Delegate = { create(a: any): Promise<any>; findUnique(a: any): Promise<any>; findMany(a: any): Promise<any[]>; update(a: any): Promise<any>; updateMany(a: any): Promise<{ count: number }>; deleteMany(a: any): Promise<{ count: number }> };
+type Client = { facilitySigner: Delegate; signableDocument: Delegate; documentSignature: Delegate };
+const where = (q: Record<string, unknown>) => Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined));
+
+export class PrismaSigningRepository implements SigningRepository {
+  constructor(private db: Client) {}
+  async createSigner(s: SignerRow) { await this.db.facilitySigner.create({ data: s }); }
+  getSigner(id: string) { return this.db.facilitySigner.findUnique({ where: { id } }); }
+  listSigners(q: Record<string, unknown>) { return this.db.facilitySigner.findMany({ where: where(q), orderBy: { createdAt: "asc" } }); }
+  async updateSigner(id: string, p: Partial<SignerRow>) { await this.db.facilitySigner.update({ where: { id }, data: p }); }
+  async createDoc(d: DocRow) { await this.db.signableDocument.create({ data: d }); }
+  getDoc(id: string) { return this.db.signableDocument.findUnique({ where: { id } }); }
+  listDocs(q: Record<string, unknown>) { return this.db.signableDocument.findMany({ where: where(q), orderBy: { updatedAt: "desc" }, take: 200 }); }
+  async updateDoc(id: string, expect: DocStatus, p: Partial<DocRow>) {
+    return (await this.db.signableDocument.updateMany({ where: { id, status: expect }, data: p })).count === 1;
+  }
+  async createSignature(s: SignatureRow) { await this.db.documentSignature.create({ data: s }); }
+  listSignatures(documentId: string) { return this.db.documentSignature.findMany({ where: { documentId }, orderBy: { signedAt: "asc" } }); }
+  async voidSignature(id: string, p: { voidedAt: Date; voidReason: string; voidedByRef: string }) {
+    return (await this.db.documentSignature.updateMany({ where: { id, voidedAt: null }, data: p })).count === 1;
+  }
+  async purge(patientIds: string[], ownerIds: string[], tx?: unknown) {
+    const db = (tx as Client | undefined) ?? this.db;
+    const docs = await db.signableDocument.findMany({ where: { OR: [{ patientId: { in: patientIds } }, { ownerId: { in: ownerIds } }] }, select: { id: true } });
+    const ids = docs.map((d: { id: string }) => d.id);
+    if (ids.length) await db.documentSignature.deleteMany({ where: { documentId: { in: ids } } });
+    if (ids.length) await db.signableDocument.deleteMany({ where: { id: { in: ids } } });
+    if (ownerIds.length) await db.facilitySigner.deleteMany({ where: { ownerId: { in: ownerIds } } });
+    return ids.length;
+  }
+}
+
+let repo: SigningRepository | null = null;
+export function getSigningRepository(): SigningRepository {
+  if (!repo) {
+    if (useFakeData) repo = new MemorySigningRepository();
+    else {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const { prisma } = require("../../db/prisma") as typeof import("../../db/prisma");
+      repo = new PrismaSigningRepository(prisma as unknown as Client);
+    }
+  }
+  return repo;
+}
+export function setSigningRepositoryForTests(next?: SigningRepository): SigningRepository {
+  repo = next ?? new MemorySigningRepository();
+  return repo;
+}

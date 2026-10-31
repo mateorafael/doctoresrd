@@ -32,6 +32,8 @@ const PatientSearchPage = lazy(() =>
 const BookingPage = lazy(() => import("./pages/BookingPage").then((m) => ({ default: m.BookingPage })));
 const BitacoraPage = lazy(() => import("./auxiliares/BitacoraPage").then((m) => ({ default: m.BitacoraPage })));
 const EquipoPage = lazy(() => import("./auxiliares/EquipoPage").then((m) => ({ default: m.EquipoPage })));
+const FirmasPage = lazy(() => import("./auxiliares/FirmasPage").then((m) => ({ default: m.FirmasPage })));
+const AdminFirmantes = lazy(() => import("./auxiliares/FirmasPage").then((m) => ({ default: m.AdminFirmantesView })));
 const PermisosPage = lazy(() => import("./auxiliares/PermisosPage").then((m) => ({ default: m.PermisosPage })));
 const StaffPortal = lazy(() => import("./auxiliares/portal/StaffPortal").then((m) => ({ default: m.StaffPortal })));
 const DoctorAreaPage = lazy(() => import("./pages/DoctorAreaPage").then((m) => ({ default: m.DoctorAreaPage })));
@@ -56,6 +58,7 @@ export default function App() {
           {/* Admin is a separate app shell — not inside doctor Layout nav. */}
           <Route path="admin" element={<AdminShell />}>
             <Route index element={<AdminPage />} />
+            {auxiliaresEnabled() ? <Route path="firmantes" element={<AdminFirmantes />} /> : null}
           </Route>
           {/* Auxiliares staff portal: own shell, own login (flag off → not routed at all). */}
           {auxiliaresEnabled() ? <Route path="auxiliares/*" element={<StaffPortal />} /> : null}
@@ -70,6 +73,7 @@ export default function App() {
             {auxiliaresEnabled() ? <Route path="bitacora" element={s(<BitacoraPage />)} /> : null}
             {auxiliaresEnabled() ? <Route path="equipo" element={s(<EquipoPage />)} /> : null}
             {auxiliaresEnabled() ? <Route path="permisos" element={s(<PermisosPage />)} /> : null}
+            {auxiliaresEnabled() ? <Route path="firmas" element={s(<FirmasPage />)} /> : null}
             <Route path="buscar-paciente" element={s(<PatientSearchPage />)} />
             {/* Canonical public profile: /doctores/:id/:slug (old /doctors/:id is redirected). */}
             <Route path="doctores/:id/:slug?" element={<DoctorProfilePage />} />

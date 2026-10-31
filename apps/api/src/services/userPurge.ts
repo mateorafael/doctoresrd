@@ -46,6 +46,7 @@ import { disconnectCalendar, removeCalendarEventForBooking } from "./googleCalen
 import { getMediaStore, type MediaOwnerType } from "./media";
 import { ADMIN_USER_TYPES, findUser, type AdminUserType } from "./adminUsers";
 import { maskEmail } from "../observability/redact";
+import { getSigningRepository } from "../auxiliares/signing/store";
 
 export class PurgeError extends Error {
   constructor(
@@ -226,6 +227,9 @@ export async function executePurge(plan: PurgePlan): Promise<PurgeResult> {
     counts.referrals = await getReferralStore().purge(plan.patientIds, plan.doctorId ? [plan.doctorId] : [], tx);
     counts.events = await getEventRepository().purgeSubjects(plan.spec.subjectIds, tx);
     counts.media = (await media.purgeOwned?.(owners, urls, tx)) ?? 0;
+    // Auxiliares B4: signable documents / signatures / signers of the deleted patients and owners.
+    const signingOwners = [plan.doctorId, plan.facility?.id].filter((x): x is string => !!x);
+    counts.signableDocuments = await getSigningRepository().purge(plan.patientIds, signingOwners, tx);
   };
 
   if (dbMode()) {

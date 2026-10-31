@@ -47,6 +47,7 @@ export function EquipoPage() {
     <div className="page">
       <h1>Mi equipo de auxiliares</h1>
       <p><Link to="../permisos" relative="path">Matriz de poderes (permisos del equipo)</Link></p>
+      <p><Link to="../firmas" relative="path">Documentos por firmar y firmantes</Link></p>
       {msg ? <p role="status">{msg}</p> : null}
       {settings ? (
         <section className="card">
