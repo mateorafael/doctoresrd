@@ -1097,6 +1097,26 @@ function labOrderRefusal(code: string, e: RecordEntry | null): Fail {
 }
 
 /** Shared with B4 signing (materialization runs the SAME checks as the direct call). */
+/** Optional dispensed quantities: [{ index, quantity }] (index into the receta's medications). */
+export function parseDispenseQuantities(raw: unknown, e: RecordEntry): { index: number; quantity: number }[] | Fail {
+  if (raw === null) return [];
+  const meds = (e.data as { medications?: unknown[] } | undefined)?.medications;
+  const n = Array.isArray(meds) ? meds.length : 0;
+  const invalid = bad("INVALID_QUANTITIES", "Las cantidades despachadas no son válidas.");
+  if (!Array.isArray(raw) || raw.length > n) return invalid;
+  const out: { index: number; quantity: number }[] = [];
+  for (const it of raw as unknown[]) {
+    const o = (it ?? {}) as Record<string, unknown>;
+    const index = o.index;
+    const quantity = o.quantity;
+    if (!Number.isInteger(index) || (index as number) < 0 || (index as number) >= n) return invalid;
+    if (!Number.isInteger(quantity) || (quantity as number) < 1 || (quantity as number) > 9999) return invalid;
+    if (out.some((x) => x.index === index)) return invalid;
+    out.push({ index: index as number, quantity: quantity as number });
+  }
+  return out;
+}
+
 export function fulfillRecordHandler(req: Request, res: Response): Promise<void> {
   return (async () => {
     const { sub, role } = req.auth!;
@@ -1136,12 +1156,19 @@ export function fulfillRecordHandler(req: Request, res: Response): Promise<void>
       if (note.length > LAB_RESULTS_NOTE_MAX) return fail(res, bad("INVALID_RESULTS", `La nota admite hasta ${LAB_RESULTS_NOTE_MAX} caracteres.`));
       if (url || code || note) labResults = { url, accessCode: code || null, note: note || null };
     }
+    // Pharmacies may record how much of each medication they dispensed (optional, additive).
+    let quantities: { index: number; quantity: number }[] | undefined;
+    if (!isOrder && (req.body as Record<string, unknown> | undefined)?.quantities !== undefined) {
+      const q = parseDispenseQuantities((req.body as Record<string, unknown>).quantities, e);
+      if (!Array.isArray(q)) return fail(res, q);
+      quantities = q;
+    }
     const f = getFacility(sub)!;
     recordAddLimiter.record(key);
     try {
       const updated = await getRecordStore().fulfill(
         e.id,
-        { facilityId: f.id, name: f.name, at: new Date().toISOString(), labResults },
+        { facilityId: f.id, name: f.name, at: new Date().toISOString(), labResults, ...(quantities?.length ? { quantities } : {}) },
         auditInput(req, isOrder ? "lab_order.fulfill" : "prescription.fulfill", e.patientId, `record:${e.id}`)
       );
       log.info({ actor: key, patientId: e.patientId, entryId: e.id }, isOrder ? "lab order processed" : "prescription dispensed");

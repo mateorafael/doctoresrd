@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { auxiliaresEnabled } from "./config/features";
+import { auxiliaresEnabled, billingEnabled } from "./config/features";
 import { useFakeData } from "./db/prisma";
 import { createApp } from "./app";
 import { getAllowedCorsOrigins } from "./config/origins";
@@ -70,6 +70,9 @@ setInterval(() => {
   const h = Number(new Date().toLocaleString("en-US", { timeZone: "America/Santo_Domingo", hour: "numeric", hour12: false }));
   if (h >= 3 && !useFakeData) void import("./services/backup").then((m) => m.backupTick((o, msg) => logger.info(o, msg))).catch(() => {});
 }, 15 * 60_000).unref();
+
+// Facturación: encounter projection every 60 s + catch-up on boot (only with BILLING_ENABLED).
+if (billingEnabled() && !useFakeData) void import("./facturacion").then((m) => m.startFacturacionJobs());
 
 // Auxiliares notifications: email retries (only with AUXILIARES_ENABLED).
 if (auxiliaresEnabled()) {

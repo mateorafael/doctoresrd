@@ -1139,3 +1139,149 @@ model StaffActionRequest {
   @@index([status, expiresAt])
   @@map("staff_action_requests")
 }
+
+// ---------------------------------------------------------------------------
+// Facturación (BILLING_ENABLED, default off). Tablas fact_*: el código clínico
+// NUNCA las referencia; sin FK desde tablas clínicas. Dinero = Int centavos.
+// ---------------------------------------------------------------------------
+
+/// Pharmacy dispense: optional per-medication quantity (clinical side, append-only).
+model DispenseQuantity {
+  id         String   @id @default(cuid())
+  entryId    String
+  /// Index of the medication inside the prescription
+  medIndex   Int
+  quantity   Int
+  facilityId String
+  createdAt  DateTime @default(now())
+
+  @@unique([entryId, medIndex])
+  @@map("dispense_quantities")
+}
+
+model FactBillingEntity {
+  id            String   @id @default(cuid())
+  /// doctor | pharmacy | laboratory (extensible: clinic later)
+  type          String
+  ownerType     String
+  ownerId       String
+  /// "doctor:<id>" / "facility:<id>" (same as audit chain)
+  chainKey      String   @unique
+  name          String
+  rnc           String?
+  /// Doctors without RNC may use their cédula
+  cedula        String?
+  /// Exequátur (médico) o permiso MSP (farmacia / laboratorio)
+  licenseNumber String?
+  address       String?
+  phone         String?
+  logoMime      String?
+  logo          Bytes?
+  stampMime     String?
+  stamp         Bytes?
+  /// Configurable settings (e-CF types, auto-emit, reminders…)
+  settings      Json     @default("{}")
+  nextNumber    Int      @default(1)
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([ownerType, ownerId])
+  @@map("fact_billing_entities")
+}
+
+/// Código de prestador por ARS
+model FactProviderCode {
+  id        String   @id @default(cuid())
+  entityId  String
+  arsId     String
+  code      String
+  createdAt DateTime @default(now())
+
+  @@unique([entityId, arsId])
+  @@map("fact_provider_codes")
+}
+
+model FactPatientInsurance {
+  id              String    @id @default(cuid())
+  patientId       String
+  arsId           String
+  arsName         String
+  plan            String?
+  /// Número de afiliado / NSS
+  affiliateNumber String?
+  validFrom       DateTime?
+  validTo         DateTime?
+  priority        Int       @default(1)
+  active          Boolean   @default(true)
+  /// "patient_json" when copied from Patient.insurances (JSON is never deleted)
+  source          String    @default("manual")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([patientId])
+  @@map("fact_patient_insurances")
+}
+
+model FactEncounter {
+  id                  String              @id @default(cuid())
+  entityId            String
+  number              Int
+  patientId           String
+  professionalId      String
+  serviceDate         DateTime
+  /// consulta | procedimiento | laboratorio | farmacia
+  type                String
+  /// record entry that generated it (unique per kind)
+  sourceKind          String
+  sourceEntryId       String
+  dxPrimary           String?
+  dxSecondary         String[]            @default([])
+  /// sin_facturar | confirmado | enviado_ars | pagado_parcial | pagado | glosado | anulado
+  status              String              @default("sin_facturar")
+  insuranceId         String?
+  arsId               String?
+  plan                String?
+  /// pendiente | obtenida | no_requerida
+  authorizationStatus String              @default("pendiente")
+  authorizationNumber String?
+  /// Review flags set by the projection (e.g. corrected source entry)
+  notes               String[]            @default([])
+  backfilled          Boolean             @default(false)
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  lines               FactEncounterLine[]
+
+  @@unique([entityId, number])
+  @@unique([sourceKind, sourceEntryId, entityId])
+  @@index([entityId, serviceDate])
+  @@index([patientId])
+  @@map("fact_encounters")
+}
+
+model FactEncounterLine {
+  id               String        @id @default(cuid())
+  encounterId      String
+  encounter        FactEncounter @relation(fields: [encounterId], references: [id], onDelete: Cascade)
+  position         Int
+  /// consulta | procedimiento | examen | medicamento
+  kind             String
+  description      String
+  quantity         Int           @default(1)
+  /// false when the quantity was not recorded at dispense (defaults to 1)
+  quantityRecorded Boolean       @default(true)
+  serviceId        String?
+  createdAt        DateTime      @default(now())
+
+  @@unique([encounterId, position])
+  @@map("fact_encounter_lines")
+}
+
+model FactIcd10Code {
+  code        String   @id
+  description String
+  source      String
+  importedAt  DateTime @default(now())
+
+  @@map("fact_icd10_codes")
+}

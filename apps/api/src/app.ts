@@ -42,7 +42,8 @@ import { getDataBackend, persistenceMiddleware, readinessMiddleware } from "./da
 import { getMediaStore, isServableImageMime, setMediaSecurityHeaders } from "./services/media";
 import { verifyMediaSignature } from "./services/mediaSigning";
 import { rateLimitByIp } from "./services/rateLimit";
-import { auxiliaresEnabled } from "./config/features";
+import { auxiliaresEnabled, billingEnabled } from "./config/features";
+import { mountFacturacion } from "./facturacion";
 import { staffPortalRouter } from "./auxiliares/staff/portal";
 import { auxiliaresRouter } from "./auxiliares/routes";
 import { requireAdminAuth } from "./middleware/auth";
@@ -179,6 +180,8 @@ export function createApp(): Express {
     app.use("/auxiliares/portal", staffPortalRouter); // staff (drd_staff cookie) — before the professional router
     app.use("/auxiliares", auxiliaresRouter);
   }
+  // Facturación (BILLING_ENABLED, default off): not mounted at all when off.
+  if (billingEnabled()) mountFacturacion(app);
   app.use(
     "/uploads",
     express.static(path.join(process.cwd(), "uploads"), {
