@@ -133,6 +133,6 @@ describe("aislamiento: el código clínico nunca importa facturación", () => {
       }
     };
     walk(root);
-    assert.deepEqual(offenders.sort(), ["app.ts", "index.ts", "scripts/factBackfill.ts", "scripts/factIcd10Import.ts"]);
+    assert.deepEqual(offenders.sort(), ["app.ts", "index.ts", "instituciones/billingF5.ts", "scripts/factBackfill.ts", "scripts/factIcd10Import.ts"]);
   });
 });

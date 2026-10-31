@@ -1847,6 +1847,8 @@ model InstAffiliation {
   institutionId String
   doctorId      String
   /// pendiente_medico (la institución invitó) | pendiente_institucion (el médico solicitó) | activa | rechazada | terminada
+  /// F5: el médico permite a la recepción ver/gestionar su agenda: none | view | manage
+  agendaAccess  String                 @default("none")
   status        String
   initiatedBy   String
   siteId        String?
@@ -1880,4 +1882,36 @@ model InstAffiliationEvent {
 
   @@index([affiliationId, at])
   @@map("inst_affiliation_events")
+}
+
+/// F5: encuentro de facturación del médico atendido en una institución (vínculo creado por el médico).
+model InstEncounterLink {
+  id            String   @id
+  institutionId String
+  doctorId      String
+  encounterId   String   @unique
+  createdAt     DateTime @default(now())
+
+  @@index([institutionId, doctorId])
+  @@map("inst_encounter_links")
+}
+
+/// F5 (Compliance, enmienda): el médico autoriza a un usuario NOMINADO de facturación de una institución a ver
+/// y generar reclamaciones ARS (con diagnósticos) solo de sus encuentros en esa institución. Revocable al instante.
+model InstClaimGrant {
+  id            String    @id
+  institutionId String
+  doctorId      String
+  instUserId    String
+  termsVersion  String
+  termsHash     String
+  ipHash        String?
+  userAgent     String?
+  grantedAt     DateTime  @default(now())
+  revokedAt     DateTime?
+  revokedBy     String?
+
+  @@index([instUserId, doctorId, institutionId])
+  @@index([doctorId, institutionId])
+  @@map("inst_claim_grants")
 }
