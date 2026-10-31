@@ -15,6 +15,10 @@ import { normalizeCedula, normalizeRnc, type AccountAuthResponse } from "../util
 import { Icon } from "../components/Icon";
 import { auxiliaresEnabled } from "../auxiliares/flag";
 import { institucionesEnabled } from "../instituciones/flag";
+import { StaffLoginForm } from "../auxiliares/StaffLoginForm";
+
+/** ?tipo= value for Profesionales Auxiliares (staff auth backend, not an AccountRole). */
+export const AUX_TIPO = "auxiliares";
 
 /** URL ?tipo= values (Spanish, shareable) ↔ account roles. */
 const TIPO_TO_ROLE: Record<string, AccountRole> = { paciente: "patient", farmacia: "pharmacy", laboratorio: "laboratory" };
@@ -39,7 +43,9 @@ export function safeReturnPath(v: string | null): string | null {
 export function LoginPage() {
   const { t } = useI18n();
   const [params, setParams] = useSearchParams();
-  const role = TIPO_TO_ROLE[params.get("tipo") ?? ""] ?? null;
+  const tipo = params.get("tipo") ?? "";
+  const role = TIPO_TO_ROLE[tipo] ?? null;
+  const aux = auxiliaresEnabled() && tipo === AUX_TIPO;
   const resetToken = params.get("resetToken");
 
   const pick = (tipo: string | null) => {
@@ -49,6 +55,8 @@ export function LoginPage() {
     if (back) next.set("volver", back);
     setParams(next);
   };
+
+  if (aux) return <StaffLoginForm onBack={() => pick(null)} />;
 
   if (!role) {
     return (
@@ -76,12 +84,14 @@ export function LoginPage() {
             <strong>{t("roleCardLab")}</strong>
             <span className="muted small">{t("roleCardLabDesc")}</span>
           </button>
+          {auxiliaresEnabled() ? (
+            <button type="button" className="card role-card role-card--auxiliares" onClick={() => pick(AUX_TIPO)}>
+              <span className="role-card__icon" aria-hidden><Icon name="stethoscope" size={26} /></span>
+              <strong>{t("roleCardAux")}</strong>
+              <span className="muted small">{t("roleCardAuxDesc")}</span>
+            </button>
+          ) : null}
         </div>
-        {auxiliaresEnabled() ? (
-          <p className="muted small staff-login-entry">
-            <Link to="/auxiliares/entrar">{t("staffLoginLink")}</Link>
-          </p>
-        ) : null}
         {institucionesEnabled() ? (
           <p className="muted small staff-login-entry">
             <Link to="/instituciones/ingresar">{t("instLoginLink")}</Link>

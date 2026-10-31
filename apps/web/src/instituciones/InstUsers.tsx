@@ -73,7 +73,7 @@ export function InstUsersView({ me, users, templates, msg, setMsg, reload }: { m
         <label>Nombre<input required maxLength={120} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
         <label>Correo<input type="email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></label>
         <label>Rol<select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>
-          <option value="staff">Auxiliar</option>
+          <option value="staff">Profesional Auxiliar</option>
           {isOwner ? <option value="admin">Administrador</option> : null}
         </select></label>
         <label>Plantilla<select value={f.template} onChange={(e) => setF({ ...f, template: e.target.value })}>

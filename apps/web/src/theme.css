@@ -480,3 +480,5 @@ progress, meter { appearance: none; height: 0.75rem; border: 1px solid var(--bor
 }
 .agenda-panel__head p, .agenda-panel__head h2, .agenda-panel__head h3 { color: #fff; }
 .agenda-panel__head p:not(.agenda-panel__eyebrow):not(.agenda-panel__when) { color: rgba(255, 255, 255, 0.9); margin: 4px 0 0; }
+
+.site-footer .site-footer__credit { font-size: 0.6875rem; line-height: 1.4; opacity: 0.75; margin: 0.5rem 0 0; }
