@@ -42,7 +42,8 @@ import { getDataBackend, persistenceMiddleware, readinessMiddleware } from "./da
 import { getMediaStore, isServableImageMime, setMediaSecurityHeaders } from "./services/media";
 import { verifyMediaSignature } from "./services/mediaSigning";
 import { rateLimitByIp } from "./services/rateLimit";
-import { auxiliaresEnabled, billingEnabled } from "./config/features";
+import { auxiliaresEnabled, billingEnabled, institucionesEnabled } from "./config/features";
+import { mountInstituciones } from "./instituciones";
 import { mountFacturacion } from "./facturacion";
 import { staffPortalRouter } from "./auxiliares/staff/portal";
 import { auxiliaresRouter } from "./auxiliares/routes";
@@ -182,6 +183,7 @@ export function createApp(): Express {
   }
   // Facturación (BILLING_ENABLED, default off): not mounted at all when off.
   if (billingEnabled()) mountFacturacion(app);
+  if (institucionesEnabled()) mountInstituciones(app);
   app.use(
     "/uploads",
     express.static(path.join(process.cwd(), "uploads"), {

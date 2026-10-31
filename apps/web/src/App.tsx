@@ -9,6 +9,7 @@ import { DoctorProfilePage } from "./pages/DoctorProfilePage";
 import { publicRoutes } from "./seo/routes";
 import { auxiliaresEnabled } from "./auxiliares/flag";
 import { billingEnabled } from "./facturacion/flag";
+import { institucionesEnabled } from "./instituciones/flag";
 
 // Private / logged-in areas are split into their own chunks so the public pages
 // (home, specialties, doctor profiles) download and render faster.
@@ -38,6 +39,10 @@ const AdminFirmantes = lazy(() => import("./auxiliares/FirmasPage").then((m) => 
 const PermisosPage = lazy(() => import("./auxiliares/PermisosPage").then((m) => ({ default: m.PermisosPage })));
 const FacturacionPage = lazy(() => import("./facturacion/FacturacionPage").then((m) => ({ default: m.FacturacionPage })));
 const StaffPortal = lazy(() => import("./auxiliares/portal/StaffPortal").then((m) => ({ default: m.StaffPortal })));
+const InstRegisterPage = lazy(() => import("./instituciones/InstRegisterPage").then((m) => ({ default: m.InstRegisterPage })));
+const InstLoginPage = lazy(() => import("./instituciones/InstLoginPage").then((m) => ({ default: m.InstLoginPage })));
+const AdminInstituciones = lazy(() => import("./instituciones/AdminInstituciones").then((m) => ({ default: m.AdminInstituciones })));
+const InstitutionTermsPage = lazy(() => import("./pages/TermsPage").then((m) => ({ default: m.InstitutionTermsPage })));
 const DoctorAreaPage = lazy(() => import("./pages/DoctorAreaPage").then((m) => ({ default: m.DoctorAreaPage })));
 
 function Loading() {
@@ -61,12 +66,16 @@ export default function App() {
           <Route path="admin" element={<AdminShell />}>
             <Route index element={<AdminPage />} />
             {auxiliaresEnabled() ? <Route path="firmantes" element={<AdminFirmantes />} /> : null}
+            {institucionesEnabled() ? <Route path="instituciones" element={<AdminInstituciones />} /> : null}
           </Route>
           {/* Auxiliares staff portal: own shell, own login (flag off → not routed at all). */}
           {auxiliaresEnabled() ? <Route path="auxiliares/*" element={<StaffPortal />} /> : null}
           <Route element={<Layout />}>
             {publicRoutes()}
             <Route path="login" element={s(<LoginPage />)} />
+            {institucionesEnabled() ? <Route path="terminos-instituciones" element={s(<InstitutionTermsPage />)} /> : null}
+            {institucionesEnabled() ? <Route path="instituciones/registro" element={s(<InstRegisterPage />)} /> : null}
+            {institucionesEnabled() ? <Route path="instituciones/ingresar" element={s(<InstLoginPage />)} /> : null}
             <Route path="paciente" element={s(<PatientProfilePage />)} />
             <Route path="paciente/citas" element={s(<PatientBookingsPage />)} />
             <Route path="paciente/accesos" element={s(<PatientAccessLogPage />)} />

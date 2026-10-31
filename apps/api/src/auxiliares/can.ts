@@ -2,6 +2,7 @@ import type { AuthPayload } from "../middleware/auth";
 import { getPermission, NON_DELEGABLE } from "./permissions/registry";
 import { holds } from "./permissions/service";
 import { maySign, signerRefOf, type SignerPrincipal } from "./signing/signers";
+import { instHolds, type InstActor } from "../instituciones/permissions";
 
 /** B6: approvers are exactly the entity's live professional signers (same rule as signing). */
 async function mayApprove(p: SignerPrincipal, res: Resource): Promise<boolean> {
@@ -41,8 +42,10 @@ export function ownChainKey(a: Actor): string {
   return `${a.kind}:${a.id}`;
 }
 
-export async function can(actor: Actor | StaffActor | null, permission: Permission, resource: Resource = {}): Promise<boolean> {
+export async function can(actor: Actor | StaffActor | InstActor | null, permission: Permission, resource: Resource = {}): Promise<boolean> {
   if (!actor) return false;
+  // Instituciones: only inst.* permissions over their own institution chain; never clinical, never sign/approve.
+  if (actor.kind === "institution") return instHolds(actor, permission, resource.chainKey);
   if (actor.kind === "staff") {
     // B4: a staff account signs ONLY as an admin-verified signer of a "firmante" membership,
     // and only the document assigned to it. Auxiliares never resolve to a signer.

@@ -14,6 +14,7 @@ import type { DictKey } from "../i18n/dict";
 import { normalizeCedula, normalizeRnc, type AccountAuthResponse } from "../utils/emr";
 import { Icon } from "../components/Icon";
 import { auxiliaresEnabled } from "../auxiliares/flag";
+import { institucionesEnabled } from "../instituciones/flag";
 
 /** URL ?tipo= values (Spanish, shareable) ↔ account roles. */
 const TIPO_TO_ROLE: Record<string, AccountRole> = { paciente: "patient", farmacia: "pharmacy", laboratorio: "laboratory" };
@@ -79,6 +80,11 @@ export function LoginPage() {
         {auxiliaresEnabled() ? (
           <p className="muted small staff-login-entry">
             <Link to="/auxiliares/entrar">{t("staffLoginLink")}</Link>
+          </p>
+        ) : null}
+        {institucionesEnabled() ? (
+          <p className="muted small staff-login-entry">
+            <Link to="/instituciones/ingresar">{t("instLoginLink")}</Link>
           </p>
         ) : null}
       </div>
