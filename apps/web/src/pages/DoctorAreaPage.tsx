@@ -1,3 +1,4 @@
+import { DoctorInstituciones } from "../instituciones/DoctorInstituciones";
 import { WhatsappFields } from "../components/WhatsappFields";
 import { FREE_MODE } from "../utils/freeMode";
 import { api, ApiError } from "../api/client";
@@ -393,6 +394,7 @@ export function DoctorAreaPage() {
 
       
       <DoctorAreaVerificationSection v={view} />
+      <DoctorInstituciones />
 
 <section className="card" id="doctor-schedule">
         <h2>{t("scheduleTitle")}</h2>

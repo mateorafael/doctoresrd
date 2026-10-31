@@ -909,7 +909,7 @@ model StaffMembership {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  staffUser StaffUser @relation(fields: [staffUserId], references: [id], onDelete: Cascade)
+  staffUser      StaffUser              @relation(fields: [staffUserId], references: [id], onDelete: Cascade)
   grants         StaffPermissionGrant[]
   accessRequests StaffAccessRequest[]
   actionRequests StaffActionRequest[]
@@ -1015,25 +1015,25 @@ model FacilitySigner {
 
 /// Auxiliares B4: a document an auxiliar prepares and a professional signs. Signed content is frozen (trigger).
 model SignableDocument {
-  id                  String    @id
-  docType             String
-  schemaVersion       Int
-  ownerType           String
-  ownerId             String
-  patientId           String
+  id                   String    @id
+  docType              String
+  schemaVersion        Int
+  ownerType            String
+  ownerId              String
+  patientId            String
   /// borrador | pendiente_firma | firmado | descartado
-  status              String    @default("borrador")
-  content             Json
+  status               String    @default("borrador")
+  content              Json
   /// "doctor:<id>" | "signer:<FacilitySigner.id>"
-  assignedSigner      String?
-  preparedByType      String
-  preparedById        String
+  assignedSigner       String?
+  preparedByType       String
+  preparedById         String
   preparedMembershipId String?
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
-  submittedAt         DateTime?
-  signedAt            DateTime?
-  materializedEntryId String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+  submittedAt          DateTime?
+  signedAt             DateTime?
+  materializedEntryId  String?
 
   @@index([ownerType, ownerId, status])
   @@map("signable_documents")
@@ -1347,18 +1347,18 @@ model FactTariffVersion {
 }
 
 model FactTariffItem {
-  id               String            @id @default(cuid())
-  versionId        String
-  version          FactTariffVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
-  serviceId        String
+  id           String            @id @default(cuid())
+  versionId    String
+  version      FactTariffVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  serviceId    String
   /// code as written in the ARS file (may differ from the entity's code)
-  arsCode          String?
-  priceCents       Int
+  arsCode      String?
+  priceCents   Int
   /// coverage in basis points (8000 = 80.00%); null = pendiente de configurar
-  coverageBp       Int?
-  copayCents       Int?
+  coverageBp   Int?
+  copayCents   Int?
   /// null = not stated in the file
-  requiresAuth     Boolean?
+  requiresAuth Boolean?
 
   @@unique([versionId, serviceId])
   @@map("fact_tariff_items")
@@ -1366,27 +1366,27 @@ model FactTariffItem {
 
 /// Assisted import (CSV/XLSX). Keeps the original file for audit. Nothing applies until confirmed.
 model FactTariffImport {
-  id          String    @id @default(cuid())
-  entityId    String
-  arsId       String
-  plan        String    @default("")
-  fileName    String
-  fileMime    String
-  fileSha256  String
-  fileBytes   Bytes
-  sheet       String?
-  headerRow   Int?
-  endRow      Int?
+  id         String    @id @default(cuid())
+  entityId   String
+  arsId      String
+  plan       String    @default("")
+  fileName   String
+  fileMime   String
+  fileSha256 String
+  fileBytes  Bytes
+  sheet      String?
+  headerRow  Int?
+  endRow     Int?
   /// { codigo?: col, descripcion?: col, tarifa?: col, cobertura?: col, copago?: col, autorizacion?: col }
-  mapping     Json?
+  mapping    Json?
   /// computed rows with match status (see tariffs.ts)
-  rows        Json?
+  rows       Json?
   /// borrador | aplicada | descartada
-  status      String    @default("borrador")
-  createdBy   String
-  appliedAt   DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  status     String    @default("borrador")
+  createdBy  String
+  appliedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 
   @@index([entityId, createdAt])
   @@map("fact_tariff_imports")
@@ -1488,17 +1488,17 @@ model FactPayment {
 
 /// Glosa: diferencia no pagada por la ARS, con motivo obligatorio (Fase 4)
 model FactGlosa {
-  id          String   @id @default(cuid())
+  id          String           @id @default(cuid())
   entityId    String
   encounterId String
   paymentId   String?
   amountCents Int
   reason      String
   /// abierta | aceptada | reclamada | anulada
-  status      String   @default("abierta")
+  status      String           @default("abierta")
   createdBy   String
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
   events      FactGlosaEvent[]
 
   @@index([entityId, status])
@@ -1507,14 +1507,14 @@ model FactGlosa {
 }
 
 model FactGlosaEvent {
-  id        String    @id @default(cuid())
-  glosaId   String
-  glosa     FactGlosa @relation(fields: [glosaId], references: [id], onDelete: Cascade)
+  id         String    @id @default(cuid())
+  glosaId    String
+  glosa      FactGlosa @relation(fields: [glosaId], references: [id], onDelete: Cascade)
   fromStatus String?
-  toStatus  String
-  note      String?
-  by        String
-  at        DateTime  @default(now())
+  toStatus   String
+  note       String?
+  by         String
+  at         DateTime  @default(now())
 
   @@index([glosaId])
   @@map("fact_glosa_events")
@@ -1522,7 +1522,7 @@ model FactGlosaEvent {
 
 /// Comprobante fiscal electrónico (e-CF) o nota de crédito (Fase 5A). Montos en centavos.
 model FactFiscalDoc {
-  id             String    @id @default(cuid())
+  id             String            @id @default(cuid())
   entityId       String
   encounterId    String
   /// factura | nota_credito
@@ -1535,10 +1535,10 @@ model FactFiscalDoc {
   buyerTaxId     String?
   buyerName      String?
   amountCents    Int
-  itbisCents     Int       @default(0)
+  itbisCents     Int               @default(0)
   /// pendiente_envio | enviado | aceptado | aceptado_condicional | rechazado | anulado
-  status         String    @default("pendiente_envio")
-  encf           String?  
+  status         String            @default("pendiente_envio")
+  encf           String?
   trackId        String?
   signedXml      String?
   qrUrl          String?
@@ -1547,11 +1547,11 @@ model FactFiscalDoc {
   acceptedAt     DateTime?
   /// Motivo de rechazo devuelto por el proveedor (códigos / mensajes, sin PII)
   rejectReason   String?
-  attempts       Int       @default(0)
-  nextAttemptAt  DateTime  @default(now())
+  attempts       Int               @default(0)
+  nextAttemptAt  DateTime          @default(now())
   lockedUntil    DateTime?
   lastError      String?
-  idempotencyKey String    @unique
+  idempotencyKey String            @unique
   retentionUntil DateTime
   /// Reemisión tras rechazo: comprobante que reemplaza
   replacesId     String?
@@ -1561,13 +1561,13 @@ model FactFiscalDoc {
   /// 5B: liberado a la cola de emisión (null = espera "Emitir" manual)
   releasedAt     DateTime?
   createdBy      String
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
   events         FactFiscalEvent[]
   mails          FactFiscalMail[]
 
-  @@index([entityId, status])
   @@unique([entityId, encf])
+  @@index([entityId, status])
   @@index([encounterId])
   @@index([status, nextAttemptAt])
   @@map("fact_fiscal_docs")
@@ -1656,7 +1656,7 @@ model FactClaimAttachment {
 
 /// Fase 6 — reclamación generada (individual o dentro de un lote); el PDF se regenera de forma determinista
 model FactClaim {
-  id            String         @id @default(cuid())
+  id            String          @id @default(cuid())
   entityId      String
   encounterId   String
   arsId         String
@@ -1665,7 +1665,7 @@ model FactClaim {
   encf          String
   cubreArsCents Int
   createdBy     String
-  createdAt     DateTime       @default(now())
+  createdAt     DateTime        @default(now())
 
   @@index([entityId, encounterId])
   @@map("fact_claims")
@@ -1731,9 +1731,10 @@ model InstInstitution {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  sites       InstSite[]
-  departments InstDepartment[]
-  users       InstUser[]
+  sites        InstSite[]
+  departments  InstDepartment[]
+  users        InstUser[]
+  affiliations InstAffiliation[]
 
   @@index([status])
   @@map("inst_institutions")
@@ -1805,4 +1806,45 @@ model InstSession {
 
   @@index([userId])
   @@map("inst_sessions")
+}
+
+/// Instituciones F2 — afiliación médico ↔ institución (bidireccional). Sin datos clínicos.
+model InstAffiliation {
+  id            String                 @id
+  institutionId String
+  doctorId      String
+  /// pendiente_medico (la institución invitó) | pendiente_institucion (el médico solicitó) | activa | rechazada | terminada
+  status        String
+  initiatedBy   String
+  siteId        String?
+  departmentId  String?
+  /// 0=domingo … 6=sábado
+  days          Int[]
+  startTime     String?
+  endTime       String?
+  office        String?
+  createdAt     DateTime               @default(now())
+  respondedAt   DateTime?
+  endedAt       DateTime?
+  endedBy       String?
+  institution   InstInstitution        @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  events        InstAffiliationEvent[]
+
+  @@index([institutionId, status])
+  @@index([doctorId, status])
+  @@map("inst_affiliations")
+}
+
+/// Historial de la afiliación (IDs y acciones solamente; además va a la bitácora encadenada).
+model InstAffiliationEvent {
+  id            String          @id
+  affiliationId String
+  action        String
+  actorType     String
+  actorId       String
+  at            DateTime        @default(now())
+  affiliation   InstAffiliation @relation(fields: [affiliationId], references: [id], onDelete: Cascade)
+
+  @@index([affiliationId, at])
+  @@map("inst_affiliation_events")
 }

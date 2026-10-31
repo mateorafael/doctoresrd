@@ -1,3 +1,4 @@
+import { AtiendeEn } from "../instituciones/AtiendeEn";
 import { ReferPatientButton } from "../components/Referrals";
 import { WhatsappButton } from "../components/WhatsappButton";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
@@ -417,6 +418,7 @@ export function DoctorProfilePage() {
               </div>
             </div>
           </header>
+          <AtiendeEn doctorId={doctor.id} />
 
           <nav className="profile-tabs li-section-nav" aria-label={t("profile")}>
             {navItems.map((item) => (
