@@ -1,6 +1,7 @@
 import { Router, type Request } from "express";
 import { INSURERS } from "@doctoresrd/shared";
 import { requireRoles } from "../middleware/auth";
+import { billingEnabled } from "../config/features";
 import { ctx, entityOf, factAudit, invalid, notFound, ownerContext, requireOwner, requirePerm, staffContext, wrap } from "./context";
 import { factDb } from "./db";
 import { activateEntity, entityView, parseEntityPatch } from "./entities";
@@ -158,6 +159,8 @@ export function factOwnerRouter(): Router {
 /** /auxiliares/portal/facturacion — staff (Auxiliares portal session) */
 export function factStaffRouter(): Router {
   const r = Router();
+  // The staff portal router is a process-wide singleton: re-check the flag per request so "flag off" really means off.
+  r.use((_req, res, next) => (billingEnabled() ? next() : void res.status(404).json({ error: "No encontrado.", code: "NOT_FOUND" })));
   r.use(staffContext(), buildFactRouter());
   return r;
 }
