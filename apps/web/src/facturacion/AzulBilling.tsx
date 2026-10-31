@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { request } from "../api/client";
 
-type Quote = { interval: "monthly" | "annual"; auxiliares: number; planUsd: number; auxUsd: number; subtotalUsd: number; subtotalCents: number; itbisCents: number; totalCents: number; rate: number };
+type Quote = { interval: "monthly" | "annual"; auxiliares: number; planUsd: number; auxUsd: number; subtotalUsd: number; subtotalCents: number; itbisCents: number; totalCents: number; rate: number; rateDate: string };
 type Sub = { status: string; interval: string; cancelAtPeriodEnd: boolean; currentPeriodEnd: string | null; card: { last4: string | null; brand: string | null; expiry: string | null } | null; failedAttempts: number; nextRetryAt: string | null } | null;
 export type AzulPayment = { id: string; kind: string; status: string; orderNumber: string; interval: string; auxCount: number; totalCents: number; itbisCents: number; paidAt: string | null; receiptNumber: string | null; invoiceKind: string | null; reference: string | null; responseMessage: string | null; createdAt: string; periodStart: string; periodEnd: string };
 type State = { enabled: boolean; freeMode: boolean; available: boolean; termsVersion: string; subscription: Sub; payments: AzulPayment[]; quotes: { monthly: Quote; annual: Quote } };
@@ -86,8 +86,9 @@ export function AzulBillingPanel({ base }: { base: string }) {
             ) : null}
             <p className="small">
               {q.planUsd > 0 ? <>Plan: US${q.planUsd}{" · "}</> : null}
-              Auxiliares activos ({q.auxiliares}): US${q.auxUsd}{" · "}Tasa RD${q.rate}/US$<br />
-              Subtotal {rd(q.subtotalCents)} + ITBIS {rd(q.itbisCents)} = <strong>{rd(q.totalCents)}</strong>
+              Auxiliares activos ({q.auxiliares}): US${q.auxUsd}{" · "}{q.interval === "annual" ? "por año" : "por mes"}<br />
+              Tasa de cambio: RD${q.rate} por US$1, vigente desde el {fecha(q.rateDate + "T12:00:00")} (referencia BCRD)<br />
+              Subtotal {rd(q.subtotalCents)} + ITBIS {rd(q.itbisCents)} = <strong data-testid="azul-total">{rd(q.totalCents)}</strong> (monto exacto a cobrar)
             </p>
             {q.totalCents > 0 ? (
               <>

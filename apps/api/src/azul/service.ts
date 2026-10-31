@@ -424,11 +424,6 @@ export async function savePricingOverride(input: { rate?: unknown; rateDate?: un
   const rateDate = String(input.rateDate ?? "");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(rateDate) || Number.isNaN(Date.parse(rateDate))) throw new AzulError("BAD_DATE", 400, "Fecha inválida (AAAA-MM-DD).");
   const o: Partial<PricingConfig> = { rate: Math.round(rate * 10_000) / 10_000, rateDate };
-  if (input.annualMonths !== undefined && input.annualMonths !== null && input.annualMonths !== "") {
-    const m = Math.floor(Number(input.annualMonths));
-    if (!(m >= 1 && m <= 12)) throw new AzulError("BAD_MONTHS", 400, "Meses del plan anual: 1 a 12.");
-    o.annualMonths = m;
-  }
   await azulStore().setSetting(PRICING_KEY, o, by);
   setPricingOverride(o);
   return getPricingConfig();

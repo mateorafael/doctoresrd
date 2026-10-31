@@ -47,7 +47,7 @@ export function PricingPage() {
     request<PricingResponse>("/billing/pricing")
       .then((r) => {
         if (!alive || !(r?.rate > 0)) return;
-        setCfg({ rate: r.rate, rateDate: r.rateDate, annualMonths: r.annualMonths });
+        setCfg({ rate: r.rate, rateDate: r.rateDate, annualMonths: PRICING_FALLBACK.annualMonths });
         if (typeof r.freeMode === "boolean") setFree(r.freeMode);
       })
       .catch(() => undefined);
