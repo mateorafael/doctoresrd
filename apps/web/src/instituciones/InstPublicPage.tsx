@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { doctorPath } from "../seo/site";
 import { useSeo } from "../seo/useSeo";
+import { InstPublicExtras } from "./InstExtras";
 import { groupDoctors, hoursLines, instApi, instPath, KIND_LABEL, mapUrl, SERVICE_LABEL, type PublicInstitution } from "./api";
 
 export function InstPublicView({ inst }: { inst: PublicInstitution }) {
@@ -46,5 +47,5 @@ export function InstPublicPage() {
   useSeo(inst ? { title: `${inst.name} en ${inst.city} | DoctoresRD`, description: `${KIND_LABEL[inst.kind] ?? ""} ${inst.name}: sedes, horario, servicios, ARS aceptadas y médicos.`.trim(), canonical: instPath(inst.id) } : null);
   if (missing) return <div className="card"><h1>Institución no encontrada</h1></div>;
   if (!inst) return <div className="card" aria-busy="true">Cargando…</div>;
-  return <InstPublicView inst={inst} />;
+  return <><InstPublicView inst={inst} /><InstPublicExtras id={inst.id} /></>;
 }

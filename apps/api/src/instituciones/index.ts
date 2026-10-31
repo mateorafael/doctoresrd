@@ -6,10 +6,12 @@ import { instF3Router } from "./routesF3";
 import { instF4Router } from "./routesF4";
 import { doctorAgendaRouter, instF5Router } from "./routesF5";
 import { doctorBillingRouter, instBillingRouter } from "./billingF5";
+import { instAdminReviewsRouter, instF6Router } from "./routesF6";
 
 /** Called from createApp() only when INSTITUCIONES_ENABLED. Off → nothing mounted. */
 export function mountInstituciones(app: Express): void {
   if (!institucionesEnabled()) return;
+  app.use("/admin/instituciones", instAdminReviewsRouter());
   app.use("/admin/instituciones", instAdminRouter());
   app.use("/instituciones", instF1Router());
   app.use("/instituciones", instF2Router());
@@ -17,6 +19,7 @@ export function mountInstituciones(app: Express): void {
   app.use("/instituciones", instF4Router());
   app.use("/instituciones", instF5Router());
   app.use("/instituciones", instBillingRouter());
+  app.use("/instituciones", instF6Router());
   app.use("/medico/instituciones", doctorAgendaRouter());
   app.use("/medico/instituciones", doctorBillingRouter());
   app.use("/medico/instituciones", doctorInstRouter());

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { getAdminToken } from "../auth/adminSession";
 import { errMsg, instApi } from "./api";
+import { AdminInstReviews } from "./InstExtras";
 
 /** /admin/instituciones — cola de verificación (RNC, permiso sanitario, responsable). */
 export function AdminInstituciones() {
@@ -27,6 +28,7 @@ export function AdminInstituciones() {
           </tr>
         ))}
       </tbody></table>
+      <AdminInstReviews />
     </section>
   );
 }

@@ -1915,3 +1915,35 @@ model InstClaimGrant {
   @@index([doctorId, institutionId])
   @@map("inst_claim_grants")
 }
+
+/// F6: anuncios públicos de la institución (texto plano, sin imágenes).
+model InstAnnouncement {
+  id            String    @id
+  institutionId String
+  title         String
+  body          String
+  expiresAt     DateTime?
+  createdBy     String
+  createdAt     DateTime  @default(now())
+
+  @@index([institutionId, createdAt])
+  @@map("inst_announcements")
+}
+
+/// F6: reseñas de la institución, separadas de las reseñas de médicos. Una por paciente e institución.
+model InstReview {
+  id            String   @id
+  institutionId String
+  patientId     String
+  rating        Int
+  comment       String?
+  /// publicada | oculta (moderación del administrador de DoctoresRD)
+  status        String   @default("publicada")
+  ipHash        String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([institutionId, patientId])
+  @@index([institutionId, status])
+  @@map("inst_reviews")
+}
