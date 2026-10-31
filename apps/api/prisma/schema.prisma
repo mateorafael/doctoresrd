@@ -1970,6 +1970,8 @@ model AzulSubscription {
   pastDueSince       DateTime?
   nextRetryAt        DateTime?
   billingEmail       String?
+  /// RNC/cédula del comprador para e-CF 31 (crédito fiscal); vacío => e-CF 32
+  buyerTaxId         String?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
@@ -2010,6 +2012,10 @@ model AzulPayment {
   receiptNumber     String?
   invoiceKind       String?
   refundOfId        String?
+  /// RNC/cédula del comprador al momento del cobro (E31 si existe, si no E32)
+  buyerTaxId        String?
+  /// ITBIS retenido por AZUL: 2% del monto facturado (DGII NG 06-2023, art. 4.a). Negativo en reembolsos. Se acredita en el IT-1.
+  itbisRetainedCents Int      @default(0)
   paidAt            DateTime?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt

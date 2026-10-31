@@ -322,3 +322,55 @@ it("plan elegido al registrarse: se guarda (mensual/anual), se ignora lo inváli
   assert.equal(await getSignupPlan("doctor", "doc-plan-2"), null);
   assert.equal((await saveSignupPlan("doctor", "doc-plan-3", "monthly"))?.interval, "monthly");
 });
+
+describe("AZUL fiscal: retención ITBIS 2% (NG 06-2023), e-CF y 607", () => {
+  it("cada cobro con tarjeta guarda 2% del monto facturado; el reembolso lo revierte; totales netos", async () => {
+    const { acquirerRetentionCents, azulTotals, build607, periodOf, F607_HEADER } = await import("../azul/fiscal");
+    const s = await activeDoctor();
+    const [p] = await store.listPayments(s.id);
+    assert.equal(p.itbisRetainedCents, Math.round(p.totalCents * 0.02));
+    assert.equal(acquirerRetentionCents(318600), 6372);
+    const t = azulTotals([p]);
+    assert.equal(t.itbisNetCents, p.itbisCents - p.itbisRetainedCents);
+    const { rows, totals } = build607(await store.listPayments(), periodOf(p.paidAt!));
+    assert.equal(rows.length, 1);
+    const col = (n: string) => F607_HEADER.indexOf(n);
+    assert.equal(rows[0][col("ITBIS Retenido por Terceros")], "0.00");
+    assert.equal(rows[0][col("Retención ITBIS adquirente 2% (NG 06-2023, crédito IT-1)")], (p.itbisRetainedCents / 100).toFixed(2));
+    assert.equal(rows[0][col("Tarjeta Débito/Crédito")], (p.totalCents / 100).toFixed(2));
+    assert.equal(totals.itbisRetainedCents, p.itbisRetainedCents);
+    await refundPayment(p.id, "admin@x");
+    const r = (await store.listPayments(s.id)).find((x) => x.kind === "refund")!;
+    assert.equal(r.itbisRetainedCents, -p.itbisRetainedCents);
+    assert.equal(azulTotals(await store.listPayments()).itbisRetainedCents, 0);
+  });
+  it("manual: Link de Pagos retiene; transferencia no", async () => {
+    const a = await markManualPaid({ ...doc, interval: "monthly", reference: "LP-1", by: "a" });
+    assert.equal(a.itbisRetainedCents, Math.round(a.totalCents * 0.02));
+    const b = await markManualPaid({ ...doc, interval: "monthly", reference: "TR-1", by: "a", viaCard: false });
+    assert.equal(b.itbisRetainedCents, 0);
+  });
+  it("e-CF: E32 por defecto, E31 con RNC, E34 en reembolso; anual = un solo e-CF con todo su ITBIS", async () => {
+    const prev = { e: process.env.DRD_ECF_ENABLED, r: process.env.PUBLIC_RNC };
+    process.env.DRD_ECF_ENABLED = "1"; process.env.PUBLIC_RNC = "000000000";
+    try {
+      const c1 = await startCheckout({ ...doc, actorId: "doc-1", interval: "annual", acceptTerms: true });
+      await handlePaymentPageReturn("approved", signedReturn(c1.orderNumber, c1.fields.Amount));
+      const p1 = (await store.getPaymentByOrder(c1.orderNumber))!;
+      assert.equal(p1.invoiceKind, "ecf32");
+      assert.equal(p1.itbisCents, quote("doctor", 0, "annual", getPricingConfig()).itbisCents);
+      assert.equal((await store.listPayments()).filter((x) => x.kind !== "refund").length, 1);
+      store.aux.set("institution:inst-2", 1);
+      const c3 = await startCheckout({ ownerType: "institution", ownerId: "inst-2", actorId: "u", interval: "monthly", acceptTerms: true, buyerTaxId: "1-01-23456-7" });
+      await handlePaymentPageReturn("approved", signedReturn(c3.orderNumber, c3.fields.Amount));
+      const p3 = (await store.getPaymentByOrder(c3.orderNumber))!;
+      assert.equal(p3.buyerTaxId, "101234567");
+      assert.equal(p3.invoiceKind, "ecf31");
+      await refundPayment(p1.id, "admin@x");
+      assert.equal((await store.listPayments()).find((x) => x.refundOfId === p1.id)!.invoiceKind, "ecf34");
+    } finally {
+      prev.e === undefined ? delete process.env.DRD_ECF_ENABLED : (process.env.DRD_ECF_ENABLED = prev.e);
+      prev.r === undefined ? delete process.env.PUBLIC_RNC : (process.env.PUBLIC_RNC = prev.r);
+    }
+  });
+});

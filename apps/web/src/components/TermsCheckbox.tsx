@@ -3,6 +3,7 @@ import { useI18n } from "../i18n/context";
 import { PATIENT_CONSENT_MD } from "../legal/texts";
 import { consentWithAdenda } from "../legal/adenda";
 import { LegalDoc } from "./LegalDoc";
+import { LEGAL_VERSION } from "../utils/legal";
 
 /**
  * Explicit, unchecked-by-default consent required on every account-creation
@@ -59,7 +60,7 @@ export function TermsCheckbox({
             <Link to="/terminos-proveedores" target="_blank" rel="noopener">Términos para Proveedores</Link>
           </>
         )}{" "}
-        (versión 1.0)
+        (versión {LEGAL_VERSION})
       </span>
     </label>
   );
