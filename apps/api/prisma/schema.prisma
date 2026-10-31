@@ -912,6 +912,7 @@ model StaffMembership {
   staffUser StaffUser @relation(fields: [staffUserId], references: [id], onDelete: Cascade)
   grants         StaffPermissionGrant[]
   accessRequests StaffAccessRequest[]
+  actionRequests StaffActionRequest[]
 
   @@unique([staffUserId, ownerType, ownerId])
   @@index([ownerType, ownerId])
@@ -1108,4 +1109,33 @@ model StaffAccessRequest {
 
   @@index([membershipId, status])
   @@map("staff_access_requests")
+}
+
+/// Auxiliares B6: a critical action requested by staff in "con_aprobacion" mode, frozen (payload + hash)
+/// until a professional signer approves it. Trigger: only one resolution, nothing else changes.
+model StaffActionRequest {
+  id             String    @id
+  membershipId   String
+  ownerType      String
+  ownerId        String
+  permission     String
+  actionType     String
+  payload        Json
+  payloadHash    String
+  stateHash      String
+  /// "pendiente" | "aprobada" | "rechazada" | "expirada" | "fallida"
+  status         String    @default("pendiente")
+  createdAt      DateTime  @default(now())
+  expiresAt      DateTime
+  resolvedAt     DateTime?
+  resolvedByType String?
+  resolvedById   String?
+  resultCode     String?
+
+  membership StaffMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([ownerType, ownerId, status])
+  @@index([membershipId, status])
+  @@index([status, expiresAt])
+  @@map("staff_action_requests")
 }

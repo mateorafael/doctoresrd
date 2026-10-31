@@ -9,6 +9,8 @@ import bcrypt from "bcryptjs";
 import { audit, getAuditRepository } from "../audit";
 import { actorFromAuth, can, ownChainKey, type Actor } from "../can";
 import { getNotificationRepository, notify, renderNotification } from "../notifications";
+import { requestAction, requesterFromSupervisor } from "../approvals/service";
+import { PERMISSION_CHANGES } from "../approvals/permissionActions";
 import { issueOwnerReauth, ownerPasswordOk, OWNER_REAUTH_SECONDS, ownerReauthFresh } from "../reauth";
 import { rateLimitByAccount } from "../security";
 import { newId } from "../staff/crypto";
@@ -16,7 +18,7 @@ import { chainKeyOf, cleanText, fullName, staffSnapshot } from "../staff/service
 import { getStaffRepository, type MembershipRow, type OwnerType } from "../staff/store";
 import { checkSecondFactor, ready } from "../staff/portal";
 import { getPermission, listPermissions, TEMPLATES } from "./registry";
-import { applyChange, applyTemplate, effectiveGrants, isLive, PermError, prepareChange, REAUTH_MS, type GrantChange, type Supervisor } from "./service";
+import { applyChange, applyTemplate, effectiveGrants, isLive, PermError, prepareChange, REAUTH_MS, type GrantChange, type Supervisor, modeOf } from "./service";
 import { getPermissionRepository, type GrantRow } from "./store";
 
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) => (req: Request, res: Response, next: NextFunction) => {
@@ -58,8 +60,11 @@ const staffReauthFresh = (req: Request) => {
 async function staffSupervisor(req: Request, res: Response): Promise<Supervisor | null> {
   const { user, membership: m } = req.staff!;
   const chainKey = chainKeyOf(m!.ownerType, m!.ownerId);
-  if (!(await can({ kind: "staff", id: user.id, membershipId: m!.id }, "gestionar_auxiliares", { chainKey }))) return void forbid(res, "No tienes permiso para gestionar auxiliares."), null;
-  return { type: "staff", ownerType: m!.ownerType, ownerId: m!.ownerId, membership: m!, snapshot: staffSnapshot(user, m!), reauthFresh: staffReauthFresh(req) };
+  const actor = { kind: "staff" as const, id: user.id, membershipId: m!.id };
+  const direct = await can(actor, "gestionar_auxiliares", { chainKey });
+  // B6: "con aprobación del profesional" — may view and REQUEST changes; nothing applies until approved.
+  if (!direct && !(await can(actor, "gestionar_auxiliares", { chainKey, viaApproval: true }))) return void forbid(res, "No tienes permiso para gestionar auxiliares."), null;
+  return { type: "staff", ownerType: m!.ownerType, ownerId: m!.ownerId, membership: m!, snapshot: staffSnapshot(user, m!), reauthFresh: staffReauthFresh(req), ...(direct ? {} : { approval: true }) };
 }
 type Resolve = (req: Request, res: Response) => Promise<Supervisor | null>;
 
@@ -67,7 +72,7 @@ type Resolve = (req: Request, res: Response) => Promise<Supervisor | null>;
 async function teamMemberships(s: Supervisor): Promise<MembershipRow[]> {
   return (await sRepo().listMemberships({ ownerType: s.ownerType, ownerId: s.ownerId })).filter((m) => m.kind === "auxiliar");
 }
-type Cell = { state: "concedido" | "con_vencimiento" | "pendiente"; expiresAt?: Date | null; professionalIds?: string[] };
+type Cell = { state: "concedido" | "con_vencimiento" | "pendiente"; expiresAt?: Date | null; professionalIds?: string[]; mode?: string };
 export async function buildMatrix(s: Supervisor, now = new Date()) {
   const ms = await teamMemberships(s);
   const ids = ms.map((m) => m.id);
@@ -79,7 +84,7 @@ export async function buildMatrix(s: Supervisor, now = new Date()) {
     const cells: Record<string, Cell> = {};
     if (m.status === "activo" || m.status === "invitado")
       for (const g of grants.filter((g) => g.membershipId === m.id && isLive(g, now)))
-        cells[g.permission] = { state: g.expiresAt ? "con_vencimiento" : "concedido", expiresAt: g.expiresAt, professionalIds: g.professionalIds };
+        cells[g.permission] = { state: g.expiresAt ? "con_vencimiento" : "concedido", expiresAt: g.expiresAt, professionalIds: g.professionalIds, mode: modeOf(g) };
     for (const r of reqs.filter((r) => r.membershipId === m.id)) if (!cells[r.permission]) cells[r.permission] = { state: "pendiente" };
     rows.push({ membershipId: m.id, status: m.status, title: u?.title ?? "", name: u ? fullName(u) : "", template: m.template, self: s.type === "staff" && s.membership.id === m.id, cells });
   }
@@ -116,6 +121,10 @@ function mountSupervisor(r: Router, prefix: string, resolve: Resolve) {
     const s = await resolve(req, res);
     if (!s) return;
     const changes = parseChanges(req.body);
+    if (s.type === "staff" && s.approval) {
+      const row = await requestAction(requesterFromSupervisor(s, req.staff!.user), PERMISSION_CHANGES, { changes }, req);
+      return res.status(202).json({ ok: true, pending: true, requestId: row.id, expiresAt: row.expiresAt });
+    }
     const now = new Date();
     const prepared = [];
     for (const c of changes) prepared.push(await prepareChange(s, c, now)); // all-or-nothing validation
@@ -126,6 +135,7 @@ function mountSupervisor(r: Router, prefix: string, resolve: Resolve) {
   r.post(`${prefix}/staff/:id/template`, wrap(async (req, res) => {
     const s = await resolve(req, res);
     if (!s) return;
+    if (s.type === "staff" && s.approval) throw new PermError(403, "APPROVAL_REQUIRED", "Tu permiso requiere aprobación: haz el cambio desde la matriz para enviarlo al profesional.");
     const t = req.body?.template;
     if (typeof t !== "string" || !TEMPLATES[t]) throw new PermError(400, "VALIDATION_ERROR", "Plantilla inválida.");
     res.json({ ok: true, granted: await applyTemplate(s, req.params.id, t, req) });
@@ -159,6 +169,7 @@ function mountSupervisor(r: Router, prefix: string, resolve: Resolve) {
     const x = ID.test(req.params.id) ? await pRepo().getRequest(req.params.id) : null;
     const m = x ? await sRepo().getMembership(x.membershipId) : null;
     if (!x || !m || m.ownerType !== s.ownerType || m.ownerId !== s.ownerId) return res.status(404).json({ error: "No encontrado.", code: "NOT_FOUND" });
+    if (s.type === "staff" && s.approval) throw new PermError(403, "APPROVAL_REQUIRED", "Tu permiso requiere aprobación: haz el cambio desde la matriz para enviarlo al profesional.");
     if (x.status !== "pendiente") return res.status(409).json({ error: "La solicitud ya fue resuelta.", code: "INVALID_STATE" });
     const approve = req.params.decision === "approve";
     let grantId: string | null = null;
@@ -220,7 +231,7 @@ staffPermissionsRouter.get("/permissions", wrap(async (req, res) => {
   const reqs = await pRepo().listRequests([m.id]);
   res.json({
     ...registryView(),
-    granted: mine.map((g) => ({ permission: g.permission, expiresAt: g.expiresAt, professionalIds: g.professionalIds })),
+    granted: mine.map((g) => ({ permission: g.permission, expiresAt: g.expiresAt, professionalIds: g.professionalIds, mode: modeOf(g) })),
     requests: reqs.slice(-20).reverse().map((x) => ({ id: x.id, permission: x.permission, status: x.status, createdAt: x.createdAt, resolvedAt: x.resolvedAt })),
   });
 }));

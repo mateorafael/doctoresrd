@@ -2,8 +2,10 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { formatDr, isOwnerSession, ownerToken } from "./api";
 import { errorText } from "./staffApi";
+import { ApprovalsPanel } from "./ApprovalsPanel";
 import { downloadCsv, needsReauth, permApi, RISK_LABEL, toggleChange, type AccessReq, type Change, type HistItem, type Matrix } from "./permApi";
 
+const PENDING_MSG = "Enviado al profesional. En espera de aprobación (vence en 72 horas); no se aplica hasta que lo apruebe.";
 const REASON: Record<string, string> = { manual: "Revocado", expired: "Vencido", replaced: "Modificado" };
 
 export function PermisosView({ kind }: { kind: "owner" | "staff" }) {
@@ -12,6 +14,7 @@ export function PermisosView({ kind }: { kind: "owner" | "staff" }) {
   const [reqs, setReqs] = useState<AccessReq[]>([]);
   const [changes, setChanges] = useState<Change[]>([]);
   const [expiry, setExpiry] = useState("");
+  const [withApproval, setWithApproval] = useState(false);
   const [hist, setHist] = useState<{ id: string; items: HistItem[] } | null>(null);
   const [ask, setAsk] = useState<null | (() => Promise<unknown>)>(null);
   const [pw, setPw] = useState("");
@@ -29,8 +32,8 @@ export function PermisosView({ kind }: { kind: "owner" | "staff" }) {
     setMsg(null);
     if (sensitive) return setAsk(() => fn);
     try {
-      await fn();
-      setMsg(ok);
+      const r = (await fn()) as { pending?: boolean } | undefined;
+      setMsg(r?.pending ? PENDING_MSG : ok);
       setChanges([]);
       load();
     } catch (e) {
@@ -46,8 +49,8 @@ export function PermisosView({ kind }: { kind: "owner" | "staff" }) {
       setPw("");
       setCode("");
       setAsk(null);
-      await fn();
-      setMsg("Cambios guardados.");
+      const r = (await fn()) as { pending?: boolean } | undefined;
+      setMsg(r?.pending ? PENDING_MSG : "Cambios guardados.");
       setChanges([]);
       load();
     } catch (x) {
@@ -56,6 +59,7 @@ export function PermisosView({ kind }: { kind: "owner" | "staff" }) {
   }
   if (!mx) return <div aria-busy="true">{msg}</div>;
   const isPending = (id: string, k: string) => changes.find((c) => c.membershipId === id && c.permission === k);
+  const withModes = changes.map((c) => (withApproval && c.op === "grant" && def(c.permission)?.risk === "critico" ? { ...c, mode: "con_aprobacion" as const } : c));
   const sensitiveBatch = changes.some((c) => c.op === "grant" && needsReauth(def(c.permission)));
   return (
     <div>
@@ -63,7 +67,8 @@ export function PermisosView({ kind }: { kind: "owner" | "staff" }) {
       <p>Marca o desmarca casillas y luego pulsa «Guardar cambios». Los permisos sensibles y críticos piden confirmar tu contraseña.</p>
       <p>
         <label>Vencimiento para los permisos nuevos (opcional): <input type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} /></label>{" "}
-        <button type="button" disabled={!changes.length} onClick={() => void run(() => api.bulk(changes), "Cambios guardados.", sensitiveBatch)}>Guardar cambios ({changes.length})</button>{" "}
+        <button type="button" disabled={!changes.length} onClick={() => void run(() => api.bulk(withModes), "Cambios guardados.", sensitiveBatch)}>Guardar cambios ({changes.length})</button>{" "}
+        <label><input type="checkbox" checked={withApproval} onChange={(e) => setWithApproval(e.target.checked)} /> Otorgar los permisos críticos «con aprobación del profesional»</label>{" "}
         <button type="button" disabled={!changes.length} onClick={() => setChanges([])}>Descartar</button>{" "}
         <button type="button" onClick={() => void downloadCsv(api.csvUrl, "matriz-de-poderes.csv", kind === "owner" ? ownerToken() : null).catch((e) => setMsg(errorText(e)))}>Descargar CSV</button>
       </p>
@@ -96,6 +101,7 @@ export function PermisosView({ kind }: { kind: "owner" | "staff" }) {
                       <input type="checkbox" aria-label={`${p.name} — ${r.name}`} checked={on} disabled={r.self || (kind === "staff" && p.ownerOnlyGrant)} onChange={() => setChanges(toggleChange(changes, r, p.key, expIso))} />
                       {c?.state === "con_vencimiento" && c.expiresAt ? <small> vence {formatDr(c.expiresAt)}</small> : null}
                       {c?.state === "pendiente" ? <small> solicitado</small> : null}
+                      {c?.mode === "con_aprobacion" ? <small> con aprobación</small> : null}
                       {pend ? <small> *</small> : null}
                     </td>
                   );
@@ -151,6 +157,7 @@ export function PermisosPage() {
   return (
     <div className="page">
       <h1>Matriz de poderes</h1>
+      <ApprovalsPanel kind="owner" />
       <PermisosView kind="owner" />
     </div>
   );
