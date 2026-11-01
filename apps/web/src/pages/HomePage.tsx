@@ -330,7 +330,7 @@ export function HomePage() {
             </ul>
           )}
         </section>
-        <InstSearchHits q={nameQ} />
+        {hasSearched ? <InstSearchHits q={nameQ} /> : null}
         </>
       )}
       </>)}

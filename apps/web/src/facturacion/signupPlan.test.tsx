@@ -78,6 +78,11 @@ describe("búsqueda unificada doctores / clínicas", () => {
     assert.match(c, /data-testid="inst-search-form"/);
     assert.match(c, /Todas las ciudades/);
     assert.doesNotMatch(c, /href="\/clinicas\/|Clínicas en /);
+    // Antes de buscar: sin sección de resultados ni mensaje vacío.
+    assert.doesNotMatch(c, /search-results|No encontramos|Cargando/);
+    assert.doesNotMatch(d, /search-results|No encontramos/);
+    // Con filtros en la URL (p. ej. redirección de /clinicas): sí hay resultados.
+    assert.match(r("/?ciudad=Santiago&buscar=clinicas"), /class="search-results"/);
     const layout = readFileSync(new URL("../components/Layout.tsx", import.meta.url), "utf8");
     assert.doesNotMatch(layout, /to="\/clinicas"/);
     delete process.env.VITE_INSTITUCIONES_ENABLED;
