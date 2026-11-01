@@ -36,6 +36,7 @@ export function HomePage() {
   const { t, lang } = useI18n();
   const [sp, setSp] = useSearchParams();
   const clinicMode = institucionesEnabled() && sp.get("buscar") === "clinicas";
+  const [clinicActive, setClinicActive] = useState<boolean | null>(null);
   const setMode = (m: "doctores" | "clinicas") => setSp(m === "clinicas" ? { buscar: "clinicas" } : {}, { replace: true });
   const [specialties, setSpecialties] = useState<Specialty[]>([]);
   const [doctors, setDoctors] = useState<PublicDoctorSummary[] | null>(null);
@@ -161,7 +162,9 @@ export function HomePage() {
   }
 
   // Before any search the page is just the search card, centered in the hero area.
-  const idle = !hasSearched && !loading && !clinicMode;
+  // Same hero on both tabs: only the form changes until a search runs.
+  const hasClinicParams = ["q", "ciudad", "ars", "servicio", "tipo"].some((k) => (sp.get(k) ?? "").trim());
+  const idle = clinicMode ? !(clinicActive ?? hasClinicParams) : !hasSearched && !loading;
   const tabs = institucionesEnabled() ? (
     <div className="search-tabs" role="tablist" aria-label="¿Qué quieres buscar?" data-testid="search-tabs">
       <button type="button" role="tab" aria-selected={!clinicMode} className={`search-tab${!clinicMode ? " is-active" : ""}`} onClick={() => setMode("doctores")}>Doctores</button>
@@ -175,7 +178,7 @@ export function HomePage() {
       <h1 className="visually-hidden">{t("searchTitle")}</h1>
       {idle && <HeroTypewriter />}
       {tabs}
-      {clinicMode ? <InstSearchPanel /> : (<>
+      {clinicMode ? <InstSearchPanel onActiveChange={setClinicActive} /> : (<>
       <form className="filters card" onSubmit={onSubmit}>
         <div className="filter-grid">
           <label>

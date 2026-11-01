@@ -35,7 +35,7 @@ export function InstSearchHits({ q }: { q: string }) {
 }
 
 /** Búsqueda de clínicas y hospitales (formulario + resultados). Se usa dentro de la búsqueda principal y en las páginas SEO por ciudad. */
-export function InstSearchPanel({ kind, cityName }: { kind?: "clinica" | "hospital"; cityName?: string }) {
+export function InstSearchPanel({ kind, cityName, onActiveChange }: { kind?: "clinica" | "hospital"; cityName?: string; onActiveChange?: (active: boolean) => void }) {
   const [sp, setSp] = useSearchParams();
   const [form, setForm] = useState({ q: sp.get("q") ?? "", ciudad: sp.get("ciudad") ?? "", ars: sp.get("ars") ?? "", servicio: sp.get("servicio") ?? "", tipo: sp.get("tipo") ?? "" });
   const [hits, setHits] = useState<InstHit[] | null>(null);
@@ -44,6 +44,7 @@ export function InstSearchPanel({ kind, cityName }: { kind?: "clinica" | "hospit
   // Sin resultados hasta que alguien busque: formulario enviado, URL con filtros o página SEO de ciudad.
   const active = Boolean(cityName || kind || hasParams || submitted);
   const key = `${kind}|${cityName}|${sp}|${submitted}`;
+  useEffect(() => { onActiveChange?.(active); }, [active, onActiveChange]);
   useEffect(() => {
     if (!active) return void setHits(null);
     let off = false;

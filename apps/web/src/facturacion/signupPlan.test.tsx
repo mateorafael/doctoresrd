@@ -78,6 +78,11 @@ describe("búsqueda unificada doctores / clínicas", () => {
     assert.match(c, /data-testid="inst-search-form"/);
     assert.match(c, /Todas las ciudades/);
     assert.doesNotMatch(c, /href="\/clinicas\/|Clínicas en /);
+    // El typewriter y el modo "idle" siguen en la pestaña de clínicas.
+    assert.match(d, /home-page--idle/);
+    assert.match(c, /home-page--idle/);
+    assert.match(d, /class="hero-typer"/);
+    assert.match(c, /class="hero-typer"/);
     // Antes de buscar: sin sección de resultados ni mensaje vacío.
     assert.doesNotMatch(c, /search-results|No encontramos|Cargando/);
     assert.doesNotMatch(d, /search-results|No encontramos/);
