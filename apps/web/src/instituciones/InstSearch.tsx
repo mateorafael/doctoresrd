@@ -39,8 +39,13 @@ export function InstSearchPanel({ kind, cityName }: { kind?: "clinica" | "hospit
   const [sp, setSp] = useSearchParams();
   const [form, setForm] = useState({ q: sp.get("q") ?? "", ciudad: sp.get("ciudad") ?? "", ars: sp.get("ars") ?? "", servicio: sp.get("servicio") ?? "", tipo: sp.get("tipo") ?? "" });
   const [hits, setHits] = useState<InstHit[] | null>(null);
-  const key = `${kind}|${cityName}|${sp}`;
+  const [submitted, setSubmitted] = useState(0);
+  const hasParams = ["q", "ciudad", "ars", "servicio", "tipo"].some((k) => (sp.get(k) ?? "").trim());
+  // Sin resultados hasta que alguien busque: formulario enviado, URL con filtros o página SEO de ciudad.
+  const active = Boolean(cityName || kind || hasParams || submitted);
+  const key = `${kind}|${cityName}|${sp}|${submitted}`;
   useEffect(() => {
+    if (!active) return void setHits(null);
     let off = false;
     setHits(null);
     instApi.search({ q: sp.get("q") ?? "", ciudad: cityName ?? sp.get("ciudad") ?? "", ars: sp.get("ars") ?? "", servicio: sp.get("servicio") ?? "", tipo: kind ?? sp.get("tipo") ?? "" }).then((r) => !off && setHits(r.institutions)).catch(() => !off && setHits([]));
@@ -53,8 +58,9 @@ export function InstSearchPanel({ kind, cityName }: { kind?: "clinica" | "hospit
     if (buscar) next.buscar = buscar;
     for (const [k, v] of Object.entries(form)) if (v.trim()) next[k] = v.trim();
     setSp(next);
+    setSubmitted((n) => n + 1);
   };
-  const clear = () => { setForm({ q: "", ciudad: "", ars: "", servicio: "", tipo: "" }); setSp(sp.get("buscar") ? { buscar: sp.get("buscar")! } : {}); };
+  const clear = () => { setSubmitted(0); setForm({ q: "", ciudad: "", ars: "", servicio: "", tipo: "" }); setSp(sp.get("buscar") ? { buscar: sp.get("buscar")! } : {}); };
   return (
     <>
       <form className="filters card" data-testid="inst-search-form" onSubmit={(e) => { e.preventDefault(); submit(); }} aria-label="Buscar clínica u hospital">
@@ -70,10 +76,10 @@ export function InstSearchPanel({ kind, cityName }: { kind?: "clinica" | "hospit
           <button className="btn btn-secondary" type="button" onClick={clear}>Limpiar</button>
         </div>
       </form>
-      <section aria-live="polite" className="search-results" aria-label="Clínicas y hospitales">
+      {active ? <section aria-live="polite" className="search-results" aria-label="Clínicas y hospitales">
         <h2 className="section-title">Clínicas y hospitales</h2>
         {hits === null ? <p aria-busy="true">Cargando…</p> : hits.length ? <InstHitList hits={hits} /> : <p className="muted">No encontramos instituciones con esos criterios.</p>}
-      </section>
+      </section> : null}
     </>
   );
 }
