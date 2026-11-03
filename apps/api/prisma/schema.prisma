@@ -2051,3 +2051,17 @@ model AzulSetting {
 
   @@map("azul_settings")
 }
+
+/// Padrón público de contribuyentes de la DGII (DGII_RNC.zip), importado a diario.
+model DgiiRnc {
+  rnc            String   @id
+  name           String
+  commercialName String?
+  activity       String?
+  status         String?
+  regime         String?
+  seenAt         DateTime @default(now())
+
+  @@map("dgii_rnc")
+}
+
