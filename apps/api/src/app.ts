@@ -45,6 +45,7 @@ import { rateLimitByIp } from "./services/rateLimit";
 import { auxiliaresEnabled, billingEnabled, institucionesEnabled } from "./config/features";
 import { mountInstituciones } from "./instituciones";
 import { adminAzulRouter, azulReturnRouter, doctorAzulRouter } from "./azul/routes";
+import { adminDgiiRouter, dgiiPublicRouter } from "./dgii/routes";
 import { azulSuspensionMiddleware } from "./azul/suspension";
 import { azulBillingEnabled } from "./azul/service";
 import { mountFacturacion } from "./facturacion";
@@ -270,6 +271,10 @@ export function createApp(): Express {
   app.use("/admin/users", adminUsersRouter);
   app.use("/admin", adminRouter);
   app.use("/admin/azul", requireAdminAuth, adminAzulRouter());
+  if (billingEnabled()) {
+    app.use("/admin/dgii", requireAdminAuth, adminDgiiRouter());
+    app.use("/dgii", dgiiPublicRouter());
+  }
   if (azulBillingEnabled()) app.use("/billing/azul", doctorAzulRouter());
   app.use("/billing", billingRouter);
 

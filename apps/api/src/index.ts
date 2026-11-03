@@ -74,6 +74,13 @@ setInterval(() => {
 // Facturación: encounter projection every 60 s + catch-up on boot (only with BILLING_ENABLED).
 if (billingEnabled() && !useFakeData) void import("./facturacion").then((m) => m.startFacturacionJobs());
 
+// Padrón RNC de la DGII (DGII_RNC.zip): se revisa cada hora, importa como máximo una vez cada 20 h.
+if (billingEnabled() && !useFakeData) {
+  const padron = () => void import("./dgii/padron").then((m) => m.padronTick()).catch(() => {});
+  setTimeout(padron, 5 * 60_000).unref();
+  setInterval(padron, 60 * 60_000).unref();
+}
+
 // Auxiliares notifications: email retries (only with AUXILIARES_ENABLED).
 if (auxiliaresEnabled()) {
   setInterval(() => void import("./auxiliares/notifications").then((m) => m.processEmailOutbox()).catch(() => {}), 60_000).unref();
