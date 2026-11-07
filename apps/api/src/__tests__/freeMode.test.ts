@@ -158,6 +158,21 @@ describe("doctors (free)", () => {
     assert.equal(row.missingExequatur, false);
   });
 
+  it("admin decisions are one-shot; resolving an already verified doctor returns 409", async () => {
+    const { doc } = await newDoctor();
+    const admin = signToken({ sub: "admin", role: "admin", email: "admin" });
+    const first = await call(`/admin/verifications/${doc.id}`, { method: "PATCH", token: admin, json: { action: "approve" } });
+    assert.equal(first.status, 200);
+    const until = getDoctor(doc.id)!.licenseVerifiedUntil;
+    for (const action of ["approve", "reject"]) {
+      const r = await call(`/admin/verifications/${doc.id}`, { method: "PATCH", token: admin, json: { action, note: "Revisión repetida" } });
+      assert.equal(r.status, 409);
+      assert.equal(r.body.code, "VERIFICATION_NOT_PENDING");
+      assert.equal(getDoctor(doc.id)!.verificationStatus, "verified");
+      assert.equal(getDoctor(doc.id)!.licenseVerifiedUntil, until);
+    }
+  });
+
   it("unverified doctors get VERIFICATION_REQUIRED (never PLAN_REQUIRED) in Buscar Paciente", async () => {
     const { doc } = await newDoctor();
     const g = lookupGate("doctor", doc.id);
