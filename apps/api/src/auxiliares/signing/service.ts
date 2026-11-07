@@ -16,7 +16,7 @@ import { newId } from "../staff/crypto";
 import { chainKeyOf, ownerKeyOf } from "../staff/service";
 import { getStaffRepository } from "../staff/store";
 import { liveSigner, signerRefOf } from "./signers";
-import { getSigningRepository, type DocRow, type SignatureRow } from "./store";
+import { getSigningRepository, type DocRow, type SignatureRow, type SigningRepository } from "./store";
 import { getSignable, type Fail } from "./types";
 
 for (const [type, title] of [
@@ -218,13 +218,29 @@ export async function signDocuments(ctx: SignerCtx, ids: unknown): Promise<{ bat
 
 async function signOne(ctx: SignerCtx, me: NonNullable<Awaited<ReturnType<typeof signerRefOf>>>, id: string, batchId: string | null): Promise<SignOutcome> {
   const repo = getSigningRepository();
+  let signed: { d: DocRow; sig: SignatureRow } | null = null;
+  let outcome: SignOutcome;
+  try {
+    outcome = await repo.withDocumentTransaction(id, (tx) => signOneAtomic(ctx, me, id, batchId, tx, (d, sig) => { signed = { d, sig }; }));
+  } catch (e) {
+    return { id, ok: false, code: e instanceof SignError ? e.code : "SIGN_WRITE_FAILED", error: e instanceof SignError ? e.message : "No pudimos guardar la firma. Intenta de nuevo." };
+  }
+  // Notifications and success audit happen only after the transaction commits.
+  if (outcome.ok && signed) {
+    const { d, sig } = signed as { d: DocRow; sig: SignatureRow };
+    await audit.log({ chainKey: docChain(d), actor: ctx.snapshot, action: "document.signed", object: `document:${d.id}`, patientId: d.patientId, after: { docType: d.docType, sha256: sig.sha256, batchId, entryId: outcome.entryId, signatureId: sig.id }, req: ctx.req });
+    await tellPreparer(d, "signing.signed", `Se firmó un documento que preparaste (${getSignable(d.docType)?.name ?? "documento"}).`);
+  }
+  return outcome;
+}
+
+async function signOneAtomic(ctx: SignerCtx, me: NonNullable<Awaited<ReturnType<typeof signerRefOf>>>, id: string, batchId: string | null, repo: SigningRepository, committed: (d: DocRow, sig: SignatureRow) => void): Promise<SignOutcome> {
   const d = await repo.getDoc(id.slice(0, 80));
   if (!d || docChain(d) !== me.chainKey) return { id, ok: false, code: "NOT_FOUND", error: "No encontrado." };
   if (d.status !== "pendiente_firma") return { id, ok: false, code: "NOT_PENDING", error: "El documento no está pendiente de firma." };
   if (!(await can(ctx.actor, "document.sign", { chainKey: docChain(d), signerRef: d.assignedSigner ?? "" }))) return { id, ok: false, code: "FORBIDDEN", error: "Este documento está asignado a otro firmante." };
   const sha256 = contentDigest(d);
   const signedAt = new Date();
-  if (!(await repo.updateDoc(d.id, "pendiente_firma", { status: "firmado", signedAt }))) return { id, ok: false, code: "NOT_PENDING", error: "El documento no está pendiente de firma." };
   let out: Captured;
   try {
     out = await materialize(d, ctx.req);
@@ -232,9 +248,7 @@ async function signOne(ctx: SignerCtx, me: NonNullable<Awaited<ReturnType<typeof
     out = { status: 500, body: { code: "MATERIALIZE_FAILED", error: "No pudimos registrar el documento. Intenta de nuevo." } };
   }
   if (out.status >= 300 || typeof out.body.id !== "string") {
-    await repo.updateDoc(d.id, "firmado", { status: "borrador", signedAt: null });
-    await tellPreparer(d, "signing.returned", "Un documento que preparaste no pudo firmarse y volvió a borrador.");
-    return { id, ok: false, code: String(out.body.code ?? "MATERIALIZE_FAILED"), error: String(out.body.error ?? "No se pudo firmar.") };
+    throw new SignError(out.status, String(out.body.code ?? "MATERIALIZE_FAILED"), String(out.body.error ?? "No se pudo firmar."));
   }
   const entryId = out.body.id as string;
   const s = me.signer;
@@ -252,9 +266,9 @@ async function signOne(ctx: SignerCtx, me: NonNullable<Awaited<ReturnType<typeof
     sha256, signedContent: d.content, signedAt, ipHash: hashClientIp(getClientIp(ctx.req)), batchId, voidedAt: null, voidReason: null, voidedByRef: null,
   };
   await repo.createSignature(sig);
-  await repo.updateDoc(d.id, "firmado", { materializedEntryId: entryId });
-  await audit.log({ chainKey: docChain(d), actor: ctx.snapshot, action: "document.signed", object: `document:${d.id}`, patientId: d.patientId, after: { docType: d.docType, sha256, batchId, entryId, signatureId: sig.id }, req: ctx.req });
-  await tellPreparer(d, "signing.signed", `Se firmó un documento que preparaste (${getSignable(d.docType)?.name ?? "documento"}).`);
+  if (!(await repo.updateDoc(d.id, "pendiente_firma", { status: "firmado", signedAt, materializedEntryId: entryId })))
+    throw new SignError(409, "NOT_PENDING", "El documento cambió. Recarga e intenta de nuevo.");
+  committed(d, sig);
   return { id, ok: true, sha256, entryId };
 }
 
@@ -270,8 +284,15 @@ export async function voidSignature(ctx: SignerCtx, d: DocRow, reason: unknown):
   const active = (await repo.listSignatures(d.id)).filter((s) => !s.voidedAt).pop();
   const me = await signerRefOf(ctx.actor);
   if (!active || !me || me.ref !== active.signerRef) throw new SignError(403, "FORBIDDEN", "Solo quien firmó puede anular la firma.");
-  if (!(await repo.updateDoc(d.id, "firmado", { status: "borrador", signedAt: null }))) throw new SignError(409, "NOT_SIGNED", "El documento no está firmado.");
-  await repo.voidSignature(active.id, { voidedAt: new Date(), voidReason: r, voidedByRef: me.ref });
+  await repo.withDocumentTransaction(d.id, async (tx) => {
+    const current = (await tx.listSignatures(d.id)).filter((s) => !s.voidedAt).pop();
+    if (current?.id !== active.id || !(await tx.updateDoc(d.id, "firmado", { status: "borrador", signedAt: null })))
+      throw new SignError(409, "NOT_SIGNED", "El documento no está firmado.");
+    if (!(await tx.voidSignature(active.id, { voidedAt: new Date(), voidReason: r, voidedByRef: me.ref })))
+      throw new SignError(409, "NOT_SIGNED", "La firma ya fue anulada.");
+    // Preserve the append-only clinical record and its link: a later signature
+    // creates the existing corrective amendment, never deletes clinical history.
+  });
   await audit.log({ chainKey: docChain(d), actor: ctx.snapshot, action: "document.signature_voided", object: `document:${d.id}`, patientId: d.patientId, after: { docType: d.docType, signatureId: active.id }, req: ctx.req });
   await tellPreparer(d, "signing.voided", "Se anuló la firma de un documento que preparaste. Puedes corregirlo y enviarlo de nuevo.");
 }

@@ -39,7 +39,7 @@ export function ApprovalsPanel({ kind }: { kind: "owner" | "staff" }) {
           <li key={r.id}>
             <strong>{r.requester}</strong>: {r.label} — vence {formatDr(r.expiresAt)}
             <ul>{r.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
-            {r.mine ? <small>Es tu solicitud: debe aprobarla otro profesional.</small> : (
+            {r.status !== "pendiente" ? <small>{ACTION_STATUS[r.status]}</small> : r.mine ? <small>Es tu solicitud: debe aprobarla otro profesional.</small> : (
               <>
                 <button type="button" onClick={() => { setPw(""); setAsk(r); }}>Aprobar</button>{" "}
                 <button type="button" onClick={() => void api.reject(r).then(() => { setMsg("Rechazada."); load(); }, (e) => setMsg(errorText(e)))}>Rechazar</button>

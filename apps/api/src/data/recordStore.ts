@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 /**
  * EMR phase 2 — medical record entries (expediente) and their attachments.
  *
@@ -201,6 +202,18 @@ export class MemoryRecordRepository implements RecordRepository {
   private entries: MemEntry[] = [];
   private files = new Map<string, StoredAttachment>();
   private alerts: FacilityAlert[] = [];
+
+  /** Signing's in-memory equivalent of the database transaction (test/fake mode). */
+  async atomic<T>(fn: () => Promise<T>): Promise<T> {
+    const before = structuredClone({ entries: this.entries, files: this.files, alerts: this.alerts, dispensed: this.dispensed });
+    try { return await fn(); }
+    catch (e) {
+      this.entries = before.entries; this.files = before.files; this.alerts = before.alerts;
+      this.dispensed.clear();
+      for (const [id, value] of before.dispensed) this.dispensed.set(id, value);
+      throw e;
+    }
+  }
 
   async listForPatient(patientId: string, types: readonly RecordEntryType[] | "all"): Promise<RecordEntry[]> {
     const rows = this.entries.filter((e) => e.patientId === patientId && (types === "all" || types.includes(e.type)));
@@ -766,9 +779,16 @@ async function prismaPurgeUsers(db: PurgeDb, spec: PurgeSpec): Promise<RecordPur
   return { entries: entries.count, attachments: attachments.count, alerts: alerts.count, anonymizedFulfilments: anonymized };
 }
 
+const recordScope = new AsyncLocalStorage<RecordRepository>();
+/** Restrict a clinical write handler to its caller's existing transaction. */
+export function withRecordRepository<T>(repository: RecordRepository, fn: () => Promise<T>): Promise<T> {
+  return recordScope.run(repository, fn);
+}
 let repo: RecordRepository | null = null;
 
 export function getRecordStore(): RecordRepository {
+  const scoped = recordScope.getStore();
+  if (scoped) return scoped;
   if (!repo) {
     if (useFakeData) {
       const mem = new MemoryRecordRepository();

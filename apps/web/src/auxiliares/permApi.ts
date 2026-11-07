@@ -45,8 +45,8 @@ export function permApi(kind: "owner" | "staff") {
 }
 
 /** B6 — approval queue ("con aprobación del profesional"). */
-export type ActionReq = { id: string; label: string; status: "pendiente" | "aprobada" | "rechazada" | "expirada" | "fallida"; requester: string; lines: string[]; payloadHash: string; createdAt: string; expiresAt: string; resolvedAt: string | null; resultCode: string | null; mine?: boolean };
-export const ACTION_STATUS: Record<ActionReq["status"], string> = { pendiente: "En espera de aprobación", aprobada: "Aprobada y ejecutada", rechazada: "Rechazada", expirada: "Vencida (no se ejecutó)", fallida: "No se ejecutó" };
+export type ActionReq = { id: string; label: string; status: "pendiente" | "ejecutando" | "aprobada" | "rechazada" | "expirada" | "fallida"; requester: string; lines: string[]; payloadHash: string; createdAt: string; expiresAt: string; resolvedAt: string | null; resultCode: string | null; mine?: boolean };
+export const ACTION_STATUS: Record<ActionReq["status"], string> = { pendiente: "En espera de aprobación", ejecutando: "En ejecución; si no termina, contacta a soporte", aprobada: "Aprobada y ejecutada", rechazada: "Rechazada", expirada: "Vencida (no se ejecutó)", fallida: "No se pudo completar; revisa el resultado" };
 export function approvalsApi(kind: "owner" | "staff") {
   const base = kind === "owner" ? "/auxiliares" : "/auxiliares/portal";
   const tok = kind === "owner" ? ownerToken() : null;

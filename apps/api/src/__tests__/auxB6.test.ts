@@ -148,7 +148,7 @@ async function bulk(changes: unknown[], o: { bearer?: string; reauth?: string; c
 }
 const DAY = 86_400_000;
 import { setApprovalRepositoryForTests, type MemoryApprovalRepository } from "../auxiliares/approvals/store";
-import { sweepExpiredActions } from "../auxiliares/approvals/service";
+import { sweepExpiredActions, getApprovableAction } from "../auxiliares/approvals/service";
 
 let appr: MemoryApprovalRepository;
 beforeEach(() => { appr = setApprovalRepositoryForTests() as MemoryApprovalRepository; });
@@ -200,6 +200,51 @@ describe("B6 con aprobación", () => {
     assert.equal((g.after as any).approvalRequest, id);
     assert.ok(events("action.requested").length === 1 && events("action.approved").length === 1);
     assert.ok((await verifyAudit()).every((v) => v.ok));
+  });
+
+  it("execution failure is failed, never executed or announced as success", async () => {
+    const { A, id } = await setup();
+    const row = appr.rows.get(id)!;
+    const def = getApprovableAction(row.actionType)!;
+    const execute = def.execute;
+    def.execute = async () => { throw new Error("injected failure"); };
+    try {
+      const r = await req(`/auxiliares/approvals/${id}/approve`, { bearer: doc1, body: { password: DPW, payloadHash: row.payloadHash } });
+      assert.equal(r.status, 500);
+      assert.equal((await appr.get(id))!.status, "fallida");
+      assert.notEqual((await appr.get(id))!.resultCode, "EXECUTED");
+      assert.equal(events("action.approved").length, 0);
+      const n = await req(`${P}/notifications`, { cookie: A.cookie });
+      assert.ok(JSON.stringify(n.body).includes("no se pudo ejecutar"));
+      assert.ok(!JSON.stringify(n.body).includes("aprobada y ejecutada"));
+    } finally { def.execute = execute; }
+  });
+
+  it("concurrent approval cannot replay an in-flight action or report early success", async () => {
+    const { A, id } = await setup();
+    const row = appr.rows.get(id)!;
+    const def = getApprovableAction(row.actionType)!;
+    const execute = def.execute;
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    let entered!: () => void;
+    const started = new Promise<void>((r) => { entered = r; });
+    let calls = 0;
+    def.execute = async (...args) => { calls++; entered(); await held; return execute(...args); };
+    const body = { password: DPW, payloadHash: row.payloadHash };
+    const first = req(`/auxiliares/approvals/${id}/approve`, { bearer: doc1, body });
+    try {
+      await started;
+      assert.equal((await appr.get(id))!.status, "ejecutando");
+      assert.equal((await req(`/auxiliares/approvals/${id}/approve`, { bearer: doc1, body })).status, 409);
+      assert.equal(events("action.approved").length, 0);
+      const n = await req(`${P}/notifications`, { cookie: A.cookie });
+      assert.ok(!JSON.stringify(n.body).includes("aprobada y ejecutada"));
+      release();
+      assert.equal((await first).status, 200);
+      assert.equal(calls, 1);
+      assert.equal((await appr.get(id))!.resultCode, "EXECUTED");
+    } finally { release(); def.execute = execute; }
   });
 
   it("(b) acción alterada (contenido o estado) se rechaza y no se ejecuta", async () => {
