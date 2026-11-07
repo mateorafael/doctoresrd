@@ -1,3 +1,4 @@
+import { creditNoteEffect } from "./creditPolicy";
 /** Fase 4 — pagos, envío a ARS, glosas y CxC sobre Postgres. */
 import type { Db } from "./db";
 import { BUCKETS, bucket, ledger, type LedgerOut } from "./ledger";
@@ -10,7 +11,7 @@ export async function ledgerFor(db: Db, encounterId: string): Promise<LedgerOut 
     db.factCharge.findMany({ where: { encounterId }, select: { cubreArsCents: true, pacientePagaCents: true } }),
     db.factPayment.findMany({ where: { encounterId }, select: { payer: true, amountCents: true } }),
     db.factGlosa.findMany({ where: { encounterId }, select: { amountCents: true, status: true } }),
-    db.factFiscalDoc.findMany({ where: { encounterId, kind: "nota_credito", status: { notIn: ["anulado", "rechazado"] } }, select: { recipient: true, amountCents: true } }),
+    db.factFiscalDoc.findMany({ where: { encounterId, ...creditNoteEffect() }, select: { recipient: true, amountCents: true } }),
   ]);
   // Notas de crédito reducen lo cobrable a cada destinatario (Fase 5A).
   const nc = (r: string) => ncs.filter((x) => x.recipient === r).reduce((a, x) => a + x.amountCents, 0);

@@ -12,7 +12,7 @@ import { setAzulTransportForTests, type AzulWsResponse } from "../azul/client";
 import { requestHash, responseHash, verifyResponseHash } from "../azul/hash";
 import {
   AzulError, PAYMENT_TERMS_HASH, RETRY_DAYS, cancelSubscription, handlePaymentPageReturn, markManualPaid, refundPayment, runBillingCycle,
-  savePricingOverride, startCheckout,
+  retryTokenDeletions, savePricingOverride, startCheckout,
 } from "../azul/service";
 import { getDoctor, isPubliclyListedAt } from "../data/fake";
 import { getSubscriptionRecord } from "../data/billingStore";
@@ -243,7 +243,8 @@ describe("AZUL cancelación, reembolso, admin", () => {
     const refundRow = (await store.listPayments(s.id)).find((x) => x.kind === "refund")!;
     assert.equal(refundRow.totalCents, -p.totalCents);
     assert.match(refundRow.receiptNumber!, /^DRD-NC-/);
-    await assert.rejects(refundPayment(p.id, "admin@x"), (e: AzulError) => e.code === "NOT_REFUNDABLE");
+    assert.equal((await refundPayment(p.id, "admin@x")).status, "refunded");
+    assert.equal(calls.filter((c) => c.body.TrxType === "Refund").length, 1);
   });
   it("Link de Pagos marcado como pagado activa y extiende; tasa del admin se guarda", async () => {
     await assert.rejects(markManualPaid({ ...doc, interval: "monthly", reference: " ", by: "a" }), (e: AzulError) => e.code === "REFERENCE_REQUIRED");
@@ -488,5 +489,116 @@ describe("AZUL legacy entitlements", () => {
     } };
     await new PrismaAzulStore(() => db as never).updateSub(s.id, { status: "active" });
     assert.deepEqual(writes, [{ where: { id: s.ownerId }, data: legacyPlan(s) }]);
+  });
+});
+
+
+describe("AZUL card retirement", () => {
+  it("persists deletion before switching cards and awaits the gateway", async () => {
+    const sub = await activeDoctor();
+    await store.updateSub(sub.id, { status: "past_due" });
+    const next = await startCheckout({ ...doc, actorId: "doc-1", interval: "monthly", acceptTerms: true });
+    let release!: () => void, entered!: () => void;
+    const hold = new Promise<void>((r) => { release = r; });
+    const started = new Promise<void>((r) => { entered = r; });
+    let done = false;
+    setAzulTransportForTests(async (_url, body) => {
+      assert.equal(body.TrxType, "DELETE");
+      assert.equal(body.DataVaultToken, "TOK-ABC");
+      assert.equal((await store.listSettings("token-delete:")).length, 1);
+      assert.equal((await store.getSubById(sub.id))!.dataVaultToken, "NEW-TOKEN");
+      entered(); await hold; return OK();
+    });
+    const pending = handlePaymentPageReturn("approved", signedReturn(next.orderNumber, next.fields.Amount, { DataVaultToken: "NEW-TOKEN" })).then(() => { done = true; });
+    await started;
+    assert.equal(done, false);
+    release(); await pending;
+    const jobs = await store.listSettings("token-delete:");
+    assert.equal((jobs[0].value as { state: string }).state, "deleted");
+    assert.equal(JSON.stringify(jobs).includes("TOK-ABC"), false, "retired token is removed from completed job");
+  });
+  it("records a failed deletion and retries the retired card, never the active card", async () => {
+    const sub = await activeDoctor();
+    await store.updateSub(sub.id, { status: "past_due" });
+    const next = await startCheckout({ ...doc, actorId: "doc-1", interval: "monthly", acceptTerms: true });
+    reply = () => DECLINE();
+    assert.equal((await handlePaymentPageReturn("approved", signedReturn(next.orderNumber, next.fields.Amount, { DataVaultToken: "NEW-TOKEN" }))).outcome, "approved");
+    let job = (await store.listSettings("token-delete:"))[0].value as { state: string; attempts: number; lastError: string };
+    assert.equal(job.state, "pending"); assert.equal(job.attempts, 1); assert.equal(job.lastError, "AZUL_TOKEN_DELETE_FAILED");
+    assert.equal((await store.getSubById(sub.id))!.dataVaultToken, "NEW-TOKEN");
+    process.env.FREE_MODE = "1";
+    try { await runBillingCycle(); assert.equal(calls.length, 1, "free-mode cron never contacts the gateway"); }
+    finally { process.env.FREE_MODE = "0"; }
+    reply = () => OK();
+    await runBillingCycle();
+    job = (await store.listSettings("token-delete:"))[0].value as typeof job;
+    assert.equal(job.state, "deleted");
+    assert.equal(calls.length, 2);
+    assert.ok(calls.every((c) => c.body.DataVaultToken === "TOK-ABC"));
+    await store.setSetting("token-delete:active", { subscriptionId: sub.id, token: "NEW-TOKEN", state: "pending" });
+    await retryTokenDeletions();
+    assert.equal(calls.length, 2);
+  });
+  it("cannot replace the pointer if persisting the deletion intent fails", async () => {
+    const sub = await activeDoctor();
+    await store.updateSub(sub.id, { status: "past_due" });
+    const next = await startCheckout({ ...doc, actorId: "doc-1", interval: "monthly", acceptTerms: true });
+    store.setSetting = async () => { throw new Error("database unavailable"); };
+    await assert.rejects(handlePaymentPageReturn("approved", signedReturn(next.orderNumber, next.fields.Amount, { DataVaultToken: "NEW-TOKEN" })), /database unavailable/);
+    assert.equal((await store.getSubById(sub.id))!.dataVaultToken, "TOK-ABC");
+    assert.equal(calls.length, 0);
+  });
+});
+
+describe("AZUL refunded paid-period reconciliation", () => {
+  it("manual refund removes the only paid period and legacy entitlement without moving money", async () => {
+    const p = await markManualPaid({ ...doc, interval: "monthly", reference: "manual-only", by: "admin" });
+    assert.equal((await store.getSubById(p.subscriptionId))!.status, "active");
+    await refundPayment(p.id, "admin");
+    const sub = (await store.getSubById(p.subscriptionId))!;
+    assert.equal(sub.status, "canceled"); assert.ok(+sub.currentPeriodEnd! <= Date.now());
+    assert.equal(getDoctor("doc-1")!.subscriptionStatus, "canceled");
+    assert.equal(getPaymentGraceUntil("doc-1"), null);
+    assert.equal(calls.length, 0);
+    await refundPayment(p.id, "admin");
+    assert.equal((await store.listPayments()).filter((x) => x.kind === "refund").length, 1);
+  });
+  it("refund of an older payment never revokes a newer paid period", async () => {
+    const old = await markManualPaid({ ...doc, interval: "monthly", reference: "old", by: "admin" });
+    const newer = await markManualPaid({ ...doc, interval: "monthly", reference: "new", by: "admin" });
+    await refundPayment(old.id, "admin");
+    const sub = (await store.getSubById(newer.subscriptionId))!;
+    assert.equal(sub.status, "active"); assert.equal(+sub.currentPeriodEnd!, +newer.periodEnd);
+  });
+  it("refund of prepaid time rolls back only to the earlier still-paid period", async () => {
+    const old = await markManualPaid({ ...doc, interval: "monthly", reference: "old", by: "admin" });
+    const newer = await markManualPaid({ ...doc, interval: "monthly", reference: "new", by: "admin" });
+    await refundPayment(newer.id, "admin");
+    let sub = (await store.getSubById(old.subscriptionId))!;
+    assert.equal(sub.status, "active"); assert.equal(+sub.currentPeriodEnd!, +old.periodEnd);
+    await refundPayment(old.id, "admin");
+    sub = (await store.getSubById(old.subscriptionId))!;
+    assert.equal(sub.status, "canceled"); assert.equal(calls.length, 0);
+  });
+  it("a confirmed gateway refund recovers after a local write failure without refunding again", async () => {
+    const sub = await activeDoctor();
+    const [p] = await store.listPayments(sub.id);
+    const write = store.updatePayment.bind(store);
+    store.updatePayment = async (id, patch) => { if (id === p.id && patch.status === "refunded") throw new Error("crash after refund"); return write(id, patch); };
+    await assert.rejects(refundPayment(p.id, "admin"), /crash after refund/);
+    assert.equal((await store.getPayment(p.id))!.status, "approved");
+    assert.equal((await store.listPayments()).find((x) => x.kind === "refund")!.status, "approved");
+    store.updatePayment = write;
+    assert.equal((await refundPayment(p.id, "admin")).status, "refunded");
+    assert.equal((await store.getSubById(sub.id))!.status, "canceled");
+    assert.equal(calls.filter((c) => c.body.TrxType === "Refund").length, 1);
+  });
+  it("two refunds of distinct overlapping payments converge to revoked entitlement", async () => {
+    const p = await markManualPaid({ ...doc, interval: "monthly", reference: "overlap", by: "admin" });
+    const other = await store.createPayment({ ...p, id: "other-payment", orderNumber: "other-order" });
+    assert.ok(other);
+    await Promise.all([refundPayment(p.id, "admin"), refundPayment(other.id, "admin")]);
+    assert.equal((await store.getSubById(p.subscriptionId))!.status, "canceled");
+    assert.equal(calls.length, 0);
   });
 });

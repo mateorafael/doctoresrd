@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
+import { getPatient } from "../data/accountStore";
 import { processDoc } from "../facturacion/fiscal/service";
 import { DgiiFiscalProvider } from "../facturacion/fiscal/dgii/client";
 import { ProviderTimeout, setFiscalProviderForTests, type FiscalProvider } from "../facturacion/fiscal/provider";
@@ -129,4 +130,21 @@ it("a worker cannot complete even its own token after the lease expires", async 
   assert.equal(await processDoc(f.db, "doc1"), "skip");
   assert.equal(f.row().status, "pendiente_envio");
   assert.deepEqual(f.events, []);
+});
+
+
+it("issuance snapshots the patient email once, including across retries", async () => {
+  const patient = getPatient("pat-1")!;
+  const original = patient.email;
+  const f = fixture({ recipient: "paciente", encf: null, issuedAt: null, buyerEmail: null });
+  f.db.factEncounter.findUniqueOrThrow = async () => ({ patientId: patient.id });
+  setFiscalProviderForTests({ name: "test", emit: async () => { throw new ProviderTimeout(); }, creditNote: async () => { throw new Error("unexpected"); }, status: async () => { throw new Error("unexpected"); } });
+  try {
+    patient.email = "issuance@example.com";
+    assert.equal(await processDoc(f.db, "doc1"), "retry");
+    assert.equal(f.row().buyerEmail, "issuance@example.com");
+    patient.email = "changed@example.com";
+    assert.equal(await processDoc(f.db, "doc1", new Date(Date.now() + 61000)), "retry");
+    assert.equal(f.row().buyerEmail, "issuance@example.com");
+  } finally { patient.email = original; }
 });

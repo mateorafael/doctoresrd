@@ -182,7 +182,10 @@ export async function handlePaymentPageReturn(result: string, q: PaymentPageResp
   const card = token
     ? { dataVaultToken: token, cardBrand: (q.DataVaultBrand ?? "").trim().slice(0, 30) || null, tokenExpiry: /^\d{6}$/.test(exp) ? exp : null, cardLast4: masked.length >= 4 ? masked.slice(-4) : null }
     : {};
-  if (token && sub.dataVaultToken && sub.dataVaultToken !== token) void safeDeleteToken(sub.dataVaultToken);
+  // Record cleanup intent durably BEFORE replacing the active pointer. A failed
+  // subscription write leaves the old token active, so retries must not delete it.
+  const obsolete = token && sub.dataVaultToken && sub.dataVaultToken !== token ? sub.dataVaultToken : null;
+  if (obsolete) await st.setSetting(tokenDeletionKey(sub.id, obsolete), { subscriptionId: sub.id, token: obsolete, attempts: 0, state: "pending" }, null);
   const paid = await st.updatePayment(pay.id, {
     status: "approved", isoCode: q.IsoCode ?? null, responseMessage: (q.ResponseMessage ?? "APROBADA").slice(0, 200), authorizationCode: q.AuthorizationCode ?? null,
     rrn: q.RRN ?? null, azulOrderId: q.AzulOrderId ?? null, paidAt: new Date(), itbisRetainedCents: acquirerRetentionCents(pay.totalCents),
@@ -190,6 +193,7 @@ export async function handlePaymentPageReturn(result: string, q: PaymentPageResp
   const updated = await st.updateSub(sub.id, {
     ...card, status: "active", currentPeriodStart: pay.periodStart, currentPeriodEnd: pay.periodEnd, failedAttempts: 0, pastDueSince: null, nextRetryAt: null, cancelAtPeriodEnd: false,
   });
+  if (obsolete) await retryTokenDeletions(sub.id).catch(() => log.warn({ subscriptionId: sub.id }, "azul: limpieza de tarjeta registrada para reintento"));
   await finalizeApproved(paid, updated);
   return { outcome: "approved", ownerType: sub.ownerType };
 }
@@ -223,6 +227,22 @@ async function safeDeleteToken(token: string): Promise<boolean> {
   }
 }
 
+const TOKEN_DELETE_PREFIX = "token-delete:";
+const tokenDeletionKey = (id: string, token: string) => `${TOKEN_DELETE_PREFIX}${id}:${createHash("sha256").update(token).digest("hex")}`;
+/** Server-only cleanup outbox. Never log token values or return these settings to clients. */
+export async function retryTokenDeletions(subscriptionId?: string): Promise<void> {
+  const st = azulStore();
+  for (const job of await st.listSettings(subscriptionId ? `${TOKEN_DELETE_PREFIX}${subscriptionId}:` : TOKEN_DELETE_PREFIX)) {
+    const value = job.value as { subscriptionId?: string; token?: string; attempts?: number; state?: string };
+    if (value?.state !== "pending" || !value.token || !value.subscriptionId) continue;
+    const current = await st.getSubById(value.subscriptionId);
+    if (!current || current.dataVaultToken === value.token) continue;
+    const deleted = await safeDeleteToken(value.token);
+    await st.setSetting(job.key, deleted ? { subscriptionId: value.subscriptionId, state: "deleted" } : { ...value, attempts: (value.attempts ?? 0) + 1, lastError: "AZUL_TOKEN_DELETE_FAILED" }, null);
+    if (!deleted) log.warn({ subscriptionId: value.subscriptionId }, "azul: eliminación de tarjeta anterior requiere reintento");
+  }
+}
+
 // ---------- Renovaciones (cron) ----------
 
 export type CycleReport = { charged: number; failed: number; suspended: number; canceled: number; rolledFree: number; skipped: number };
@@ -236,6 +256,7 @@ function updateCardUrl(s: Sub): string {
 export async function runBillingCycle(now: Date = new Date()): Promise<CycleReport> {
   const rep: CycleReport = { charged: 0, failed: 0, suspended: 0, canceled: 0, rolledFree: 0, skipped: 0 };
   if (!azulBillingEnabled() || isFreeMode()) return rep;
+  await retryTokenDeletions().catch(() => log.warn("azul: limpieza de tarjetas requiere reintento"));
   const st = azulStore();
   for (const s of await st.listSubs({ status: ["active", "past_due"] })) {
     try {
@@ -394,6 +415,10 @@ export async function markManualPaid(a: Owner & { interval: BillingInterval; ref
 export async function refundPayment(id: string, by: string): Promise<Pay> {
   const st = azulStore();
   const p = await st.getPayment(id);
+  if (p?.status === "refunded" && p.kind !== "refund") {
+    await st.reconcileRefundedPeriod(p.subscriptionId, p.periodStart, p.periodEnd);
+    return p;
+  }
   if (!p || p.status !== "approved" || p.kind === "refund") throw new AzulError("NOT_REFUNDABLE", 409, "Ese pago no se puede reembolsar.");
   if (p.kind !== "manual") {
     if (!webservicesReady()) throw new AzulError("AZUL_NOT_CONFIGURED", 503, "AZUL no está configurado para reembolsos.");
@@ -406,7 +431,15 @@ export async function refundPayment(id: string, by: string): Promise<Pay> {
     interval: p.interval, auxCount: p.auxCount, planCents: -p.planCents, auxCents: -p.auxCents, subtotalCents: -p.subtotalCents, itbisCents: -p.itbisCents, totalCents: -p.totalCents,
     rate: p.rate, refundOfId: p.id, buyerTaxId: p.buyerTaxId ?? null, itbisRetainedCents: -(p.itbisRetainedCents ?? 0), reference: `por ${by}`,
   });
-  if (!reserved) throw new AzulError("ALREADY_REFUNDED", 409, "Ese pago ya tiene un intento de reembolso. Revisa su resultado antes de volver a intentarlo.");
+  if (!reserved) {
+    const existing = await st.getPaymentByOrder(`F${p.orderNumber}`.slice(0, 40));
+    if (existing?.status === "approved" && existing.refundOfId === p.id) {
+      const original = await st.updatePayment(p.id, { status: "refunded" });
+      await st.reconcileRefundedPeriod(p.subscriptionId, p.periodStart, p.periodEnd);
+      return original;
+    }
+    throw new AzulError("ALREADY_REFUNDED", 409, "Ese pago ya tiene un intento de reembolso. Revisa su resultado antes de volver a intentarlo.");
+  }
   let res: ws.AzulWsResponse = { IsoCode: "00", ResponseMessage: "Reembolso manual" };
   try {
     if (p.kind !== "manual") {
@@ -423,7 +456,9 @@ export async function refundPayment(id: string, by: string): Promise<Pay> {
   const r = await st.updatePayment(reserved.id, { status: "approved", paidAt: new Date(), azulOrderId: res.AzulOrderId ?? null, responseMessage: (res.ResponseMessage ?? "").slice(0, 200) });
   const cn = issueCreditNote(p, r);
   await st.updatePayment(r.id, { receiptNumber: cn.number, invoiceKind: cn.kind });
-  return st.updatePayment(p.id, { status: "refunded" });
+  const original = await st.updatePayment(p.id, { status: "refunded" });
+  await st.reconcileRefundedPeriod(p.subscriptionId, p.periodStart, p.periodEnd);
+  return original;
 }
 
 const PRICING_KEY = "pricing";
