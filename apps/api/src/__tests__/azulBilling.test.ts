@@ -1,5 +1,7 @@
 /** AZUL (BILLING_MODE=azul) con AZUL simulado: hashes, checkout, retorno, renovación idempotente, dunning, suspensión, cancelación, reembolso, admin. */
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { createHmac } from "node:crypto";
 import type { Server } from "node:http";
 import { after, before, beforeEach, describe, it } from "node:test";
@@ -350,14 +352,14 @@ describe("AZUL fiscal: retención ITBIS 2% (NG 06-2023), e-CF y 607", () => {
     const b = await markManualPaid({ ...doc, interval: "monthly", reference: "TR-1", by: "a", viaCard: false });
     assert.equal(b.itbisRetainedCents, 0);
   });
-  it("e-CF: E32 por defecto, E31 con RNC, E34 en reembolso; anual = un solo e-CF con todo su ITBIS", async () => {
+  it("recibos no fiscales incluso con configuración e-CF; anual conserva todo su ITBIS", async () => {
     const prev = { e: process.env.DRD_ECF_ENABLED, r: process.env.PUBLIC_RNC };
     process.env.DRD_ECF_ENABLED = "1"; process.env.PUBLIC_RNC = "000000000";
     try {
       const c1 = await startCheckout({ ...doc, actorId: "doc-1", interval: "annual", acceptTerms: true });
       await handlePaymentPageReturn("approved", signedReturn(c1.orderNumber, c1.fields.Amount));
       const p1 = (await store.getPaymentByOrder(c1.orderNumber))!;
-      assert.equal(p1.invoiceKind, "ecf32");
+      assert.equal(p1.invoiceKind, "receipt");
       assert.equal(p1.itbisCents, quote("doctor", 0, "annual", getPricingConfig()).itbisCents);
       assert.equal((await store.listPayments()).filter((x) => x.kind !== "refund").length, 1);
       store.aux.set("institution:inst-2", 1);
@@ -365,12 +367,53 @@ describe("AZUL fiscal: retención ITBIS 2% (NG 06-2023), e-CF y 607", () => {
       await handlePaymentPageReturn("approved", signedReturn(c3.orderNumber, c3.fields.Amount));
       const p3 = (await store.getPaymentByOrder(c3.orderNumber))!;
       assert.equal(p3.buyerTaxId, "101234567");
-      assert.equal(p3.invoiceKind, "ecf31");
+      assert.equal(p3.invoiceKind, "receipt");
       await refundPayment(p1.id, "admin@x");
-      assert.equal((await store.listPayments()).find((x) => x.refundOfId === p1.id)!.invoiceKind, "ecf34");
+      assert.equal((await store.listPayments()).find((x) => x.refundOfId === p1.id)!.invoiceKind, "receipt_refund");
     } finally {
       prev.e === undefined ? delete process.env.DRD_ECF_ENABLED : (process.env.DRD_ECF_ENABLED = prev.e);
       prev.r === undefined ? delete process.env.PUBLIC_RNC : (process.env.PUBLIC_RNC = prev.r);
     }
   });
+});
+
+
+describe("AZUL refund reservation", () => {
+  it("concurrent requests make exactly one gateway refund", async () => {
+    await activeDoctor();
+    const p = (await store.listPayments())[0];
+    let release!: () => void;
+    const wait = new Promise<void>((r) => { release = r; });
+    let entered!: () => void;
+    const started = new Promise<void>((r) => { entered = r; });
+    let refunds = 0;
+    setAzulTransportForTests(async () => { refunds++; entered(); await wait; return OK(); });
+    const first = refundPayment(p.id, "admin");
+    await started;
+    await assert.rejects(refundPayment(p.id, "admin"), (e: AzulError) => e.code === "ALREADY_REFUNDED");
+    assert.equal((await store.listPayments()).find((x) => x.kind === "refund")!.status, "pending");
+    release();
+    await first;
+    assert.equal(refunds, 1);
+  });
+  it("uncertain refund is retained and cannot call the gateway twice", async () => {
+    await activeDoctor();
+    const p = (await store.listPayments())[0];
+    let refunds = 0;
+    setAzulTransportForTests(async () => { refunds++; throw new Error("timeout"); });
+    await assert.rejects(refundPayment(p.id, "admin"));
+    await assert.rejects(refundPayment(p.id, "admin"), (e: AzulError) => e.code === "ALREADY_REFUNDED");
+    assert.equal(refunds, 1);
+    assert.equal((await store.listPayments()).find((x) => x.kind === "refund")!.status, "error");
+    assert.equal((await store.getPayment(p.id))!.status, "approved");
+  });
+});
+
+it("Compliance: web AZUL billing cannot import fiscal emission or create DGII documents", () => {
+  const dir = join(__dirname, "../azul");
+  for (const file of readdirSync(dir).filter((f) => f.endsWith(".ts"))) {
+    const source = readFileSync(join(dir, file), "utf8");
+    assert.doesNotMatch(source, /(?:from|import\()\s*["'][^"']*(?:facturacion\/fiscal|dgii\/client)/, file);
+    assert.doesNotMatch(source, /factFiscalDoc\.(?:create|upsert)|ECF(?:34)?-COLA-/, file);
+  }
 });
