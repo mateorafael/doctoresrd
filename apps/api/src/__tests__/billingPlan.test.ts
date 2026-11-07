@@ -210,7 +210,7 @@ describe("inactive doctors (no plan) are hidden", () => {
 });
 
 describe("paying the plan activates the profile and submits the verification", () => {
-  it("monthly: RD$500, renews in ~1 month, visible, verification pending (not verified)", async () => {
+  it("monthly: RD$500, renews in ~1 month, hidden until verification", async () => {
     const doc = await newDoctor();
     const missing = await call("POST", "/billing/subscribe", doctorToken(doc.id), { plan: "monthly" });
     assert.equal(missing.status, 400, "exequátur number is required: the plan includes it");
@@ -228,15 +228,15 @@ describe("paying the plan activates the profile and submits the verification", (
     assert.equal(st.subscriptionStatus, "active");
     assert.equal(st.plan, "monthly");
     assert.equal(st.planAmountDop, 500);
-    assert.equal(st.publiclyVisible, true);
+    assert.equal(st.publiclyVisible, false);
     assert.equal(st.verificationStatus, "pending");
     const renews = new Date(st.subscriptionRenewsAt).getTime();
     assert.ok(renews > Date.now() + 27 * DAY && renews < Date.now() + 32 * DAY);
 
     const ev = [...paymentEvents].reverse().find((e) => e.type === "fake.subscribe" && e.doctorId === doc.id);
     assert.equal((ev!.payload as { amount: number }).amount, 500);
-    assert.equal(await inSearch(doc.id), true);
-    assert.equal((await call("GET", `/doctors/${doc.id}`)).status, 200);
+    assert.equal(await inSearch(doc.id), false);
+    assert.equal((await call("GET", `/doctors/${doc.id}`)).status, 404);
     assert.equal(doc.exequaturNumber, "EX-1001");
     assert.notEqual(doc.verificationStatus, "verified", "seal only after admin approval");
   });
@@ -261,11 +261,12 @@ describe("paying the plan activates the profile and submits the verification", (
     assert.equal(row.subscriptionStatus, "active");
     assert.equal(row.subscriptionRenewsAt, res.json.status.subscriptionRenewsAt);
     assert.equal(row.verificationStatus, "pending");
-    assert.equal(row.publiclyVisible, true);
+    assert.equal(row.publiclyVisible, false);
 
     const approve = await call("PATCH", `/admin/verifications/${doc.id}`, adminToken, { action: "approve" });
     assert.equal(approve.status, 200);
     assert.equal(approve.json.verificationStatus, "verified");
+    assert.equal(await inSearch(doc.id), true);
   });
 
   it("an invalid plan is a 400", async () => {
@@ -302,6 +303,7 @@ describe("lapse / failed payment deactivates", () => {
   it("cancel at period end → still public until the end, then inactive", async () => {
     const doc = await newDoctor();
     await call("POST", "/billing/subscribe", doctorToken(doc.id), { plan: "yearly", exequaturNumber: "EX-4" });
+    assert.equal((await call("PATCH", `/admin/verifications/${doc.id}`, adminToken, { action: "approve" })).status, 200);
     const cancel = await call("POST", "/billing/subscription/cancel", doctorToken(doc.id));
     assert.equal(cancel.status, 200);
     assert.equal(cancel.json.status.subscriptionCancelAtPeriodEnd, true);
@@ -318,6 +320,7 @@ describe("lapse / failed payment deactivates", () => {
   it("invoice.payment_failed: public during the grace period, inactive after, invoice.paid restores", async () => {
     const doc = await newDoctor();
     await call("POST", "/billing/subscribe", doctorToken(doc.id), { plan: "monthly", exequaturNumber: "EX-5" });
+    assert.equal((await call("PATCH", `/admin/verifications/${doc.id}`, adminToken, { action: "approve" })).status, 200);
     setSubscriptionRecord(doc.id, { stripeSubscriptionId: `sub_fail_${doc.id}` });
 
     const failed = await webhook({
@@ -405,7 +408,7 @@ describe("Stripe checkout.session.completed for the plan", () => {
     assert.equal(getSubscriptionRecord(doc.id).plan, "yearly");
     assert.equal(doc.verificationStatus, "pending");
     assert.equal(doc.exequaturNumber, "EX-7");
-    assert.equal(await inSearch(doc.id), true);
+    assert.equal(await inSearch(doc.id), false);
   });
 
   it("with STRIPE_WEBHOOK_SECRET set, an unsigned event is refused", async () => {

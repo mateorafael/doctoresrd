@@ -430,6 +430,10 @@ const PRICING_KEY = "pricing";
 
 export async function loadPricingOverride(): Promise<void> {
   try {
+    // Repair pre-sync subscriptions at boot without charging or changing AZUL state.
+    if (azulBillingEnabled()) {
+      for (const s of await azulStore().listSubs()) await azulStore().updateSub(s.id, {});
+    }
     const v = (await azulStore().getSetting(PRICING_KEY)) as Partial<PricingConfig> | undefined;
     if (v && typeof v === "object") setPricingOverride(v);
   } catch (e) {

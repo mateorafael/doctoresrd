@@ -1,6 +1,7 @@
 /** Persistencia AZUL: Prisma (producción) o memoria (pruebas / modo fake). */
 import type { AzulPayment, AzulSubscription, AzulTermsAcceptance, PrismaClient } from "@prisma/client";
 import { useFakeData } from "../config/dataMode";
+import { legacyPlan, syncLegacyCache } from "./legacy";
 
 export type Sub = AzulSubscription;
 export type Pay = AzulPayment;
@@ -41,12 +42,14 @@ export class MemoryAzulStore implements AzulStore {
     if (cur) return this.updateSub(cur.id, patch);
     const s = { ...create, createdAt: new Date(), updatedAt: new Date() } as Sub;
     this.subs.set(s.id, s);
+    syncLegacyCache(s);
     return { ...s };
   }
   async updateSub(id: string, patch: SubPatch) {
     const s = this.subs.get(id);
     if (!s) throw new Error("sub no existe");
     Object.assign(s, patch, { updatedAt: new Date() });
+    syncLegacyCache(s);
     return { ...s };
   }
   async listSubs(f?: { status?: string[] }) { return [...this.subs.values()].filter((s) => !f?.status || f.status.includes(s.status)).map((s) => ({ ...s })); }
@@ -71,10 +74,21 @@ export class PrismaAzulStore implements AzulStore {
   constructor(private db: () => PrismaClient) {}
   getSub(ownerType: string, ownerId: string) { return this.db().azulSubscription.findUnique({ where: { ownerType_ownerId: { ownerType, ownerId } } }); }
   getSubById(id: string) { return this.db().azulSubscription.findUnique({ where: { id } }); }
-  upsertSub(ownerType: string, ownerId: string, create: Omit<Sub, "createdAt" | "updatedAt">, patch: SubPatch) {
-    return this.db().azulSubscription.upsert({ where: { ownerType_ownerId: { ownerType, ownerId } }, create, update: patch });
+  private async writeSub(write: (tx: Omit<PrismaClient, "$connect" | "$disconnect" | "$on" | "$transaction" | "$use" | "$extends">) => Promise<Sub>): Promise<Sub> {
+    const s = await this.db().$transaction(async (tx) => {
+      const s = await write(tx);
+      if (s.ownerType === "doctor") await tx.doctor.update({ where: { id: s.ownerId }, data: legacyPlan(s) });
+      return s;
+    });
+    syncLegacyCache(s);
+    return s;
   }
-  updateSub(id: string, patch: SubPatch) { return this.db().azulSubscription.update({ where: { id }, data: patch }); }
+  upsertSub(ownerType: string, ownerId: string, create: Omit<Sub, "createdAt" | "updatedAt">, patch: SubPatch) {
+    return this.writeSub((tx) => tx.azulSubscription.upsert({ where: { ownerType_ownerId: { ownerType, ownerId } }, create, update: patch }));
+  }
+  updateSub(id: string, patch: SubPatch) {
+    return this.writeSub((tx) => tx.azulSubscription.update({ where: { id }, data: patch }));
+  }
   listSubs(f?: { status?: string[] }) { return this.db().azulSubscription.findMany({ where: f?.status ? { status: { in: f.status } } : {}, orderBy: { createdAt: "desc" }, take: 1000 }); }
   async createPayment(p: NewPay) {
     try {

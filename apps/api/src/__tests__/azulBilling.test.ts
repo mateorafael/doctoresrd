@@ -14,7 +14,11 @@ import {
   AzulError, PAYMENT_TERMS_HASH, RETRY_DAYS, cancelSubscription, handlePaymentPageReturn, markManualPaid, refundPayment, runBillingCycle,
   savePricingOverride, startCheckout,
 } from "../azul/service";
-import { MemoryAzulStore, setAzulStoreForTests } from "../azul/store";
+import { getDoctor, isPubliclyListedAt } from "../data/fake";
+import { getSubscriptionRecord } from "../data/billingStore";
+import { getPaymentGraceUntil } from "../data/planGrace";
+import { legacyPlan } from "../azul/legacy";
+import { MemoryAzulStore, PrismaAzulStore, setAzulStoreForTests } from "../azul/store";
 import { clearSuspensionCache } from "../azul/suspension";
 import { getPricingConfig, setPricingOverride } from "../services/pricingConfig";
 
@@ -297,6 +301,14 @@ describe("AZUL HTTP", () => {
       assert.equal(r.headers.get("location"), "https://web.test/area?seccion=plan&pago=approved");
     });
   });
+  it("subscription lookup failure blocks business writes instead of allowing them", async () => {
+    store.getSub = async () => { throw new Error("database down"); };
+    await withApp(async (base) => {
+      const r = await fetch(`${base}/doctors/me`, { method: "PATCH", headers: auth("doc-1"), body: "{}" });
+      assert.equal(r.status, 503);
+      assert.equal((await r.json()).code, "SUBSCRIPTION_UNAVAILABLE");
+    });
+  });
   it("admin sin sesión: 401", async () => {
     await withApp(async (base) => assert.equal((await fetch(`${base}/admin/azul`)).status, 401));
   });
@@ -416,4 +428,55 @@ it("Compliance: web AZUL billing cannot import fiscal emission or create DGII do
     assert.doesNotMatch(source, /(?:from|import\()\s*["'][^"']*(?:facturacion\/fiscal|dgii\/client)/, file);
     assert.doesNotMatch(source, /factFiscalDoc\.(?:create|upsert)|ECF(?:34)?-COLA-/, file);
   }
+});
+
+describe("AZUL legacy entitlements", () => {
+  it("active, cancellation, past due, suspension and recovery sync existing rights", async () => {
+    const d = getDoctor("doc-1")!;
+    const s = await activeDoctor();
+    assert.equal(d.subscriptionStatus, "active");
+    assert.equal(getSubscriptionRecord(d.id).renewsAt, s.currentPeriodEnd!.toISOString());
+    assert.equal(getPaymentGraceUntil(d.id), null);
+    await cancelSubscription(doc);
+    assert.equal(getSubscriptionRecord(d.id).cancelAtPeriodEnd, true);
+    assert.equal(d.subscriptionStatus, "active");
+    const failed = new Date("2026-11-01T12:00:00Z");
+    await store.updateSub(s.id, { status: "past_due", pastDueSince: failed, cancelAtPeriodEnd: false });
+    assert.equal(d.subscriptionStatus, "past_due");
+    assert.equal(getPaymentGraceUntil(d.id), "2026-11-08T12:00:00.000Z");
+    const listed = { ...d, verificationStatus: "verified", licenseVerifiedUntil: null };
+    assert.equal(isPubliclyListedAt(listed, new Date("2026-11-02T12:00:00Z")), true);
+    assert.equal(isPubliclyListedAt(listed, new Date("2026-11-09T12:00:00Z")), false);
+    await store.updateSub(s.id, { status: "suspended" });
+    assert.equal(getPaymentGraceUntil(d.id), "1970-01-01T00:00:00.000Z");
+    await store.updateSub(s.id, { status: "active", pastDueSince: null });
+    assert.equal(d.subscriptionStatus, "active");
+    assert.equal(getPaymentGraceUntil(d.id), null);
+    await store.updateSub(s.id, { status: "canceled" });
+    assert.equal(d.subscriptionStatus, "canceled");
+    assert.equal(getSubscriptionRecord(d.id).renewsAt, null);
+  });
+  it("annual maps to yearly and payment cannot reactivate a disabled doctor", async () => {
+    const d = getDoctor("doc-1")!;
+    const active = d.active;
+    try {
+      d.active = false;
+      const p = await markManualPaid({ ...doc, interval: "annual", reference: "external", by: "admin" });
+      assert.equal(getSubscriptionRecord(d.id).plan, "yearly");
+      assert.equal(d.active, false);
+      assert.equal(p.status, "approved");
+    } finally { d.active = active; }
+  });
+  it("Prisma writes AZUL and legacy doctor fields in the same transaction", async () => {
+    const s = await activeDoctor();
+    let inTx = false;
+    const writes: unknown[] = [];
+    const db = { $transaction: async (fn: (tx: unknown) => unknown) => {
+      inTx = true;
+      try { return await fn({ azulSubscription: { update: async () => { assert.ok(inTx); return s; } }, doctor: { update: async (a: unknown) => { assert.ok(inTx); writes.push(a); } } }); }
+      finally { inTx = false; }
+    } };
+    await new PrismaAzulStore(() => db as never).updateSub(s.id, { status: "active" });
+    assert.deepEqual(writes, [{ where: { id: s.ownerId }, data: legacyPlan(s) }]);
+  });
 });

@@ -591,10 +591,11 @@ export function isPubliclyListed(d: ListingInput): boolean {
 
 /** isPubliclyListed at a given instant (single-arg version above is safe for .filter). */
 export function isPubliclyListedAt(d: ListingInput, now: Date): boolean {
-  if (d.hidden) return false;
+  if (d.hidden || d.active === false) return false;
   // Free plan (services/freeMode.ts): everyone has a plan; public once an admin
   // approved the exequátur (and it hasn't lapsed).
   if (isFreeMode()) return isVerificationCurrent(d, now);
+  if (!isVerificationCurrent(d, now)) return false;
   if (d.subscriptionStatus === "active") return true;
   if (d.subscriptionStatus === "past_due" && d.id) return isInPaymentGrace(d.id, now);
   return false;

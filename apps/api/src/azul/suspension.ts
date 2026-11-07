@@ -44,5 +44,8 @@ export function azulSuspensionMiddleware(req: Request, res: Response, next: Next
         code: "SUBSCRIPTION_SUSPENDED",
       });
     })
-    .catch(() => next());
+    .catch(() => res.status(503).json({
+      error: "No pudimos verificar tu suscripción. Intenta de nuevo en unos segundos.",
+      code: "SUBSCRIPTION_UNAVAILABLE",
+    }));
 }
