@@ -1,3 +1,4 @@
+import { afterRecordCommit } from "../data/recordCommitEffects";
 /**
  * EMR phase 2 — the medical record (expediente).
  *
@@ -782,9 +783,11 @@ export function addRecordHandler(req: Request, res: Response): Promise<void> {
       log.info({ actor: key, patientId: p.id, voidedEntryId: alert.entryId, facilityId: alert.facilityId }, "dispensed prescription voided; pharmacy alerted");
       const pharmacy = getFacility(alert.facilityId);
       if (pharmacy) {
-        void sendFacilityEmail(() =>
-          buildPrescriptionVoidedEmail({ facility: { email: pharmacy.email, name: pharmacy.name, kind: pharmacy.kind } })
-        );
+        afterRecordCommit(() => {
+          void sendFacilityEmail(() =>
+            buildPrescriptionVoidedEmail({ facility: { email: pharmacy.email, name: pharmacy.name, kind: pharmacy.kind } })
+          );
+        });
       }
     }
     log.info({ actor: key, patientId: p.id, type, entryId: entry.id, amends: amendsEntryId, files: attachments.length }, "record entry added");

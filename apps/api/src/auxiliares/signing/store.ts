@@ -1,5 +1,6 @@
 /** Auxiliares B4 — signing storage (memory in fake mode/tests, Postgres otherwise). */
 import { getRecordStore, MemoryRecordRepository, PrismaRecordRepository, withRecordRepository, type RecordPrisma } from "../../data/recordStore";
+import { withRecordCommitEffects } from "../../data/recordCommitEffects";
 import { useFakeData } from "../../config/dataMode";
 
 export type SignerStatus = "pendiente_verificacion" | "verificado" | "rechazado" | "inactivo";
@@ -86,14 +87,19 @@ export class MemorySigningRepository implements SigningRepository {
   docs: DocRow[] = [];
   sigs: SignatureRow[] = [];
   private chain: Promise<unknown> = Promise.resolve();
-  withDocumentTransaction<T>(_id: string, fn: (repo: SigningRepository) => Promise<T>): Promise<T> {
-    const run = this.chain.then(async () => {
+  withDocumentTransaction<T>(id: string, fn: (repo: SigningRepository) => Promise<T>): Promise<T> {
+    const run = this.chain.then(() => withRecordCommitEffects(async () => {
       const records = getRecordStore();
       if (!(records instanceof MemoryRecordRepository)) throw new Error("signing requires a shared clinical transaction");
-      const before = copy({ docs: this.docs, sigs: this.sigs });
+      const before = copy({ doc: this.docs.find((d) => d.id === id), sigs: this.sigs.filter((s) => s.documentId === id) });
       try { return await records.atomic(() => fn(this)); }
-      catch (e) { this.docs = before.docs; this.sigs = before.sigs; throw e; }
-    });
+      catch (e) {
+        const i = this.docs.findIndex((d) => d.id === id);
+        if (i >= 0 && before.doc) this.docs[i] = before.doc;
+        this.sigs = [...this.sigs.filter((s) => s.documentId !== id), ...before.sigs];
+        throw e;
+      }
+    }));
     this.chain = run.catch(() => undefined);
     return run;
   }
@@ -143,7 +149,7 @@ export class PrismaSigningRepository implements SigningRepository {
   constructor(private db: Client) {}
   async withDocumentTransaction<T>(id: string, fn: (repo: SigningRepository) => Promise<T>): Promise<T> {
     if (!this.db.$transaction) throw new Error("signing requires a database transaction");
-    return this.db.$transaction(async (tx) => {
+    return withRecordCommitEffects(() => this.db.$transaction!(async (tx) => {
       if (!tx.$queryRawUnsafe) throw new Error("signing requires a document row lock");
       await tx.$queryRawUnsafe('SELECT id FROM signable_documents WHERE id = $1 FOR UPDATE', id);
       // Clinical handlers retain their amendment/dispatch locks and audit writes,
@@ -153,7 +159,7 @@ export class PrismaSigningRepository implements SigningRepository {
         return Reflect.get(target, prop);
       } });
       return withRecordRepository(new PrismaRecordRepository(clinical as unknown as RecordPrisma), () => fn(new PrismaSigningRepository(tx)));
-    });
+    }));
   }
   async createSigner(s: SignerRow) { await this.db.facilitySigner.create({ data: s }); }
   getSigner(id: string) { return this.db.facilitySigner.findUnique({ where: { id } }); }
