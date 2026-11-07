@@ -90,6 +90,7 @@ describe("no doctor-level city", () => {
 
   it("doctor without consultorio shows no place label", () => {
     const doc = snapshot("doc-6");
+    doc.verificationStatus = "verified";
     doc.locations = [];
     assert.equal(toSummary(doc).locationLabel, undefined);
     assert.equal(doctorLocationLabel([]), undefined);
@@ -149,6 +150,7 @@ describe("GET /doctors without city", () => {
   it("moving the consultorio pin (not any city) changes radius results", async () => {
     // doc-2's consultorio says Santiago; move its pin next to the patient in SD.
     const doc = snapshot("doc-2");
+    doc.verificationStatus = "verified";
     doc.locations = doc.locations.map((l) => ({ ...l, lat: PIANTINI.lat, lng: PIANTINI.lng }));
     await withApp(async (call) => {
       const r = await call(
@@ -161,6 +163,7 @@ describe("GET /doctors without city", () => {
 
   it("doctor without consultorio: excluded by radius, listed nationwide without label", async () => {
     const doc = snapshot("doc-6");
+    doc.verificationStatus = "verified";
     doc.locations = [];
     await withApp(async (call) => {
       const near = await call(

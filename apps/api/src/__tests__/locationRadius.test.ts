@@ -14,7 +14,7 @@ import { doctors, distanceKm, isPubliclyListed } from "../data/fake";
 const SD_ORIGIN = { lat: 18.4725, lng: -69.9392 };
 
 function filterByRadius(lat: number, lng: number, radiusKm: number) {
-  let list = doctors.filter(isPubliclyListed);
+  let list = listingFixtures.filter(isPubliclyListed);
   if (!isUnlimitedSearchRadius(radiusKm)) {
     list = list.filter((d) =>
       d.locations.some((loc) => {
@@ -25,6 +25,9 @@ function filterByRadius(lat: number, lng: number, radiusKm: number) {
   }
   return list;
 }
+
+// Matching-only fixture: paid doctors already verified by the administrator.
+const listingFixtures = doctors.map((d) => ({ ...d, verificationStatus: "verified" as const, licenseVerifiedUntil: null }));
 
 describe("search radius constants", () => {
   it("defaults to 10 km", () => {
@@ -104,7 +107,7 @@ describe("GET /doctors radius filter (matching logic)", () => {
     assert.ok(unlimited.some((d) => d.id === "doc-3"));
     assert.equal(
       unlimited.length,
-      doctors.filter(isPubliclyListed).length
+      listingFixtures.filter(isPubliclyListed).length
     );
   });
 
@@ -127,17 +130,17 @@ describe("GET /doctors radius filter (matching logic)", () => {
 describe("nationwide search without lat/lng", () => {
   it("returns all publicly listed doctors when origin coords are absent", () => {
     // Mirrors GET /doctors with no lat/lng/radiusKm — no distance filter.
-    const list = doctors.filter(isPubliclyListed);
+    const list = listingFixtures.filter(isPubliclyListed);
     assert.ok(list.length >= 2);
     assert.equal(
       list.length,
-      doctors.filter(isPubliclyListed).length
+      listingFixtures.filter(isPubliclyListed).length
     );
   });
 
   it("still applies non-geo filters without lat/lng (e.g. specialty)", () => {
     const specialty = "cardiology";
-    const list = doctors
+    const list = listingFixtures
       .filter(isPubliclyListed)
       .filter(
         (d) =>
@@ -159,7 +162,7 @@ describe("nationwide search without lat/lng", () => {
       SD_ORIGIN.lng,
       SEARCH_RADIUS_UNLIMITED_KM
     );
-    const nationwide = doctors.filter(isPubliclyListed);
+    const nationwide = listingFixtures.filter(isPubliclyListed);
     assert.deepEqual(
       withUnlimited.map((d) => d.id).sort(),
       nationwide.map((d) => d.id).sort()

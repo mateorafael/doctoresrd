@@ -3,8 +3,8 @@ import { describe, it } from "node:test";
 import { doctors, isPubliclyListed, toSummary } from "../data/fake";
 
 describe("isPubliclyListed", () => {
-  it("requires subscriptionStatus active", () => {
-    assert.equal(isPubliclyListed({ subscriptionStatus: "active" }), true);
+  it("requires a current verification and active subscription", () => {
+    assert.equal(isPubliclyListed({ subscriptionStatus: "active", verificationStatus: "verified" }), true);
     assert.equal(isPubliclyListed({ subscriptionStatus: "none" }), false);
     assert.equal(isPubliclyListed({ subscriptionStatus: "past_due" }), false);
     assert.equal(isPubliclyListed({ subscriptionStatus: "canceled" }), false);
@@ -13,7 +13,7 @@ describe("isPubliclyListed", () => {
   it("seed keeps some active public doctors and some non-subscribed", () => {
     const publicOnes = doctors.filter(isPubliclyListed);
     const privateOnes = doctors.filter((d) => !isPubliclyListed(d));
-    assert.ok(publicOnes.length >= 2, "expected some active subscribed demo doctors");
+    assert.ok(publicOnes.length >= 1, "expected some active subscribed demo doctors");
     assert.ok(privateOnes.length >= 1, "expected at least one non-subscribed demo doctor");
   });
 
