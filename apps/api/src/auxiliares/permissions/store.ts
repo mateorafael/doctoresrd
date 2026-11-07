@@ -37,6 +37,7 @@ export type AccessRequestRow = {
 export interface PermissionRepository {
   listGrants(membershipIds: string[]): Promise<GrantRow[]>;
   createGrant(g: GrantRow): Promise<void>;
+  revokeGrants(membershipId: string, permission: string, by: Pick<GrantRow, "revokedAt" | "revokedByType" | "revokedById" | "revokedReason">): Promise<void>;
   updateGrant(id: string, p: Partial<GrantRow>): Promise<void>;
   /** Live grants whose expiry passed (for the scheduled sweep). */
   dueExpired(now: Date, limit: number): Promise<GrantRow[]>;
@@ -51,7 +52,15 @@ export class MemoryPermissionRepository implements PermissionRepository {
   grants = new Map<string, GrantRow>();
   requests = new Map<string, AccessRequestRow>();
   async listGrants(ids: string[]) { return [...this.grants.values()].filter((g) => ids.includes(g.membershipId)).sort((a, b) => +a.grantedAt - +b.grantedAt).map(clone); }
-  async createGrant(g: GrantRow) { this.grants.set(g.id, { ...g, professionalIds: [...g.professionalIds] }); }
+  async createGrant(g: GrantRow) {
+    // Synchronous write set: another caller can observe only the replaced set.
+    for (const old of this.grants.values()) if (old.membershipId === g.membershipId && old.permission === g.permission && !old.revokedAt)
+      Object.assign(old, { revokedAt: g.grantedAt, revokedByType: g.grantedByType, revokedById: g.grantedById, revokedReason: "replaced" });
+    this.grants.set(g.id, { ...g, professionalIds: [...g.professionalIds] });
+  }
+  async revokeGrants(membershipId: string, permission: string, by: Pick<GrantRow, "revokedAt" | "revokedByType" | "revokedById" | "revokedReason">) {
+    for (const g of this.grants.values()) if (g.membershipId === membershipId && g.permission === permission && !g.revokedAt) Object.assign(g, by);
+  }
   async updateGrant(id: string, p: Partial<GrantRow>) { const g = this.grants.get(id); if (g) Object.assign(g, p); }
   async dueExpired(now: Date, limit: number) { return [...this.grants.values()].filter((g) => !g.revokedAt && g.expiresAt && g.expiresAt <= now).slice(0, limit).map(clone); }
   async createRequest(r: AccessRequestRow) { this.requests.set(r.id, { ...r }); }
@@ -62,11 +71,25 @@ export class MemoryPermissionRepository implements PermissionRepository {
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Delegate = { findUnique(a: any): Promise<any>; findMany(a: any): Promise<any[]>; create(a: any): Promise<any>; update(a: any): Promise<any> };
-type Client = { staffPermissionGrant: Delegate; staffAccessRequest: Delegate };
+type Client = { staffPermissionGrant: Delegate & { updateMany(a: any): Promise<any> }; staffAccessRequest: Delegate;
+  $queryRaw: any; $transaction<T>(fn: (tx: Client) => Promise<T>): Promise<T> };
 export class PrismaPermissionRepository implements PermissionRepository {
   constructor(private db: Client) {}
   listGrants(ids: string[]) { return this.db.staffPermissionGrant.findMany({ where: { membershipId: { in: ids } }, orderBy: { grantedAt: "asc" } }); }
-  async createGrant(g: GrantRow) { await this.db.staffPermissionGrant.create({ data: g }); }
+  async createGrant(g: GrantRow) {
+    await this.db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM staff_memberships WHERE id = ${g.membershipId} FOR UPDATE`;
+      await tx.staffPermissionGrant.updateMany({ where: { membershipId: g.membershipId, permission: g.permission, revokedAt: null },
+        data: { revokedAt: g.grantedAt, revokedByType: g.grantedByType, revokedById: g.grantedById, revokedReason: "replaced" } });
+      await tx.staffPermissionGrant.create({ data: g });
+    });
+  }
+  async revokeGrants(membershipId: string, permission: string, by: Pick<GrantRow, "revokedAt" | "revokedByType" | "revokedById" | "revokedReason">) {
+    await this.db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM staff_memberships WHERE id = ${membershipId} FOR UPDATE`;
+      await tx.staffPermissionGrant.updateMany({ where: { membershipId, permission, revokedAt: null }, data: by });
+    });
+  }
   async updateGrant(id: string, p: Partial<GrantRow>) { await this.db.staffPermissionGrant.update({ where: { id }, data: p }); }
   dueExpired(now: Date, limit: number) { return this.db.staffPermissionGrant.findMany({ where: { revokedAt: null, expiresAt: { lte: now } }, take: limit }); }
   async createRequest(r: AccessRequestRow) { await this.db.staffAccessRequest.create({ data: r }); }

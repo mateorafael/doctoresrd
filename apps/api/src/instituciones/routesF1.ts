@@ -1,3 +1,4 @@
+import { setInstitutionSuspended } from "./lifecycle";
 /**
  * F1 — cuenta y verificación. Montado solo con INSTITUCIONES_ENABLED.
  *   POST /instituciones/registro            (público) crea institución "pendiente" + usuario dueño
@@ -179,10 +180,16 @@ export function instAdminRouter(): Router {
     const rows = await instDb().instInstitution.findMany({ where: { status }, orderBy: { createdAt: "asc" }, take: 200 });
     res.json({ institutions: rows.map(({ termsHash: _h, ipHash: _ip, ...x }) => x) });
   }));
+  for (const action of ["suspender", "reactivar"] as const) r.post(`/:id/${action}`, wrap(async (req, res) => {
+    const row = await setInstitutionSuspended(String(req.params.id), action === "suspender", { id: req.auth!.sub, role: "admin" });
+    await instAudit(req, instChainKey(row.id), buildActorSnapshot({ userId: req.auth!.sub, role: "admin", name: req.auth!.sub }), action === "suspender" ? "inst.suspended" : "inst.reactivated", { object: row.id });
+    res.json({ ok: true, status: row.status });
+  }));
   const decide = (approved: boolean) => wrap(async (req, res) => {
     const db = instDb();
     const i = await db.instInstitution.findUnique({ where: { id: req.params.id } });
     if (!i) throw notFound();
+    if (i.status === "suspendida") throw invalid("Usa la reactivación para una institución suspendida.", "INSTITUTION_SUSPENDED");
     if (approved ? i.status === "aprobada" : i.status === "rechazada") throw invalid("Ya tiene ese estado.", "SAME_STATUS");
     const reason = approved ? null : text(req.body?.reason, 500);
     await db.instInstitution.update({ where: { id: i.id }, data: { status: approved ? "aprobada" : "rechazada", reviewedAt: new Date(), reviewedBy: req.auth!.sub } });

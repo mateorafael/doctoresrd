@@ -86,7 +86,8 @@ export function doctorAgendaRouter(): Router {
     if (!AGENDA_ACCESS.includes(access)) throw invalid("Acceso inválido.");
     const a = await instDb().instAffiliation.findFirst({ where: { id: String(req.params.id), doctorId, status: "activa" } });
     if (!a) throw notFound();
-    await instDb().instAffiliation.update({ where: { id: a.id }, data: { agendaAccess: access } });
+    const changed = await instDb().instAffiliation.updateMany({ where: { id: a.id, status: "activa" }, data: { agendaAccess: access } });
+    if (!changed.count) throw new InstError(409, "INVALID_STATE", "La afiliación ya no está activa.");
     await instAudit(req, instChainKey(a.institutionId), buildActorSnapshot({ userId: doctorId, role: "doctor", name: doctorId, ownerType: "doctor", ownerId: doctorId }), "inst.agenda.access_changed", { object: a.id, before: { access: a.agendaAccess }, after: { access } });
     res.json({ ok: true, agendaAccess: access });
   }));

@@ -1,3 +1,4 @@
+import { grantAffiliationConsent } from "./lifecycle";
 /**
  * Instituciones F5 — facturación a nivel institución (módulo de facturación existente, tipo "clinic").
  * Condición 1 de Compliance: los usuarios de la institución ven SOLO montos, estados y glosas; nunca CIE-10 ni
@@ -28,12 +29,13 @@ const docSnap = (id: string) => buildActorSnapshot({ userId: id, role: "doctor",
 /** ¿Este usuario puede ver reclamaciones con diagnósticos de este médico en esta institución? Sin caché. */
 export async function claimAccess(userId: string, institutionId: string, doctorId: string): Promise<boolean> {
   const db = instDb();
-  const [user, aff, grant] = await Promise.all([
+  const [user, aff] = await Promise.all([
     db.instUser.findFirst({ where: { id: userId, institutionId, status: "activo" }, select: { id: true } }),
     db.instAffiliation.findFirst({ where: { institutionId, doctorId, status: "activa" }, select: { id: true } }),
-    db.instClaimGrant.findFirst({ where: { institutionId, doctorId, instUserId: userId, revokedAt: null }, select: { id: true } }),
   ]);
-  return !!user && !!aff && !!grant && (await instAcceptedConfidentiality(userId));
+  if (!user || !aff) return false;
+  const grant = await db.instClaimGrant.findFirst({ where: { institutionId, doctorId, instUserId: userId, affiliationId: aff.id, revokedAt: null }, select: { id: true } });
+  return !!grant && (await instAcceptedConfidentiality(userId));
 }
 /** Encuentro vinculado a ESTA institución + autorización vigente del médico para ESTE usuario. */
 async function authorizedEncounter(req: Request, encounterId: string) {
@@ -76,9 +78,11 @@ export function instBillingRouter(): Router {
       factDb().factEncounter.findMany({ where: { id: { in: ids } }, select: { id: true, number: true, professionalId: true, serviceDate: true, status: true, arsId: true, type: true } }),
       factDb().factCharge.findMany({ where: { encounterId: { in: ids } }, select: { encounterId: true, tarifaCents: true, cubreArsCents: true, pacientePagaCents: true } }),
       factDb().factGlosa.findMany({ where: { encounterId: { in: ids } }, select: { encounterId: true, amountCents: true, status: true } }),
-      instDb().instClaimGrant.findMany({ where: { institutionId: c.institution.id, instUserId: c.user.id, revokedAt: null }, select: { doctorId: true } }),
+      instDb().instClaimGrant.findMany({ where: { institutionId: c.institution.id, instUserId: c.user.id, revokedAt: null }, select: { doctorId: true, affiliationId: true } }),
     ]);
-    const granted = new Set(grants.map((g) => g.doctorId));
+    const affiliations = await instDb().instAffiliation.findMany({ where: { institutionId: c.institution.id, status: "activa" }, select: { id: true, doctorId: true } });
+    const active = new Map(affiliations.map((a) => [a.id, a.doctorId]));
+    const granted = new Set(grants.filter((g) => g.affiliationId && active.get(g.affiliationId) === g.doctorId).map((g) => g.doctorId));
     const conf = granted.size ? await instAcceptedConfidentiality(c.user.id) : false;
     const byEnc = new Map(links.map((l) => [l.encounterId, l]));
     res.json({
@@ -161,14 +165,14 @@ export function doctorBillingRouter(): Router {
     guard();
     const doctorId = req.auth!.sub;
     const institutionId = String(req.params.institutionId);
-    await affiliated(doctorId, institutionId);
+    const affiliation = await affiliated(doctorId, institutionId);
     const users = await instDb().instUser.findMany({ where: { institutionId, status: "activo" }, select: { id: true, name: true, role: true, permissions: true }, orderBy: { name: "asc" } });
     const staff = [];
     for (const u of users) {
       const billing = u.role === "owner" || u.permissions.includes("inst.billing.view");
       staff.push({ id: u.id, name: u.name, role: u.role, billing, confidentialityAccepted: await instAcceptedConfidentiality(u.id) });
     }
-    const grants = await instDb().instClaimGrant.findMany({ where: { institutionId, doctorId, revokedAt: null }, select: { id: true, instUserId: true, grantedAt: true, termsVersion: true } });
+    const grants = await instDb().instClaimGrant.findMany({ where: { institutionId, doctorId, affiliationId: affiliation.id, revokedAt: null }, select: { id: true, instUserId: true, grantedAt: true, termsVersion: true } });
     res.json({ authorization: { version: INST_CLAIM_AUTH_VERSION, text: INST_CLAIM_AUTH_MD, textHash: INST_CLAIM_AUTH_HASH }, staff: staff.map((s) => ({ ...s, selectable: s.billing && s.confidentialityAccepted })), grants });
   }));
 
@@ -183,9 +187,7 @@ export function doctorBillingRouter(): Router {
     if (!u) throw notFound();
     if (!(u.role === "owner" || u.permissions.includes("inst.billing.view")) || !(await instAcceptedConfidentiality(u.id)))
       throw invalid("Solo puede seleccionar personal de facturación que haya aceptado el Acuerdo de Confidencialidad.", "STAFF_NOT_ELIGIBLE");
-    const ex = await instDb().instClaimGrant.findFirst({ where: { institutionId, doctorId, instUserId: u.id, revokedAt: null } });
-    if (ex) return void res.json({ grant: { id: ex.id } });
-    const g = await instDb().instClaimGrant.create({ data: { id: newId("icg"), institutionId, doctorId, instUserId: u.id, termsVersion: INST_CLAIM_AUTH_VERSION, termsHash: INST_CLAIM_AUTH_HASH, ipHash: hashClientIp(getClientIp(req)), userAgent: String(req.headers["user-agent"] ?? "").slice(0, 300) || null } });
+    const g = await grantAffiliationConsent({ id: newId("icg"), institutionId, doctorId, instUserId: u.id, termsVersion: INST_CLAIM_AUTH_VERSION, termsHash: INST_CLAIM_AUTH_HASH, ipHash: hashClientIp(getClientIp(req)), userAgent: String(req.headers["user-agent"] ?? "").slice(0, 300) || null });
     await instAudit(req, instChainKey(institutionId), docSnap(doctorId), "inst.claim_grant.granted", { object: g.id, after: { instUserId: u.id, doctorId, termsVersion: g.termsVersion, termsHash: g.termsHash } });
     res.status(201).json({ grant: { id: g.id } });
   }));
