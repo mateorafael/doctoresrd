@@ -85,7 +85,7 @@ export function publicPayment(p: Pay) {
     id: p.id, kind: p.kind, status: p.status, orderNumber: p.orderNumber, interval: p.interval, auxCount: p.auxCount,
     planCents: p.planCents, auxCents: p.auxCents, subtotalCents: p.subtotalCents, itbisCents: p.itbisCents, totalCents: p.totalCents,
     rate: p.rate, periodStart: p.periodStart.toISOString(), periodEnd: p.periodEnd.toISOString(), paidAt: p.paidAt?.toISOString() ?? null,
-    responseMessage: p.responseMessage, receiptNumber: p.receiptNumber, invoiceKind: p.invoiceKind, reference: p.reference, createdAt: p.createdAt.toISOString(),
+    responseMessage: p.responseMessage, receiptNumber: p.receiptNumber?.startsWith("ECF") ? null : p.receiptNumber, invoiceKind: p.kind === "refund" ? "receipt_refund" : "receipt", reference: p.reference, createdAt: p.createdAt.toISOString(),
     itbisRetainedCents: p.itbisRetainedCents ?? 0, hasBuyerTaxId: !!p.buyerTaxId,
   };
 }
@@ -200,7 +200,7 @@ async function finalizeApproved(p: Pay, s: Sub): Promise<void> {
   if (s.billingEmail) {
     const lines = inv.lines.map((l) => `- ${l.description}${l.quantity > 1 ? ` × ${l.quantity}` : ""}: ${formatDop(l.totalCents)}`).join("\n");
     await mail(s.billingEmail, `Pago recibido — DoctoresRD (${inv.number})`,
-      `Recibimos tu pago. Gracias.\n\n${lines}\nSubtotal: ${formatDop(p.subtotalCents)}\nITBIS (18%): ${formatDop(p.itbisCents)}\nTotal: ${formatDop(p.totalCents)}\n\nPeriodo: ${p.periodStart.toISOString().slice(0, 10)} a ${p.periodEnd.toISOString().slice(0, 10)}\nComprobante: ${inv.number}\n\nDoctoresRD · contacto@doctoresrd.com`,
+      `Recibimos tu pago. Gracias.\n\n${lines}\nSubtotal: ${formatDop(p.subtotalCents)}\nITBIS (18%): ${formatDop(p.itbisCents)}\nTotal: ${formatDop(p.totalCents)}\n\nPeriodo: ${p.periodStart.toISOString().slice(0, 10)} a ${p.periodEnd.toISOString().slice(0, 10)}\nRecibo interno (no válido como comprobante fiscal): ${inv.number}\n\nDoctoresRD · contacto@doctoresrd.com`,
       "azul_receipt");
   }
 }
@@ -395,19 +395,32 @@ export async function refundPayment(id: string, by: string): Promise<Pay> {
   const st = azulStore();
   const p = await st.getPayment(id);
   if (!p || p.status !== "approved" || p.kind === "refund") throw new AzulError("NOT_REFUNDABLE", 409, "Ese pago no se puede reembolsar.");
-  let res: ws.AzulWsResponse = { IsoCode: "00", ResponseMessage: "Reembolso manual" };
   if (p.kind !== "manual") {
     if (!webservicesReady()) throw new AzulError("AZUL_NOT_CONFIGURED", 503, "AZUL no está configurado para reembolsos.");
     if (!p.azulOrderId || !p.paidAt) throw new AzulError("NOT_REFUNDABLE", 409, "Falta el AzulOrderId del pago original.");
-    res = await ws.refund({ azulOrderId: p.azulOrderId, originalDate: ymd(p.paidAt), amountCents: p.totalCents, itbisCents: p.itbisCents, customOrderId: `F${p.orderNumber}`.slice(0, 15) });
-    if (!ws.isApproved(res)) throw new AzulError("REFUND_DECLINED", 502, `AZUL rechazó el reembolso: ${(res.ResponseMessage || res.ErrorDescription || "").slice(0, 120)}`);
   }
-  const r = await st.createPayment({
+  // Reserve the unique order BEFORE touching AZUL. A timeout is uncertain, not
+  // permission to issue another refund: retain the attempt for reconciliation.
+  const reserved = await st.createPayment({
     id: randomUUID(), subscriptionId: p.subscriptionId, kind: "refund", orderNumber: `F${p.orderNumber}`.slice(0, 40), periodStart: p.periodStart, periodEnd: p.periodEnd,
     interval: p.interval, auxCount: p.auxCount, planCents: -p.planCents, auxCents: -p.auxCents, subtotalCents: -p.subtotalCents, itbisCents: -p.itbisCents, totalCents: -p.totalCents,
-    rate: p.rate, status: "approved", paidAt: new Date(), refundOfId: p.id, buyerTaxId: p.buyerTaxId ?? null, itbisRetainedCents: -(p.itbisRetainedCents ?? 0), azulOrderId: res.AzulOrderId ?? null, responseMessage: (res.ResponseMessage ?? "").slice(0, 200), reference: `por ${by}`,
+    rate: p.rate, refundOfId: p.id, buyerTaxId: p.buyerTaxId ?? null, itbisRetainedCents: -(p.itbisRetainedCents ?? 0), reference: `por ${by}`,
   });
-  if (!r) throw new AzulError("ALREADY_REFUNDED", 409, "Ese pago ya fue reembolsado.");
+  if (!reserved) throw new AzulError("ALREADY_REFUNDED", 409, "Ese pago ya tiene un intento de reembolso. Revisa su resultado antes de volver a intentarlo.");
+  let res: ws.AzulWsResponse = { IsoCode: "00", ResponseMessage: "Reembolso manual" };
+  try {
+    if (p.kind !== "manual") {
+      res = await ws.refund({ azulOrderId: p.azulOrderId!, originalDate: ymd(p.paidAt!), amountCents: p.totalCents, itbisCents: p.itbisCents, customOrderId: `F${p.orderNumber}`.slice(0, 15) });
+      if (!ws.isApproved(res)) {
+        await st.updatePayment(reserved.id, { status: "declined", responseMessage: (res.ResponseMessage ?? "Rechazado").slice(0, 200) });
+        throw new AzulError("REFUND_DECLINED", 502, "AZUL rechazó el reembolso. Revisa el resultado con soporte.");
+      }
+    }
+  } catch (e) {
+    if (!(e instanceof AzulError)) await st.updatePayment(reserved.id, { status: "error", responseMessage: "Resultado incierto: requiere conciliación con AZUL" });
+    throw e;
+  }
+  const r = await st.updatePayment(reserved.id, { status: "approved", paidAt: new Date(), azulOrderId: res.AzulOrderId ?? null, responseMessage: (res.ResponseMessage ?? "").slice(0, 200) });
   const cn = issueCreditNote(p, r);
   await st.updatePayment(r.id, { receiptNumber: cn.number, invoiceKind: cn.kind });
   return st.updatePayment(p.id, { status: "refunded" });

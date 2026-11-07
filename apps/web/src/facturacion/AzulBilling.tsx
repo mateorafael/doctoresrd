@@ -120,7 +120,7 @@ export function AzulBillingPanel({ base, initialInterval, focus }: { base: strin
       {err ? <p className="status status-error" role="alert">{err}</p> : null}
       {st.payments.length ? (
         <table className="table small">
-          <thead><tr><th>Fecha</th><th>Monto</th><th>Estado</th><th>Comprobante</th></tr></thead>
+          <thead><tr><th>Fecha</th><th>Monto</th><th>Estado</th><th>Recibo interno (no fiscal)</th></tr></thead>
           <tbody>{st.payments.map((p) => (
             <tr key={p.id}><td>{fecha(p.paidAt ?? p.createdAt)}</td><td>{rd(p.totalCents)}</td><td>{PAY_STATUS[p.status] ?? p.status}</td><td>{p.receiptNumber ?? "—"}</td></tr>
           ))}</tbody>
