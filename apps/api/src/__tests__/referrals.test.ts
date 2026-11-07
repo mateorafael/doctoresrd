@@ -108,6 +108,7 @@ function verifyReceiver(): () => void {
 }
 
 beforeEach(() => {
+  verifyReceiver(); // Receiving public referrals now requires directory verification.
   resetAllRateLimitsForTests();
   resetAccountsForTests();
   accessLog = resetAccessLogForTests(new FlakyAccessLog()) as FlakyAccessLog;
