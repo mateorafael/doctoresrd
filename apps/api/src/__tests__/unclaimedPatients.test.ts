@@ -306,7 +306,7 @@ describe("recovery code (doctor)", () => {
     const failed = await call(`/patients/${id}/recovery-code`, { token: doc, json: {} });
     assert.equal(failed.status, 503);
     accessLog.failActions.clear();
-    const still = await call("/auth/patient/claim/verify", { json: { cedula: CED, code: second } });
+    const still = await call("/auth/patient/claim/verify", { json: { cedula: CED, code: second, reservationToken: cur.body.reservationToken } });
     assert.equal(still.status, 200, "a failed (unlogged) generation doesn't replace the code");
   });
 
@@ -373,6 +373,23 @@ describe("patient sign-up with an existing cédula (claim)", () => {
     assert.equal(reuse.status, 400, "the code can't be used twice");
     const rec = await call(`/patients/${id}/record`, { token: doc });
     assert.equal(rec.body.patient.claimed, true);
+  });
+
+  it("verification reserves the code for one form; only its proof can complete or release", async () => {
+    const doc = doctorToken(), id = (await createProfile(doc)).body.id, code = await newCode(id, doc);
+    const first = await call("/auth/patient/claim/verify", { json: { cedula: CED, code } });
+    assert.equal(first.status, 200); assert.match(first.body.reservationToken, /^[a-f0-9]{64}$/);
+    assert.ok(Date.parse(first.body.expiresAt) > Date.now());
+    assert.equal(getPatient(id)!.claimedAt, null, "verification is a reservation, not a login grant");
+    assert.equal((await call("/auth/patient/claim/verify", { json: { cedula: CED, code } })).status, 409);
+    assert.equal((await call("/auth/patient/claim", { json: { acceptTerms: true, cedula: CED, code, email: "reserved@example.com", password: PW } })).status, 409);
+    await call("/auth/patient/claim/release", { json: { cedula: CED, reservationToken: "f".repeat(64) } });
+    assert.equal((await call("/auth/patient/claim/verify", { json: { cedula: CED, code } })).status, 409, "a different proof cannot release it");
+    await call("/auth/patient/claim/release", { json: { cedula: CED, reservationToken: first.body.reservationToken } });
+    const next = await call("/auth/patient/claim/verify", { json: { cedula: CED, code } });
+    assert.equal(next.status, 200);
+    const done = await call("/auth/patient/claim", { json: { acceptTerms: true, cedula: CED, code, reservationToken: next.body.reservationToken, email: "reserved@example.com", password: PW } });
+    assert.equal(done.status, 201); assert.ok(getPatient(id)!.claimedAt);
   });
 
   it("an email used by another patient is refused and the code is NOT spent", async () => {
@@ -446,7 +463,7 @@ describe("recovery of a claimed account", () => {
     const code = await newCode(id, doc);
     const verify = await call("/auth/patient/claim/verify", { json: { cedula: CED, code } });
     assert.equal(verify.body.purpose, "recovery");
-    const rec = await call("/auth/patient/claim", { json: { acceptTerms: true, cedula: CED, code, email: "maria.nueva@example.com", password: "Otra-clave-2026" } });
+    const rec = await call("/auth/patient/claim", { json: { acceptTerms: true, cedula: CED, code, reservationToken: verify.body.reservationToken, email: "maria.nueva@example.com", password: "Otra-clave-2026" } });
     assert.equal(rec.status, 200, JSON.stringify(rec.body));
     assert.equal(rec.body.purpose, "recovery");
     assert.ok(accessLog.all().some((x) => x.action === "patient.recover" && x.actorId === id));

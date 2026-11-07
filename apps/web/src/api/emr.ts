@@ -229,10 +229,12 @@ export const emrApi = {
   } & TermsConsent) => request<AccountAuthResponse>("/auth/patient/register", post(body)),
 
   /** Sign-up with a cédula that already has a profile: is the code right? (changes nothing) */
-  patientClaimVerify: (cedula: string, code: string) =>
-    request<ClaimCodeCheck>("/auth/patient/claim/verify", post({ cedula, code })),
+  patientClaimVerify: (cedula: string, code: string, reservationToken?: string) =>
+    request<ClaimCodeCheck>("/auth/patient/claim/verify", post({ cedula, code, reservationToken })),
   /** Claim a doctor-created profile, or recover a claimed one (new email + password). */
-  patientClaim: (body: { cedula: string; code: string; email: string; password: string } & TermsConsent) =>
+  patientClaimRelease: (cedula: string, reservationToken: string) =>
+    request<{ ok: true }>("/auth/patient/claim/release", post({ cedula, reservationToken })),
+  patientClaim: (body: { cedula: string; code: string; email: string; password: string; reservationToken?: string } & TermsConsent) =>
     request<AccountAuthResponse & { purpose: "claim" | "recovery" }>("/auth/patient/claim", post(body)),
 
   patientLogin: (email: string, password: string) =>

@@ -23,13 +23,13 @@ import {
   normalizeRecoveryCode,
   normalizeRnc,
   type ClaimCodeCheck,
+  isMigratableAge,
   parseBirthDate,
   type AccountAuthResponse,
   type FacilityKind,
 } from "@doctoresrd/shared";
 import { insuranceAuditDiff, normalizeInsurances } from "@doctoresrd/shared";
 import {
-  applyPatientClaim,
   checkRecoveryCode,
   consumeAccountPasswordReset,
   findPatientByCedula,
@@ -49,6 +49,7 @@ import {
   type PatientRecord,
   facilitySessionVersion,
 } from "../data/accountStore";
+import { ClaimReservationError, completePatientClaim, releasePatientClaim, reservePatientClaim } from "../services/patientClaim";
 import { hashPassword, verifyPassword } from "../data/authStore";
 import { getAccessLog } from "../data/accessLog";
 import { moduleLogger } from "../observability/logger";
@@ -298,8 +299,8 @@ async function checkClaimCode(req: Request, res: Response): Promise<(ClaimInput 
   }
   const code = normalizeRecoveryCode(b.code);
   const found = findPatientByCedula(cedula);
-  // A dependiente can't claim anything until it is migrated to a regular account (18+).
-  const p = found && !found.isDependent ? found : undefined;
+  // Birthday alone never removes a guardian: an explicit adult handoff must have started.
+  const p = found && (!found.isDependent || (found.dependentHandoffAt && isMigratableAge(found.birthDate))) ? found : undefined;
   const state = await checkRecoveryCode(p, code ?? "INVALID");
   if (!code || !state || !p) {
     claimCedulaLimiter.record(cedulaKey);
@@ -310,14 +311,40 @@ async function checkClaimCode(req: Request, res: Response): Promise<(ClaimInput 
   return { cedula, code, p, state, cedulaKey, ip };
 }
 
-/** Step 2 of the sign-up claim / recovery: is the code right? (nothing changes yet) */
+function claimFailure(res: Response, err: unknown): boolean {
+  if (!(err instanceof ClaimReservationError)) return false;
+  const reserved = err.code === "CLAIM_RESERVED", emailTaken = err.code === "EMAIL_TAKEN";
+  res.status(reserved || emailTaken ? 409 : 400).json({ code: err.code, error: reserved
+    ? "Este código ya se está usando. Termina el proceso abierto o espera 15 minutos y vuelve a intentarlo."
+    : emailTaken ? "Ya existe una cuenta de paciente con ese correo." : INVALID_CODE });
+  return true;
+}
+
+/** Step 2 reserves the code for this flow and returns an opaque, short-lived ownership proof. */
 accountAuthRouter.post("/patient/claim/verify", (req, res, next) => {
   (async () => {
     const ok = await checkClaimCode(req, res);
     if (!ok) return;
-    const body: ClaimCodeCheck = { ok: true, purpose: isPatientClaimed(ok.p) ? "recovery" : "claim" };
+    let reservation;
+    try { reservation = await reservePatientClaim(ok.p, ok.state, typeof req.body.reservationToken === "string" ? req.body.reservationToken : undefined); }
+    catch (err) { if (claimFailure(res, err)) return; throw err; }
+    const body: ClaimCodeCheck = { ok: true, purpose: isPatientClaimed(ok.p) ? "recovery" : "claim", reservationToken: reservation.token, expiresAt: reservation.expiresAt };
     res.setHeader("Cache-Control", "no-store");
     res.json(body);
+  })().catch(next);
+});
+
+/** A form may release only its own reservation; unknown proofs deliberately look identical. */
+accountAuthRouter.post("/patient/claim/release", (req, res, next) => {
+  (async () => {
+    const token = typeof req.body?.reservationToken === "string" ? req.body.reservationToken : "";
+    const cedula = normalizeCedula(req.body?.cedula);
+    if (cedula && /^[a-f0-9]{64}$/.test(token)) {
+      const p = findPatientByCedula(cedula);
+      if (p) await releasePatientClaim(p.id, token);
+    }
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ ok: true });
   })().catch(next);
 });
 
@@ -341,44 +368,47 @@ accountAuthRouter.post("/patient/claim", (req, res, next) => {
       res.status(409).json({ error: "Ya existe una cuenta de paciente con ese correo.", code: "EMAIL_TAKEN" });
       return;
     }
-    const passwordHash = await hashPassword(String(b.password));
-    // Single use: the code may have been spent / replaced while we were hashing.
-    if (p.recoveryCode !== state) {
-      res.status(400).json({ error: INVALID_CODE, code: "INVALID_CLAIM_CODE" });
-      return;
-    }
-    const again = findPatientByEmail(email);
-    if (again && again.id !== p.id) {
-      res.status(409).json({ error: "Ya existe una cuenta de paciente con ese correo.", code: "EMAIL_TAKEN" });
-      return;
-    }
-    // Spend the code synchronously before the (async) audit write: no double use.
-    p.recoveryCode = null;
-    const purpose = isPatientClaimed(p) ? "recovery" : "claim";
+    let reservation;
+    try { reservation = await reservePatientClaim(p, state, typeof b.reservationToken === "string" ? b.reservationToken : undefined); }
+    catch (err) { if (claimFailure(res, err)) return; throw err; }
+    const implicitReservation = !b.reservationToken;
+    let committed = false;
+    let claimed: Awaited<ReturnType<typeof completePatientClaim>>;
     try {
-      await getAccessLog().append({
-        actorType: "patient",
-        actorId: p.id,
-        patientId: p.id,
-        action: purpose === "claim" ? "patient.claim" : "patient.recover",
-        entity: `patient:${p.id}`,
-        ipHash: hashClientIp(getClientIp(req)),
-        userAgent: typeof req.headers["user-agent"] === "string" ? req.headers["user-agent"] : null,
-      });
+      const passwordHash = await hashPassword(String(b.password));
+      const again = findPatientByEmail(email);
+      if (again && again.id !== p.id) {
+        res.status(409).json({ error: "Ya existe una cuenta de paciente con ese correo.", code: "EMAIL_TAKEN" });
+        return;
+      }
+      const purpose = isPatientClaimed(p) ? "recovery" : "claim";
+      try {
+        await getAccessLog().append({
+          actorType: "patient", actorId: p.id, patientId: p.id,
+          action: purpose === "claim" ? "patient.claim" : "patient.recover", entity: `patient:${p.id}`,
+          ipHash: hashClientIp(getClientIp(req)), userAgent: typeof req.headers["user-agent"] === "string" ? req.headers["user-agent"] : null,
+        });
+      } catch (err) {
+        log.error({ err: { message: (err as Error)?.message }, patient: p.id }, "claim not logged; refused");
+        res.status(503).json({ error: "No pudimos registrar el cambio. Intenta de nuevo en unos segundos.", code: "ACCESS_LOG_FAILED" });
+        return;
+      }
+      claimed = await completePatientClaim(p, state, reservation.token, email, passwordHash);
+      committed = true;
     } catch (err) {
-      if (p.recoveryCode === null) p.recoveryCode = state; // nothing changed: the code still works
-      log.error({ err: { message: (err as Error)?.message }, patient: p.id }, "claim not logged; refused");
-      res.status(503).json({ error: "No pudimos registrar el cambio. Intenta de nuevo en unos segundos.", code: "ACCESS_LOG_FAILED" });
-      return;
+      if (claimFailure(res, err)) return;
+      throw err;
+    } finally {
+      // Legacy one-step clients never received a proof; a failed attempt must not strand their code.
+      if (!committed && implicitReservation) await releasePatientClaim(p.id, reservation.token);
     }
-    applyPatientClaim(p, email, passwordHash);
-    stampTerms(p);
+    const { purpose, patient } = claimed;
     recordEvent({
       type: purpose === "claim" ? "auth.account_claimed" : "auth.account_recovered",
       summary: purpose === "claim" ? "Un paciente reclamó el perfil creado por su médico" : "Un paciente recuperó su cuenta con un código",
       details: { patientId: p.id, email: maskEmail(email) },
     });
-    res.status(purpose === "claim" ? 201 : 200).json({ ...patientAuthBody(p), purpose });
+    res.status(purpose === "claim" ? 201 : 200).json({ ...patientAuthBody(patient), purpose });
   })().catch(next);
 });
 

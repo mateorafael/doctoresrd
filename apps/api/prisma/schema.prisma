@@ -508,6 +508,10 @@ model Patient {
   createdByDoctorId     String?
   /// When the patient took over a doctor-created profile with a claim code.
   claimedAt             DateTime?
+  dependentHandoffAt    DateTime?
+  claimReservationHash  String?
+  claimReservationCodeHash String?
+  claimReservationUntil DateTime?
   /// Bumped on recovery: tokens carrying an older version are rejected.
   sessionVersion        Int       @default(0)
   /// Términos de uso + Política de privacidad accepted (LEGAL_VERSION) and when (null = not yet, e.g. unclaimed).
