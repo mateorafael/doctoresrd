@@ -596,6 +596,11 @@ export function isPubliclyListedAt(d: ListingInput, now: Date): boolean {
   // approved the exequátur (and it hasn't lapsed).
   if (isFreeMode()) return isVerificationCurrent(d, now);
   if (!isVerificationCurrent(d, now)) return false;
+  return hasPaidPlanAt(d, now);
+}
+
+/** Payment entitlement is separate from public visibility and verification. */
+export function hasPaidPlanAt(d: ListingInput, now: Date): boolean {
   if (d.subscriptionStatus === "active") return true;
   if (d.subscriptionStatus === "past_due" && d.id) return isInPaymentGrace(d.id, now);
   return false;
