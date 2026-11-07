@@ -1,7 +1,7 @@
 /** Auxiliares B6 — critical action requests awaiting a professional's approval (Postgres in DB mode, memory otherwise). */
 import { useFakeData } from "../../config/dataMode";
 
-export type ActionStatus = "pendiente" | "aprobada" | "rechazada" | "expirada" | "fallida";
+export type ActionStatus = "pendiente" | "ejecutando" | "aprobada" | "rechazada" | "expirada" | "fallida";
 export type ActionRequestRow = {
   id: string;
   membershipId: string;
@@ -28,8 +28,8 @@ export interface ApprovalRepository {
   create(r: ActionRequestRow): Promise<void>;
   get(id: string): Promise<ActionRequestRow | null>;
   list(where: { ownerType?: string; ownerId?: string; membershipId?: string; status?: ActionStatus }): Promise<ActionRequestRow[]>;
-  /** Resolves a PENDING request only (compare-and-set); false if it was already resolved. */
-  resolve(id: string, p: Pick<ActionRequestRow, "status" | "resolvedAt" | "resolvedByType" | "resolvedById" | "resultCode">): Promise<boolean>;
+  /** Compare-and-set: claim pending once, then finalize only the executing request. */
+  resolve(id: string, p: Pick<ActionRequestRow, "status" | "resolvedAt" | "resolvedByType" | "resolvedById" | "resultCode">, expect?: ActionStatus): Promise<boolean>;
   dueExpired(now: Date, limit: number): Promise<ActionRequestRow[]>;
 }
 
@@ -43,9 +43,9 @@ export class MemoryApprovalRepository implements ApprovalRepository {
       .filter((r) => (!w.ownerType || r.ownerType === w.ownerType) && (!w.ownerId || r.ownerId === w.ownerId) && (!w.membershipId || r.membershipId === w.membershipId) && (!w.status || r.status === w.status))
       .sort((a, b) => +a.createdAt - +b.createdAt).map((r) => clone(r)!);
   }
-  async resolve(id: string, p: Pick<ActionRequestRow, "status" | "resolvedAt" | "resolvedByType" | "resolvedById" | "resultCode">) {
+  async resolve(id: string, p: Pick<ActionRequestRow, "status" | "resolvedAt" | "resolvedByType" | "resolvedById" | "resultCode">, expect: ActionStatus = "pendiente") {
     const r = this.rows.get(id);
-    if (!r || r.status !== "pendiente") return false;
+    if (!r || r.status !== expect) return false;
     Object.assign(r, p);
     return true;
   }
@@ -64,8 +64,8 @@ export class PrismaApprovalRepository implements ApprovalRepository {
     for (const k of ["ownerType", "ownerId", "membershipId", "status"] as const) if (w[k]) where[k] = w[k];
     return this.db.staffActionRequest.findMany({ where, orderBy: { createdAt: "asc" }, take: 500 });
   }
-  async resolve(id: string, p: Pick<ActionRequestRow, "status" | "resolvedAt" | "resolvedByType" | "resolvedById" | "resultCode">) {
-    return (await this.db.staffActionRequest.updateMany({ where: { id, status: "pendiente" }, data: p })).count === 1;
+  async resolve(id: string, p: Pick<ActionRequestRow, "status" | "resolvedAt" | "resolvedByType" | "resolvedById" | "resultCode">, expect: ActionStatus = "pendiente") {
+    return (await this.db.staffActionRequest.updateMany({ where: { id, status: expect }, data: p })).count === 1;
   }
   dueExpired(now: Date, limit: number) { return this.db.staffActionRequest.findMany({ where: { status: "pendiente", expiresAt: { lte: now } }, take: limit }); }
 }

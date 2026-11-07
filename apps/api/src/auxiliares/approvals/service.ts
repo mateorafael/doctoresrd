@@ -126,12 +126,12 @@ async function loadFor(a: Approver, id: string, now: Date): Promise<{ row: Actio
 
 const SYSTEM = buildActorSnapshot({ role: "system", name: "Sistema DoctoresRD" });
 async function close(row: ActionRequestRow, status: ActionStatus, code: string, by: { type: string; id: string; snapshot?: ActorSnapshot }, now: Date, req?: Request): Promise<boolean> {
-  const ok = await repo().resolve(row.id, { status, resolvedAt: now, resolvedByType: by.type, resolvedById: by.id, resultCode: code });
+  const ok = await repo().resolve(row.id, { status, resolvedAt: now, resolvedByType: by.type, resolvedById: by.id, resultCode: code }, row.status);
   if (!ok) return false;
-  const action = { aprobada: "action.approved", rechazada: "action.rejected", expirada: "action.expired", fallida: "action.failed", pendiente: "action.requested" }[status];
+  const action = { ejecutando: "action.executing", aprobada: "action.approved", rechazada: "action.rejected", expirada: "action.expired", fallida: "action.failed", pendiente: "action.requested" }[status];
   await audit.log({ chainKey: chainKeyOf(row.ownerType, row.ownerId), actor: by.snapshot ?? SYSTEM, action, object: `action_request:${row.id}`, after: { actionType: row.actionType, permission: row.permission, payloadHash: row.payloadHash, requesterMembershipId: row.membershipId, result: code }, req });
   const label = actions.get(row.actionType)?.label ?? "acción";
-  const word = { aprobada: "fue aprobada y ejecutada", rechazada: "fue rechazada", expirada: "venció sin aprobación y no se ejecutó", fallida: "no se pudo ejecutar", pendiente: "" }[status];
+  const word = { ejecutando: "se está ejecutando", aprobada: "fue aprobada y ejecutada", rechazada: "fue rechazada", expirada: "venció sin aprobación y no se ejecutó", fallida: "no se pudo ejecutar", pendiente: "" }[status];
   await tellRequester(row, `Tu solicitud "${label}" ${word}.`);
   if (status === "expirada") await notify({ recipientType: row.ownerType as OwnerType, recipientId: row.ownerId, type: "staff.action_resolved", payload: { text: `Venció sin aprobación una solicitud de tu equipo: ${label}.` } });
   return true;
@@ -162,14 +162,20 @@ export async function approveAction(a: Approver, id: string, clientHash: unknown
     await close(row, "fallida", e instanceof PermError ? e.code : "INVALID", by, now, a.req);
     throw err(409, "ACTION_INVALID", "La acción ya no es válida y no se ejecutó.");
   }
-  if (!(await close(row, "aprobada", "EXECUTED", by, now, a.req))) throw err(409, "INVALID_STATE", "La solicitud ya fue resuelta.");
+  // Durable CAS claim: no competing approver/reject/expiry can execute it again.
+  // A process crash leaves an explicit executing row for human reconciliation,
+  // never an unearned success nor an automatic replay of uncertain side effects.
+  if (!(await repo().resolve(row.id, { status: "ejecutando", resolvedAt: null, resolvedByType: by.type, resolvedById: by.id, resultCode: "EXECUTING" })))
+    throw err(409, "INVALID_STATE", "La solicitud ya fue resuelta.");
+  const executing = { ...row, status: "ejecutando" as const };
   try {
     await def.execute(ctx, row.payload, { requestId: row.id, approvedBy: a.ref, req: a.req });
   } catch (e) {
     log.error({ requestId: row.id, code: e instanceof PermError ? e.code : "ERROR" }, "approved action failed to execute");
-    await audit.log({ chainKey: chainKeyOf(row.ownerType, row.ownerId), actor: SYSTEM, action: "action.execution_error", object: `action_request:${row.id}`, after: { code: e instanceof PermError ? e.code : "ERROR" } });
-    throw err(500, "EXECUTION_ERROR", "La acción fue aprobada pero no se pudo completar. Inténtalo de nuevo o contacta a soporte.");
+    await close(executing, "fallida", e instanceof PermError ? e.code : "EXECUTION_ERROR", by, new Date(), a.req);
+    throw err(500, "EXECUTION_ERROR", "No se pudo completar la acción. Revisa el resultado con soporte antes de solicitarla de nuevo.");
   }
+  if (!(await close(executing, "aprobada", "EXECUTED", by, new Date(), a.req))) throw err(409, "INVALID_STATE", "El resultado requiere revisión de soporte.");
   return { status: "aprobada" };
 }
 
@@ -200,8 +206,8 @@ export async function viewOf(row: ActionRequestRow, now = new Date()) {
 }
 export async function listForEntity(ownerType: string, ownerId: string, onlyPending = true) {
   const now = new Date();
-  const rows = await repo().list({ ownerType, ownerId, ...(onlyPending ? { status: "pendiente" as const } : {}) });
-  return Promise.all(rows.filter((r) => !onlyPending || r.expiresAt > now).reverse().slice(0, 200).map((r) => viewOf(r, now)));
+  const rows = await repo().list({ ownerType, ownerId,  });
+  return Promise.all(rows.filter((r) => !onlyPending || r.status === "ejecutando" || (r.status === "pendiente" && r.expiresAt > now)).reverse().slice(0, 200).map((r) => viewOf(r, now)));
 }
 export async function listForRequester(membershipId: string) {
   const rows = await repo().list({ membershipId });

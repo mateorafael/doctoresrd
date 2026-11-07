@@ -234,6 +234,53 @@ describe("B4 firma", () => {
     assert.equal(again.body.results[0].ok, false);
   });
 
+  it("signature insert failure rolls back the clinical entry and never leaves firmado", async () => {
+    const pid = await lookup(doc1);
+    const a = await member("a@x.com", C1);
+    await grant(doc1, a.id, "preparar_documentos");
+    const id = await prepared(a, pid);
+    const before = await getRecordStore().listForPatient(pid, "all");
+    const insert = signing.createSignature.bind(signing);
+    signing.createSignature = async (s) => { await insert(s); throw new Error("crash after signature insert"); };
+    const r = await req("/auxiliares/documents/sign", { bearer: doc1, body: { password: DPW, ids: [id] } });
+    assert.equal(r.body.results[0].ok, false);
+    const d = (await signing.getDoc(id))!;
+    assert.equal(d.status, "pendiente_firma");
+    assert.equal(d.materializedEntryId, null);
+    assert.equal(d.signedAt, null);
+    assert.equal((await signing.listSignatures(id)).length, 0);
+    assert.deepEqual(await getRecordStore().listForPatient(pid, "all"), before);
+    assert.equal(events("document.signed").length, 0);
+  });
+
+  it("failure of the final firmado write rolls back signature and materialization", async () => {
+    const pid = await lookup(doc1);
+    const a = await member("a@x.com", C1);
+    await grant(doc1, a.id, "preparar_documentos");
+    const id = await prepared(a, pid);
+    const before = await getRecordStore().listForPatient(pid, "all");
+    const update = signing.updateDoc.bind(signing);
+    signing.updateDoc = async (id, expected, patch) => patch.status === "firmado" ? false : update(id, expected, patch);
+    const r = await req("/auxiliares/documents/sign", { bearer: doc1, body: { password: DPW, ids: [id] } });
+    assert.equal(r.body.results[0].ok, false);
+    assert.equal((await signing.getDoc(id))!.status, "pendiente_firma");
+    assert.equal((await signing.listSignatures(id)).length, 0);
+    assert.deepEqual(await getRecordStore().listForPatient(pid, "all"), before);
+  });
+
+  it("concurrent signatures materialize a pending document only once", async () => {
+    const pid = await lookup(doc1);
+    const a = await member("a@x.com", C1);
+    await grant(doc1, a.id, "preparar_documentos");
+    const id = await prepared(a, pid);
+    const before = (await getRecordStore().listForPatient(pid, "all")).length;
+    const sign = () => req("/auxiliares/documents/sign", { bearer: doc1, body: { password: DPW, ids: [id] } });
+    const results = await Promise.all([sign(), sign()]);
+    assert.equal(results.filter((r) => r.body.results[0].ok).length, 1);
+    assert.equal((await signing.listSignatures(id)).length, 1);
+    assert.equal((await getRecordStore().listForPatient(pid, "all")).length, before + 1);
+  });
+
   it("(b) firma por lote con una sola reautenticación; un error no afecta a los demás", async () => {
     const pid = await lookup(doc1);
     const a = await member("a@x.com", C1);

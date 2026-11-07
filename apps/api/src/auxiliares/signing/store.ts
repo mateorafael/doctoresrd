@@ -1,4 +1,6 @@
 /** Auxiliares B4 — signing storage (memory in fake mode/tests, Postgres otherwise). */
+import { getRecordStore, MemoryRecordRepository, PrismaRecordRepository, withRecordRepository, type RecordPrisma } from "../../data/recordStore";
+import { withRecordCommitEffects } from "../../data/recordCommitEffects";
 import { useFakeData } from "../../config/dataMode";
 
 export type SignerStatus = "pendiente_verificacion" | "verificado" | "rechazado" | "inactivo";
@@ -58,6 +60,8 @@ export type SignatureRow = {
 };
 
 export interface SigningRepository {
+  /** Locks this document and commits clinical entry, signature and final status together. */
+  withDocumentTransaction<T>(id: string, fn: (repo: SigningRepository) => Promise<T>): Promise<T>;
   createSigner(s: SignerRow): Promise<void>;
   getSigner(id: string): Promise<SignerRow | null>;
   listSigners(q: { ownerType?: string; ownerId?: string; status?: SignerStatus; membershipId?: string }): Promise<SignerRow[]>;
@@ -82,6 +86,23 @@ export class MemorySigningRepository implements SigningRepository {
   signers: SignerRow[] = [];
   docs: DocRow[] = [];
   sigs: SignatureRow[] = [];
+  private chain: Promise<unknown> = Promise.resolve();
+  withDocumentTransaction<T>(id: string, fn: (repo: SigningRepository) => Promise<T>): Promise<T> {
+    const run = this.chain.then(() => withRecordCommitEffects(async () => {
+      const records = getRecordStore();
+      if (!(records instanceof MemoryRecordRepository)) throw new Error("signing requires a shared clinical transaction");
+      const before = copy({ doc: this.docs.find((d) => d.id === id), sigs: this.sigs.filter((s) => s.documentId === id) });
+      try { return await records.atomic(() => fn(this)); }
+      catch (e) {
+        const i = this.docs.findIndex((d) => d.id === id);
+        if (i >= 0 && before.doc) this.docs[i] = before.doc;
+        this.sigs = [...this.sigs.filter((s) => s.documentId !== id), ...before.sigs];
+        throw e;
+      }
+    }));
+    this.chain = run.catch(() => undefined);
+    return run;
+  }
   async createSigner(s: SignerRow) { this.signers.push(copy(s)); }
   async getSigner(id: string) { const s = this.signers.find((x) => x.id === id); return s ? copy(s) : null; }
   async listSigners(q: Record<string, unknown>) { return this.signers.filter((s) => match(s, q)).map(copy); }
@@ -117,11 +138,29 @@ export class MemorySigningRepository implements SigningRepository {
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Delegate = { create(a: any): Promise<any>; findUnique(a: any): Promise<any>; findMany(a: any): Promise<any[]>; update(a: any): Promise<any>; updateMany(a: any): Promise<{ count: number }>; deleteMany(a: any): Promise<{ count: number }> };
-type Client = { facilitySigner: Delegate; signableDocument: Delegate; documentSignature: Delegate };
+type Client = {
+  facilitySigner: Delegate; signableDocument: Delegate; documentSignature: Delegate;
+  $transaction?<T>(fn: (tx: Client) => Promise<T>): Promise<T>;
+  $queryRawUnsafe?(sql: string, ...args: unknown[]): Promise<unknown>;
+};
 const where = (q: Record<string, unknown>) => Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined));
 
 export class PrismaSigningRepository implements SigningRepository {
   constructor(private db: Client) {}
+  async withDocumentTransaction<T>(id: string, fn: (repo: SigningRepository) => Promise<T>): Promise<T> {
+    if (!this.db.$transaction) throw new Error("signing requires a database transaction");
+    return withRecordCommitEffects(() => this.db.$transaction!(async (tx) => {
+      if (!tx.$queryRawUnsafe) throw new Error("signing requires a document row lock");
+      await tx.$queryRawUnsafe('SELECT id FROM signable_documents WHERE id = $1 FOR UPDATE', id);
+      // Clinical handlers retain their amendment/dispatch locks and audit writes,
+      // but nested transaction callbacks use THIS transaction, not a second commit.
+      const clinical = new Proxy(tx, { get(target, prop) {
+        if (prop === "$transaction") return (cb: (db: Client) => Promise<unknown>) => cb(tx);
+        return Reflect.get(target, prop);
+      } });
+      return withRecordRepository(new PrismaRecordRepository(clinical as unknown as RecordPrisma), () => fn(new PrismaSigningRepository(tx)));
+    }));
+  }
   async createSigner(s: SignerRow) { await this.db.facilitySigner.create({ data: s }); }
   getSigner(id: string) { return this.db.facilitySigner.findUnique({ where: { id } }); }
   listSigners(q: Record<string, unknown>) { return this.db.facilitySigner.findMany({ where: where(q), orderBy: { createdAt: "asc" } }); }

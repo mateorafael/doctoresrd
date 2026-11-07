@@ -1123,7 +1123,7 @@ model StaffActionRequest {
   payload        Json
   payloadHash    String
   stateHash      String
-  /// "pendiente" | "aprobada" | "rechazada" | "expirada" | "fallida"
+  /// "pendiente" | "ejecutando" | "aprobada" | "rechazada" | "expirada" | "fallida"
   status         String    @default("pendiente")
   createdAt      DateTime  @default(now())
   expiresAt      DateTime

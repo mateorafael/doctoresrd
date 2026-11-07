@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 /**
  * EMR phase 2 — medical record entries (expediente) and their attachments.
  *
@@ -201,6 +202,40 @@ export class MemoryRecordRepository implements RecordRepository {
   private entries: MemEntry[] = [];
   private files = new Map<string, StoredAttachment>();
   private alerts: FacilityAlert[] = [];
+
+  /** Isolated fake-mode write set: rollback must not erase unrelated requests. */
+  async atomic<T>(fn: () => Promise<T>): Promise<T> {
+    const before = structuredClone({ entries: this.entries, files: this.files, alerts: this.alerts, dispensed: this.dispensed });
+    const shadow = new MemoryRecordRepository();
+    shadow.entries = before.entries; shadow.files = before.files; shadow.alerts = before.alerts;
+    for (const [id, value] of before.dispensed) shadow.dispensed.set(id, value);
+    const baseEntries = new Map(this.entries.map((e) => [e.id, JSON.stringify(e)]));
+    const baseAlerts = new Map(this.alerts.map((e) => [e.id, JSON.stringify(e)]));
+    const baseFiles = new Set(this.files.keys());
+    const value = await withRecordRepository(shadow, fn);
+    // Fail closed if another request amended/dispensed a row read by this write.
+    for (const [id, json] of baseEntries)
+      if (JSON.stringify(this.entries.find((e) => e.id === id)) !== json) throw new Error("clinical transaction conflict");
+    for (const [id, json] of baseAlerts)
+      if (JSON.stringify(this.alerts.find((e) => e.id === id)) !== json) throw new Error("clinical transaction conflict");
+    const changed = shadow.entries.filter((e) => JSON.stringify(e) !== baseEntries.get(e.id));
+    const targets = new Set(changed.flatMap((e) => [e.id, ...(e.amendsEntryId ? [e.amendsEntryId] : [])]));
+    if (this.entries.some((e) => !baseEntries.has(e.id) && (targets.has(e.id) || (e.amendsEntryId && targets.has(e.amendsEntryId)))))
+      throw new Error("clinical transaction conflict");
+    // No awaits during commit. Preserve entries/files/alerts created by others.
+    for (const e of changed) {
+      const i = this.entries.findIndex((x) => x.id === e.id);
+      if (i < 0) this.entries.push(e); else this.entries[i] = e;
+    }
+    for (const [id, file] of shadow.files) if (!baseFiles.has(id)) this.files.set(id, file);
+    for (const alert of shadow.alerts) if (JSON.stringify(alert) !== baseAlerts.get(alert.id)) {
+      const i = this.alerts.findIndex((x) => x.id === alert.id);
+      if (i < 0) this.alerts.push(alert); else this.alerts[i] = alert;
+    }
+    for (const [id, quantities] of shadow.dispensed)
+      if (JSON.stringify(quantities) !== JSON.stringify(before.dispensed.get(id))) this.dispensed.set(id, quantities);
+    return value;
+  }
 
   async listForPatient(patientId: string, types: readonly RecordEntryType[] | "all"): Promise<RecordEntry[]> {
     const rows = this.entries.filter((e) => e.patientId === patientId && (types === "all" || types.includes(e.type)));
@@ -766,9 +801,16 @@ async function prismaPurgeUsers(db: PurgeDb, spec: PurgeSpec): Promise<RecordPur
   return { entries: entries.count, attachments: attachments.count, alerts: alerts.count, anonymizedFulfilments: anonymized };
 }
 
+const recordScope = new AsyncLocalStorage<RecordRepository>();
+/** Restrict a clinical write handler to its caller's existing transaction. */
+export function withRecordRepository<T>(repository: RecordRepository, fn: () => Promise<T>): Promise<T> {
+  return recordScope.run(repository, fn);
+}
 let repo: RecordRepository | null = null;
 
 export function getRecordStore(): RecordRepository {
+  const scoped = recordScope.getStore();
+  if (scoped) return scoped;
   if (!repo) {
     if (useFakeData) {
       const mem = new MemoryRecordRepository();
