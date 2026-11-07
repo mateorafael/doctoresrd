@@ -1,3 +1,4 @@
+import { transitionAffiliation } from "./lifecycle";
 /**
  * F2 — afiliación bidireccional médico ↔ institución.
  *  Institución (cookie drd_inst, permiso inst.affiliations.manage):
@@ -59,11 +60,8 @@ const doctorSide = (req: Request): Side => ({ type: "doctor", actorId: req.auth!
 const instSide = (req: Request): Side => ({ type: "institution", actorId: req.inst!.user.id, snapshot: req.inst!.snapshot });
 
 /** Transición atómica: solo cambia si el estado sigue siendo el esperado (evita carreras). */
-async function transition(id: string, from: string[], data: Prisma.InstAffiliationUpdateManyMutationInput) {
-  const n = await instDb().instAffiliation.updateMany({ where: { id, status: { in: from } }, data });
-  if (!n.count) throw new InstError(409, "INVALID_STATE", "La afiliación ya no está en ese estado.");
-  return (await instDb().instAffiliation.findUnique({ where: { id } }))!;
-}
+const transition = transitionAffiliation;
+
 async function createOpen(data: Prisma.InstAffiliationUncheckedCreateInput) {
   try {
     return await instDb().instAffiliation.create({ data });

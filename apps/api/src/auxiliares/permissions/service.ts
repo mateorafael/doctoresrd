@@ -122,12 +122,12 @@ export async function applyChange(s: Supervisor, p: Prepared, req: import("expre
   const by = { revokedAt: now, revokedByType: s.type, revokedById: s.snapshot.userId ?? s.ownerId };
   if (p.op === "revoke") {
     if (!live.length) return null;
-    for (const g of live) await r.updateGrant(g.id, { ...by, revokedReason: "manual" });
+    await r.revokeGrants(p.m.id, p.permission, { ...by, revokedReason: "manual" });
     await logChange(s, p, "staff.permission_revoked", req, { grants: live.map((g) => g.id), ...extra });
     await tellStaff(p.m, `Se retiró tu permiso: ${PERM_NAME(p.permission)}.`);
     return live[0];
   }
-  for (const g of live) await r.updateGrant(g.id, { ...by, revokedReason: "replaced" });
+  // createGrant atomically replaces all open rows under the membership lock.
   const g: GrantRow = {
     id: newId("pg"), membershipId: p.m.id, permission: p.permission, professionalIds: p.professionalIds, mode: p.mode, expiresAt: p.expiresAt,
     grantedByType: s.type, grantedById: s.snapshot.userId ?? s.ownerId, grantedAt: now, revokedAt: null, revokedByType: null, revokedById: null, revokedReason: null,
