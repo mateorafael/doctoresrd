@@ -3,6 +3,7 @@ import { PLAN_PAYMENT_GRACE_DAYS } from "@doctoresrd/shared";
 import { getDoctor } from "../data/fake";
 import { setSubscriptionRecord } from "../data/billingStore";
 import { setPaymentGraceUntil } from "../data/planGrace";
+import { clearSuspensionCache } from "./statusCache";
 import type { Sub } from "./store";
 
 export function legacyPlan(s: Sub) {
@@ -20,6 +21,7 @@ export function legacyPlan(s: Sub) {
 }
 export function syncLegacyCache(s: Sub): void {
   if (s.ownerType !== "doctor") return;
+  clearSuspensionCache(s.ownerId);
   const d = getDoctor(s.ownerId);
   if (!d) return;
   const p = legacyPlan(s);

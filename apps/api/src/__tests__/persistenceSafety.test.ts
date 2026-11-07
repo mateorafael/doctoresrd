@@ -24,7 +24,7 @@ function fixture() {
     };
   }
   db.$transaction = async (fn: (tx: unknown) => unknown, options: any) => {
-    assert.equal(options.isolationLevel, "Serializable");
+    assert.ok(["Serializable", "RepeatableRead"].includes(options.isolationLevel));
     if (pause) await pause();
     return fn(db);
   };

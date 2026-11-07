@@ -301,6 +301,16 @@ describe("AZUL HTTP", () => {
       assert.equal(r.headers.get("location"), "https://web.test/area?seccion=plan&pago=approved");
     });
   });
+  it("committed suspension immediately invalidates cached active access", async () => {
+    const s = await activeDoctor();
+    await withApp(async (base) => {
+      const first = await fetch(`${base}/doctors/me`, { method: "PATCH", headers: auth("doc-1"), body: "{}" });
+      assert.notEqual(first.status, 402);
+      await store.updateSub(s.id, { status: "suspended" });
+      const blocked = await fetch(`${base}/doctors/me`, { method: "PATCH", headers: auth("doc-1"), body: "{}" });
+      assert.equal(blocked.status, 402);
+    });
+  });
   it("subscription lookup failure blocks business writes instead of allowing them", async () => {
     store.getSub = async () => { throw new Error("database down"); };
     await withApp(async (base) => {

@@ -203,16 +203,38 @@ export class MemoryRecordRepository implements RecordRepository {
   private files = new Map<string, StoredAttachment>();
   private alerts: FacilityAlert[] = [];
 
-  /** Signing's in-memory equivalent of the database transaction (test/fake mode). */
+  /** Isolated fake-mode write set: rollback must not erase unrelated requests. */
   async atomic<T>(fn: () => Promise<T>): Promise<T> {
     const before = structuredClone({ entries: this.entries, files: this.files, alerts: this.alerts, dispensed: this.dispensed });
-    try { return await fn(); }
-    catch (e) {
-      this.entries = before.entries; this.files = before.files; this.alerts = before.alerts;
-      this.dispensed.clear();
-      for (const [id, value] of before.dispensed) this.dispensed.set(id, value);
-      throw e;
+    const shadow = new MemoryRecordRepository();
+    shadow.entries = before.entries; shadow.files = before.files; shadow.alerts = before.alerts;
+    for (const [id, value] of before.dispensed) shadow.dispensed.set(id, value);
+    const baseEntries = new Map(this.entries.map((e) => [e.id, JSON.stringify(e)]));
+    const baseAlerts = new Map(this.alerts.map((e) => [e.id, JSON.stringify(e)]));
+    const baseFiles = new Set(this.files.keys());
+    const value = await withRecordRepository(shadow, fn);
+    // Fail closed if another request amended/dispensed a row read by this write.
+    for (const [id, json] of baseEntries)
+      if (JSON.stringify(this.entries.find((e) => e.id === id)) !== json) throw new Error("clinical transaction conflict");
+    for (const [id, json] of baseAlerts)
+      if (JSON.stringify(this.alerts.find((e) => e.id === id)) !== json) throw new Error("clinical transaction conflict");
+    const changed = shadow.entries.filter((e) => JSON.stringify(e) !== baseEntries.get(e.id));
+    const targets = new Set(changed.flatMap((e) => [e.id, ...(e.amendsEntryId ? [e.amendsEntryId] : [])]));
+    if (this.entries.some((e) => !baseEntries.has(e.id) && (targets.has(e.id) || (e.amendsEntryId && targets.has(e.amendsEntryId)))))
+      throw new Error("clinical transaction conflict");
+    // No awaits during commit. Preserve entries/files/alerts created by others.
+    for (const e of changed) {
+      const i = this.entries.findIndex((x) => x.id === e.id);
+      if (i < 0) this.entries.push(e); else this.entries[i] = e;
     }
+    for (const [id, file] of shadow.files) if (!baseFiles.has(id)) this.files.set(id, file);
+    for (const alert of shadow.alerts) if (JSON.stringify(alert) !== baseAlerts.get(alert.id)) {
+      const i = this.alerts.findIndex((x) => x.id === alert.id);
+      if (i < 0) this.alerts.push(alert); else this.alerts[i] = alert;
+    }
+    for (const [id, quantities] of shadow.dispensed)
+      if (JSON.stringify(quantities) !== JSON.stringify(before.dispensed.get(id))) this.dispensed.set(id, quantities);
+    return value;
   }
 
   async listForPatient(patientId: string, types: readonly RecordEntryType[] | "all"): Promise<RecordEntry[]> {
