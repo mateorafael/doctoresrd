@@ -97,8 +97,23 @@ describe("inline agenda: doctor booking actions", () => {
       row.status = "pending";
       assert.equal((await call("POST", `/doctors/me/bookings/${b.id}/confirm`)).json.status, "confirmed");
       row.start = new Date(Date.now() - DAY).toISOString();
-      bookings[bookings.findIndex((x) => x.id === b.id)] = { ...bookings.find((x) => x.id === b.id)!, start: row.start };
+      assert.equal((await call("POST", `/doctors/me/bookings/${b.id}/confirm`)).status, 409, "ongoing appointments cannot complete");
+      assert.equal((await call("POST", `/doctors/me/bookings/${b.id}/no-show`)).status, 409);
+      row.end = new Date(Date.now() - 1000).toISOString();
+      bookings[bookings.findIndex((x) => x.id === b.id)] = { ...bookings.find((x) => x.id === b.id)!, start: row.start, end: row.end };
       assert.equal((await call("POST", `/doctors/me/bookings/${b.id}/confirm`)).json.status, "completed");
     });
   });
+  it("only an ended confirmed appointment can be explicitly marked no-show", async () => {
+    await withApp(async (call) => {
+      const b = (await call("POST", "/doctors/me/bookings", { slotId: slot(), patientName: "P", cedula: "00112345678", phone: "809" })).json;
+      const row = bookings.find((x) => x.id === b.id)!;
+      row.start = new Date(Date.now() - DAY).toISOString(); row.end = new Date(Date.now() - 1000).toISOString();
+      assert.equal((await call("POST", `/doctors/me/bookings/${b.id}/no-show`)).json.status, "no_show");
+      assert.equal((await call("POST", `/doctors/me/bookings/${b.id}/confirm`)).status, 409);
+      assert.equal((await call("POST", `/doctors/me/bookings/${b.id}/no-show`)).status, 409);
+      assert.equal((await call("POST", `/doctors/me/bookings/${b.id}/reschedule`, { slotId: slot() })).status, 409);
+    });
+  });
+
 });

@@ -65,7 +65,7 @@ function seedBookedFromBookings(): void {
       locationId: b.locationId,
       start: b.start,
       end: b.end,
-      status: b.status === "confirmed" || b.status === "completed" ? "booked" : "open",
+      status: b.status === "confirmed" || b.status === "completed" || b.status === "no_show" ? "booked" : "open",
     });
   }
 }

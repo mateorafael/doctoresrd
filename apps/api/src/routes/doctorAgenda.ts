@@ -122,7 +122,7 @@ doctorAgendaRouter.post("/me/bookings/:id/reschedule", requireDoctorAuth, async 
   const doctorId = req.auth!.sub;
   const b = ownBooking(doctorId, String(req.params.id));
   if (!b) return fail(res, 404, "BOOKING_NOT_FOUND", "Cita no encontrada.");
-  if (b.status === "cancelled" || b.status === "completed") {
+  if (b.status === "cancelled" || b.status === "completed" || b.status === "no_show") {
     return fail(res, 409, "BOOKING_NOT_RESCHEDULABLE", "Esta cita ya no se puede mover.");
   }
   const slotId = String(req.body?.slotId ?? "");
@@ -150,9 +150,20 @@ doctorAgendaRouter.post("/me/bookings/:id/confirm", requireDoctorAuth, (req, res
   if (b.status === "cancelled") return fail(res, 409, "ALREADY_CANCELLED", "Esta cita fue cancelada.");
   let status: Booking["status"];
   if (b.status === "pending") status = "confirmed";
-  else if (b.status === "confirmed" && new Date(b.start) <= new Date()) status = "completed";
+  else if (b.status === "confirmed" && new Date(b.end) <= new Date()) status = "completed";
   else return fail(res, 409, "NOTHING_TO_CONFIRM", b.status === "completed" ? "Esta cita ya fue atendida." : "Esta cita ya está confirmada.");
   const next: Booking = { ...b, status };
+  fakeCancellationStore.saveBooking(next);
+  res.json(next);
+});
+
+/** Explicit doctor decision only, after the appointment has ended; never automatic. */
+doctorAgendaRouter.post("/me/bookings/:id/no-show", requireDoctorAuth, (req, res) => {
+  const b = ownBooking(req.auth!.sub, String(req.params.id));
+  if (!b) return fail(res, 404, "BOOKING_NOT_FOUND", "Cita no encontrada.");
+  if (b.status !== "confirmed" || !(Date.parse(b.end) <= Date.now()))
+    return fail(res, 409, "INVALID_BOOKING_STATE", "Solo puedes marcar que no asistió después de finalizar una cita confirmada.");
+  const next: Booking = { ...b, status: "no_show" };
   fakeCancellationStore.saveBooking(next);
   res.json(next);
 });

@@ -39,6 +39,8 @@ const ES = {
   pending: "Pendiente",
   confirmed: "Confirmada",
   completed: "Atendida",
+  no_show: "No asistió",
+  noShow: "Marcar que no asistió",
   cancelled: "Cancelada",
   confirm: "Confirmar cita",
   attended: "Marcar como atendida",
@@ -102,6 +104,8 @@ const EN: Copy = {
   pending: "Pending",
   confirmed: "Confirmed",
   completed: "Attended",
+  no_show: "No asistió",
+  noShow: "Marcar que no asistió",
   cancelled: "Cancelled",
   confirm: "Confirm appointment",
   attended: "Mark as attended",
@@ -366,7 +370,7 @@ export function AgendaPanel({ token, cell, locations, onClose, onChanged }: Agen
               </dl>
               {b.status !== "cancelled" && (
                 <div className="agenda-actions">
-                  {(b.status === "pending" || (b.status === "confirmed" && past)) && (
+                  {(b.status === "pending" || (b.status === "confirmed" && Date.parse(b.end) <= Date.now())) && (
                     <button
                       type="button"
                       className="btn btn-primary"
@@ -381,7 +385,13 @@ export function AgendaPanel({ token, cell, locations, onClose, onChanged }: Agen
                       {b.status === "pending" ? c.confirm : c.attended}
                     </button>
                   )}
-                  {b.status !== "completed" && (
+                  {b.status === "confirmed" && Date.parse(b.end) <= Date.now() && (
+                    <button type="button" className="btn btn-secondary" disabled={busy} data-testid="agenda-no-show"
+                      onClick={() => void run(() => api.noShowMyBooking(b.id, token), (bk) => onChanged({ message: "Cita marcada: no asistió.", focus: bk }))}>
+                      {c.noShow}
+                    </button>
+                  )}
+                  {b.status !== "completed" && b.status !== "no_show" && (
                     <>
                       <button type="button" className="btn btn-secondary" data-testid="agenda-edit" onClick={() => setStep("edit")}>
                         {c.edit}

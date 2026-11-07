@@ -1,3 +1,4 @@
+import { calendarEventId, createCalendarEvent } from "../services/googleCalendar";
 import assert from "node:assert/strict";
 import { describe, it, beforeEach, afterEach } from "node:test";
 import type { Booking, SlotRecord } from "@doctoresrd/shared";
@@ -574,5 +575,25 @@ describe("OAuth callback + token lifecycle", () => {
     });
     assert.equal(ev, null);
     assert.equal(getDoctorCalendarStatus("doc-1").connected, false);
+  });
+});
+
+describe("calendar retry identity", () => {
+  it("reuses a deterministic ID after an accepted insert loses its response", async () => {
+    const booking = { id: "retry-booking", doctorId: "d1", slotId: "s1", locationId: "l1", start: "2026-11-07T13:00:00Z", end: "2026-11-07T14:00:00Z" };
+    const id = calendarEventId(booking);
+    assert.match(id, /^[a-v0-9]{5,1024}$/);
+    assert.notEqual(calendarEventId({ ...booking, slotId: "s2" }), id);
+    let inserts = 0;
+    setGoogleHttpClient({ fetch: async (_url, init) => {
+      if (init?.method === "POST") { inserts++; assert.equal(JSON.parse(String(init.body)).id, id); return new Response("", { status: 409 }); }
+      return new Response(JSON.stringify({ id, extendedProperties: { private: { drdBooking: booking.id } } }), { status: 200 });
+    } });
+    try {
+      const input = { eventId: id, bookingId: booking.id, summary: "Cita", startIso: booking.start, endIso: booking.end };
+      assert.equal((await createCalendarEvent("fixture", input)).id, id);
+      assert.equal((await createCalendarEvent("fixture", input)).id, id);
+      assert.equal(inserts, 2); // Both requests target ONE provider resource, never random new IDs.
+    } finally { resetGoogleHttpClient(); }
   });
 });

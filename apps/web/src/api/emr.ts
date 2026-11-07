@@ -186,7 +186,7 @@ export type PatientBookingView = {
   locationPhone: string | null;
   start: string;
   end: string;
-  status: "pending" | "confirmed" | "cancelled" | "completed";
+  status: "pending" | "confirmed" | "cancelled" | "completed" | "no_show";
   cancelledAt: string | null;
   cancelledBy: "doctor" | "patient" | null;
   cancellationReason: string | null;
