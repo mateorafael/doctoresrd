@@ -171,13 +171,13 @@ export class PrismaDataBackend implements DataBackend {
     this.generation += 1;
     this.ready = false;
     const snapshot = {} as DbSnapshot;
-    await Promise.all(
-      TABLES.map(async (t) => {
-        snapshot[t.name] = await this.delegate(this.prisma, t.name).findMany({
+    await this.prisma.$transaction(async (tx) => {
+      await Promise.all(TABLES.map(async (t) => {
+        snapshot[t.name] = await this.delegate(tx, t.name).findMany({
           ...(LOAD_ORDER[t.name] ? { orderBy: LOAD_ORDER[t.name] } : {}),
         });
-      })
-    );
+      }));
+    }, { isolationLevel: "RepeatableRead", maxWait: 10_000, timeout: 60_000 });
     applySnapshot(snapshot);
     // Diff base = what the stores look like right after loading.
     const ctx = buildCollectContext(() => undefined);
