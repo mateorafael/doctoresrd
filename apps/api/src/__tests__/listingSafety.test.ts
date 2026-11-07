@@ -16,5 +16,8 @@ it("directory requires enabled, visible and currently verified doctors in both m
       assert.equal(isPubliclyListedAt({ ...d, licenseVerifiedUntil: "2026-10-01T00:00:00Z" }, now), false);
       assert.equal(isPubliclyListedAt({ ...d, subscriptionStatus: "none" }, now), mode === "1");
     }
-  } finally { original === undefined ? delete process.env.FREE_MODE : process.env.FREE_MODE = original; }
+  } finally {
+    if (original === undefined) delete process.env.FREE_MODE;
+    else process.env.FREE_MODE = original;
+  }
 });
