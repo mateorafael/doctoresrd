@@ -118,7 +118,7 @@ describe("DGII cliente (fetch simulado, sin red)", () => {
   });
   it("e-CF 31: semilla→token→recepción (trackId) → consulta resultado aceptado; token reutilizado", async () => {
     const { f, calls } = fake({ ...auth, "trackids/consulta": () => json([]), facturaselectronicas: async (i) => { const b = (i!.body as FormData).get("xml") as File; assert.equal(b.name, "131123456E310000000007.xml"); return json({ trackId: "T-1" }); }, "consultas/estado": () => json({ trackId: "T-1", codigo: 1, estado: "Aceptado", mensajes: [] }) });
-    const p = new DgiiFiscalProvider({ ambiente: "testecf", key: () => KEY, fetch: f });
+    const p = new DgiiFiscalProvider({ origin: "desktop", ambiente: "testecf", key: () => KEY, fetch: f });
     const d = base({ encf: "E310000000007", ecfType: "31", buyer: { taxId: "101234567", name: "ARS" }, options: { ...opts, tipoPago: "2" } });
     const r = await p.emit(d);
     assert.equal(r.status, "enviado"); assert.equal(r.trackId, "T-1"); assert.match(r.qrUrl!, /ConsultaTimbre\?RncEmisor=131123456&RncComprador=101234567&ENCF=E310000000007/);
@@ -129,22 +129,71 @@ describe("DGII cliente (fetch simulado, sin red)", () => {
   });
   it("idempotencia: trackId existente para el e-NCF → no reenvía", async () => {
     const { f, calls } = fake({ ...auth, "trackids/consulta": () => json([{ trackId: "T-OLD", estado: "En Proceso" }]), facturaselectronicas: () => json({ trackId: "T-NEW" }) });
-    const r = await new DgiiFiscalProvider({ key: () => KEY, fetch: f }).emit(base({ encf: "E320000000009", amountCents: 30000000, lines: [{ description: "Cirugía", quantity: 1, unitCents: 30000000, amountCents: 30000000 }] }));
+    const r = await new DgiiFiscalProvider({ origin: "desktop", key: () => KEY, fetch: f }).emit(base({ encf: "E320000000009", amountCents: 30000000, lines: [{ description: "Cirugía", quantity: 1, unitCents: 30000000, amountCents: 30000000 }] }));
     assert.equal(r.trackId, "T-OLD");
     assert.equal(calls.filter((c) => c.url.includes("facturaselectronicas")).length, 0);
   });
   it("consumo < RD$250,000 → RFCE a fc.dgii (síncrono), e-CF completo se conserva; rechazo con mensajes", async () => {
     const { f } = fake({ ...auth, recepcionfc: () => json({ codigo: 2, estado: "Rechazado", mensajes: [{ codigo: "123", valor: "Error X" }], encf: "E320000000001", secuenciaUtilizada: false }) });
-    const r = await new DgiiFiscalProvider({ key: () => KEY, fetch: f }).emit(base());
+    const r = await new DgiiFiscalProvider({ origin: "desktop", key: () => KEY, fetch: f }).emit(base());
     assert.equal(r.status, "rechazado"); assert.equal(r.reason, "123 Error X");
     assert.match(r.signedXml!, /^<\?xml[\s\S]*<ECF>[\s\S]*<Signature/);
     assert.match(r.qrUrl!, /^https:\/\/fc\.dgii\.gov\.do\/eCF\/ConsultaTimbreFC\?RncEmisor=131123456&ENCF=E320000000001&MontoTotal=1500\.00&CodigoSeguridad=/);
   });
   it("errores de red: timeout → ProviderTimeout; 5xx → ProviderUnavailable; sin certificado → ProviderUnavailable", async () => {
     const slow = fake({ semilla: () => { const e = new Error("t"); e.name = "TimeoutError"; throw e; } });
-    await assert.rejects(new DgiiFiscalProvider({ key: () => KEY, fetch: slow.f }).emit(base()), ProviderTimeout);
+    await assert.rejects(new DgiiFiscalProvider({ origin: "desktop", key: () => KEY, fetch: slow.f }).emit(base()), ProviderTimeout);
     const down = fake({ semilla: () => new Response("x", { status: 503 }) });
-    await assert.rejects(new DgiiFiscalProvider({ key: () => KEY, fetch: down.f }).emit(base()), ProviderUnavailable);
-    await assert.rejects(new DgiiFiscalProvider({ key: () => { throw new Error("no"); }, fetch: down.f }).emit(base()), ProviderUnavailable);
+    await assert.rejects(new DgiiFiscalProvider({ origin: "desktop", key: () => KEY, fetch: down.f }).emit(base()), ProviderUnavailable);
+    await assert.rejects(new DgiiFiscalProvider({ origin: "desktop", key: () => { throw new Error("no"); }, fetch: down.f }).emit(base()), ProviderUnavailable);
   });
+});
+
+describe("DGII replay and production gates", () => {
+  it("a retry sends saved signed XML byte-for-byte without document signing", async () => {
+    const saved = "<?xml version=\"1.0\"?>\n<ECF>  signed bytes\r\n</ECF>\n";
+    const payloads: string[] = [];
+    const p = new DgiiFiscalProvider({ origin: "desktop", ambiente: "testecf", fetch: (async (url, init) => {
+      if (String(url).includes("trackids")) return new Response("[]");
+      payloads.push(await ((init!.body as FormData).get("xml") as Blob).text());
+      return new Response(JSON.stringify({ trackId: "retry-track" }));
+    }) as typeof fetch });
+    p.sign = () => { throw new Error("must never sign a retry"); };
+    p.auth = async () => "test-token";
+    const r = await p.emit(base({ ecfType: "31", encf: "E310000000001", signedPayload: { signedXml: saved, signedRfceXml: null, qrUrl: "saved-qr", securityCode: "ABC123" } }));
+    assert.equal(r.trackId, "retry-track");
+    assert.deepEqual(payloads, [saved]);
+    assert.equal(r.signedXml, saved);
+  });
+
+  it("web origin and FREE_MODE cannot send even with accidental production configuration", async () => {
+    const keys = ["FREE_MODE", "DGII_AMBIENTE", "DGII_PRODUCTION_ENABLED"];
+    const old = keys.map((k) => process.env[k]);
+    let calls = 0, signs = 0;
+    const f = (async () => { calls++; throw new Error("network forbidden"); }) as typeof fetch;
+    try {
+      process.env.FREE_MODE = "0";
+      process.env.DGII_AMBIENTE = "prod";
+      process.env.DGII_PRODUCTION_ENABLED = "1";
+      const web = new DgiiFiscalProvider({ fetch: f });
+      web.sign = () => { signs++; throw new Error("forbidden"); };
+      await assert.rejects(web.emit(base()), /DGII_SOLO_ESCRITORIO/);
+      process.env.FREE_MODE = "1";
+      const desktop = new DgiiFiscalProvider({ origin: "desktop", ambiente: "ecf", fetch: f });
+      desktop.sign = web.sign;
+      await assert.rejects(desktop.emit(base()), /DGII_FREE_MODE/);
+      process.env.FREE_MODE = "0";
+      delete process.env.DGII_PRODUCTION_ENABLED;
+      await assert.rejects(desktop.emit(base()), /DGII_PRODUCCION_NO_AUTORIZADA/);
+      assert.equal(calls, 0);
+      assert.equal(signs, 0);
+    } finally { keys.forEach((k, i) => old[i] === undefined ? delete process.env[k] : process.env[k] = old[i]); }
+  });
+});
+
+it("signed payload persistence failure prevents authentication and transmission", async () => {
+  let calls = 0;
+  const p = new DgiiFiscalProvider({ origin: "desktop", key: () => KEY, fetch: (async () => { calls++; throw new Error("forbidden"); }) as typeof fetch });
+  await assert.rejects(p.emit(base({ persistSigned: async () => { throw new Error("database unavailable"); } })), /database unavailable/);
+  assert.equal(calls, 0);
 });

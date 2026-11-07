@@ -9,7 +9,7 @@ import { fiscalProvider, ProviderTimeout, type EmitInput, type EmitResult } from
 
 export const CONFIG_CODES = ["TIPO_ECF_SIN_CONFIGURAR", "SECUENCIA_SIN_CONFIGURAR", "TIPO_INGRESOS_SIN_CONFIGURAR", "TIPO_PAGO_SIN_CONFIGURAR",
   "INDICADOR_FACTURACION_SIN_CONFIGURAR", "INDICADOR_BIEN_SERVICIO_SIN_CONFIGURAR", "EMISOR_SIN_RNC", "EMISOR_SIN_DIRECCION", "COMPRADOR_SIN_RNC",
-  "SECUENCIA_SIN_VENCIMIENTO", "TIPO_ECF_NO_SOPORTADO", "ITBIS_GRAVADO_NO_SOPORTADO", "OPCIONES_DGII_SIN_CONFIGURAR", "ENCF_INVALIDO", "NOTA_SIN_REFERENCIA", "TOTALES_INCONSISTENTES"];
+  "SECUENCIA_SIN_VENCIMIENTO", "RFCE_FIRMA_NO_GUARDADA", "ENVIO_SIN_TRACK_REQUIERE_CONCILIACION", "TIPO_ECF_NO_SOPORTADO", "ITBIS_GRAVADO_NO_SOPORTADO", "OPCIONES_DGII_SIN_CONFIGURAR", "ENCF_INVALIDO", "NOTA_SIN_REFERENCIA", "TOTALES_INCONSISTENTES"];
 export const FINAL = ["aceptado", "aceptado_condicional", "rechazado", "anulado"];
 /** Backoff tras el intento n: 1, 5, 15, 60, 240 min; luego cada 6 h (alerta visible desde el 3.º intento). */
 const BACKOFF_MIN = [1, 5, 15, 60, 240, 360];
@@ -56,7 +56,7 @@ export async function backfillDocs(db: Db, entityId: string) {
 }
 
 /** Asigna el siguiente e-NCF de la secuencia autorizada (atómico). null si no hay secuencia o se agotó/venció. */
-async function nextEncf(db: Db, entityId: string, ecfType: string): Promise<string | null> {
+async function nextEncf(db: Pick<Db, "$queryRaw">, entityId: string, ecfType: string): Promise<string | null> {
   const rows = await db.$queryRaw<{ n: bigint }[]>`
     UPDATE fact_ecf_sequences SET next = next + 1, "updatedAt" = now()
     WHERE "entityId" = ${entityId} AND "ecfType" = ${ecfType} AND next <= last AND ("expiresAt" IS NULL OR "expiresAt" > now())
@@ -94,59 +94,105 @@ async function buildInput(db: Db, docId: string): Promise<EmitInput> {
   };
 }
 
-async function transition(db: Db, id: string, from: string, data: Record<string, unknown>, detail?: string | null) {
+class LeaseLost extends Error {}
+type Lease = { id: string; token: string };
+/** Every write, including saved XML and event creation, is fenced and row-locked. */
+async function leasedWrite(db: Db, lease: Lease, data: Record<string, unknown>, event?: { from: string; to: string; detail?: string | null }) {
+  return db.$transaction(async (tx) => {
+    const changed = await tx.factFiscalDoc.updateMany({
+      where: { id: lease.id, leaseToken: lease.token, lockedUntil: { gt: new Date() } }, data,
+    });
+    if (changed.count !== 1) throw new LeaseLost();
+    if (event) await tx.factFiscalEvent.create({ data: { docId: lease.id, ...event } });
+    return tx.factFiscalDoc.findUniqueOrThrow({ where: { id: lease.id } });
+  });
+}
+async function transition(db: Db, lease: Lease, from: string, data: Record<string, unknown>, detail?: string | null) {
   const to = (data.status as string) ?? from;
-  await db.factFiscalDoc.update({ where: { id }, data: { ...data, lockedUntil: null, ...(from !== to ? { events: { create: { from, to, detail: detail ?? null } } } : {}) } });
+  await leasedWrite(db, lease, { ...data, lockedUntil: null, leaseToken: null }, from !== to ? { from, to, detail: detail ?? null } : undefined);
 }
 function apply(r: EmitResult) {
   return {
     status: r.status, trackId: r.trackId ?? undefined, rejectReason: r.status === "rechazado" ? (r.reason ?? "Rechazado") : null,
-    ...(r.signedXml ? { signedXml: r.signedXml } : {}), ...(r.qrUrl ? { qrUrl: r.qrUrl } : {}), ...(r.securityCode ? { securityCode: r.securityCode } : {}),
+    ...(r.signedXml ? { signedXml: r.signedXml } : {}), ...(r.signedRfceXml ? { signedRfceXml: r.signedRfceXml } : {}), ...(r.qrUrl ? { qrUrl: r.qrUrl } : {}), ...(r.securityCode ? { securityCode: r.securityCode } : {}),
     ...(r.status === "aceptado" || r.status === "aceptado_condicional" ? { acceptedAt: new Date() } : {}),
   };
 }
 
 /** Procesa un comprobante debido (claim con lock para varias instancias). */
 export async function processDoc(db: Db, id: string, now = new Date()): Promise<string> {
+  const lease: Lease = { id, token: randomUUID() };
   const claim = await db.factFiscalDoc.updateMany({
     where: { id, status: { in: ["pendiente_envio", "enviado"] }, releasedAt: { not: null }, nextAttemptAt: { lte: now }, OR: [{ lockedUntil: null }, { lockedUntil: { lt: now } }] },
-    data: { lockedUntil: new Date(now.getTime() + LOCK_MS) },
+    data: { lockedUntil: new Date(now.getTime() + LOCK_MS), leaseToken: lease.token },
   });
   if (claim.count !== 1) return "skip";
   let d = await db.factFiscalDoc.findUniqueOrThrow({ where: { id } });
-  const st = ((await db.factBillingEntity.findUnique({ where: { id: d.entityId } }))?.settings ?? {}) as Settings;
-  // configuración previa: tipo de e-CF y secuencia
-  if (!d.ecfType) {
-    const t = ecfTypeFor(st, d.kind, d.recipient);
-    if (!t) { await transition(db, id, d.status, { lastError: "TIPO_ECF_SIN_CONFIGURAR", nextAttemptAt: new Date(now.getTime() + 3_600_000) }); return "config"; }
-    d = await db.factFiscalDoc.update({ where: { id }, data: { ecfType: t } });
-  }
-  if (!d.encf) {
-    const encf = await nextEncf(db, d.entityId, d.ecfType!);
-    if (!encf) { await transition(db, id, d.status, { lastError: "SECUENCIA_SIN_CONFIGURAR", nextAttemptAt: new Date(now.getTime() + 3_600_000) }); return "config"; }
-    const enc = await db.factEncounter.findUniqueOrThrow({ where: { id: d.encounterId } });
-    const buyer = d.recipient === "ars"
-      ? { buyerTaxId: s(((st.arsRnc ?? {}) as Record<string, unknown>)[enc.arsId ?? ""]), buyerName: enc.arsId ? arsName(enc.arsId) : null }
-      : { buyerTaxId: getPatient(enc.patientId)?.cedula ?? null, buyerName: getPatient(enc.patientId)?.name ?? null };
-    d = await db.factFiscalDoc.update({ where: { id }, data: { encf, issuedAt: now, ...(d.buyerTaxId || d.buyerName ? {} : buyer) } });
-  }
-  const input = await buildInput(db, id);
-  const attempts = d.attempts + 1;
+  if (d.leaseToken !== lease.token) return "skip";
+  let attempts = d.attempts + 1;
   try {
+    const st = ((await db.factBillingEntity.findUnique({ where: { id: d.entityId } }))?.settings ?? {}) as Settings;
+    if (!d.ecfType) {
+      const t = ecfTypeFor(st, d.kind, d.recipient);
+      if (!t) { await transition(db, lease, d.status, { lastError: "TIPO_ECF_SIN_CONFIGURAR", nextAttemptAt: new Date(now.getTime() + 3_600_000) }); return "config"; }
+      d = await leasedWrite(db, lease, { ecfType: t });
+    }
+    if (!d.encf) {
+      const enc = await db.factEncounter.findUniqueOrThrow({ where: { id: d.encounterId } });
+      const buyer = d.recipient === "ars"
+        ? { buyerTaxId: s(((st.arsRnc ?? {}) as Record<string, unknown>)[enc.arsId ?? ""]), buyerName: enc.arsId ? arsName(enc.arsId) : null }
+        : { buyerTaxId: getPatient(enc.patientId)?.cedula ?? null, buyerName: getPatient(enc.patientId)?.name ?? null };
+      // Allocate and attach the number in ONE transaction: a failed doc write
+      // rolls back the increment. Lock the fenced document before the sequence.
+      d = await db.$transaction(async (tx) => {
+        const held = await tx.factFiscalDoc.updateMany({ where: { id, leaseToken: lease.token, lockedUntil: { gt: new Date() } }, data: { leaseToken: lease.token } });
+        if (held.count !== 1) throw new LeaseLost();
+        const encf = await nextEncf(tx, d.entityId, d.ecfType!);
+        if (!encf) throw new DgiiDataError("SECUENCIA_SIN_CONFIGURAR");
+        return tx.factFiscalDoc.update({ where: { id }, data: { encf, issuedAt: now, ...(d.buyerTaxId || d.buyerName ? {} : buyer) } });
+      });
+    }
+    // RFCE is synchronous and has no track endpoint. Once attempted/sent, an
+    // uncertain response needs reconciliation, NOT another transmission/signature.
+    if (d.status === "enviado" && !d.trackId) {
+      await transition(db, lease, d.status, { lastError: "ENVIO_SIN_TRACK_REQUIERE_CONCILIACION", nextAttemptAt: new Date(now.getTime() + 86_400_000) });
+      return "reconcile";
+    }
+    const input = await buildInput(db, id);
+    if (d.signedXml) input.signedPayload = { signedXml: d.signedXml, signedRfceXml: d.signedRfceXml, qrUrl: d.qrUrl, securityCode: d.securityCode };
+    input.persistSigned = async (payload) => {
+      d = await leasedWrite(db, lease, payload);
+    };
+    input.beforeSend = async (rfce) => {
+      d = await leasedWrite(db, lease, {
+        lockedUntil: new Date(Date.now() + LOCK_MS),
+        ...(rfce ? { status: "enviado" } : {}),
+      }, rfce && d.status !== "enviado" ? { from: d.status, to: "enviado", detail: "rfce_intento" } : undefined);
+    };
+    attempts = d.attempts + 1;
     const p = fiscalProvider();
     const r = d.status === "enviado" && d.trackId ? await p.status(d.trackId, input) : d.kind === "nota_credito" ? await p.creditNote(input) : await p.emit(input);
-    await transition(db, id, d.status, { ...apply(r), attempts, lastError: null, nextAttemptAt: new Date(now.getTime() + (r.status === "enviado" ? 60_000 : 0)) }, r.status === "rechazado" ? "rechazo" : null);
+    // Saved payload is authoritative: no result/status response can replace it.
+    const result = apply(r);
+    if (d.signedXml) { delete result.signedXml; delete result.signedRfceXml; }
+    await transition(db, lease, d.status, { ...result, attempts, lastError: null, nextAttemptAt: new Date(now.getTime() + (r.status === "enviado" ? 60_000 : 0)) }, r.status === "rechazado" ? "rechazo" : null);
     if ((r.status === "aceptado" || r.status === "aceptado_condicional") && d.recipient === "paciente" && autoEmit(st)) await enqueueMail(db, id, "system");
     return r.status;
   } catch (err) {
-    if (err instanceof DgiiDataError) { // dato/configuración faltante: no consume intentos
-      await transition(db, id, d.status, { lastError: err.code, nextAttemptAt: new Date(now.getTime() + 3_600_000) });
-      return "config";
+    if (err instanceof LeaseLost) return "skip";
+    try {
+      if (err instanceof DgiiDataError) {
+        await transition(db, lease, d.status, { lastError: err.code, nextAttemptAt: new Date(now.getTime() + 3_600_000) });
+        return "config";
+      }
+      const code = err instanceof ProviderTimeout ? "TIMEOUT" : "PROVEEDOR_NO_DISPONIBLE";
+      const next = new Date(now.getTime() + BACKOFF_MIN[Math.min(attempts - 1, BACKOFF_MIN.length - 1)] * 60_000);
+      await transition(db, lease, d.status, { attempts, lastError: attempts >= MAX_ATTEMPTS ? `${code}_AGOTADO` : code, nextAttemptAt: attempts >= MAX_ATTEMPTS ? new Date(now.getTime() + 86_400_000) : next });
+      return "retry";
+    } catch (writeError) {
+      if (writeError instanceof LeaseLost) return "skip";
+      throw writeError;
     }
-    const code = err instanceof ProviderTimeout ? "TIMEOUT" : "PROVEEDOR_NO_DISPONIBLE";
-    const next = new Date(now.getTime() + BACKOFF_MIN[Math.min(attempts - 1, BACKOFF_MIN.length - 1)] * 60_000);
-    await transition(db, id, d.status, { attempts, lastError: attempts >= MAX_ATTEMPTS ? `${code}_AGOTADO` : code, nextAttemptAt: attempts >= MAX_ATTEMPTS ? new Date(now.getTime() + 86_400_000) : next });
-    return "retry";
   }
 }
 

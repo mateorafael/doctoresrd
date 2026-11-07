@@ -6,8 +6,9 @@
  *  - RFCE (tipo 32 < umbral): POST https://fc.dgii.gov.do/{amb}/recepcionfc/api/recepcion/ecf → {codigo, estado, mensajes} (síncrono)
  * Ambiente por env DGII_AMBIENTE: test → testecf, cert → certecf, prod → ecf. Sin certificado: ProviderUnavailable.
  */
+import { isFreeMode } from "../../../services/freeMode";
 import { moduleLogger } from "../../../observability/logger";
-import { ProviderTimeout, ProviderUnavailable, type EmitInput, type EmitResult, type FiscalProvider } from "../provider";
+import { ProviderTimeout, ProviderUnavailable, type EmitInput, type EmitResult, type FiscalProvider, type SignedPayload } from "../provider";
 import { buildEcf, buildRfce, DgiiDataError, fecha, fechaHora, issuerParts, digits, money, type EcfOptions } from "./xml";
 import { securityCode, signingKeyFromEnv, signXml, type SigningKey } from "./sign";
 
@@ -66,13 +67,23 @@ export class DgiiFiscalProvider implements FiscalProvider {
   readonly name = "dgii";
   private token: { value: string; until: number } | null = null;
   constructor(
-    private opts: { ambiente?: DgiiAmbiente; key?: () => SigningKey; fetch?: Fetch; timeoutMs?: number; now?: () => Date } = {},
+    private opts: { origin?: "desktop"; ambiente?: DgiiAmbiente; key?: () => SigningKey; fetch?: Fetch; timeoutMs?: number; now?: () => Date } = {},
   ) {}
   private get amb() { return this.opts.ambiente ?? ambienteFromEnv(); }
+  private assertAllowed(): void {
+    // This adapter is legacy/shared code, NOT permission for the web API to emit.
+    // The web factory never supplies a desktop origin. No environment flag can
+    // change that boundary; only a desktop runtime may explicitly opt in.
+    if (this.opts.origin !== "desktop") throw new ProviderUnavailable("DGII_SOLO_ESCRITORIO");
+    if (isFreeMode()) throw new ProviderUnavailable("DGII_FREE_MODE");
+    if (this.amb === "ecf" && (process.env.DGII_PRODUCTION_ENABLED !== "1" || process.env.DGII_AMBIENTE !== "prod"))
+      throw new ProviderUnavailable("DGII_PRODUCCION_NO_AUTORIZADA");
+  }
   private key(): SigningKey {
     try { return (this.opts.key ?? signingKeyFromEnv)(); } catch { throw new ProviderUnavailable("DGII_CERT_SIN_CONFIGURAR"); }
   }
   private async call(url: string, init: RequestInit = {}): Promise<Response> {
+    this.assertAllowed();
     const f = this.opts.fetch ?? fetch;
     try {
       const r = await f(url, { ...init, signal: AbortSignal.timeout(this.opts.timeoutMs ?? 30_000) });
@@ -91,6 +102,7 @@ export class DgiiFiscalProvider implements FiscalProvider {
   }
   /** Token Bearer (≈1 h); se renueva 5 min antes de expirar. */
   async auth(): Promise<string> {
+    this.assertAllowed();
     const now = Date.now();
     if (this.token && this.token.until > now) return this.token.value;
     const u = urls(this.amb);
@@ -119,13 +131,26 @@ export class DgiiFiscalProvider implements FiscalProvider {
   }
 
   async emit(doc: EmitInput): Promise<EmitResult> {
-    const s = this.sign(doc);
+    this.assertAllowed();
+    let base: SignedPayload;
+    if (doc.signedPayload) {
+      base = doc.signedPayload;
+      // Historical RFCE rows only saved the full ECF. They cannot be silently
+      // re-signed to invent a missing summary; reconciliation is required.
+      if (!base.signedRfceXml && doc.ecfType === "32" && doc.amountCents < rfceUmbralCents())
+        throw new DgiiDataError("RFCE_FIRMA_NO_GUARDADA");
+    } else {
+      const s = this.sign(doc);
+      base = { signedXml: s.xml, signedRfceXml: s.rfceXml, securityCode: s.securityCode, qrUrl: qrUrl(doc, s.firma, s.securityCode, s.rfce) };
+      // Durable before even authentication: a timeout cannot lose the signed bytes.
+      if (doc.persistSigned) await doc.persistSigned(base);
+    }
     const rnc = issuerParts(doc).rnc;
-    const base = { signedXml: s.xml, securityCode: s.securityCode, qrUrl: qrUrl(doc, s.firma, s.securityCode, s.rfce) };
     const token = await this.auth();
     const headers = { Authorization: `Bearer ${token}`, Accept: "application/json" };
-    if (s.rfce) {
-      const r = await this.call(urls(this.amb).recepcionFc, { method: "POST", headers, body: this.form(`${rnc}${doc.encf}.xml`, s.rfceXml!) });
+    if (base.signedRfceXml) {
+      if (doc.beforeSend) await doc.beforeSend(true);
+      const r = await this.call(urls(this.amb).recepcionFc, { method: "POST", headers, body: this.form(`${rnc}${doc.encf}.xml`, base.signedRfceXml) });
       const j = (await r.json().catch(() => ({}))) as { codigo?: number; estado?: string; mensajes?: Msg[] };
       if (!r.ok && j.codigo == null) throw new ProviderUnavailable(`fc ${r.status}`);
       const status = mapCodigo(j.codigo, j.estado);
@@ -135,7 +160,8 @@ export class DgiiFiscalProvider implements FiscalProvider {
     // Idempotencia: si un envío previo llegó pero se perdió la respuesta (timeout), reutilizar su trackId.
     const prev = await this.existingTrackId(rnc, doc.encf, headers);
     if (prev) return { ...base, status: "enviado", trackId: prev };
-    const r = await this.call(urls(this.amb).recepcion, { method: "POST", headers, body: this.form(`${rnc}${doc.encf}.xml`, s.xml) });
+    if (doc.beforeSend) await doc.beforeSend(false);
+    const r = await this.call(urls(this.amb).recepcion, { method: "POST", headers, body: this.form(`${rnc}${doc.encf}.xml`, base.signedXml) });
     const j = (await r.json().catch(() => ({}))) as { trackId?: string; error?: string; mensaje?: string };
     log.info({ ecfType: doc.ecfType, http: r.status, hasTrack: Boolean(j.trackId) }, "dgii recepcion");
     if (!j.trackId) {

@@ -1,7 +1,12 @@
 /** Fase 5A/5B — interfaz FiscalProvider. MOCK por defecto; adaptador DGII directo con FISCAL_PROVIDER=dgii (./dgii). */
 import { DgiiFiscalProvider } from "./dgii/client";
 export type FiscalLine = { description: string; quantity: number; unitCents: number; amountCents: number };
+export type SignedPayload = { signedXml: string; signedRfceXml: string | null; securityCode: string | null; qrUrl: string | null };
 export type EmitInput = {
+  /** Immutable bytes saved before network I/O; retries never invoke document signing. */
+  signedPayload?: SignedPayload;
+  persistSigned?: (payload: SignedPayload) => Promise<void>;
+  beforeSend?: (rfce: boolean) => Promise<void>;
   encf: string; ecfType: string; issuedAt: Date;
   issuer: { taxId: string | null; name: string; address: string | null };
   buyer: { taxId: string | null; name: string | null };
@@ -13,7 +18,7 @@ export type EmitInput = {
 };
 export type EmitResult = {
   status: "enviado" | "aceptado" | "aceptado_condicional" | "rechazado";
-  trackId?: string | null; reason?: string | null; signedXml?: string | null; qrUrl?: string | null; securityCode?: string | null;
+  trackId?: string | null; reason?: string | null; signedRfceXml?: string | null; signedXml?: string | null; qrUrl?: string | null; securityCode?: string | null;
 };
 export class ProviderTimeout extends Error { constructor() { super("timeout"); } }
 export class ProviderUnavailable extends Error {}
