@@ -24,6 +24,8 @@ export interface AzulStore {
   lastAcceptance(ownerType: string, ownerId: string): Promise<AzulTermsAcceptance | null>;
   countActiveAuxiliares(ownerType: string, ownerId: string): Promise<number>;
   getSetting(key: string): Promise<unknown>;
+  listSettings(prefix: string): Promise<Array<{ key: string; value: unknown }>>;
+  reconcileRefundedPeriod(id: string, start: Date, end: Date): Promise<void>;
   setSetting(key: string, value: unknown, by: string | null): Promise<void>;
 }
 
@@ -67,6 +69,16 @@ export class MemoryAzulStore implements AzulStore {
   async lastAcceptance(t: string, o: string) { return [...this.acc].reverse().find((a) => a.ownerType === t && a.ownerId === o) ?? null; }
   async countActiveAuxiliares(t: string, o: string) { return this.aux.get(`${t}:${o}`) ?? 0; }
   async getSetting(k: string) { return this.settings.get(k); }
+  async listSettings(prefix: string) { return [...this.settings].filter(([k]) => k.startsWith(prefix)).map(([key, value]) => ({ key, value })); }
+  async reconcileRefundedPeriod(id: string, start: Date, end: Date) {
+    const s = this.subs.get(id);
+    if (!s || +s.currentPeriodStart! !== +start || +s.currentPeriodEnd! !== +end) return;
+    // Revert only this paid period, retaining any other unexpired payment (including prepaid time).
+    const paid = [...this.pays.values()].filter((p) => p.subscriptionId === id && p.kind !== "refund" && p.status === "approved" && +p.periodEnd > Date.now()).sort((a, b) => +b.periodEnd - +a.periodEnd)[0];
+    await this.updateSub(id, paid
+      ? { status: "active", currentPeriodStart: paid.periodStart, currentPeriodEnd: paid.periodEnd, pastDueSince: null, nextRetryAt: null }
+      : { status: "canceled", currentPeriodEnd: new Date(Math.min(Date.now(), +end)), cancelAtPeriodEnd: false, pastDueSince: null, nextRetryAt: null });
+  }
   async setSetting(k: string, v: unknown) { this.settings.set(k, v); }
 }
 
@@ -105,6 +117,18 @@ export class PrismaAzulStore implements AzulStore {
   async addAcceptance(a: Omit<AzulTermsAcceptance, "acceptedAt">) { await this.db().azulTermsAcceptance.create({ data: a }); }
   lastAcceptance(ownerType: string, ownerId: string) { return this.db().azulTermsAcceptance.findFirst({ where: { ownerType, ownerId }, orderBy: { acceptedAt: "desc" } }); }
   countActiveAuxiliares(ownerType: string, ownerId: string) { return this.db().staffMembership.count({ where: { ownerType, ownerId, kind: "auxiliar", status: "activo" } }); }
+  async listSettings(prefix: string) { return this.db().azulSetting.findMany({ where: { key: { startsWith: prefix } }, select: { key: true, value: true }, take: 1000 }); }
+  async reconcileRefundedPeriod(id: string, start: Date, end: Date) {
+    await this.writeSub(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM azul_subscriptions WHERE id = ${id} FOR UPDATE`;
+      const s = await tx.azulSubscription.findUniqueOrThrow({ where: { id } });
+      if (+s.currentPeriodStart! !== +start || +s.currentPeriodEnd! !== +end) return s;
+      const paid = await tx.azulPayment.findFirst({ where: { subscriptionId: id, kind: { not: "refund" }, status: "approved", periodEnd: { gt: new Date() } }, orderBy: { periodEnd: "desc" } });
+      return tx.azulSubscription.update({ where: { id }, data: paid
+        ? { status: "active", currentPeriodStart: paid.periodStart, currentPeriodEnd: paid.periodEnd, pastDueSince: null, nextRetryAt: null }
+        : { status: "canceled", currentPeriodEnd: new Date(Math.min(Date.now(), +end)), cancelAtPeriodEnd: false, pastDueSince: null, nextRetryAt: null } });
+    });
+  }
   async getSetting(key: string) { return (await this.db().azulSetting.findUnique({ where: { key } }))?.value; }
   async setSetting(key: string, value: unknown, by: string | null) {
     await this.db().azulSetting.upsert({ where: { key }, create: { key, value: value as object, updatedBy: by }, update: { value: value as object, updatedBy: by } });

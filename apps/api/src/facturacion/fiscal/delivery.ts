@@ -1,10 +1,9 @@
 /**
  * Fase 5B — envío del comprobante al paciente por correo (Resend vía services/mail), patrón outbox:
  * fila en fact_fiscal_mails, reintentos con backoff, registro de entrega. Sin correo del paciente → "sin_correo"
- * (el comprobante sigue descargable). La dirección no se guarda; se resuelve al enviar. Nada de PII en logs.
+ * (el comprobante sigue descargable). Usa solo la dirección guardada al emitir. Nada de PII en logs.
  */
 import type { Db } from "../db";
-import { getPatient } from "../../data/accountStore";
 import { sendMail, isValidEmail } from "../../services/mail";
 import { moduleLogger } from "../../observability/logger";
 import { fiscalPdf, ECF_NAME } from "./pdf";
@@ -19,8 +18,7 @@ export async function processMail(db: Db, id: string, now = new Date()): Promise
   const c = await db.factFiscalMail.updateMany({ where: { id, status: "pendiente", nextAttemptAt: { lte: now } }, data: { nextAttemptAt: new Date(now.getTime() + LOCK_MS) } });
   if (c.count !== 1) return "skip";
   const m = await db.factFiscalMail.findUniqueOrThrow({ where: { id }, include: { doc: true } });
-  const enc = await db.factEncounter.findUnique({ where: { id: m.doc.encounterId }, select: { patientId: true } });
-  const email = enc ? getPatient(enc.patientId)?.email ?? null : null;
+  const email = m.doc.buyerEmail ?? null;
   if (!isValidEmail(email)) {
     await db.factFiscalMail.update({ where: { id }, data: { status: "sin_correo", lastError: "PACIENTE_SIN_CORREO" } });
     return "sin_correo";

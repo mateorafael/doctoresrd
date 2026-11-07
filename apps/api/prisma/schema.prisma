@@ -1523,6 +1523,8 @@ model FactGlosaEvent {
 
 /// Comprobante fiscal electrónico (e-CF) o nota de crédito (Fase 5A). Montos en centavos.
 model FactFiscalDoc {
+  /// Snapshot captured when the document is issued, never resolved from a later patient profile.
+  buyerEmail String?
   id             String            @id @default(cuid())
   entityId       String
   encounterId    String

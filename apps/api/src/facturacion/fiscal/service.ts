@@ -1,5 +1,6 @@
 /** Fase 5A — comprobantes: creación al confirmar, cola con reintentos/backoff, reemisión, notas de crédito, anulación. */
 import { randomUUID } from "node:crypto";
+import { creditNoteEffect } from "../creditPolicy";
 import { moduleLogger } from "../../observability/logger";
 import type { Db, Tx } from "../db";
 import { FactError, invalid } from "../context";
@@ -151,7 +152,7 @@ export async function processDoc(db: Db, id: string, now = new Date()): Promise<
         if (held.count !== 1) throw new LeaseLost();
         const encf = await nextEncf(tx, d.entityId, d.ecfType!);
         if (!encf) throw new DgiiDataError("SECUENCIA_SIN_CONFIGURAR");
-        return tx.factFiscalDoc.update({ where: { id }, data: { encf, issuedAt: now, ...(d.buyerTaxId || d.buyerName ? {} : buyer) } });
+        return tx.factFiscalDoc.update({ where: { id }, data: { encf, issuedAt: now, buyerEmail: d.recipient === "paciente" ? getPatient(enc.patientId)?.email ?? null : null, ...(d.buyerTaxId || d.buyerName ? {} : buyer) } });
       });
     }
     // RFCE is synchronous and has no track endpoint. Once attempted/sent, an
@@ -217,32 +218,45 @@ export function sweepFiscal(db: Db, now = new Date(), limit = 50): Promise<numbe
 
 /** Rechazado → nuevo comprobante que lo reemplaza (con historial); permite corregir datos del comprador. */
 export async function reissue(db: Db, entityId: string, id: string, fix: { buyerTaxId?: string | null; buyerName?: string | null }, by: string) {
-  const d = await db.factFiscalDoc.findFirst({ where: { id, entityId } });
-  if (!d) throw new FactError(404, "NOT_FOUND", "No encontrado.");
-  if (d.status !== "rechazado") throw new FactError(409, "NO_RECHAZADO", "Solo se reemite un comprobante rechazado.");
-  if (await db.factFiscalDoc.findFirst({ where: { replacesId: d.id } })) throw new FactError(409, "YA_REEMITIDO", "Este comprobante ya fue reemitido.");
-  const st = ((await db.factBillingEntity.findUnique({ where: { id: entityId } }))?.settings ?? {}) as Settings;
-  return db.factFiscalDoc.create({ data: {
-    entityId, encounterId: d.encounterId, kind: d.kind, recipient: d.recipient, ecfType: ecfTypeFor(st, d.kind, d.recipient) ?? d.ecfType,
-    buyerTaxId: fix.buyerTaxId !== undefined ? fix.buyerTaxId : d.buyerTaxId, buyerName: fix.buyerName !== undefined ? fix.buyerName : d.buyerName,
-    amountCents: d.amountCents, itbisCents: d.itbisCents, referencesId: d.referencesId, creditReason: d.creditReason,
-    replacesId: d.id, releasedAt: new Date(), idempotencyKey: `${d.id}:reemision`, retentionUntil: retentionUntil(st), createdBy: by, events: { create: { to: "pendiente_envio", detail: "reemision" } },
-  } });
+  return db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM fact_fiscal_docs WHERE id = ${id} FOR UPDATE`;
+    const d = await tx.factFiscalDoc.findFirst({ where: { id, entityId } });
+    if (!d) throw new FactError(404, "NOT_FOUND", "No encontrado.");
+    if (d.status !== "rechazado") throw new FactError(409, "NO_RECHAZADO", "Solo se reemite un comprobante rechazado.");
+    if (await tx.factFiscalDoc.findFirst({ where: { replacesId: d.id } })) throw new FactError(409, "YA_REEMITIDO", "Este comprobante ya fue reemitido.");
+    if (d.kind === "nota_credito") await assertCreditCapacity(tx, d.referencesId!, entityId, d.amountCents);
+    const st = ((await tx.factBillingEntity.findUnique({ where: { id: entityId } }))?.settings ?? {}) as Settings;
+    return tx.factFiscalDoc.create({ data: {
+      entityId, encounterId: d.encounterId, kind: d.kind, recipient: d.recipient, ecfType: ecfTypeFor(st, d.kind, d.recipient) ?? d.ecfType,
+      buyerTaxId: fix.buyerTaxId !== undefined ? fix.buyerTaxId : d.buyerTaxId, buyerName: fix.buyerName !== undefined ? fix.buyerName : d.buyerName,
+      amountCents: d.amountCents, itbisCents: d.itbisCents, referencesId: d.referencesId, creditReason: d.creditReason,
+      replacesId: d.id, releasedAt: new Date(), idempotencyKey: `${d.id}:reemision`, retentionUntil: retentionUntil(st), createdBy: by, events: { create: { to: "pendiente_envio", detail: "reemision" } },
+    } });
+  });
+}
+
+async function assertCreditCapacity(tx: Tx, originalId: string, entityId: string, amountCents: number) {
+  await tx.$queryRaw`SELECT id FROM fact_fiscal_docs WHERE id = ${originalId} FOR UPDATE`;
+  const original = await tx.factFiscalDoc.findFirst({ where: { id: originalId, entityId, kind: "factura" } });
+  if (!original) throw new FactError(404, "NOT_FOUND", "No encontrado.");
+  if (!["aceptado", "aceptado_condicional"].includes(original.status)) throw new FactError(409, "NO_ACEPTADO", "Solo se emite nota de crédito sobre un comprobante aceptado.");
+  const prev = await tx.factFiscalDoc.aggregate({ where: { referencesId: original.id, ...creditNoteEffect() }, _sum: { amountCents: true } });
+  if (!(amountCents > 0) || amountCents + (prev._sum.amountCents ?? 0) > original.amountCents)
+    throw invalid("El monto excede lo facturado en el comprobante.", "EXCEDE_COMPROBANTE");
+  return original;
 }
 
 /** Nota de crédito sobre un comprobante aceptado (solo propietario; verificado en la ruta). */
 export async function creditNote(db: Db, entityId: string, id: string, amountCents: number, reason: string, by: string) {
-  const d = await db.factFiscalDoc.findFirst({ where: { id, entityId, kind: "factura" } });
-  if (!d) throw new FactError(404, "NOT_FOUND", "No encontrado.");
-  if (d.status !== "aceptado" && d.status !== "aceptado_condicional") throw new FactError(409, "NO_ACEPTADO", "Solo se emite nota de crédito sobre un comprobante aceptado.");
-  const prev = await db.factFiscalDoc.aggregate({ where: { referencesId: d.id, kind: "nota_credito", status: { not: "anulado" } }, _sum: { amountCents: true } });
-  if (!(amountCents > 0) || amountCents + (prev._sum.amountCents ?? 0) > d.amountCents) throw invalid("El monto excede lo facturado en el comprobante.", "EXCEDE_COMPROBANTE");
-  const st = ((await db.factBillingEntity.findUnique({ where: { id: entityId } }))?.settings ?? {}) as Settings;
-  return db.factFiscalDoc.create({ data: {
-    entityId, encounterId: d.encounterId, kind: "nota_credito", recipient: d.recipient, ecfType: ecfTypeFor(st, "nota_credito", d.recipient),
-    buyerTaxId: d.buyerTaxId, buyerName: d.buyerName, amountCents, referencesId: d.id, creditReason: reason,
-    releasedAt: new Date(), idempotencyKey: `${d.id}:nc:${randomUUID()}`, retentionUntil: retentionUntil(st), createdBy: by, events: { create: { to: "pendiente_envio", detail: "nota_credito" } },
-  } });
+  return db.$transaction(async (tx) => {
+    const d = await assertCreditCapacity(tx, id, entityId, amountCents);
+    const st = ((await tx.factBillingEntity.findUnique({ where: { id: entityId } }))?.settings ?? {}) as Settings;
+    return tx.factFiscalDoc.create({ data: {
+      entityId, encounterId: d.encounterId, kind: "nota_credito", recipient: d.recipient, ecfType: ecfTypeFor(st, "nota_credito", d.recipient),
+      buyerTaxId: d.buyerTaxId, buyerName: d.buyerName, amountCents, referencesId: d.id, creditReason: reason,
+      releasedAt: new Date(), idempotencyKey: `${d.id}:nc:${randomUUID()}`, retentionUntil: retentionUntil(st), createdBy: by, events: { create: { to: "pendiente_envio", detail: "nota_credito" } },
+    } });
+  });
 }
 
 /** Anular: solo comprobantes no aceptados (pendiente o rechazado). Lo aceptado se corrige con nota de crédito. */
