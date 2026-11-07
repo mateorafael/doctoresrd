@@ -1,3 +1,4 @@
+import { beginLatestRequest } from "../utils/latestRequest";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createElement } from "react";
@@ -60,4 +61,18 @@ describe("HomePage before any search (item 21: the search box alone)", () => {
     assert.equal(HOLD_MS, 1000);
     assert.ok(TYPE_MS >= 40 && TYPE_MS <= 60 && ERASE_MS >= 25 && ERASE_MS <= 35);
   });
+});
+
+it("older search completion cannot overwrite a newer response or survive clearing", async () => {
+  const generation = { current: 0 };
+  let value = "";
+  let resolve!: () => void;
+  const old = beginLatestRequest(generation);
+  const response = new Promise<void>((done) => { resolve = done; }).then(() => { if (old()) value = "old"; });
+  const current = beginLatestRequest(generation);
+  if (current()) value = "new";
+  resolve(); await response;
+  assert.equal(value, "new");
+  generation.current++;
+  assert.equal(current(), false);
 });

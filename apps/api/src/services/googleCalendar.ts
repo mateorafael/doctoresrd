@@ -4,6 +4,7 @@
  * Tokens are never logged.
  */
 
+import { createHash } from "node:crypto";
 import {
   clearBookingEventId,
   clearCalendarConnection,
@@ -347,6 +348,8 @@ export async function refreshAccessToken(
 }
 
 export type CreateEventInput = {
+  eventId?: string;
+  bookingId?: string;
   summary: string;
   description?: string;
   location?: string;
@@ -382,6 +385,7 @@ export async function createCalendarEvent(
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
+      ...(input.eventId ? { id: input.eventId, extendedProperties: { private: { drdBooking: input.bookingId } } } : {}),
       summary: input.summary,
       description: input.description ?? "",
       ...(input.location ? { location: input.location } : {}),
@@ -390,6 +394,17 @@ export async function createCalendarEvent(
     }),
   });
 
+  if (res.status === 409 && input.eventId && input.bookingId) {
+    // An insert may have committed before the response/local save was lost.
+    const existing = await httpClient.fetch(`${GOOGLE_EVENTS_URL}/${encodeURIComponent(input.eventId)}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (existing.ok) {
+      const event = await existing.json() as { id?: string; htmlLink?: string; status?: string; extendedProperties?: { private?: { drdBooking?: string } } };
+      if (event.id === input.eventId && event.status !== "cancelled" && event.extendedProperties?.private?.drdBooking === input.bookingId)
+        return { id: event.id, htmlLink: event.htmlLink };
+    }
+  }
   if (!res.ok) {
     throw Object.assign(new Error("Create event failed"), {
       code: "CREATE_EVENT_FAILED",
@@ -399,7 +414,7 @@ export async function createCalendarEvent(
 
   const data = (await res.json()) as { id?: string; htmlLink?: string };
   return {
-    id: data.id ?? "unknown",
+    id: data.id ?? (() => { throw new Error("Calendar event missing id"); })(),
     htmlLink: data.htmlLink,
   };
 }
@@ -526,6 +541,7 @@ export async function maybeCreateEventForBooking(
 
   try {
     return await createCalendarEvent(accessToken, {
+      eventId: calendarEventId(booking), bookingId: booking.id,
       summary,
       description: descriptionParts.join("\n"),
       location,
@@ -553,9 +569,16 @@ export const createdEventLog: Array<{
   fake?: boolean;
 }> = [];
 
+/** Stable across retries/restarts; changes on reschedule (deleted Google IDs cannot be reused). */
+export function calendarEventId(booking: Pick<Booking, "id" | "doctorId" | "slotId" | "locationId" | "start" | "end" | "calendarRevision">): string {
+  return "drd" + createHash("sha256").update(JSON.stringify([booking.doctorId, booking.id, booking.slotId, booking.locationId, booking.start, booking.end, booking.calendarRevision ?? 0])).digest("hex");
+}
+
 export async function syncBookingToCalendar(
   booking: Booking
 ): Promise<CreateEventResult | null> {
+  const saved = getBookingEventId(booking.id);
+  if (saved && saved.doctorId === booking.doctorId) return { id: saved.eventId, fake: saved.fake };
   const result = await maybeCreateEventForBooking(booking);
   if (result) {
     setBookingEventId(booking.id, booking.doctorId, result.id, result.fake);

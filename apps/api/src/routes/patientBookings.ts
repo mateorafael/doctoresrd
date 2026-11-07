@@ -61,7 +61,7 @@ function toView(b: Booking, now: number): PatientBookingView {
     cancellationReason: b.cancellationReason ?? null,
     cedula: b.cedula ?? null,
     cedulaIsGuardian: Boolean(b.cedulaIsGuardian),
-    canCancel: b.status !== "cancelled" && b.status !== "completed" && Date.parse(b.start) > now,
+    canCancel: b.status !== "cancelled" && b.status !== "completed" && b.status !== "no_show" && Date.parse(b.start) > now,
   };
 }
 

@@ -67,3 +67,9 @@ describe("inline calendar", () => {
     assert.ok(!plain.includes("open-in-calendar"));
   });
 });
+
+it("an explicit no-show is labeled for the doctor and cannot be cancelled", () => {
+  const html = withLang("es", () => render(createElement(BookingsTable, { bookings: [booking("missed", "2026-09-30T13:00:00Z", "no_show")], now })));
+  assert.match(html, /No asistió/);
+  assert.doesNotMatch(html, />no_show</);
+});

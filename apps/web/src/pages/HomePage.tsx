@@ -1,3 +1,4 @@
+import { beginLatestRequest } from "../utils/latestRequest";
 import { InstSearchHits, InstSearchPanel } from "../instituciones/InstSearch";
 import { institucionesEnabled } from "../instituciones/flag";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -57,6 +58,8 @@ export function HomePage() {
   const selectedSpec = specialties.find((s) => s.id === specialty);
   const resultsRef = useRef<HTMLElement | null>(null);
   const wasLoading = useRef(false);
+  const searchGeneration = useRef(0);
+  useEffect(() => () => { searchGeneration.current++; }, []);
 
   // Phones: the filter form fills the first screen, so bring the results into view once a
   // search finishes (desktop shows them next to the form already).
@@ -70,6 +73,7 @@ export function HomePage() {
   }, [loading, hasSearched]);
 
   const runSearch = useCallback(async () => {
+    const current = beginLatestRequest(searchGeneration);
     setHasSearched(true);
     setLoading(true);
     setError(null);
@@ -77,6 +81,7 @@ export function HomePage() {
 
     try {
       const geo = await resolveUserLocation();
+      if (!current()) return;
       const origin = searchOriginFromGeo(geo);
       // Missing/denied geo: soft nationwide note only — never block. No city filter:
       // distance to the doctors' consultorios is what narrows results.
@@ -101,12 +106,13 @@ export function HomePage() {
         // Preserve 0 = Sin límite; omit radius entirely without coords.
         radiusKm: radiusKmForApi(radiusKm, origin.applyRadius),
       });
-      setDoctors(list);
+      if (current()) setDoctors(list);
     } catch (e) {
+      if (!current()) return;
       setDoctors(null);
       setError(e instanceof ApiError ? e.message : t("errorGeneric"));
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   }, [nameQ, specialty, subspecialty, gender, language, radiusKm, t]);
 
@@ -137,6 +143,8 @@ export function HomePage() {
   }
 
   function onClear() {
+    searchGeneration.current++;
+    setLoading(false);
     setNameQ("");
     setSpecialty("");
     setSubspecialty("");

@@ -376,6 +376,9 @@ export const api = {
       token
     ),
 
+  noShowMyBooking: (bookingId: string, token: string) =>
+    request<Booking>(`/doctors/me/bookings/${encodeURIComponent(bookingId)}/no-show`, { method: "POST", body: "{}" }, token),
+
   getMyBlocks: (token: string) =>
     request<ScheduleBlock[]>("/doctors/me/blocks", {}, token),
 

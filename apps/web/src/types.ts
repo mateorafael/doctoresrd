@@ -124,7 +124,7 @@ export type Booking = {
   phone: string;
   email: string;
   /** "cancelled" matches the Prisma BookingStatus enum. */
-  status: "pending" | "confirmed" | "cancelled" | "completed";
+  status: "pending" | "confirmed" | "cancelled" | "completed" | "no_show";
   start: string;
   end: string;
   createdAt: string;
