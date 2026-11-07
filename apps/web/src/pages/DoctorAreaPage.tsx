@@ -190,6 +190,27 @@ export function DoctorAreaPage() {
       )}
 
       <DoctorAreaPlanSection v={view} />
+      <section className="card" id="desktop-app" data-testid="desktop-app-downloads">
+        <div className="billing-head">
+          <h2>{t("desktopAppTitle")}</h2>
+        </div>
+        <p>{t("desktopAppBody")}</p>
+        <div className="row-actions" style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", alignItems: "center" }}>
+          <img
+            src="/desktop/ecf/icon.png"
+            alt=""
+            width={40}
+            height={40}
+            style={{ borderRadius: 10 }}
+          />
+          <a className="btn btn-primary" href="/desktop/ecf/DoctoresRD-Facturacion-mac-aarch64.dmg">
+            {t("desktopAppDownloadMac")}
+          </a>
+          <a className="btn btn-secondary" href="/desktop/ecf/DoctoresRD-Facturacion-windows-x64-setup.exe">
+            {t("desktopAppDownloadWindows")}
+          </a>
+        </div>
+      </section>
       {startCheckout ? null : <AzulBillingPanel base="/billing/azul" />}
 
       <DoctorAreaCalendarSection v={view} />
