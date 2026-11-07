@@ -206,6 +206,8 @@ export type Slot = {
 };
 
 export type Booking = {
+  /** Stable calendar resource generation; incremented only on reschedule. */
+  calendarRevision?: number;
   id: string;
   doctorId: string;
   locationId: string;

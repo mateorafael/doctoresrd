@@ -584,6 +584,7 @@ describe("calendar retry identity", () => {
     const id = calendarEventId(booking);
     assert.match(id, /^[a-v0-9]{5,1024}$/);
     assert.notEqual(calendarEventId({ ...booking, slotId: "s2" }), id);
+    assert.notEqual(calendarEventId({ ...booking, calendarRevision: 1 }), id, "returning to a previous slot cannot reuse a deleted event id");
     let inserts = 0;
     setGoogleHttpClient({ fetch: async (_url, init) => {
       if (init?.method === "POST") { inserts++; assert.equal(JSON.parse(String(init.body)).id, id); return new Response("", { status: 409 }); }

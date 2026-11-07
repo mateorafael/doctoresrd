@@ -132,7 +132,7 @@ doctorAgendaRouter.post("/me/bookings/:id/reschedule", requireDoctorAuth, async 
   if (problem) return fail(res, ...problem);
   const marked = fakeBookingStore.markSlotBooked(slotId)!;
   fakeCancellationStore.freeSlot(b);
-  const next: Booking = { ...b, slotId: marked.id, locationId: marked.locationId, start: marked.start, end: marked.end };
+  const next: Booking = { ...b, calendarRevision: (b.calendarRevision ?? 0) + 1, slotId: marked.id, locationId: marked.locationId, start: marked.start, end: marked.end };
   fakeCancellationStore.saveBooking(next);
   try {
     await removeCalendarEventForBooking(b);
