@@ -1,5 +1,6 @@
 /** Fase 5A — comprobantes: creación al confirmar, cola con reintentos/backoff, reemisión, notas de crédito, anulación. */
 import { randomUUID } from "node:crypto";
+import { moduleLogger } from "../../observability/logger";
 import type { Db, Tx } from "../db";
 import { FactError, invalid } from "../context";
 import { getPatient } from "../../data/accountStore";
@@ -16,6 +17,7 @@ const BACKOFF_MIN = [1, 5, 15, 60, 240, 360];
 export const ALERT_ATTEMPTS = 3;
 const MAX_ATTEMPTS = 12;
 const LOCK_MS = 120_000;
+const log = moduleLogger("fiscal-queue");
 
 type Settings = Record<string, unknown>;
 const s = (v: unknown) => (typeof v === "string" && v ? v : null);
@@ -174,9 +176,13 @@ export async function processDoc(db: Db, id: string, now = new Date()): Promise<
     const r = d.status === "enviado" && d.trackId ? await p.status(d.trackId, input) : d.kind === "nota_credito" ? await p.creditNote(input) : await p.emit(input);
     // Saved payload is authoritative: no result/status response can replace it.
     const result = apply(r);
-    if (d.signedXml) { delete result.signedXml; delete result.signedRfceXml; }
+    if (d.signedXml) { delete result.signedXml; delete result.signedRfceXml; delete result.qrUrl; delete result.securityCode; }
     await transition(db, lease, d.status, { ...result, attempts, lastError: null, nextAttemptAt: new Date(now.getTime() + (r.status === "enviado" ? 60_000 : 0)) }, r.status === "rechazado" ? "rechazo" : null);
-    if ((r.status === "aceptado" || r.status === "aceptado_condicional") && d.recipient === "paciente" && autoEmit(st)) await enqueueMail(db, id, "system");
+    if ((r.status === "aceptado" || r.status === "aceptado_condicional") && d.recipient === "paciente" && autoEmit(st)) {
+      // Fiscal completion is already committed; a mail-queue failure must not
+      // attempt another fiscal transition with a released lease.
+      await enqueueMail(db, id, "system").catch(() => log.warn({ docId: id }, "accepted document: mail enqueue failed"));
+    }
     return r.status;
   } catch (err) {
     if (err instanceof LeaseLost) return "skip";
