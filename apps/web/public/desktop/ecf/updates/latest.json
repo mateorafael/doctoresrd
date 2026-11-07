@@ -1,0 +1,15 @@
+{
+  "version": "0.1.0",
+  "notes": "DoctoresRD Facturaci\u00f3n 0.1.0 para Mac y Windows. La app se actualiza sola.",
+  "pub_date": "2026-11-07T01:40:46Z",
+  "platforms": {
+    "darwin-aarch64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbUM3cDJSUDI2cVMzSDVOOTVxYno4TFd3V0RWSCtRaVhjR0pTL0lsZVgyY3RBalQwZzlQais3ekJyNHd4aThDM3Z6aFBmN2Q0cDAxU3BPZmxiM3E5dHZOYXRkTzhFUXdBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk0MDE1NTcxCWZpbGU6RG9jdG9yZXNSRCBGYWN0dXJhY2nDs24uYXBwLnRhci5negl2ZXJzaW9uOjAuMS4wCkpjL1VVeXN2NW0xYnBHa3RwTHlFVWtqUytpaG1XTDhBWFNtOXVwdng3QWtrbnpmY3BGTXl0aFMwbEEweTdPdVkzNVBiZnVra3o0YU9TRGNxNXp0RUJBPT0K",
+      "url": "https://doctoresrd.com/desktop/ecf/DoctoresRD-Facturacion.app.tar.gz"
+    },
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbUM3cDJSUDI2cVRqS25xMEhxVEpraVJuUXFud3NHOVBWOG5TVmdxSjNHYS9WTzJKT1FZQVN2T2NVVDJOcWxEMFdDOVZ2UnRzTnRWczgrN2FwUU4zbVZsTW5QRUJoaHdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk0MDE3Njk0CWZpbGU6RG9jdG9yZXNSRCBGYWN0dXJhY2nDs25fMC4xLjBfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMS4wCmovdXA4RUlqWkl3RWpBMXRyaVM5aFFudnhwNE83UDkzVjZnaGcwUUtKYnZpZkZkc2RESkJOSW5LRjc2bEF5djhtMlNQY2crdUVqY3Vkc3NjTXpYdkFRPT0K",
+      "url": "https://doctoresrd.com/desktop/ecf/DoctoresRD-Facturacion-windows-x64-setup.exe"
+    }
+  }
+}
