@@ -295,6 +295,8 @@ describe(`9:00 a. m. everywhere (process TZ=${process.env.TZ ?? "(default)"})`, 
   });
 
   it("seed weekly hours generate slots at the same Dominican local hours", async () => {
+    // Public slot access now also requires a verified doctor.
+    getDoctor("doc-2")!.verificationStatus = "verified";
     // doc-2 / loc-3 is open Mon/Wed 10:00–18:00 and Fri 10:00–16:00 in the seed
     // (Wednesday: the seed has a special-hours exception on one Monday).
     const wednesday = addDaysToDateKey(drWeekStartMonday(addDaysToDateKey(drTodayKey(), 7)), 2);

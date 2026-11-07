@@ -14,6 +14,9 @@ import {
 } from "@doctoresrd/shared";
 import { doctors, isPubliclyListed } from "../data/fake";
 
+// Matching-only fixture: paid doctors already verified by the administrator.
+const listingFixtures = doctors.map((d) => ({ ...d, verificationStatus: "verified" as const, licenseVerifiedUntil: null }));
+
 describe("language catalog", () => {
   const codes = LANGUAGE_CATALOG.map((l) => l.code);
 
@@ -167,7 +170,7 @@ describe("doctorSpeaksLanguage", () => {
 
 describe("GET /doctors language filter (matching logic)", () => {
   function filterByLanguage(language: string) {
-    return doctors
+    return listingFixtures
       .filter(isPubliclyListed)
       .filter((d) => doctorSpeaksLanguage(d.languages, language));
   }

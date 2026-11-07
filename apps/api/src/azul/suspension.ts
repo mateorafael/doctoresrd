@@ -7,13 +7,10 @@ import { extractBearer, verifyToken } from "../middleware/auth";
 import { isFreeMode } from "../services/freeMode";
 import { azulBillingEnabled } from "./service";
 import { azulStore } from "./store";
+import { suspensionCache as cache } from "./statusCache";
+export { clearSuspensionCache } from "./statusCache";
 
 const ALLOW = [/^\/billing\//, /^\/auth\//, /^\/doctors\/me\/(export|logout|password|delete)/, /^\/client-errors/, /\/export/];
-
-const cache = new Map<string, { status: string; at: number }>();
-export function clearSuspensionCache(): void {
-  cache.clear();
-}
 
 async function statusOf(doctorId: string): Promise<string> {
   const c = cache.get(doctorId);
@@ -44,5 +41,8 @@ export function azulSuspensionMiddleware(req: Request, res: Response, next: Next
         code: "SUBSCRIPTION_SUSPENDED",
       });
     })
-    .catch(() => next());
+    .catch(() => res.status(503).json({
+      error: "No pudimos verificar tu suscripción. Intenta de nuevo en unos segundos.",
+      code: "SUBSCRIPTION_UNAVAILABLE",
+    }));
 }

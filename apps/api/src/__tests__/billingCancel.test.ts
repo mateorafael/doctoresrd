@@ -121,6 +121,7 @@ async function isPublic(doctorId: string): Promise<boolean> {
 
 describe("cancel at period end (fake mode)", () => {
   it("keeps the subscription active and public until the paid period ends", async () => {
+    getDoctor("doc-2")!.verificationStatus = "verified";
     const renewsAt = new Date(Date.now() + 10 * DAY).toISOString();
     setSubscriptionRecord("doc-2", { renewsAt });
 
@@ -197,6 +198,7 @@ describe("reactivate before the date", () => {
 
 describe("lapse after the period ends", () => {
   it("status becomes canceled and the profile disappears from search and profile", async () => {
+    getDoctor("doc-2")!.verificationStatus = "verified";
     setSubscriptionRecord("doc-2", { renewsAt: new Date(Date.now() + 2 * DAY).toISOString() });
     assert.equal((await cancel("doc-2")).status, 200);
     assert.equal(await isPublic("doc-2"), true);

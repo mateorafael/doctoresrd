@@ -99,6 +99,26 @@ function toDb(spec: TableSpec, row: Row, dropKey = false): Row {
   return out;
 }
 
+/** Compare normalized cache fields against the row read inside a serializable
+ * transaction. Concurrent direct writes abort rather than getting overwritten. */
+function sameValue(a: unknown, b: unknown): boolean {
+  const normalize = (v: unknown): unknown => {
+    if (v instanceof Date) return v.toISOString();
+    if (Array.isArray(v)) return v.map(normalize);
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => [k, normalize(x)]));
+    return v;
+  };
+  return JSON.stringify(normalize(a)) === JSON.stringify(normalize(b));
+}
+function assertUnchanged(spec: TableSpec, stored: Row, base: Row, desired?: Row, fields = Object.keys(base)): void {
+  for (const field of fields) {
+    const value = spec.dateOnlyFields?.includes(field) && stored[field] instanceof Date
+      ? (stored[field] as Date).toISOString().slice(0, 10) : stored[field];
+    if (!sameValue(value, base[field]) && (!desired || !sameValue(value, desired[field])))
+      throw new Error(`persistence conflict: ${spec.name}.${field}`);
+  }
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyDelegate = any;
 
@@ -139,15 +159,25 @@ export class PrismaDataBackend implements DataBackend {
   }
 
   /** Load the whole database into the in-memory stores and reset the diff base. */
-  async reload(): Promise<void> {
+  reload(): Promise<void> {
+    // A reload must never run beside an older flush and reset its diff base.
+    const run = this.chain.then(() => this.reloadOnce());
+    this.chain = run.catch(() => undefined);
+    return run;
+  }
+
+  private async reloadOnce(): Promise<void> {
+    // Invalidate in-flight requests before the first database await.
+    this.generation += 1;
+    this.ready = false;
     const snapshot = {} as DbSnapshot;
-    await Promise.all(
-      TABLES.map(async (t) => {
-        snapshot[t.name] = await this.delegate(this.prisma, t.name).findMany({
+    await this.prisma.$transaction(async (tx) => {
+      await Promise.all(TABLES.map(async (t) => {
+        snapshot[t.name] = await this.delegate(tx, t.name).findMany({
           ...(LOAD_ORDER[t.name] ? { orderBy: LOAD_ORDER[t.name] } : {}),
         });
-      })
-    );
+      }));
+    }, { isolationLevel: "RepeatableRead", maxWait: 10_000, timeout: 60_000 });
     applySnapshot(snapshot);
     // Diff base = what the stores look like right after loading.
     const ctx = buildCollectContext(() => undefined);
@@ -162,7 +192,7 @@ export class PrismaDataBackend implements DataBackend {
       const m = this.persisted.get(table as TableName);
       if (m?.has(key)) m.set(key, "__rewrite__");
     }
-    this.generation += 1;
+    this.ready = true;
   }
 
   /**
@@ -230,8 +260,13 @@ export class PrismaDataBackend implements DataBackend {
       await this.prisma.$transaction(
         async (tx) => {
           for (const c of [...dirty].reverse()) {
-            for (const keys of chunks(c.deletes)) {
-              await this.delegate(tx, c.spec.name).deleteMany({ where: { [c.spec.key]: { in: keys } } });
+            for (const key of c.deletes) {
+              const d = this.delegate(tx, c.spec.name);
+              const before = this.persisted.get(c.spec.name)!.get(key)!;
+              const stored = await d.findUnique({ where: { [c.spec.key]: key } });
+              if (!stored) continue;
+              if (!before.startsWith("__")) assertUnchanged(c.spec, stored, JSON.parse(before));
+              await d.deleteMany({ where: { [c.spec.key]: key } });
             }
           }
           for (const c of dirty) {
@@ -240,11 +275,24 @@ export class PrismaDataBackend implements DataBackend {
               await d.createMany({ data: part.map((r) => toDb(c.spec, r)) });
             }
             for (const row of c.updates) {
-              await d.update({ where: { [c.spec.key]: row[c.spec.key] }, data: toDb(c.spec, row, true) });
+              const key = String(row[c.spec.key]);
+              const before = this.persisted.get(c.spec.name)!.get(key)!;
+              const data = toDb(c.spec, row, true);
+              if (!before.startsWith("__")) {
+                const base = JSON.parse(before) as Row;
+                // Only write changed columns, never a stale full cached row.
+                for (const field of Object.keys(data))
+                  if (sameValue(base[field], row[field])) delete data[field];
+                const stored = await d.findUnique({ where: { [c.spec.key]: key } });
+                if (!stored) throw new Error(`persistence conflict: ${c.spec.name}`);
+                // A direct writer may already have saved our desired value.
+                assertUnchanged(c.spec, stored, base, row, Object.keys(data));
+              }
+              await d.update({ where: { [c.spec.key]: row[c.spec.key] }, data });
             }
           }
         },
-        { maxWait: 10_000, timeout: 60_000 }
+        { maxWait: 10_000, timeout: 60_000, isolationLevel: "Serializable" }
       );
     } catch (err) {
       this.failures += 1;
@@ -256,7 +304,7 @@ export class PrismaDataBackend implements DataBackend {
         "persistence: write failed; reloading stores from Postgres"
       );
       try {
-        await this.reload();
+        await this.reloadOnce();
       } catch (reloadErr) {
         log.error({ err: { message: (reloadErr as Error)?.message } }, "persistence: reload after failure also failed");
       }

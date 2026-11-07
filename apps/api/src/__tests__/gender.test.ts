@@ -111,6 +111,8 @@ describe("gender data", () => {
 
 describe("gender API", () => {
   it("GET /doctors filters by female / male", async () => {
+    // Filtering fixture: both genders must also pass directory verification.
+    getDoctor("doc-2")!.verificationStatus = "verified";
     await withApp(async (call) => {
       for (const g of ["female", "male"] as const) {
         const r = await call("GET", `/?gender=${g}`);
