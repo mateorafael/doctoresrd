@@ -167,7 +167,7 @@ describe("Facturación F5B (Postgres)", { skip: !DB_URL && "TEST_DATABASE_URL no
       if (url.includes("recepcionfc")) return new Response(JSON.stringify({ codigo: 1, estado: "Aceptado", mensajes: [] }), { status: 200 });
       throw new Error("unexpected");
     }) as never;
-    prov.setFiscalProviderForTests(new DgiiFiscalProvider({ ambiente: "testecf", key: () => KEY, fetch: f }));
+    prov.setFiscalProviderForTests(new DgiiFiscalProvider({ origin: "desktop", ambiente: "testecf", key: () => KEY, fetch: f }));
     try {
       const d = await confirmed(uid("pat"));
       assert.equal(await svcMod.processDoc(db, d.id, later(1)), "config");

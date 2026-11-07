@@ -1541,6 +1541,8 @@ model FactFiscalDoc {
   encf           String?
   trackId        String?
   signedXml      String?
+  /// Signed RFCE request, persisted before any transmission; never rebuilt on retry.
+  signedRfceXml  String?
   qrUrl          String?
   securityCode   String?
   issuedAt       DateTime?
@@ -1550,6 +1552,8 @@ model FactFiscalDoc {
   attempts       Int               @default(0)
   nextAttemptAt  DateTime          @default(now())
   lockedUntil    DateTime?
+  /// Unique fencing token of the current worker lease.
+  leaseToken     String?
   lastError      String?
   idempotencyKey String            @unique
   retentionUntil DateTime

@@ -40,7 +40,7 @@ export function fiscalRoutes(r: Router): void {
     const events = await factDb().factFiscalEvent.findMany({ where: { docId: d.id }, orderBy: { at: "asc" } });
     const replacedBy = await factDb().factFiscalDoc.findFirst({ where: { replacesId: d.id }, select: { id: true, status: true, encf: true } });
     const mails = await factDb().factFiscalMail.findMany({ where: { docId: d.id }, select: { id: true, status: true, attempts: true, lastError: true, sentAt: true, createdAt: true }, orderBy: { createdAt: "asc" } });
-    res.json({ doc: { ...d, idempotencyKey: undefined, lockedUntil: undefined }, events, replacedBy, mails });
+    res.json({ doc: { ...d, idempotencyKey: undefined, lockedUntil: undefined, leaseToken: undefined }, events, replacedBy, mails });
   }));
   r.post("/comprobantes/:id/emitir", wrap(async (req, res) => {
     const d = await doc(req, P.pagos);
