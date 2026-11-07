@@ -518,6 +518,7 @@ describe("admin: facility review + verification log", () => {
     const d = getDoctor("doc-1")!;
     const saved = { s: d.verificationStatus, u: d.licenseVerifiedUntil };
     try {
+      d.verificationStatus = "pending";
       const r = await call("/admin/verifications/doc-1", { method: "PATCH", token: adminToken(), json: { action: "approve" } });
       assert.equal(r.status, 200);
       assert.deepEqual(accessLog.all().map((x) => `${x.actorType}:${x.action}:${x.entity}`), ["admin:doctor.verify:doctor:doc-1"]);

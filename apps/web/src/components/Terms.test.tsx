@@ -8,7 +8,7 @@ import { MemoryRouter } from "react-router-dom";
 import { I18nProvider } from "../i18n/context";
 import { TermsPage } from "../pages/TermsPage";
 import { TermsCheckbox } from "./TermsCheckbox";
-import { TermsGateView } from "./TermsGate";
+import { TermsGate, TermsGateView, queryTermsGate } from "./TermsGate";
 import { LEGAL_VERSION, needsTermsAcceptance } from "../utils/legal";
 import { termsConsent } from "../api/emr";
 
@@ -59,4 +59,31 @@ describe("Re-accept gate", () => {
     assert.match(html, /<button type="submit" class="btn btn-primary" disabled="">Aceptar y continuar<\/button>/);
     assert.ok(text(html).includes("Cerrar sesión"));
   });
+});
+
+describe("legal status fails closed", () => {
+  it("a failed or unfinished status query never counts as accepted", async () => {
+    assert.equal(await queryTermsGate(async () => { throw new Error("unavailable"); }), "unavailable");
+    assert.equal(await queryTermsGate(async () => ({ accepted: true })), "accepted");
+    assert.equal(await queryTermsGate(async () => ({ accepted: false })), "required");
+    const html = wrap(createElement(TermsGateView, { onAccept: () => {}, onLogout: () => {}, onRetry: () => {}, canAccept: false, busy: false, error: "No se pudo comprobar." }));
+    assert.match(html, /role="dialog"/);
+    assert.ok(text(html).includes("Volver a intentar"));
+    assert.ok(text(html).includes("Cerrar sesión"));
+    assert.doesNotMatch(html, /type="checkbox"|type="submit"/);
+  });
+});
+
+it("a logged-in business screen is blocked while its first consent query is unresolved", () => {
+  const before = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: () => "fixture-session-token" } });
+  try {
+    const html = wrap(createElement(TermsGate, { sessionKey: "doctor:fixture" }));
+    assert.match(html, /role="dialog"/);
+    assert.match(html, /disabled=""/);
+    assert.doesNotMatch(html, /type="checkbox"|type="submit"/);
+  } finally {
+    if (before) Object.defineProperty(globalThis, "localStorage", before);
+    else delete (globalThis as { localStorage?: unknown }).localStorage;
+  }
 });

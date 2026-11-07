@@ -22,11 +22,15 @@ export function TermsGateView({
   onLogout,
   busy,
   error,
+  canAccept = true,
+  onRetry,
 }: {
   onAccept: () => void;
   onLogout: () => void;
   busy: boolean;
   error: string | null;
+  canAccept?: boolean;
+  onRetry?: () => void;
 }) {
   const { t } = useI18n();
   const [checked, setChecked] = useState(false);
@@ -34,18 +38,20 @@ export function TermsGateView({
   useDialogFocus(dialogRef);
   function submit(e: FormEvent) {
     e.preventDefault();
-    if (checked) onAccept();
+    if (canAccept && checked && !busy) onAccept();
   }
   return (
     <div ref={dialogRef} className="terms-gate" role="dialog" aria-modal="true" aria-labelledby="terms-gate-title" data-testid="terms-gate">
       <form className="card terms-gate__card stack-form" onSubmit={submit}>
-        <h2 id="terms-gate-title">{t("termsGateTitle")}</h2>
-        <p>{t("termsGateBody")}</p>
-        <TermsCheckbox checked={checked} onChange={setChecked} />
+        <h2 id="terms-gate-title">{canAccept ? t("termsGateTitle") : "Comprobación de acceso"}</h2>
+        <p>{canAccept ? t("termsGateBody") : "Necesitamos comprobar la aceptación de los Términos de uso para continuar."}</p>
+        {canAccept && <TermsCheckbox checked={checked} onChange={setChecked} />}
         {error && <StatusMessage kind="error">{error}</StatusMessage>}
-        <button type="submit" className="btn btn-primary" disabled={!checked || busy}>
+        {canAccept ? <button type="submit" className="btn btn-primary" disabled={!checked || busy}>
           {busy ? t("loading") : t("termsGateAccept")}
-        </button>
+        </button> : <button type="button" className="btn btn-primary" disabled={busy} onClick={onRetry}>
+          {busy ? t("loading") : "Volver a intentar"}
+        </button>}
         <button type="button" className="btn btn-secondary" onClick={onLogout}>
           {t("termsGateLogout")}
         </button>
@@ -54,28 +60,39 @@ export function TermsGateView({
   );
 }
 
+type TermsPhase = "checking" | "accepted" | "required" | "unavailable";
+/** A failed query is never evidence of consent. Keep business screens blocked. */
+export async function queryTermsGate(check: () => Promise<{ accepted: boolean }>): Promise<TermsPhase> {
+  try { return (await check()).accepted === true ? "accepted" : "required"; }
+  catch { return "unavailable"; }
+}
+
 export function TermsGate({ sessionKey }: { sessionKey: string | null }) {
   const { t } = useI18n();
   const { pathname } = useLocation();
-  const [needs, setNeeds] = useState(false);
+  const [status, setStatus] = useState<{ token: string; sessionKey: string | null; phase: TermsPhase } | null>(null);
+  const [retry, setRetry] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const token = getDoctorToken() ?? getAccountToken();
 
+  // Bind consent to this exact login. A previous accepted session must not
+  // unlock a new session even for the render before its effect runs.
+  const phase = status?.token === token && status?.sessionKey === sessionKey ? status.phase : "checking";
   useEffect(() => {
-    setNeeds(false);
-    if (!token) return;
+    setError(null);
+    if (!token) { setStatus(null); return; }
+    setStatus({ token, sessionKey, phase: "checking" });
     let live = true;
-    emrApi
-      .termsStatus(token)
-      .then((s) => live && setNeeds(!s.accepted))
-      .catch(() => undefined); // never block the app on a failed check
-    return () => {
-      live = false;
-    };
-  }, [token, sessionKey]);
+    void queryTermsGate(() => emrApi.termsStatus(token)).then((next) => {
+      if (!live) return;
+      setStatus({ token, sessionKey, phase: next });
+      if (next === "unavailable") setError("No pudimos comprobar la aceptación de los Términos. Vuelve a intentarlo.");
+    });
+    return () => { live = false; };
+  }, [token, sessionKey, retry]);
 
-  if (!needs || !token || EXEMPT_PATHS.includes(pathname)) return null;
+  if (phase === "accepted" || !token || EXEMPT_PATHS.includes(pathname)) return null;
 
   async function accept() {
     if (!token) return;
@@ -83,7 +100,7 @@ export function TermsGate({ sessionKey }: { sessionKey: string | null }) {
     setError(null);
     try {
       await emrApi.termsAccept(token);
-      setNeeds(false);
+      setStatus((current) => current?.token === token && current.sessionKey === sessionKey ? { ...current, phase: "accepted" } : current);
     } catch {
       setError(t("errorGeneric"));
     } finally {
@@ -93,13 +110,16 @@ export function TermsGate({ sessionKey }: { sessionKey: string | null }) {
 
   return (
     <TermsGateView
-      busy={busy}
+      key={phase === "required" ? "required" : "checking"}
+      busy={busy || phase === "checking"}
+      canAccept={phase === "required"}
+      onRetry={() => setRetry((n) => n + 1)}
       error={error}
       onAccept={() => void accept()}
       onLogout={() => {
         clearDoctorSession();
         clearAccountSession();
-        setNeeds(false);
+        setStatus(null);
       }}
     />
   );

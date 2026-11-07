@@ -315,7 +315,7 @@ adminRouter.patch("/verifications/:doctorId", (req, res, next) => {
     const code = (err as { code?: string }).code;
     const message = err instanceof Error ? err.message : "Update failed";
     res
-      .status(code === "DOCTOR_NOT_FOUND" ? 404 : 400)
+      .status(code === "DOCTOR_NOT_FOUND" ? 404 : code === "VERIFICATION_NOT_PENDING" ? 409 : 400)
       .json({ error: message, code: code ?? "VERIFICATION_ERROR" });
   }
   })().catch(next);

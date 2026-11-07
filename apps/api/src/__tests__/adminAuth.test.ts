@@ -11,6 +11,7 @@ import {
   doctorCredentials,
 } from "../data/authStore";
 import { doctors, getDoctor, toSummary } from "../data/fake";
+import { paymentEvents } from "../data/billingStore";
 import { adminResolveVerification } from "../services/billing";
 
 describe("admin env credentials", () => {
@@ -68,6 +69,30 @@ describe("admin verification resolve", () => {
     assert.ok(doc.licenseVerifiedUntil);
     doc.verificationStatus = "pending";
     doc.licenseVerifiedUntil = undefined;
+  });
+
+  it("resolved decisions cannot be approved/rejected again; manual no-exequátur review remains intentional", () => {
+    const target = doctors.find((d) => d.id === "doc-3")!;
+    const before = { status: target.verificationStatus, number: target.exequaturNumber, until: target.licenseVerifiedUntil };
+    try {
+      for (const status of ["verified", "rejected", "none"] as const) {
+        target.verificationStatus = status;
+        target.exequaturNumber = "999";
+        const count = paymentEvents.length;
+        for (const action of ["approve", "reject"] as const)
+          assert.throws(() => adminResolveVerification(target.id, action), (e: { code?: string }) => e.code === "VERIFICATION_NOT_PENDING");
+        assert.equal(target.verificationStatus, status);
+        assert.equal(paymentEvents.length, count);
+      }
+      // PR #98 intentionally lets admins review the "Sin exequátur" queue.
+      target.verificationStatus = "none";
+      target.exequaturNumber = undefined;
+      assert.equal(adminResolveVerification(target.id, "approve").verificationStatus, "verified");
+    } finally {
+      target.verificationStatus = before.status;
+      target.exequaturNumber = before.number;
+      target.licenseVerifiedUntil = before.until;
+    }
   });
 
   it("reject sets rejected", () => {

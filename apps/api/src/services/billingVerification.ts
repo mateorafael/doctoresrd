@@ -66,6 +66,14 @@ export function adminResolveVerification(
 ) {
   const doc = getDoctor(doctorId);
   if (!doc) throw Object.assign(new Error("Doctor not found"), { code: "DOCTOR_NOT_FOUND" });
+  // PR #98 intentionally permits manual review of the "Sin exequátur"
+  // queue. All other decisions require a newly submitted pending request.
+  const manualReview = doc.verificationStatus === "none" && !hasExequatur(doc);
+  if (doc.verificationStatus !== "pending" && !manualReview) {
+    throw Object.assign(new Error("Esta verificación ya fue resuelta. Revisa una solicitud nueva."), {
+      code: "VERIFICATION_NOT_PENDING",
+    });
+  }
   if (action === "approve") {
     doc.verificationStatus = "verified";
     const until = new Date();
