@@ -35,11 +35,14 @@ const OK = (): AzulWsResponse => ({ IsoCode: "00", ResponseMessage: "APROBADA", 
 const DECLINE = (): AzulWsResponse => ({ IsoCode: "51", ResponseMessage: "DECLINADA", ErrorDescription: "" });
 
 before(() => {
-  for (const [k, v] of Object.entries(ENV)) (saved[k] = process.env[k]), (process.env[k] = v);
+  for (const [k, v] of Object.entries(ENV)) { saved[k] = process.env[k]; process.env[k] = v; }
   setPricingOverride({ rate: 60, rateDate: "2026-10-30", annualMonths: 10 });
 });
 after(() => {
-  for (const k of Object.keys(ENV)) saved[k] === undefined ? delete process.env[k] : (process.env[k] = saved[k]);
+  for (const k of Object.keys(ENV)) {
+    if (saved[k] === undefined) delete process.env[k];
+    else process.env[k] = saved[k];
+  }
   setAzulTransportForTests(null);
   setAzulStoreForTests(null);
   setPricingOverride(null);
@@ -394,8 +397,10 @@ describe("AZUL fiscal: retención ITBIS 2% (NG 06-2023), e-CF y 607", () => {
       await refundPayment(p1.id, "admin@x");
       assert.equal((await store.listPayments()).find((x) => x.refundOfId === p1.id)!.invoiceKind, "receipt_refund");
     } finally {
-      prev.e === undefined ? delete process.env.DRD_ECF_ENABLED : (process.env.DRD_ECF_ENABLED = prev.e);
-      prev.r === undefined ? delete process.env.PUBLIC_RNC : (process.env.PUBLIC_RNC = prev.r);
+      if (prev.e === undefined) delete process.env.DRD_ECF_ENABLED;
+      else process.env.DRD_ECF_ENABLED = prev.e;
+      if (prev.r === undefined) delete process.env.PUBLIC_RNC;
+      else process.env.PUBLIC_RNC = prev.r;
     }
   });
 });
@@ -600,5 +605,80 @@ describe("AZUL refunded paid-period reconciliation", () => {
     await Promise.all([refundPayment(p.id, "admin"), refundPayment(other.id, "admin")]);
     assert.equal((await store.getSubById(p.subscriptionId))!.status, "canceled");
     assert.equal(calls.length, 0);
+  });
+});
+
+
+describe("AZUL atomic checkout approval recovery", () => {
+  it("a failed active-card write leaves payment pending and can retry the exact callback", async () => {
+    const sub = await activeDoctor(); await store.updateSub(sub.id, { status: "past_due" });
+    const checkout = await startCheckout({ ...doc, actorId: "doc-1", interval: "monthly", acceptTerms: true });
+    const response = signedReturn(checkout.orderNumber, checkout.fields.Amount, { DataVaultToken: "NEW-TOKEN" });
+    const update = store.updateSub.bind(store);
+    store.updateSub = async (id, patch) => { await update(id, patch); throw new Error("crash saving card"); };
+    await assert.rejects(handlePaymentPageReturn("approved", response), /crash saving card/);
+    assert.equal((await store.getPaymentByOrder(checkout.orderNumber))!.status, "pending");
+    assert.equal((await store.getSubById(sub.id))!.dataVaultToken, "TOK-ABC");
+    assert.equal((await store.listSettings("token-delete:")).length, 0);
+    assert.equal(calls.length, 0, "no token can be retired before the commit");
+    store.updateSub = update;
+    assert.equal((await handlePaymentPageReturn("approved", response)).outcome, "approved");
+    assert.equal((await store.getSubById(sub.id))!.dataVaultToken, "NEW-TOKEN");
+    assert.equal(calls.filter((c) => c.body.TrxType === "DELETE").length, 1);
+  });
+  it("two callbacks attach to one committed approval and retire the old card once", async () => {
+    const sub = await activeDoctor(); await store.updateSub(sub.id, { status: "past_due" });
+    const checkout = await startCheckout({ ...doc, actorId: "doc-1", interval: "monthly", acceptTerms: true });
+    const response = signedReturn(checkout.orderNumber, checkout.fields.Amount, { DataVaultToken: "NEW-TOKEN" });
+    const results = await Promise.all([handlePaymentPageReturn("approved", response), handlePaymentPageReturn("approved", response)]);
+    assert.ok(results.every((r) => r.outcome === "approved"));
+    assert.equal(calls.filter((c) => c.body.TrxType === "DELETE").length, 1);
+    assert.equal((await store.getSubById(sub.id))!.dataVaultToken, "NEW-TOKEN");
+  });
+  it("an older callback cannot shorten a newer/prepaid entitlement", async () => {
+    const sub = await activeDoctor(); await store.updateSub(sub.id, { status: "past_due" });
+    const checkout = await startCheckout({ ...doc, actorId: "doc-1", interval: "monthly", acceptTerms: true });
+    await markManualPaid({ ...doc, interval: "annual", reference: "newer-paid-period", by: "admin" });
+    const paidEnd = (await store.getSubById(sub.id))!.currentPeriodEnd!;
+    await handlePaymentPageReturn("approved", signedReturn(checkout.orderNumber, checkout.fields.Amount, { DataVaultToken: "NEW-TOKEN" }));
+    assert.equal(+(await store.getSubById(sub.id))!.currentPeriodEnd!, +paidEnd);
+  });
+  it("cleanup selects pending jobs so a thousand completed jobs cannot starve a new retirement", async () => {
+    const sub = await activeDoctor();
+    for (let i = 0; i < 1005; i++) await store.setSetting(`token-delete:closed:${i}`, { state: "deleted" });
+    await store.setSetting("token-delete:late", { state: "pending", subscriptionId: sub.id, token: "RETIRED-TOKEN" });
+    assert.equal((await store.listSettings("token-delete:", true)).length, 1);
+    await runBillingCycle();
+    assert.equal(calls.length, 1); assert.equal(calls[0].body.DataVaultToken, "RETIRED-TOKEN");
+    let query: any;
+    const db = { azulSetting: { findMany: async (q: unknown) => { query = q; return []; } } };
+    await new PrismaAzulStore(() => db as never).listSettings("token-delete:", true);
+    assert.deepEqual(query.where.value, { path: ["state"], equals: "pending" });
+  });
+  it("Prisma commits paid status, active token, cleanup and legacy rights together or rolls all back", async () => {
+    const sub = await activeDoctor(); await store.updateSub(sub.id, { status: "past_due" });
+    const checkout = await startCheckout({ ...doc, actorId: "doc-1", interval: "monthly", acceptTerms: true });
+    let payment = (await store.getPaymentByOrder(checkout.orderNumber))!, current = (await store.getSubById(sub.id))!;
+    const jobs = new Map<string, unknown>(); let locked = false, fail = true, doctorWrites = 0;
+    const db: any = {
+      $queryRaw: async (sql: TemplateStringsArray) => { assert.match(sql.join("?"), /azul_subscriptions.*FOR UPDATE/); locked = true; return []; },
+      azulPayment: { findUniqueOrThrow: async () => structuredClone(payment), update: async ({ data }: any) => { assert.ok(locked); payment = { ...payment, ...data }; return structuredClone(payment); } },
+      azulSubscription: { findUniqueOrThrow: async () => { assert.ok(locked); return structuredClone(current); }, update: async ({ data }: any) => { assert.ok(locked); current = { ...current, ...data }; return structuredClone(current); } },
+      azulSetting: { upsert: async ({ where, create }: any) => { assert.ok(locked); jobs.set(where.key, create.value); } },
+      doctor: { update: async () => { if (fail) throw new Error("legacy write failed"); doctorWrites++; } },
+      $transaction: async (fn: (tx: any) => Promise<any>) => {
+        const p = structuredClone(payment), s = structuredClone(current), saved = new Map(jobs);
+        try { return await fn(db); } catch (err) { payment = p; current = s; jobs.clear(); for (const [k, v] of saved) jobs.set(k, v); throw err; } finally { locked = false; }
+      },
+    };
+    const prisma = new PrismaAzulStore(() => db);
+    const patch = { status: "active", dataVaultToken: "NEW-TOKEN", currentPeriodStart: payment.periodStart, currentPeriodEnd: payment.periodEnd };
+    await assert.rejects(prisma.approveCheckout(payment.id, { status: "approved" }, patch), /legacy write failed/);
+    assert.equal(payment.status, "pending"); assert.equal(current.dataVaultToken, "TOK-ABC"); assert.equal(jobs.size, 0);
+    fail = false;
+    assert.equal((await prisma.approveCheckout(payment.id, { status: "approved" }, patch)).applied, true);
+    assert.equal(payment.status, "approved"); assert.equal(current.dataVaultToken, "NEW-TOKEN"); assert.equal(jobs.size, 1); assert.equal(doctorWrites, 1);
+    assert.equal((await prisma.approveCheckout(payment.id, { status: "approved" }, { ...patch, dataVaultToken: "STALE-TOKEN" })).applied, false);
+    assert.equal(current.dataVaultToken, "NEW-TOKEN");
   });
 });
