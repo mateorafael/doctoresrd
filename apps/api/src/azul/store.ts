@@ -1,6 +1,7 @@
 /** Persistencia AZUL: Prisma (producción) o memoria (pruebas / modo fake). */
 import type { AzulPayment, AzulSubscription, AzulTermsAcceptance, PrismaClient } from "@prisma/client";
 import { useFakeData } from "../config/dataMode";
+import { tokenDeletionKey } from "./tokenCleanup";
 import { legacyPlan, syncLegacyCache } from "./legacy";
 
 export type Sub = AzulSubscription;
@@ -14,6 +15,7 @@ export interface AzulStore {
   getSubById(id: string): Promise<Sub | null>;
   upsertSub(ownerType: string, ownerId: string, create: Omit<Sub, "createdAt" | "updatedAt">, patch: SubPatch): Promise<Sub>;
   updateSub(id: string, patch: SubPatch): Promise<Sub>;
+  approveCheckout(id: string, payment: PayPatch, subscription: SubPatch): Promise<{ payment: Pay; subscription: Sub; applied: boolean }>;
   listSubs(filter?: { status?: string[] }): Promise<Sub[]>;
   createPayment(p: NewPay): Promise<Pay | null>; // null = orderNumber ya existe (idempotencia)
   getPaymentByOrder(orderNumber: string): Promise<Pay | null>;
@@ -24,12 +26,17 @@ export interface AzulStore {
   lastAcceptance(ownerType: string, ownerId: string): Promise<AzulTermsAcceptance | null>;
   countActiveAuxiliares(ownerType: string, ownerId: string): Promise<number>;
   getSetting(key: string): Promise<unknown>;
-  listSettings(prefix: string): Promise<Array<{ key: string; value: unknown }>>;
+  listSettings(prefix: string, pendingOnly?: boolean): Promise<Array<{ key: string; value: unknown }>>;
   reconcileRefundedPeriod(id: string, start: Date, end: Date): Promise<void>;
   setSetting(key: string, value: unknown, by: string | null): Promise<void>;
 }
 
 const PAY_DEFAULTS = { status: "pending", attempt: 1, isoCode: null, responseMessage: null, authorizationCode: null, rrn: null, azulOrderId: null, reference: null, receiptNumber: null, invoiceKind: null, refundOfId: null, paidAt: null, buyerTaxId: null, itbisRetainedCents: 0 };
+
+// A late return must never shorten a newer/prepaid period already committed.
+const checkoutPeriod = (current: Sub, patch: SubPatch): SubPatch => ({ ...patch,
+  ...(current.currentPeriodEnd && patch.currentPeriodEnd && current.currentPeriodEnd > patch.currentPeriodEnd
+    ? { currentPeriodStart: current.currentPeriodStart, currentPeriodEnd: current.currentPeriodEnd } : {}) });
 
 export class MemoryAzulStore implements AzulStore {
   subs = new Map<string, Sub>();
@@ -37,6 +44,7 @@ export class MemoryAzulStore implements AzulStore {
   acc: AzulTermsAcceptance[] = [];
   aux = new Map<string, number>();
   settings = new Map<string, unknown>();
+  private checkoutQueue: Promise<unknown> = Promise.resolve();
   async getSub(t: string, o: string) { return [...this.subs.values()].find((s) => s.ownerType === t && s.ownerId === o) ?? null; }
   async getSubById(id: string) { return this.subs.get(id) ?? null; }
   async upsertSub(t: string, o: string, create: Omit<Sub, "createdAt" | "updatedAt">, patch: SubPatch) {
@@ -54,6 +62,29 @@ export class MemoryAzulStore implements AzulStore {
     syncLegacyCache(s);
     return { ...s };
   }
+  approveCheckout(id: string, paymentPatch: PayPatch, subscriptionPatch: SubPatch) {
+    const run = this.checkoutQueue.then(async () => {
+      const p = (await this.getPayment(id))!, sub = { ...(await this.getSubById(p.subscriptionId))! };
+      if (p.status !== "pending") return { payment: p, subscription: sub, applied: false };
+      const old = subscriptionPatch.dataVaultToken && sub.dataVaultToken !== subscriptionPatch.dataVaultToken ? sub.dataVaultToken : null;
+      const key = old ? tokenDeletionKey(sub.id, old) : null, previousJob = key ? this.settings.get(key) : undefined;
+      try {
+        if (key) await this.setSetting(key, { subscriptionId: sub.id, token: old, attempts: 0, state: "pending" });
+        const payment = await this.updatePayment(p.id, paymentPatch);
+        const subscription = await this.updateSub(sub.id, checkoutPeriod(sub, subscriptionPatch));
+        return { payment, subscription, applied: true };
+      } catch (err) {
+        this.pays.set(p.id, p); this.subs.set(sub.id, sub); syncLegacyCache(sub);
+        if (key) {
+          if (previousJob === undefined) this.settings.delete(key);
+          else this.settings.set(key, previousJob);
+        }
+        throw err;
+      }
+    });
+    this.checkoutQueue = run.catch(() => undefined);
+    return run;
+  }
   async listSubs(f?: { status?: string[] }) { return [...this.subs.values()].filter((s) => !f?.status || f.status.includes(s.status)).map((s) => ({ ...s })); }
   async createPayment(p: NewPay) {
     if ([...this.pays.values()].some((x) => x.orderNumber === p.orderNumber)) return null;
@@ -69,7 +100,7 @@ export class MemoryAzulStore implements AzulStore {
   async lastAcceptance(t: string, o: string) { return [...this.acc].reverse().find((a) => a.ownerType === t && a.ownerId === o) ?? null; }
   async countActiveAuxiliares(t: string, o: string) { return this.aux.get(`${t}:${o}`) ?? 0; }
   async getSetting(k: string) { return this.settings.get(k); }
-  async listSettings(prefix: string) { return [...this.settings].filter(([k]) => k.startsWith(prefix)).map(([key, value]) => ({ key, value })); }
+  async listSettings(prefix: string, pendingOnly = false) { return [...this.settings].filter(([k, v]) => k.startsWith(prefix) && (!pendingOnly || (v as { state?: string })?.state === "pending")).map(([key, value]) => ({ key, value })); }
   async reconcileRefundedPeriod(id: string, start: Date, end: Date) {
     const s = this.subs.get(id);
     if (!s || +s.currentPeriodStart! !== +start || +s.currentPeriodEnd! !== +end) return;
@@ -101,6 +132,26 @@ export class PrismaAzulStore implements AzulStore {
   updateSub(id: string, patch: SubPatch) {
     return this.writeSub((tx) => tx.azulSubscription.update({ where: { id }, data: patch }));
   }
+  async approveCheckout(id: string, paymentPatch: PayPatch, subscriptionPatch: SubPatch) {
+    let payment!: Pay, applied = false;
+    const subscription = await this.writeSub(async (tx) => {
+      // All approvals serialize on the current subscription, not the callback's stale snapshot.
+      const initial = await tx.azulPayment.findUniqueOrThrow({ where: { id } });
+      await tx.$queryRaw`SELECT id FROM azul_subscriptions WHERE id = ${initial.subscriptionId} FOR UPDATE`;
+      payment = await tx.azulPayment.findUniqueOrThrow({ where: { id } });
+      const sub = await tx.azulSubscription.findUniqueOrThrow({ where: { id: payment.subscriptionId } });
+      if (payment.status !== "pending") return sub;
+      const old = subscriptionPatch.dataVaultToken && sub.dataVaultToken !== subscriptionPatch.dataVaultToken ? sub.dataVaultToken : null;
+      if (old) {
+        const key = tokenDeletionKey(sub.id, old), value = { subscriptionId: sub.id, token: old, attempts: 0, state: "pending" };
+        await tx.azulSetting.upsert({ where: { key }, create: { key, value }, update: { value } });
+      }
+      payment = await tx.azulPayment.update({ where: { id }, data: paymentPatch });
+      applied = true;
+      return tx.azulSubscription.update({ where: { id: sub.id }, data: checkoutPeriod(sub, subscriptionPatch) });
+    });
+    return { payment, subscription, applied };
+  }
   listSubs(f?: { status?: string[] }) { return this.db().azulSubscription.findMany({ where: f?.status ? { status: { in: f.status } } : {}, orderBy: { createdAt: "desc" }, take: 1000 }); }
   async createPayment(p: NewPay) {
     try {
@@ -117,7 +168,7 @@ export class PrismaAzulStore implements AzulStore {
   async addAcceptance(a: Omit<AzulTermsAcceptance, "acceptedAt">) { await this.db().azulTermsAcceptance.create({ data: a }); }
   lastAcceptance(ownerType: string, ownerId: string) { return this.db().azulTermsAcceptance.findFirst({ where: { ownerType, ownerId }, orderBy: { acceptedAt: "desc" } }); }
   countActiveAuxiliares(ownerType: string, ownerId: string) { return this.db().staffMembership.count({ where: { ownerType, ownerId, kind: "auxiliar", status: "activo" } }); }
-  async listSettings(prefix: string) { return this.db().azulSetting.findMany({ where: { key: { startsWith: prefix } }, select: { key: true, value: true }, take: 1000 }); }
+  async listSettings(prefix: string, pendingOnly = false) { return this.db().azulSetting.findMany({ where: { key: { startsWith: prefix }, ...(pendingOnly ? { value: { path: ["state"], equals: "pending" } } : {}) }, select: { key: true, value: true }, take: 1000 }); }
   async reconcileRefundedPeriod(id: string, start: Date, end: Date) {
     await this.writeSub(async (tx) => {
       await tx.$queryRaw`SELECT id FROM azul_subscriptions WHERE id = ${id} FOR UPDATE`;

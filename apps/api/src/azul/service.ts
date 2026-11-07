@@ -4,6 +4,7 @@
  * SaveToDataVault=1; renovaciones por token (cobro iniciado por el comercio) desde el cron.
  * Solo se guarda: token DataVault, últimos 4, marca, vencimiento del token y estados.
  */
+import { TOKEN_DELETE_PREFIX } from "./tokenCleanup";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   PAYMENT_TERMS_DOCS,
@@ -182,18 +183,15 @@ export async function handlePaymentPageReturn(result: string, q: PaymentPageResp
   const card = token
     ? { dataVaultToken: token, cardBrand: (q.DataVaultBrand ?? "").trim().slice(0, 30) || null, tokenExpiry: /^\d{6}$/.test(exp) ? exp : null, cardLast4: masked.length >= 4 ? masked.slice(-4) : null }
     : {};
-  // Record cleanup intent durably BEFORE replacing the active pointer. A failed
-  // subscription write leaves the old token active, so retries must not delete it.
-  const obsolete = token && sub.dataVaultToken && sub.dataVaultToken !== token ? sub.dataVaultToken : null;
-  if (obsolete) await st.setSetting(tokenDeletionKey(sub.id, obsolete), { subscriptionId: sub.id, token: obsolete, attempts: 0, state: "pending" }, null);
-  const paid = await st.updatePayment(pay.id, {
+  // Paid status, active token, legacy rights and cleanup intent commit together.
+  const { payment: paid, subscription: updated, applied } = await st.approveCheckout(pay.id, {
     status: "approved", isoCode: q.IsoCode ?? null, responseMessage: (q.ResponseMessage ?? "APROBADA").slice(0, 200), authorizationCode: q.AuthorizationCode ?? null,
     rrn: q.RRN ?? null, azulOrderId: q.AzulOrderId ?? null, paidAt: new Date(), itbisRetainedCents: acquirerRetentionCents(pay.totalCents),
-  });
-  const updated = await st.updateSub(sub.id, {
+  }, {
     ...card, status: "active", currentPeriodStart: pay.periodStart, currentPeriodEnd: pay.periodEnd, failedAttempts: 0, pastDueSince: null, nextRetryAt: null, cancelAtPeriodEnd: false,
   });
-  if (obsolete) await retryTokenDeletions(sub.id).catch(() => log.warn({ subscriptionId: sub.id }, "azul: limpieza de tarjeta registrada para reintento"));
+  if (!applied) return { outcome: paid.status === "approved" ? "approved" : "declined", ownerType: sub.ownerType };
+  await retryTokenDeletions(sub.id).catch(() => log.warn({ subscriptionId: sub.id }, "azul: limpieza de tarjeta registrada para reintento"));
   await finalizeApproved(paid, updated);
   return { outcome: "approved", ownerType: sub.ownerType };
 }
@@ -227,12 +225,11 @@ async function safeDeleteToken(token: string): Promise<boolean> {
   }
 }
 
-const TOKEN_DELETE_PREFIX = "token-delete:";
-const tokenDeletionKey = (id: string, token: string) => `${TOKEN_DELETE_PREFIX}${id}:${createHash("sha256").update(token).digest("hex")}`;
+
 /** Server-only cleanup outbox. Never log token values or return these settings to clients. */
 export async function retryTokenDeletions(subscriptionId?: string): Promise<void> {
   const st = azulStore();
-  for (const job of await st.listSettings(subscriptionId ? `${TOKEN_DELETE_PREFIX}${subscriptionId}:` : TOKEN_DELETE_PREFIX)) {
+  for (const job of await st.listSettings(subscriptionId ? `${TOKEN_DELETE_PREFIX}${subscriptionId}:` : TOKEN_DELETE_PREFIX, true)) {
     const value = job.value as { subscriptionId?: string; token?: string; attempts?: number; state?: string };
     if (value?.state !== "pending" || !value.token || !value.subscriptionId) continue;
     const current = await st.getSubById(value.subscriptionId);
