@@ -20,6 +20,8 @@ export function bookingStatusKey(status: Booking["status"] | string): DictKey | 
     case "cancelled":
     case "canceled":
       return "bookingStatusCancelled";
+    case "no_show":
+      return "bookingStatusNoShow";
     case "completed":
       return "bookingStatusCompleted";
     default:

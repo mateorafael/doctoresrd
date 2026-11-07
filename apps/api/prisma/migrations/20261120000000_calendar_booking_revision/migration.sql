@@ -1,0 +1,1 @@
+ALTER TABLE "bookings" ADD COLUMN "calendarRevision" INTEGER NOT NULL DEFAULT 0;

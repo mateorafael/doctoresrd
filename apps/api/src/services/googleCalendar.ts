@@ -570,8 +570,8 @@ export const createdEventLog: Array<{
 }> = [];
 
 /** Stable across retries/restarts; changes on reschedule (deleted Google IDs cannot be reused). */
-export function calendarEventId(booking: Pick<Booking, "id" | "doctorId" | "slotId" | "locationId" | "start" | "end">): string {
-  return "drd" + createHash("sha256").update(JSON.stringify([booking.doctorId, booking.id, booking.slotId, booking.locationId, booking.start, booking.end])).digest("hex");
+export function calendarEventId(booking: Pick<Booking, "id" | "doctorId" | "slotId" | "locationId" | "start" | "end" | "calendarRevision">): string {
+  return "drd" + createHash("sha256").update(JSON.stringify([booking.doctorId, booking.id, booking.slotId, booking.locationId, booking.start, booking.end, booking.calendarRevision ?? 0])).digest("hex");
 }
 
 export async function syncBookingToCalendar(
