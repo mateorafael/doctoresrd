@@ -72,6 +72,7 @@ const ES = {
     moved: "Cita reprogramada.",
     confirmed: "Cita confirmada.",
     attended: "Cita marcada como atendida.",
+    noShow: "Cita marcada: no asistió.",
     cancelled: "Cita cancelada.",
     cancelledMail: "Cita cancelada. Le enviamos un correo al paciente.",
     blocked: "Horario bloqueado.",
@@ -104,8 +105,8 @@ const EN: Copy = {
   pending: "Pending",
   confirmed: "Confirmed",
   completed: "Attended",
-  no_show: "No asistió",
-  noShow: "Marcar que no asistió",
+  no_show: "Did not attend",
+  noShow: "Mark as did not attend",
   cancelled: "Cancelled",
   confirm: "Confirm appointment",
   attended: "Mark as attended",
@@ -137,6 +138,7 @@ const EN: Copy = {
     moved: "Appointment rescheduled.",
     confirmed: "Appointment confirmed.",
     attended: "Marked as attended.",
+    noShow: "Marked as did not attend.",
     cancelled: "Appointment cancelled.",
     cancelledMail: "Appointment cancelled. We emailed the patient.",
     blocked: "Time blocked.",
@@ -387,7 +389,7 @@ export function AgendaPanel({ token, cell, locations, onClose, onChanged }: Agen
                   )}
                   {b.status === "confirmed" && Date.parse(b.end) <= Date.now() && (
                     <button type="button" className="btn btn-secondary" disabled={busy} data-testid="agenda-no-show"
-                      onClick={() => void run(() => api.noShowMyBooking(b.id, token), (bk) => onChanged({ message: "Cita marcada: no asistió.", focus: bk }))}>
+                      onClick={() => void run(() => api.noShowMyBooking(b.id, token), (bk) => onChanged({ message: c.done.noShow, focus: bk }))}>
                       {c.noShow}
                     </button>
                   )}
