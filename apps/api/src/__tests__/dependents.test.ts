@@ -341,7 +341,7 @@ describe("Migrar a cuenta común", () => {
     assert.equal(e2.body.code, "DEPENDENT_UNDER_18");
   });
 
-  it("on the 18th birthday: needs cédula + email (valid, unique), keeps records, removes the guardian link, claim code logs in", async () => {
+  it("on the 18th birthday: explicit handoff keeps guardian access until the adult completes the claim", async () => {
     const g = await guardian();
     const dep = await adultDependent(g);
     const doc = doctorToken();
@@ -368,24 +368,28 @@ describe("Migrar a cuenta común", () => {
     assert.match(ok.body.code, /^[A-Z0-9]{5}-[A-Z0-9]{5}$/);
     assert.equal(ok.body.email, "joven@example.com");
     const now = getPatient(dep.id)!;
-    assert.equal(now.isDependent, false);
-    assert.equal(now.guardianPatientId, null);
-    assert.equal(now.guardianDoctorId, null);
+    assert.equal(now.isDependent, true);
+    assert.equal(now.guardianPatientId, g.id);
+    assert.ok(now.dependentHandoffAt);
     assert.equal(now.cedula, ced);
     assert.equal(now.passwordHash, null, "no password until the person claims the account");
     assert.ok(log.all().some((x) => x.action === "dependent.migrate" && x.actorType === "patient" && x.patientId === dep.id));
 
-    // Guardian link removed: the guardian can't see it any more.
-    assert.equal((await call("/patients/me/dependents", { token: g.token })).body.length, 0);
-    assert.equal((await call(`/patients/me/dependents/${dep.id}/record`, { token: g.token })).status, 404);
-    // Records kept: the doctor still reads them as a regular patient.
+    // Starting the handoff does not strand the adult before they have working credentials.
+    assert.equal((await call("/patients/me/dependents", { token: g.token })).body.length, 1);
+    assert.equal((await call(`/patients/me/dependents/${dep.id}/record`, { token: g.token })).status, 200);
+    // Records kept: the doctor still reads them during the handoff.
     const rec = await call(`/patients/${dep.id}/record`, { token: doc });
     assert.equal(rec.body.entries.length, 1);
-    assert.equal(rec.body.patient.dependent ?? null, null);
+    assert.ok(rec.body.patient.dependent);
     // Existing claim flow: cédula + code → email + password → login; records are theirs.
     const claim = await call("/auth/patient/claim", { json: { acceptTerms: true, cedula: ced, code: ok.body.code, email: "joven@example.com", password: PW } });
     assert.equal(claim.status, 201, JSON.stringify(claim.body));
     assert.equal(claim.body.patient.id, dep.id);
+    assert.equal(now.isDependent, false); assert.equal(now.guardianPatientId, null); assert.equal(now.guardianDoctorId, null);
+    assert.equal(now.dependentHandoffAt, null);
+    assert.equal((await call("/patients/me/dependents", { token: g.token })).body.length, 0);
+    assert.equal((await call(`/patients/me/dependents/${dep.id}/record`, { token: g.token })).status, 404);
     const mine = await call("/patients/me/record", { token: claim.body.token });
     assert.equal(mine.body.entries.length, 1);
     // Can't be migrated twice.
@@ -416,6 +420,10 @@ describe("Migrar a cuenta común", () => {
     assert.equal((await call(`/patients/dependents/${dep.id}/migrate`, { token: doctorToken("doc-2"), json: { cedula: ced, email: "d@example.com" } })).status, 404);
     const ok = await call(`/patients/dependents/${dep.id}/migrate`, { token: doc, json: { cedula: ced, email: "d@example.com" } });
     assert.equal(ok.status, 201, JSON.stringify(ok.body));
+    assert.equal(getPatient(dep.id)!.isDependent, true);
+    assert.ok(getPatient(dep.id)!.dependentHandoffAt);
+    const claimed = await call("/auth/patient/claim", { json: { acceptTerms: true, cedula: ced, code: ok.body.code, email: "d@example.com", password: PW } });
+    assert.equal(claimed.status, 201);
     assert.equal(getPatient(dep.id)!.isDependent, false);
     assert.ok(log.all().some((x) => x.action === "dependent.migrate" && x.actorType === "doctor"));
   });

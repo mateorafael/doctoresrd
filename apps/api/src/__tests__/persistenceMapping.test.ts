@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { TABLES, applySnapshot, buildCollectContext, type DbSnapshot, type Row } from "../data/persistence/tables";
 import { doctors, reviews, bookings } from "../data/fake";
+import { createDependent, getPatient, setRecoveryCode } from "../data/accountStore";
 import { doctorCredentials } from "../data/authStore";
 import { listAllSlots } from "../data/slotStore";
 import { getSubscriptionRecord, setSubscriptionRecord, logPaymentEvent, markStripeKeyProcessed } from "../data/billingStore";
@@ -85,4 +86,18 @@ describe("persistence mapping", () => {
     assert.ok(bookings.some((b) => b.id === "book-2"));
     assert.ok(listAllSlots().length > 0);
   });
+});
+
+
+it("adult handoff survives reload without letting cache flush own the private reservation columns", () => {
+  const p = createDependent({ name: "Adulto", birthDate: "2000-01-01", cedula: "40299999999", guardianPatientId: "pat-1", guardianDoctorId: "doc-1" });
+  p.dependentHandoffAt = new Date().toISOString(); setRecoveryCode(p, "code-hash", "pat-1");
+  const rows = collectAll(), snapshot = asDbRows(rows);
+  const stored = snapshot.patient!.find((r) => r.id === p.id)!;
+  stored.claimReservationHash = "server-only-hash"; stored.claimReservationCodeHash = "code-hash"; stored.claimReservationUntil = new Date(Date.now() + 900000);
+  applySnapshot(snapshot);
+  assert.equal(getPatient(p.id)!.dependentHandoffAt, p.dependentHandoffAt);
+  assert.equal(getPatient(p.id)!.guardianPatientId, "pat-1"); assert.equal(getPatient(p.id)!.isDependent, true);
+  const collected = collectAll().patient!.find((r) => r.id === p.id)!;
+  assert.equal("claimReservationHash" in collected, false); assert.equal("claimReservationUntil" in collected, false);
 });

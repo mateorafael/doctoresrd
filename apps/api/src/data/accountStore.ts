@@ -72,8 +72,10 @@ export type PatientRecord = {
   createdAt: string;
   /** Doctor who created the profile on the patient's behalf (absent = self sign-up). */
   createdByDoctorId?: string | null;
-  /** When a doctor-created profile was claimed with a code. */
+  /** Canonical claimed status: set at self-registration or completed code claim. */
   claimedAt?: string | null;
+  /** Explicit adult handoff started; guardian access stays until the adult claims. */
+  dependentHandoffAt?: string | null;
   /** Bumped on recovery; patient tokens carry it (`sv`) and older ones are rejected. */
   sessionVersion?: number;
   /** LEGAL_VERSION accepted (Términos + Privacidad) and when. */
@@ -175,6 +177,7 @@ export function ensureAccountsSeeded(): void {
       bioUpdatedByName: null,
       active: true,
       createdAt: created,
+      claimedAt: created,
     },
     {
       id: "pat-2",
@@ -193,6 +196,7 @@ export function ensureAccountsSeeded(): void {
       bioUpdatedByName: null,
       active: true,
       createdAt: created,
+      claimedAt: created,
     }
   );
   const base = {
@@ -284,8 +288,8 @@ export function findPatientByEmail(email: string): PatientRecord | undefined {
 }
 
 /** "No reclamado": created by a doctor, no login yet. */
-export function isPatientClaimed(p: Pick<PatientRecord, "email" | "passwordHash">): boolean {
-  return Boolean(p.email && p.passwordHash);
+export function isPatientClaimed(p: Pick<PatientRecord, "claimedAt">): boolean {
+  return Boolean(p.claimedAt);
 }
 
 export function findPatientByCedula(cedulaDigits: string): PatientRecord | undefined {
@@ -368,13 +372,11 @@ export function createDependent(input: {
   return rec;
 }
 
-/** Migration: the dependent becomes a regular (unclaimed) patient; the id and all records stay. */
+/** Start an explicit adult handoff. Guardian access ends only when the adult completes the claim. */
 export function applyDependentMigration(p: PatientRecord, cedula: string, email: string): void {
   p.cedula = cedula;
   p.email = email.trim().toLowerCase();
-  p.isDependent = false;
-  p.guardianPatientId = null;
-  p.guardianDoctorId = null;
+  p.dependentHandoffAt = new Date().toISOString();
 }
 
 export function findFacilityByEmail(kind: FacilityKind, email: string): FacilityRecord | undefined {
@@ -426,6 +428,7 @@ export async function registerPatient(input: {
     bioUpdatedByName: null,
     active: true,
     createdAt: new Date().toISOString(),
+    claimedAt: new Date().toISOString(),
   };
   patients.push(rec);
   return rec;
@@ -544,6 +547,12 @@ export function applyPatientClaim(p: PatientRecord, email: string, passwordHash:
   if (purpose === "claim") p.claimedAt = now.toISOString();
   p.sessionVersion = patientSessionVersion(p) + 1;
   p.recoveryCode = null;
+  if (p.isDependent && p.dependentHandoffAt) {
+    p.isDependent = false;
+    p.guardianPatientId = null;
+    p.guardianDoctorId = null;
+    p.dependentHandoffAt = null;
+  }
   for (let i = accountResetTokens.length - 1; i >= 0; i--) {
     const t = accountResetTokens[i];
     if (t.accountType === "patient" && t.accountId === p.id) accountResetTokens.splice(i, 1);
@@ -555,7 +564,7 @@ export function applyPatientClaim(p: PatientRecord, email: string, passwordHash:
 setPatientSessionCheck((sub, sv) => {
   const p = patients.find((x) => x.id === sub);
   if (!p) return true; // unknown ids are handled by each route (401 / 404)
-  return isPatientClaimed(p) && sv >= patientSessionVersion(p);
+  return isPatientClaimed(p) && Boolean(p.email && p.passwordHash) && !p.isDependent && sv >= patientSessionVersion(p);
 });
 
 for (const kind of ["pharmacy", "laboratory"] as const) {

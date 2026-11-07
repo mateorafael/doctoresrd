@@ -32,6 +32,7 @@ export function ClaimProfileForm({
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [acceptTerms, setAcceptTerms] = useState(false);
+  const [reservationToken, setReservationToken] = useState("");
   const [purpose, setPurpose] = useState<"claim" | "recovery" | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +44,8 @@ export function ClaimProfileForm({
     if (!normalizeRecoveryCode(code)) return setError(t("claimInvalidFormat"));
     setBusy(true);
     try {
-      const r = await emrApi.patientClaimVerify(cedula, code);
+      const r = await emrApi.patientClaimVerify(cedula, code, reservationToken || undefined);
+      setReservationToken(r.reservationToken);
       setPurpose(r.purpose);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t("errorGeneric"));
@@ -61,13 +63,22 @@ export function ClaimProfileForm({
         setError(t("termsRequired"));
         return;
       }
-      onDone(await emrApi.patientClaim({ cedula, code, email, password, ...termsConsent() }));
+      onDone(await emrApi.patientClaim({ cedula, code, email, password, reservationToken, ...termsConsent() }));
     } catch (err) {
       if (err instanceof ApiError && (err.code === "INVALID_CLAIM_CODE" || err.status === 429)) setPurpose(null);
       setError(err instanceof ApiError ? err.message : t("errorGeneric"));
     } finally {
       setBusy(false);
     }
+  }
+
+  async function cancel() {
+    setBusy(true);
+    try {
+      if (reservationToken) await emrApi.patientClaimRelease(cedula, reservationToken);
+      onCancel();
+    } catch (err) { setError(err instanceof ApiError ? err.message : t("errorGeneric")); }
+    finally { setBusy(false); }
   }
 
   return (
@@ -127,7 +138,7 @@ export function ClaimProfileForm({
           </button>
         </form>
       )}
-      <button type="button" className="btn btn-secondary" onClick={onCancel} disabled={busy}>
+      <button type="button" className="btn btn-secondary" onClick={() => void cancel()} disabled={busy}>
         {t("back")}
       </button>
     </div>

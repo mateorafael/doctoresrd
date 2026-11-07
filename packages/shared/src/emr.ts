@@ -121,7 +121,7 @@ export type RecoveryCodeResult = {
 };
 
 /** POST /auth/patient/claim/verify: the code is valid (nothing changed yet). */
-export type ClaimCodeCheck = { ok: true; purpose: "claim" | "recovery" };
+export type ClaimCodeCheck = { ok: true; purpose: "claim" | "recovery"; reservationToken: string; expiresAt: string };
 
 /* ------------------------------------------------------------------ */
 /* RNC (pharmacies / laboratories)                                     */

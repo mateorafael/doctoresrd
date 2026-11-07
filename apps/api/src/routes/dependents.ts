@@ -31,7 +31,6 @@ import {
 } from "@doctoresrd/shared";
 import { insuranceAuditDiff, normalizeInsurances, type InsurancePolicy } from "@doctoresrd/shared";
 import {
-  applyDependentMigration,
   createDependent,
   guardianError,
   dependentsOf,
@@ -42,10 +41,10 @@ import {
   generateRecoveryCode,
   isPatientClaimed,
   newPatientId,
-  setRecoveryCode,
   toDependentSummary,
   type PatientRecord,
 } from "../data/accountStore";
+import { startDependentHandoff, ClaimReservationError } from "../services/patientClaim";
 import { getAccessLog } from "../data/accessLog";
 import { requirePatientAuth, requireRoles } from "../middleware/auth";
 import { moduleLogger } from "../observability/logger";
@@ -303,8 +302,12 @@ async function migrateFlow(req: Request, res: Response, actor: Actor, dep: Patie
   const again = clash();
   if (again) return bad(res, 409, again, again === "CEDULA_TAKEN" ? "Ya existe un perfil con esa cédula." : "Ya existe una cuenta de paciente con ese correo.");
   migrateDependentLimiter.record(key);
-  applyDependentMigration(dep, cedula, email);
-  const state = setRecoveryCode(dep, hash, actor.id);
+  let state;
+  try { state = await startDependentHandoff(dep, cedula, email, hash, actor.id); }
+  catch (err) {
+    if (err instanceof ClaimReservationError) return bad(res, 409, "NOT_A_DEPENDENT", "Este perfil ya cambió. Actualiza la página y vuelve a intentarlo.");
+    throw err;
+  }
   const body: MigrateDependentResult = {
     code: formatRecoveryCode(code),
     expiresAt: state.expiresAt,
@@ -312,7 +315,7 @@ async function migrateFlow(req: Request, res: Response, actor: Actor, dep: Patie
     cedula: formatCedula(cedula),
     email,
   };
-  log.info({ actor: key, patient: dep.id, cedula: maskCedula(cedula) }, "dependent migrated to a regular account");
+  log.info({ actor: key, patient: dep.id, cedula: maskCedula(cedula) }, "adult dependent handoff started; guardian retained until claim");
   res.setHeader("Cache-Control", "no-store");
   res.status(201).json(body);
 }
