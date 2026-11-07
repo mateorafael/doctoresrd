@@ -17,7 +17,8 @@ import {
   type CalendarConnection,
 } from "../data/calendarStore";
 import { recordEvent } from "../observability/events";
-import { getDoctor } from "../data/fake";
+import { bookings, getDoctor } from "../data/fake";
+import { getDataBackend } from "../data/persistence";
 import { getPrimaryFrontendUrl } from "../config/origins";
 import { DR_TIME_ZONE, type Booking } from "@doctoresrd/shared";
 
@@ -574,14 +575,32 @@ export function calendarEventId(booking: Pick<Booking, "id" | "doctorId" | "slot
   return "drd" + createHash("sha256").update(JSON.stringify([booking.doctorId, booking.id, booking.slotId, booking.locationId, booking.start, booking.end, booking.calendarRevision ?? 0])).digest("hex");
 }
 
+/** Persist the booking/revision before external side effects. The event ID is
+ * recoverable from that durable state even if the subsequent mapping write dies. */
+async function durableCalendarState() {
+  const backend = getDataBackend(), generation = backend.generation;
+  if (backend.mode === "database") {
+    await backend.flush();
+    if (!backend.ready || backend.generation !== generation)
+      throw Object.assign(new Error("Calendar state was reloaded while saving"), { code: "CALENDAR_STATE_NOT_SAVED" });
+  }
+  return backend;
+}
+
 export async function syncBookingToCalendar(
   booking: Booking
 ): Promise<CreateEventResult | null> {
+  const backend = await durableCalendarState();
+  if (backend.mode === "database") {
+    const current = bookings.find((b) => b.id === booking.id);
+    if (!current || current.status === "cancelled" || calendarEventId(current) !== calendarEventId(booking)) return null;
+  }
   const saved = getBookingEventId(booking.id);
   if (saved && saved.doctorId === booking.doctorId) return { id: saved.eventId, fake: saved.fake };
   const result = await maybeCreateEventForBooking(booking);
   if (result) {
     setBookingEventId(booking.id, booking.doctorId, result.id, result.fake);
+    await durableCalendarState();
     createdEventLog.push({
       doctorId: booking.doctorId,
       bookingId: booking.id,
@@ -622,15 +641,17 @@ export async function removeCalendarEventForBooking(
   const conn = getCalendarConnection(booking.doctorId);
   if (!conn) return "not_connected";
 
-  if (record.fake || conn.fake || conn.refreshToken.startsWith("fake-")) {
-    clearBookingEventId(booking.id);
-    return "deleted";
-  }
-
   try {
+    await durableCalendarState();
+    if (record.fake || conn.fake || conn.refreshToken.startsWith("fake-")) {
+      clearBookingEventId(booking.id);
+      await durableCalendarState();
+      return "deleted";
+    }
     const accessToken = await refreshAccessToken(conn.refreshToken);
     await deleteCalendarEvent(accessToken, record.eventId);
     clearBookingEventId(booking.id);
+    await durableCalendarState();
     recordEvent({
       type: "gcal.sync_ok",
       summary: "Evento de la cita cancelada borrado de Google Calendar",

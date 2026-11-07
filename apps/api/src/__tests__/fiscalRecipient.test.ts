@@ -26,8 +26,10 @@ it("fiscal mail uses only the issuance snapshot, never a later profile address",
     assert.equal(writes.at(-1).status, "sin_correo");
   } finally {
     patient.email = email;
-    key === undefined ? delete process.env.RESEND_API_KEY : process.env.RESEND_API_KEY = key;
-    from === undefined ? delete process.env.MAIL_FROM : process.env.MAIL_FROM = from;
+    if (key === undefined) delete process.env.RESEND_API_KEY;
+    else process.env.RESEND_API_KEY = key;
+    if (from === undefined) delete process.env.MAIL_FROM;
+    else process.env.MAIL_FROM = from;
     resetMailHttpClient();
   }
 });
