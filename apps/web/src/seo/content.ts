@@ -483,7 +483,7 @@ export function paymentPolicyMeta(path: string, name: string, description: strin
 export function pricingMeta(): SeoMeta {
   return {
     title: "Precios | DoctoresRD",
-    description: "Precios de DoctoresRD: plan para médicos y Profesionales Auxiliares, en RD$ con ITBIS desglosado. Farmacias, laboratorios, clínicas y hospitales gratis.",
+    description: "Precios de DoctoresRD: plan para médicos y Profesionales Auxiliares, en US$ con ITBIS (18%) incluido y desglosado. Farmacias, laboratorios, clínicas y hospitales gratis.",
     canonical: "/precios",
     jsonLd: [breadcrumbLd([{ name: "Inicio", path: "/" }, { name: "Precios", path: "/precios" }])],
   };
