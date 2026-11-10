@@ -1,6 +1,6 @@
 # Cobros con AZUL
 
-Estado: el código está desplegado pero **apagado**. `BILLING_MODE` no está definido en producción y `FREE_MODE=1` sigue activo.
+Estado: **latente**. La pasarela vigente es HandyPay (ver [`docs/billing-handypay.md`](../billing-handypay.md)). El código AZUL se conserva y solo se activa con `BILLING_MODE=azul`. En producción `BILLING_MODE` no está definido y `FREE_MODE=1` sigue activo.
 
 ## Flujo
 1. Primer cobro: Payment Page de AZUL (formulario POST desde el navegador, `SaveToDataVault=1`). El AuthHash es HMAC-SHA512 (cadena UTF-16LE, llave UTF-8). La respuesta se verifica en el servidor (`/billing/azul/return/:result`). Guardamos solo el token DataVault, los últimos 4 dígitos, la marca, el vencimiento y el estado. Nunca guardamos PAN ni CVV.

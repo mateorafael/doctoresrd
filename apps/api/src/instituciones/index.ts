@@ -9,6 +9,8 @@ import { doctorBillingRouter, instBillingRouter } from "./billingF5";
 import { requireInst, instCsrf } from "./auth";
 import { azulBillingEnabled } from "../azul/service";
 import { institutionAzulRouter } from "../azul/routes";
+import { institutionHandypayRouter } from "../handypay/routes";
+import { handypayBillingEnabled } from "../services/billingProvider";
 import { instAdminReviewsRouter, instF6Router } from "./routesF6";
 
 /** Called from createApp() only when INSTITUCIONES_ENABLED. Off → nothing mounted. */
@@ -17,6 +19,7 @@ export function mountInstituciones(app: Express): void {
   app.use("/admin/instituciones", instAdminReviewsRouter());
   app.use("/admin/instituciones", instAdminRouter());
   if (azulBillingEnabled()) app.use("/instituciones/pagos/azul", requireInst(), instCsrf, institutionAzulRouter());
+  if (handypayBillingEnabled()) app.use("/instituciones/pagos/handypay", requireInst(), instCsrf, institutionHandypayRouter());
   app.use("/instituciones", instF1Router());
   app.use("/instituciones", instF2Router());
   app.use("/instituciones", instF3Router());

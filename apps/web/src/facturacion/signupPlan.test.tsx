@@ -12,8 +12,17 @@ const render = (p: SignupPricing, value: "monthly" | "annual" = "monthly") =>
   renderToStaticMarkup(createElement(MemoryRouter, null, createElement(SignupPlanStep, { value, onChange: () => undefined, pricing: p })));
 
 describe("paso de plan en el registro de médico", () => {
-  it("muestra Mensual US$45 y Anual US$486 con RD$, ITBIS aparte y fecha de tasa", () => {
+  it("HandyPay (por defecto): Mensual US$60.00 y Anual US$648.00 con ITBIS incluido; auxiliar US$11.80 / US$127.44", () => {
     const html = render({ cfg, freeMode: true, billingMode: null });
+    assert.match(html, /Mensual<\/strong> — US\$60\.00 al mes/);
+    assert.match(html, /Anual<\/strong> — US\$648\.00 al año/);
+    assert.match(html, /ITBIS \(18%\) incluido: US\$50\.85 \+ US\$9\.15/);
+    assert.match(html, /ITBIS \(18%\) incluido: US\$549\.15 \+ US\$98\.85/);
+    assert.match(html, /US\$11\.80 al mes o US\$127\.44 al año/);
+    assert.doesNotMatch(html, /RD\$|AZUL|53\.10|573\.48/);
+  });
+  it("AZUL (latente): Mensual US$45 y Anual US$486 con RD$, ITBIS aparte y fecha de tasa", () => {
+    const html = render({ cfg, freeMode: true, billingMode: "azul", displayProvider: "azul" });
     assert.match(html, /Mensual<\/strong> — US\$45/);
     assert.match(html, /Anual<\/strong> — US\$486/);
     const m = quote("doctor", 0, "monthly", cfg);
@@ -31,12 +40,12 @@ describe("paso de plan en el registro de médico", () => {
   it("marca el plan elegido", () => {
     assert.match(render({ cfg, freeMode: true, billingMode: null }, "annual"), /checked="" value="annual"/);
   });
-  it("el registro envía el plan y abre AZUL solo sin FREE_MODE y con BILLING_MODE=azul", () => {
+  it("el registro envía el plan y abre el checkout solo sin FREE_MODE y con una pasarela activa (handypay o azul)", () => {
     const hook = readFileSync(new URL("../pages/useDoctorArea.tsx", import.meta.url), "utf8");
     assert.match(hook, /doctorRegister\(email, password, regName, regPlan\)/);
-    assert.match(hook, /setStartCheckout\(!signupPricing\.freeMode && signupPricing\.billingMode === "azul"\)/);
+    assert.match(hook, /setStartCheckout\(!signupPricing\.freeMode && \(signupPricing\.billingMode === "handypay" \|\| signupPricing\.billingMode === "azul"\)\)/);
     const page = readFileSync(new URL("../pages/DoctorAreaPage.tsx", import.meta.url), "utf8");
-    assert.match(page, /startCheckout \? <AzulBillingPanel base="\/billing\/azul" initialInterval=\{regPlan\} focus \/>/);
+    assert.match(page, /startCheckout \? <PaidBillingPanel owner="doctor" initialInterval=\{regPlan\} focus \/>/);
   });
 });
 

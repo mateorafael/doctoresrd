@@ -109,6 +109,21 @@ if (!useFakeData) void import("./azul/service").then((m) => m.loadPricingOverrid
       .finally(() => (azulRunning = false));
   }, 60 * 60_000).unref();
 }
+// HandyPay (BILLING_MODE=handypay): conciliación horaria por GET (nunca cobra; los webhooks son la fuente de verdad).
+{
+  let hpRunning = false;
+  setInterval(() => {
+    if (hpRunning) return;
+    hpRunning = true;
+    void import("./handypay/service")
+      .then(async (m) => {
+        const rep = await m.reconcile();
+        if (rep.updated + rep.suspended + rep.seatChanges + rep.errors) logger.info({ handypay: rep }, "handypay: conciliación");
+      })
+      .catch((err) => logger.error({ err }, "handypay: conciliación falló"))
+      .finally(() => (hpRunning = false));
+  }, 60 * 60_000).unref();
+}
 
 async function main(): Promise<void> {
   const app = createApp();

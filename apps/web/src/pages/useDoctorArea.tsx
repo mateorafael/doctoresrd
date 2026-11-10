@@ -156,7 +156,7 @@ export function useDoctorArea() {
   const [justRegistered, setJustRegistered] = useState(false);
   const [regPlan, setRegPlan] = useState<BillingInterval>("monthly");
   const signupPricing = useSignupPricing();
-  /** FREE_MODE apagado + BILLING_MODE=azul: tras crear la cuenta se muestra el checkout de AZUL de inmediato. */
+  /** FREE_MODE apagado + pasarela activa (BILLING_MODE=handypay, o azul latente): tras crear la cuenta se muestra el checkout de inmediato. */
   const [startCheckout, setStartCheckout] = useState(false);
 
   const persist = (tok: string, doc: DoctorSummary) => {
@@ -600,7 +600,7 @@ export function useDoctorArea() {
         return;
       }
       setJustRegistered(true);
-      setStartCheckout(!signupPricing.freeMode && signupPricing.billingMode === "azul");
+      setStartCheckout(!signupPricing.freeMode && (signupPricing.billingMode === "handypay" || signupPricing.billingMode === "azul"));
       persist(res.token, res.doctor);
     } catch (err) {
       setLoginError(err instanceof ApiError ? err.message : t("errorGeneric"));

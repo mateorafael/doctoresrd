@@ -1,4 +1,4 @@
-import { AzulBillingPanel } from "../facturacion/AzulBilling";
+import { PaidBillingPanel } from "../facturacion/PaidBillingPanel";
 import { SignupPlanStep } from "../facturacion/SignupPlanStep";
 import { DoctorInstituciones } from "../instituciones/DoctorInstituciones";
 import { WhatsappFields } from "../components/WhatsappFields";
@@ -175,7 +175,7 @@ export function DoctorAreaPage() {
         {doctor.name} · {doctor.email ?? email}
       </p>
 
-      {startCheckout ? <AzulBillingPanel base="/billing/azul" initialInterval={regPlan} focus /> : null}
+      {startCheckout ? <PaidBillingPanel owner="doctor" initialInterval={regPlan} focus /> : null}
       {!publiclyVisible && (
         <div className="plan-inactive-banner" role="alert" data-testid="plan-inactive-banner">
           <p className="plan-inactive-title">
@@ -211,7 +211,7 @@ export function DoctorAreaPage() {
           </a>
         </div>
       </section>
-      {startCheckout ? null : <AzulBillingPanel base="/billing/azul" />}
+      {startCheckout ? null : <PaidBillingPanel owner="doctor" />}
 
       <DoctorAreaCalendarSection v={view} />
 

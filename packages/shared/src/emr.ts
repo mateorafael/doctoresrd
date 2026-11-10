@@ -308,7 +308,7 @@ export type FacilitySelf = {
 };
 
 export type FacilityBillingStatus = {
-  mode: "fake" | "stripe" | "azul";
+  mode: "fake" | "stripe" | "azul" | "handypay";
   kind: FacilityKind;
   subscriptionStatus: FacilitySubscriptionStatus;
   subscriptionRenewsAt: string | null;

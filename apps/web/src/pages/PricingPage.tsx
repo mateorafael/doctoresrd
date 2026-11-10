@@ -7,6 +7,13 @@ import { useSeo } from "../seo/useSeo";
 import { pricingMeta } from "../seo/content";
 import { FREE_MODE } from "../utils/freeMode";
 import {
+  HP_ANNUAL_ENABLED,
+  HP_AUXILIAR_ANNUAL_CENTS,
+  HP_AUXILIAR_MONTHLY_CENTS,
+  HP_DOCTOR_ANNUAL_CENTS,
+  HP_DOCTOR_MONTHLY_CENTS,
+  formatUsdCents,
+  splitItbisIncluded,
   ITBIS_RATE,
   PRICE_AUXILIAR_USD,
   PRICE_DOCTOR_USD,
@@ -17,7 +24,8 @@ import {
   type PricingConfig,
 } from "../utils/business";
 
-type PricingResponse = PricingConfig & { freeMode?: boolean };
+type PricingResponse = PricingConfig & { freeMode?: boolean; displayProvider?: string };
+type Provider = "handypay" | "azul";
 
 function fmtDate(iso: string): string {
   const d = new Date(`${iso}T12:00:00`);
@@ -38,10 +46,63 @@ function PriceRow({ label, usd, cfg, months }: { label: string; usd: number; cfg
   );
 }
 
-export function PricingPage() {
+/** HandyPay: precio fijo en US$ con ITBIS incluido (desglosado). */
+function UsdRow({ label, cents }: { label: string; cents: number }) {
+  const s = splitItbisIncluded(cents);
+  return (
+    <tr>
+      <td>{label}</td>
+      <td>{formatUsdCents(s.netCents)}</td>
+      <td>{formatUsdCents(s.itbisCents)}</td>
+      <td><strong>{formatUsdCents(cents)}</strong></td>
+    </tr>
+  );
+}
+
+function HandypayPrices() {
+  const head = <thead><tr><th>Concepto</th><th>Precio sin ITBIS</th><th>ITBIS (18%)</th><th>Total (ITBIS incluido)</th></tr></thead>;
+  return (
+    <>
+      <h2>Plan mensual</h2>
+      <table className="pricing-table">
+        {head}
+        <tbody>
+          <UsdRow label="Plan Médico" cents={HP_DOCTOR_MONTHLY_CENTS} />
+          <UsdRow label="Cada Profesional Auxiliar" cents={HP_AUXILIAR_MONTHLY_CENTS} />
+        </tbody>
+      </table>
+      {HP_ANNUAL_ENABLED ? (
+        <>
+          <h2>Plan anual (12 meses con 10% de descuento)</h2>
+          <table className="pricing-table">
+            {head}
+            <tbody>
+              <UsdRow label="Plan Médico" cents={HP_DOCTOR_ANNUAL_CENTS} />
+              <UsdRow label="Cada Profesional Auxiliar" cents={HP_AUXILIAR_ANNUAL_CENTS} />
+            </tbody>
+          </table>
+        </>
+      ) : null}
+      <h2>Cómo se calcula</h2>
+      <ul>
+        <li>Médico: {formatUsdCents(HP_DOCTOR_MONTHLY_CENTS)} al mes + {formatUsdCents(HP_AUXILIAR_MONTHLY_CENTS)} al mes por cada Profesional Auxiliar activo que haya creado.</li>
+        {HP_ANNUAL_ENABLED ? <li>Plan anual: 12 meses con 10% de descuento — {formatUsdCents(HP_DOCTOR_ANNUAL_CENTS)} al año por médico y {formatUsdCents(HP_AUXILIAR_ANNUAL_CENTS)} al año por cada Profesional Auxiliar.</li> : null}
+        <li>Clínicas y hospitales: la cuenta es gratis; solo pagan {formatUsdCents(HP_AUXILIAR_MONTHLY_CENTS)} al mes por cada Profesional Auxiliar activo. Sin auxiliares, no hay cobro.</li>
+        <li>Farmacias y laboratorios: gratis.</li>
+        <li>Precios fijos en dólares (US$), con el <strong>ITBIS (18%) incluido</strong> y desglosado. Su banco puede aplicar cargos propios por la conversión.</li>
+        <li>Los cambios en el número de auxiliares se cobran a partir de la siguiente renovación; no hay cargos por uso.</li>
+        <li>Renovación automática hasta que cancele; puede cancelar en cualquier momento y conserva el acceso hasta el final del periodo pagado.</li>
+      </ul>
+    </>
+  );
+}
+
+export function PricingPage(props: { provider?: Provider }) {
+  const forced = props.provider;
   useSeo(pricingMeta());
   const [cfg, setCfg] = useState<PricingConfig>(PRICING_FALLBACK);
   const [free, setFree] = useState<boolean>(FREE_MODE);
+  const [prov, setProv] = useState<Provider>(forced ?? "handypay");
   useEffect(() => {
     let alive = true;
     request<PricingResponse>("/billing/pricing")
@@ -49,12 +110,13 @@ export function PricingPage() {
         if (!alive || !(r?.rate > 0)) return;
         setCfg({ rate: r.rate, rateDate: r.rateDate, annualMonths: PRICING_FALLBACK.annualMonths });
         if (typeof r.freeMode === "boolean") setFree(r.freeMode);
+        if (!forced) setProv(r.displayProvider === "azul" ? "azul" : "handypay");
       })
       .catch(() => undefined);
     return () => {
       alive = false;
     };
-  }, []);
+  }, [forced]);
   return (
     <article className="card legal-page pricing-page" data-testid="pricing-page">
       <h1>Precios</h1>
@@ -69,6 +131,8 @@ export function PricingPage() {
         pagan su plan, y cada Profesional Auxiliar lo paga el médico o la clínica u hospital que lo creó (el auxiliar nunca paga).
       </p>
 
+      {prov === "azul" ? (
+        <>
       <h2>Plan mensual</h2>
       <table className="pricing-table">
         <thead>
@@ -106,7 +170,12 @@ export function PricingPage() {
         <li>Renovación automática hasta que cancele; puede cancelar en cualquier momento y conserva el acceso hasta el final del periodo pagado.</li>
       </ul>
 
-      <p><PaymentBrands /></p>
+        </>
+      ) : (
+        <HandypayPrices />
+      )}
+
+      <p><PaymentBrands provider={prov} /></p>
       <p>
         Políticas:{" "}
         {PAYMENT_POLICY_LINKS.map((l, i) => (

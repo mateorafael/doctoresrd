@@ -8,7 +8,7 @@ export type Sub = AzulSubscription;
 export type Pay = AzulPayment;
 export type SubPatch = Partial<Omit<Sub, "id" | "createdAt" | "updatedAt">>;
 export type PayPatch = Partial<Omit<Pay, "id" | "createdAt" | "updatedAt">>;
-export type NewPay = Omit<Pay, "createdAt" | "updatedAt" | "status" | "attempt" | "isoCode" | "responseMessage" | "authorizationCode" | "rrn" | "azulOrderId" | "reference" | "receiptNumber" | "invoiceKind" | "refundOfId" | "paidAt" | "buyerTaxId" | "itbisRetainedCents"> & Partial<Pay>;
+export type NewPay = Omit<Pay, "createdAt" | "updatedAt" | "status" | "attempt" | "isoCode" | "responseMessage" | "authorizationCode" | "rrn" | "azulOrderId" | "reference" | "receiptNumber" | "invoiceKind" | "refundOfId" | "paidAt" | "buyerTaxId" | "itbisRetainedCents" | "currency" | "provider" | "providerRef" | "providerLine"> & Partial<Pay>;
 
 export interface AzulStore {
   getSub(ownerType: string, ownerId: string): Promise<Sub | null>;
@@ -31,7 +31,10 @@ export interface AzulStore {
   setSetting(key: string, value: unknown, by: string | null): Promise<void>;
 }
 
-const PAY_DEFAULTS = { status: "pending", attempt: 1, isoCode: null, responseMessage: null, authorizationCode: null, rrn: null, azulOrderId: null, reference: null, receiptNumber: null, invoiceKind: null, refundOfId: null, paidAt: null, buyerTaxId: null, itbisRetainedCents: 0 };
+const PAY_DEFAULTS = { status: "pending", attempt: 1, isoCode: null, responseMessage: null, authorizationCode: null, rrn: null, azulOrderId: null, reference: null, receiptNumber: null, invoiceKind: null, refundOfId: null, paidAt: null, buyerTaxId: null, itbisRetainedCents: 0, currency: "DOP", provider: "azul", providerRef: null, providerLine: null };
+
+/** Columnas HandyPay de una suscripción nueva (AZUL las deja así). */
+export const SUB_PROVIDER_DEFAULTS = { provider: "azul", hpPlanSubId: null, hpSeatsSubId: null, hpPlanStatus: null, hpSeatsStatus: null, hpSeatQty: 0, hpCustomerId: null } as const;
 
 // A late return must never shorten a newer/prepaid period already committed.
 const checkoutPeriod = (current: Sub, patch: SubPatch): SubPatch => ({ ...patch,

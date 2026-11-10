@@ -7,7 +7,7 @@ import { billingEnabled } from "../facturacion/flag";
 import { errMsg, hasPerm, instApi, type InstMe } from "./api";
 import { InstLegalGate, InstUsers } from "./InstUsers";
 import { InstAnnouncementsEditor } from "./InstExtras";
-import { AzulBillingPanel } from "../facturacion/AzulBilling";
+import { PaidBillingPanel } from "../facturacion/PaidBillingPanel";
 import { InstAgenda, InstBilling, InstPanelCard } from "./InstOperacion";
 
 const STATUS: Record<string, string> = { pendiente: "En revisión: verificaremos sus datos y le avisaremos por correo.", aprobada: "Verificada", rechazada: "No verificada", suspendida: "Suspendida" };
@@ -35,7 +35,7 @@ export function InstLoginPage({ onBack }: { onBack?: () => void } = {}) {
             {hasPerm(me, "inst.staff.manage") ? <InstPanelCard /> : null}
             {hasPerm(me, "inst.agenda.view") ? <InstAgenda /> : null}
             {billingEnabled() && hasPerm(me, "inst.billing.view") ? <InstBilling owner={me.user.role === "owner"} /> : null}
-            {me.user.role === "owner" ? <AzulBillingPanel base="/instituciones/pagos/azul" /> : null}
+            {me.user.role === "owner" ? <PaidBillingPanel owner="institution" /> : null}
             {me.user.role !== "staff" ? <InstUsers me={me} /> : null}
           </>
         ) : null}
