@@ -1,4 +1,4 @@
-/** Logos simples dibujados en SVG (sin hotlinking) + leyenda de AZUL. */
+/** Logos simples dibujados en SVG (sin hotlinking) + leyenda de la pasarela (HandyPay vigente; AZUL latente). */
 export function VisaLogo({ height = 22 }: { height?: number }) {
   return (
     <svg role="img" aria-label="Visa" height={height} viewBox="0 0 60 20" xmlns="http://www.w3.org/2000/svg">
@@ -19,12 +19,12 @@ export function MastercardLogo({ height = 22 }: { height?: number }) {
   );
 }
 
-export function PaymentBrands({ className = "" }: { className?: string }) {
+export function PaymentBrands({ className = "", provider = "handypay" }: { className?: string; provider?: "handypay" | "azul" }) {
   return (
     <span className={`payment-brands ${className}`.trim()} data-testid="payment-brands">
       <VisaLogo />
       <MastercardLogo />
-      <span className="payment-brands__azul">Pagos procesados por AZUL</span>
+      <span className="payment-brands__azul">{provider === "azul" ? "Pagos procesados por AZUL" : "Pagos procesados por HandyPay"}</span>
     </span>
   );
 }

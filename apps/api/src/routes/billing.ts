@@ -46,8 +46,8 @@ export function safeReturnUrl(raw: unknown, fallback: string): string {
 import { recordEvent } from "../observability/events";
 import { isFreeMode } from "../services/freeMode";
 import { getPricingConfig } from "../services/pricingConfig";
-import { ITBIS_RATE, PRICE_AUXILIAR_USD, PRICE_DOCTOR_USD } from "@doctoresrd/shared";
-import { azulBillingEnabled } from "../azul/service";
+import { HP_ANNUAL_ENABLED, HP_AUXILIAR_ANNUAL_CENTS, HP_AUXILIAR_MONTHLY_CENTS, HP_DOCTOR_ANNUAL_CENTS, HP_DOCTOR_MONTHLY_CENTS, ITBIS_RATE, PRICE_AUXILIAR_USD, PRICE_DOCTOR_USD } from "@doctoresrd/shared";
+import { billingProvider, displayedProvider } from "../services/billingProvider";
 
 export const billingRouter = Router();
 
@@ -116,11 +116,23 @@ billingRouter.post("/subscribe", requireDoctorAuth, async (req, res) => {
   }
 });
 
-/** Precios públicos de /precios (AZUL): tasa USD→DOP con su fecha y meses del plan anual. */
+/**
+ * Precios públicos de /precios. billingMode = pasarela activa ("handypay" | "azul" | null); displayProvider = la que
+ * muestra la interfaz (HandyPay salvo BILLING_MODE=azul). HandyPay: US$ fijos con ITBIS incluido (centavos).
+ * AZUL (latente): tasa USD→DOP con su fecha.
+ */
 billingRouter.get("/pricing", (_req, res) => {
   const cfg = getPricingConfig();
   res.set("Cache-Control", "public, max-age=300");
-  res.json({ ...cfg, currency: "DOP", itbisRate: ITBIS_RATE, doctorUsd: PRICE_DOCTOR_USD, auxiliarUsd: PRICE_AUXILIAR_USD, freeMode: isFreeMode(), billingMode: azulBillingEnabled() ? "azul" : null });
+  res.json({
+    ...cfg, currency: "DOP", itbisRate: ITBIS_RATE, doctorUsd: PRICE_DOCTOR_USD, auxiliarUsd: PRICE_AUXILIAR_USD, freeMode: isFreeMode(),
+    billingMode: billingProvider(), displayProvider: displayedProvider(),
+    handypay: {
+      currency: "USD", itbisIncluded: true, annualEnabled: HP_ANNUAL_ENABLED,
+      doctor: { monthlyCents: HP_DOCTOR_MONTHLY_CENTS, annualCents: HP_ANNUAL_ENABLED ? HP_DOCTOR_ANNUAL_CENTS : null },
+      auxiliar: { monthlyCents: HP_AUXILIAR_MONTHLY_CENTS, annualCents: HP_ANNUAL_ENABLED ? HP_AUXILIAR_ANNUAL_CENTS : null },
+    },
+  });
 });
 
 /** Public price list (item 20) so clients never hard-code a stale price. */

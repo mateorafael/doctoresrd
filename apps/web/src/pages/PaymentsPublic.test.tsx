@@ -48,8 +48,24 @@ describe("datos del comercio y políticas de pago", () => {
       assert.doesNotMatch(html, /RNC 402|RNC ,|RNC\s*\./);
     }
   });
-  it("/precios: RD$ con equivalente US$, ITBIS aparte, logos y AZUL", () => {
-    const html = wrap(createElement(PricingPage));
+  it("/precios (HandyPay, por defecto): US$ fijos con ITBIS incluido, anual visible, sin AZUL ni RD$", () => {
+    const html = wrap(createElement(PricingPage, {}));
+    assert.match(html, /US\$60\.00/);
+    assert.match(html, /US\$50\.85/);
+    assert.match(html, /US\$9\.15/);
+    assert.match(html, /US\$648\.00/);
+    assert.match(html, /US\$549\.15/);
+    assert.match(html, /US\$98\.85/);
+    assert.match(html, /US\$11\.80/);
+    assert.match(html, /US\$127\.44/);
+    assert.match(html, /ITBIS \(18%\) incluido/);
+    assert.match(html, /Pagos procesados por HandyPay/);
+    assert.doesNotMatch(html, /AZUL|RD\$|53\.10|573\.48/);
+    assert.match(html, /aria-label="Visa"/);
+    assert.match(html, /Gratis hasta previo aviso/);
+  });
+  it("/precios (AZUL latente): RD$ con equivalente US$, ITBIS aparte, logos y AZUL", () => {
+    const html = wrap(createElement(PricingPage, { provider: "azul" as const }));
     assert.match(html, /equivalente a US\$45/);
     assert.match(html, /equivalente a US\$10/);
     assert.match(html, /equivalente a US\$486/);

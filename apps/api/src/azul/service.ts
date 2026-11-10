@@ -25,7 +25,7 @@ import { getAzulConfig, paymentPageReady, webservicesReady } from "./config";
 import { requestHash, verifyResponseHash, type PaymentPageRequest, type PaymentPageResponse } from "./hash";
 import { issueCreditNote, issueInvoice } from "./invoice";
 import { acquirerRetentionCents, normalizeTaxId } from "./fiscal";
-import { azulStore, type Pay, type Sub } from "./store";
+import { SUB_PROVIDER_DEFAULTS, azulStore, type Pay, type Sub } from "./store";
 
 const log = moduleLogger("azul");
 
@@ -87,7 +87,7 @@ export function publicPayment(p: Pay) {
     planCents: p.planCents, auxCents: p.auxCents, subtotalCents: p.subtotalCents, itbisCents: p.itbisCents, totalCents: p.totalCents,
     rate: p.rate, periodStart: p.periodStart.toISOString(), periodEnd: p.periodEnd.toISOString(), paidAt: p.paidAt?.toISOString() ?? null,
     responseMessage: p.responseMessage, receiptNumber: p.receiptNumber?.startsWith("ECF") ? null : p.receiptNumber, invoiceKind: p.kind === "refund" ? "receipt_refund" : "receipt", reference: p.reference, createdAt: p.createdAt.toISOString(),
-    itbisRetainedCents: p.itbisRetainedCents ?? 0, hasBuyerTaxId: !!p.buyerTaxId,
+    itbisRetainedCents: p.itbisRetainedCents ?? 0, hasBuyerTaxId: !!p.buyerTaxId, currency: p.currency ?? "DOP", provider: p.provider ?? "azul",
   };
 }
 
@@ -127,7 +127,7 @@ export async function startCheckout(i: CheckoutInput): Promise<CheckoutResult> {
   const sub = await st.upsertSub(
     i.ownerType, i.ownerId,
     { id: randomUUID(), ownerType: i.ownerType, ownerId: i.ownerId, interval, status: "pending", cancelAtPeriodEnd: false, currentPeriodStart: null, currentPeriodEnd: null,
-      dataVaultToken: null, cardLast4: null, cardBrand: null, tokenExpiry: null, failedAttempts: 0, pastDueSince: null, nextRetryAt: null, billingEmail: i.email ?? null, buyerTaxId: normalizeTaxId(i.buyerTaxId) },
+      dataVaultToken: null, cardLast4: null, cardBrand: null, tokenExpiry: null, failedAttempts: 0, pastDueSince: null, nextRetryAt: null, billingEmail: i.email ?? null, buyerTaxId: normalizeTaxId(i.buyerTaxId), ...SUB_PROVIDER_DEFAULTS },
     { ...(recovering ? {} : { interval }), ...(i.email ? { billingEmail: i.email } : {}), ...(normalizeTaxId(i.buyerTaxId) ? { buyerTaxId: normalizeTaxId(i.buyerTaxId) } : {}) }
   );
   await st.addAcceptance({
@@ -393,7 +393,7 @@ export async function markManualPaid(a: Owner & { interval: BillingInterval; ref
   const interval = a.interval === "annual" ? "annual" : "monthly";
   const sub = ex ?? (await st.upsertSub(a.ownerType, a.ownerId, {
     id: randomUUID(), ownerType: a.ownerType, ownerId: a.ownerId, interval, status: "pending", cancelAtPeriodEnd: false, currentPeriodStart: null, currentPeriodEnd: null,
-    dataVaultToken: null, cardLast4: null, cardBrand: null, tokenExpiry: null, failedAttempts: 0, pastDueSince: null, nextRetryAt: null, billingEmail: a.email ?? null, buyerTaxId: normalizeTaxId(a.buyerTaxId),
+    dataVaultToken: null, cardLast4: null, cardBrand: null, tokenExpiry: null, failedAttempts: 0, pastDueSince: null, nextRetryAt: null, billingEmail: a.email ?? null, buyerTaxId: normalizeTaxId(a.buyerTaxId), ...SUB_PROVIDER_DEFAULTS,
   }, {}));
   const periodStart = sub.currentPeriodEnd && (sub.status === "active" || sub.status === "past_due") && (sub.status === "past_due" || sub.currentPeriodEnd > now) ? sub.currentPeriodEnd : now;
   const periodEnd = addInterval(periodStart, interval);

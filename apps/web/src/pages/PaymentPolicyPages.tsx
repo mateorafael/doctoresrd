@@ -9,7 +9,7 @@ export function RefundPolicyPage() {
 }
 
 export function PaymentSecurityPage() {
-  useSeo(paymentPolicyMeta("/seguridad-pagos", "Política de Seguridad de Pagos", "Cómo protegemos sus pagos con tarjeta: procesados por AZUL, sin guardar datos de tarjeta en DoctoresRD."));
+  useSeo(paymentPolicyMeta("/seguridad-pagos", "Política de Seguridad de Pagos", "Cómo protegemos sus pagos con tarjeta: procesados por una pasarela de pago segura, sin guardar datos de tarjeta en DoctoresRD."));
   return <LegalPage md={PAYMENT_SECURITY_MD} />;
 }
 

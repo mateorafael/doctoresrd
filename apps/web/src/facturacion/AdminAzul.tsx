@@ -1,8 +1,11 @@
-/** /admin/pagos: suscripciones y pagos AZUL, pago manual (Link de Pagos), reembolsos y tasa de cambio. */
+/** /admin/pagos: suscripciones y pagos (HandyPay vigente en US$; AZUL latente en RD$), pago manual, reembolsos y tasa de cambio AZUL. */
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { request, requestBlob } from "../api/client";
 import { getAdminToken } from "../auth/adminSession";
 import { PAY_STATUS, SUB_STATUS, fecha, rd, type AzulPayment } from "./AzulBilling";
+import { money } from "./HandypayBilling";
+
+type HpAdmin = { mode: string; keyMode: string | null; problems: string[]; checkoutReady: boolean; freeMode: boolean; webhookUrl: string; events: string[] };
 
 type Totals = { count: number; subtotalCents: number; itbisCents: number; totalCents: number; itbisRetainedCents: number; itbisNetCents: number };
 type AdminState = {
@@ -21,6 +24,8 @@ export function AdminAzul() {
   const [period, setPeriod] = useState(() => { const d = new Date(); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}`; });
   const [rate, setRate] = useState("");
   const [rateDate, setRateDate] = useState("");
+  const [hp, setHp] = useState<HpAdmin | null>(null);
+  useEffect(() => { request<HpAdmin>("/admin/handypay", {}, token).then(setHp).catch(() => setHp(null)); }, [token]);
   const load = useCallback(() => request<AdminState>("/admin/azul", {}, token).then((s) => { setSt(s); setRate(String(s.pricing.rate ?? "")); setRateDate(s.pricing.rateDate ?? ""); }).catch((e) => setErr(e instanceof Error ? e.message : "Error")), [token]);
   useEffect(() => { void load(); }, [load]);
   const run = async (fn: () => Promise<unknown>, ok: string) => {
@@ -36,8 +41,16 @@ export function AdminAzul() {
   if (!st) return <div className="card">{err || "Cargando…"}</div>;
   return (
     <div className="stack-form">
+      {hp ? (
+        <section className="card" data-testid="handypay-admin">
+          <h2>Pagos HandyPay</h2>
+          <p className="small">Modo: {hp.mode} · Llave: {hp.keyMode ?? "sin llave"} · Checkout: {hp.checkoutReady ? "listo" : "no configurado"} · Modo gratis: {hp.freeMode ? "sí" : "no"}</p>
+          {hp.problems.length ? <p className="muted small">Pendiente: {hp.problems.join(", ")}</p> : null}
+          <p className="small">Webhook a registrar: <code>{hp.webhookUrl}</code><br />Eventos: {hp.events.join(", ")}</p>
+        </section>
+      ) : null}
       <section className="card">
-        <h2>Pagos AZUL</h2>
+        <h2>Pagos AZUL (latente)</h2>
         <p className="small">Cobro con tarjeta: {st.enabled ? "activado" : "desactivado (BILLING_MODE≠azul)"} · Modo gratis: {st.freeMode ? "sí" : "no"} · Ambiente: {st.env}</p>
         {st.missingEnv.length ? <p className="muted small">Faltan variables: {st.missingEnv.join(", ")}</p> : null}
         {msg ? <p className="status status-success">{msg}</p> : null}
@@ -78,8 +91,8 @@ export function AdminAzul() {
       <section className="card">
         <h3>Pagos ({st.payments.length})</h3>
         <table className="table small"><thead><tr><th>Fecha</th><th>Cuenta</th><th>Tipo</th><th>Monto</th><th>Ret. ITBIS</th><th>Estado</th><th>Comprobante</th><th></th></tr></thead>
-          <tbody>{st.payments.map((p) => <tr key={p.id}><td>{fecha(p.paidAt ?? p.createdAt)}</td><td>{p.ownerId ?? "—"}</td><td>{p.kind}</td><td>{rd(p.totalCents)}</td><td>{rd(p.itbisRetainedCents ?? 0)}</td><td>{PAY_STATUS[p.status] ?? p.status}</td><td>{p.receiptNumber ?? "—"}</td>
-            <td>{p.status === "approved" && p.kind !== "refund" ? <button className="btn btn-small btn-danger" onClick={() => { if (window.confirm(`¿Reembolsar ${rd(p.totalCents)}?`)) void run(() => request(`/admin/azul/payments/${encodeURIComponent(p.id)}/refund`, { method: "POST", body: "{}" }, token), "Reembolso procesado."); }}>Reembolsar</button> : null}</td></tr>)}</tbody></table>
+          <tbody>{st.payments.map((p) => <tr key={p.id}><td>{fecha(p.paidAt ?? p.createdAt)}</td><td>{p.ownerId ?? "—"}</td><td>{p.kind}</td><td>{money(p.totalCents, p.currency)}</td><td>{p.currency === "USD" ? "—" : rd(p.itbisRetainedCents ?? 0)}</td><td>{PAY_STATUS[p.status] ?? p.status}</td><td>{p.receiptNumber ?? "—"}</td>
+            <td>{p.status === "approved" && p.kind !== "refund" ? <button className="btn btn-small btn-danger" onClick={() => { if (window.confirm(`¿Reembolsar ${money(p.totalCents, p.currency)}?`)) void run(() => request(`/admin/${p.provider === "handypay" ? "handypay" : "azul"}/payments/${encodeURIComponent(p.id)}/refund`, { method: "POST", body: "{}" }, token), "Reembolso procesado."); }}>Reembolsar</button> : null}</td></tr>)}</tbody></table>
       </section>
     </div>
   );

@@ -5,7 +5,7 @@ import { request } from "../api/client";
 
 type Quote = { interval: "monthly" | "annual"; auxiliares: number; planUsd: number; auxUsd: number; subtotalUsd: number; subtotalCents: number; itbisCents: number; totalCents: number; rate: number; rateDate: string };
 type Sub = { status: string; interval: string; cancelAtPeriodEnd: boolean; currentPeriodEnd: string | null; card: { last4: string | null; brand: string | null; expiry: string | null } | null; failedAttempts: number; nextRetryAt: string | null } | null;
-export type AzulPayment = { id: string; kind: string; status: string; orderNumber: string; interval: string; auxCount: number; totalCents: number; itbisCents: number; paidAt: string | null; receiptNumber: string | null; invoiceKind: string | null; reference: string | null; responseMessage: string | null; createdAt: string; periodStart: string; periodEnd: string; itbisRetainedCents?: number; hasBuyerTaxId?: boolean };
+export type AzulPayment = { id: string; kind: string; status: string; orderNumber: string; interval: string; auxCount: number; totalCents: number; itbisCents: number; paidAt: string | null; receiptNumber: string | null; invoiceKind: string | null; reference: string | null; responseMessage: string | null; createdAt: string; periodStart: string; periodEnd: string; itbisRetainedCents?: number; hasBuyerTaxId?: boolean; currency?: string; provider?: string };
 type State = { chosenInterval?: "monthly" | "annual" | null; enabled: boolean; freeMode: boolean; available: boolean; termsVersion: string; subscription: Sub; payments: AzulPayment[]; quotes: { monthly: Quote; annual: Quote } };
 
 export const rd = (c: number) => `RD$${(c / 100).toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

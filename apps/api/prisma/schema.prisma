@@ -1985,6 +1985,17 @@ model AzulSubscription {
   billingEmail       String?
   /// RNC/cédula del comprador para e-CF 31 (crédito fiscal); vacío => e-CF 32
   buyerTaxId         String?
+  /// Pasarela: "azul" | "handypay"
+  provider           String    @default("azul")
+  /// HandyPay: suscripción del plan médico (cantidad 1)
+  hpPlanSubId        String?
+  /// HandyPay: suscripción de cuentas de auxiliar (cantidad = asientos)
+  hpSeatsSubId       String?
+  /// HandyPay: estado por línea ("active" | "past_due" | "canceled" | ...)
+  hpPlanStatus       String?
+  hpSeatsStatus      String?
+  hpSeatQty          Int       @default(0)
+  hpCustomerId       String?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
@@ -2029,6 +2040,13 @@ model AzulPayment {
   buyerTaxId        String?
   /// ITBIS retenido por AZUL: 2% del monto facturado (DGII NG 06-2023, art. 4.a). Negativo en reembolsos. Se acredita en el IT-1.
   itbisRetainedCents Int      @default(0)
+  /// "DOP" (AZUL) | "USD" (HandyPay, ITBIS incluido)
+  currency          String    @default("DOP")
+  provider          String    @default("azul")
+  /// HandyPay: payment_intent (o session) del cobro; clave para reembolsos y charge.refunded
+  providerRef       String?
+  /// HandyPay: "plan" | "seats"
+  providerLine      String?
   paidAt            DateTime?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
@@ -2036,6 +2054,7 @@ model AzulPayment {
   subscription AzulSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
 
   @@index([subscriptionId, createdAt])
+  @@index([providerRef])
   @@map("azul_payments")
 }
 
@@ -2063,6 +2082,21 @@ model AzulSetting {
   updatedAt DateTime @updatedAt
 
   @@map("azul_settings")
+}
+
+/// HandyPay: eventos de webhook recibidos (idempotencia por id de evento; se guarda antes de los efectos).
+model HandypayWebhookEvent {
+  id          String    @id
+  type        String
+  /// "processing" | "processed" | "failed" | "ignored"
+  status      String
+  eventAt     DateTime?
+  error       String?
+  receivedAt  DateTime  @default(now())
+  processedAt DateTime?
+
+  @@index([receivedAt])
+  @@map("handypay_webhook_events")
 }
 
 /// Padrón público de contribuyentes de la DGII (DGII_RNC.zip), importado a diario.
