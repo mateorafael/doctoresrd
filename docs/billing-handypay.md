@@ -17,6 +17,16 @@ Las constantes están en `packages/shared/src/business.ts`. Cambiar un precio es
 - El plan anual se oculta con `HP_ANNUAL_ENABLED = false`.
 - No hay cargos por uso ni excedentes. Los auxiliares se cobran por cantidad (`quantity`) de la suscripción.
 
+### Equivalente de referencia en RD$ (Ley 358-05 art. 87; Decreto 236-08 art. 38)
+
+- Junto a cada precio en US$ (en /precios, en Mi plan y en el resumen previo al pago del registro y de Mi plan) se muestra `≈ RD$3,780 (tasa BCRD del 10/11/2026)`. En inglés: `≈ RD$3,780 (BCRD rate of Nov 10, 2026)`.
+- Debajo va una aclaración: los montos en RD$ son **solo una referencia** y el cobro se hace en US$.
+- La tasa y la fecha salen del mismo almacén que usaba la cotización AZUL: `/admin/pagos` → "tasa" (`PUT /admin/azul/pricing`), o `USD_DOP_RATE` junto con `USD_DOP_RATE_DATE`.
+- `GET /billing/pricing` publica `rateSource` (`admin` | `env` | `default`) y `rateSet`.
+  - Si `rateSet` es false (solo existe el valor de respaldo del código) o la API es anterior y no trae el campo, la web **oculta** el equivalente. Nunca inventa una tasa.
+- El equivalente se redondea al peso (US$ × tasa).
+- En el resumen, el ITBIS va en una línea aparte: precio sin ITBIS, ITBIS (18 %) y total. Los desgloses son exactos (`HP_ITBIS_SPLITS`).
+
 ## Modelo
 
 - **Una suscripción HandyPay por línea.** El checkout inline de HandyPay admite un solo precio con cantidad.

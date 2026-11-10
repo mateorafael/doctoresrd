@@ -122,6 +122,17 @@ export const HP_AUXILIAR_MONTHLY_CENTS = 1180;
 export const HP_AUXILIAR_ANNUAL_CENTS = 12744;
 export const HP_ANNUAL_ENABLED = true;
 
+/**
+ * Desglose EXACTO (neto + ITBIS 18%) de cada precio HandyPay, tal como se muestra en /precios, Mi plan y el resumen
+ * previo al pago: 60.00 = 50.85 + 9.15; 648.00 = 549.15 + 98.85; 11.80 = 10.00 + 1.80; 127.44 = 108.00 + 19.44.
+ */
+export const HP_ITBIS_SPLITS: Readonly<Record<number, { netCents: number; itbisCents: number }>> = Object.freeze({
+  [HP_DOCTOR_MONTHLY_CENTS]: { netCents: 5085, itbisCents: 915 },
+  [HP_DOCTOR_ANNUAL_CENTS]: { netCents: 54915, itbisCents: 9885 },
+  [HP_AUXILIAR_MONTHLY_CENTS]: { netCents: 1000, itbisCents: 180 },
+  [HP_AUXILIAR_ANNUAL_CENTS]: { netCents: 10800, itbisCents: 1944 },
+});
+
 /** Precio unitario con ITBIS incluido (centavos US$), o null si ese intervalo no se vende. */
 export function hpUnitCents(line: "plan" | "seats", interval: BillingInterval): number | null {
   if (interval === "annual" && !HP_ANNUAL_ENABLED) return null;
@@ -131,6 +142,8 @@ export function hpUnitCents(line: "plan" | "seats", interval: BillingInterval): 
 
 /** Desglosa un total con ITBIS incluido: neto = round(total / 1.18), ITBIS = total − neto. */
 export function splitItbisIncluded(totalCents: number): { netCents: number; itbisCents: number } {
+  const fixed = HP_ITBIS_SPLITS[totalCents];
+  if (fixed) return { ...fixed };
   const netCents = Math.round(totalCents / (1 + ITBIS_RATE));
   return { netCents, itbisCents: totalCents - netCents };
 }
@@ -156,6 +169,49 @@ export function hpQuote(ownerType: BillingOwnerType, auxiliares: number, interva
   const totalCents = lines.reduce((a, l) => a + l.totalCents, 0);
   const netCents = lines.reduce((a, l) => a + l.netCents, 0);
   return { ownerType, interval, currency: "usd", auxiliares: n, lines, totalCents, netCents, itbisCents: totalCents - netCents };
+}
+
+/**
+ * Equivalente de REFERENCIA en RD$ de un precio en US$ (Ley 358-05 art. 87; Decreto 236-08 art. 38).
+ * El cobro HandyPay es en US$; esto solo informa. Usa la tasa BCRD fijada por el admin (o por env) y su fecha.
+ * Sin tasa fijada (solo el valor por defecto del código) no se muestra: nunca se inventa una tasa.
+ */
+export type BcrdRateRef = { rate: number; rateDate: string };
+export type RateSource = "admin" | "env" | "default";
+
+/** Toma la tasa de GET /billing/pricing solo si la API dice que está fijada (rateSet). API vieja sin el campo → null. */
+export function rateRefFromPricing(r: unknown): BcrdRateRef | null {
+  if (!r || typeof r !== "object") return null;
+  const o = r as { rate?: unknown; rateDate?: unknown; rateSet?: unknown };
+  const rate = Number(o.rate);
+  const rateDate = typeof o.rateDate === "string" ? o.rateDate : "";
+  if (o.rateSet !== true || !Number.isFinite(rate) || rate <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(rateDate)) return null;
+  return { rate, rateDate };
+}
+
+/** RD$ enteros (redondeo al peso) de un monto en centavos de US$. */
+export function dopReferencePesos(usdCents: number, ref: BcrdRateRef): number {
+  return Math.round((usdCents / 100) * ref.rate);
+}
+
+/** "2026-11-10" → "10/11/2026" (dd/mm/aaaa, como se usa en RD). */
+export function formatDateDdMmYyyy(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
+}
+
+const EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "2026-11-10" → "Nov 10, 2026" (sin ambigüedad día/mes para lectores en inglés). */
+export function formatDateEn(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  const mi = m ? Number(m[2]) - 1 : -1;
+  return m && mi >= 0 && mi < 12 ? `${EN_MONTHS[mi]} ${Number(m[3])}, ${m[1]}` : iso;
+}
+
+/** "≈ RD$3,634 (tasa BCRD del 30/10/2026)" / "≈ RD$3,634 (BCRD rate of Oct 30, 2026)". */
+export function formatDopReference(usdCents: number, ref: BcrdRateRef, lang: "es" | "en" = "es"): string {
+  const pesos = dopReferencePesos(usdCents, ref).toLocaleString("en-US");
+  return lang === "en" ? `≈ RD$${pesos} (BCRD rate of ${formatDateEn(ref.rateDate)})` : `≈ RD$${pesos} (tasa BCRD del ${formatDateDdMmYyyy(ref.rateDate)})`;
 }
 
 export function formatUsdCents(c: number): string {

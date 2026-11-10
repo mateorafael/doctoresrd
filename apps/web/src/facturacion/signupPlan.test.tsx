@@ -16,8 +16,9 @@ describe("paso de plan en el registro de médico", () => {
     const html = render({ cfg, freeMode: true, billingMode: null });
     assert.match(html, /Mensual<\/strong> — US\$60\.00 al mes/);
     assert.match(html, /Anual<\/strong> — US\$648\.00 al año/);
-    assert.match(html, /ITBIS \(18%\) incluido: US\$50\.85 \+ US\$9\.15/);
-    assert.match(html, /ITBIS \(18%\) incluido: US\$549\.15 \+ US\$98\.85/);
+    assert.match(html, /Precio sin ITBIS: US\$50\.85<\/span><br\/><span>ITBIS \(18%\): US\$9\.15<\/span>/);
+    assert.match(html, /Precio sin ITBIS: US\$549\.15<\/span><br\/><span>ITBIS \(18%\): US\$98\.85<\/span>/);
+    assert.doesNotMatch(html, /RD\$/); // sin tasa BCRD fijada no se muestra equivalente
     assert.match(html, /US\$11\.80 al mes o US\$127\.44 al año/);
     assert.doesNotMatch(html, /RD\$|AZUL|53\.10|573\.48/);
   });

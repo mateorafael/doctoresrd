@@ -64,3 +64,9 @@ export function useI18n(): I18nValue {
   if (!ctx) throw new Error("useI18n must be used within I18nProvider");
   return ctx;
 }
+
+/** Igual que useI18n, pero sin proveedor (pruebas SSR, islas) cae a español en vez de lanzar. */
+export function useOptionalI18n(): Pick<I18nValue, "lang" | "t"> {
+  const ctx = useContext(I18nContext);
+  return ctx ?? { lang: "es", t: (key: DictKey) => dict.es[key] ?? key };
+}

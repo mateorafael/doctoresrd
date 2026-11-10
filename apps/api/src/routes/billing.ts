@@ -45,7 +45,7 @@ export function safeReturnUrl(raw: unknown, fallback: string): string {
 }
 import { recordEvent } from "../observability/events";
 import { isFreeMode } from "../services/freeMode";
-import { getPricingConfig } from "../services/pricingConfig";
+import { getPricingConfig, getRateSource } from "../services/pricingConfig";
 import { HP_ANNUAL_ENABLED, HP_AUXILIAR_ANNUAL_CENTS, HP_AUXILIAR_MONTHLY_CENTS, HP_DOCTOR_ANNUAL_CENTS, HP_DOCTOR_MONTHLY_CENTS, ITBIS_RATE, PRICE_AUXILIAR_USD, PRICE_DOCTOR_USD } from "@doctoresrd/shared";
 import { billingProvider, displayedProvider } from "../services/billingProvider";
 
@@ -123,9 +123,10 @@ billingRouter.post("/subscribe", requireDoctorAuth, async (req, res) => {
  */
 billingRouter.get("/pricing", (_req, res) => {
   const cfg = getPricingConfig();
+  const rateSource = getRateSource();
   res.set("Cache-Control", "public, max-age=300");
   res.json({
-    ...cfg, currency: "DOP", itbisRate: ITBIS_RATE, doctorUsd: PRICE_DOCTOR_USD, auxiliarUsd: PRICE_AUXILIAR_USD, freeMode: isFreeMode(),
+    ...cfg, rateSource, rateSet: rateSource !== "default", currency: "DOP", itbisRate: ITBIS_RATE, doctorUsd: PRICE_DOCTOR_USD, auxiliarUsd: PRICE_AUXILIAR_USD, freeMode: isFreeMode(),
     billingMode: billingProvider(), displayProvider: displayedProvider(),
     handypay: {
       currency: "USD", itbisIncluded: true, annualEnabled: HP_ANNUAL_ENABLED,
