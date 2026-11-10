@@ -7,6 +7,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { request } from "../api/client";
 import { PAY_STATUS, SUB_STATUS, fecha, rd, type AzulPayment } from "./AzulBilling";
+import { DopRef, DopRefNote, ItbisBreakdown, useBcrdRate } from "./DopReference";
+import type { BcrdRateRef } from "../utils/business";
 
 type Line = { line: "plan" | "seats"; quantity: number; unitCents: number; totalCents: number; netCents: number; itbisCents: number };
 type Quote = { interval: "monthly" | "annual"; auxiliares: number; lines: Line[]; totalCents: number; netCents: number; itbisCents: number } | null;
@@ -30,6 +32,7 @@ const RESULT: Record<string, [string, string]> = {
 
 export function HandypayBillingPanel({ base, initialInterval, focus }: { base: string; initialInterval?: "monthly" | "annual"; focus?: boolean }) {
   const [st, setSt] = useState<State | null>(null);
+  const rate = useBcrdRate();
   const [interval, setInterval] = useState<"monthly" | "annual">(initialInterval ?? "monthly");
   const [picked, setPicked] = useState(Boolean(initialInterval));
   const [accept, setAccept] = useState(false);
@@ -109,12 +112,7 @@ export function HandypayBillingPanel({ base, initialInterval, focus }: { base: s
                 <label><input type="radio" checked={iv === "annual"} onChange={() => { setInterval("annual"); setPicked(true); }} /> Anual</label>
               </fieldset>
             ) : null}
-            <p className="small" data-testid="handypay-quote">
-              {q.lines.filter((l) => (seatsMissing ? l.line === "seats" : true)).map((l) => (
-                <span key={l.line}>{l.line === "plan" ? "Plan médico" : `Cuentas de auxiliar × ${l.quantity}`}: <strong>{usd(l.totalCents)}</strong> {per} (ITBIS incluido: {usd(l.itbisCents)})<br /></span>
-              ))}
-              {needsPay && q.lines.length > 1 ? <span className="muted">Se pagan en dos pasos: primero el plan y luego las cuentas de auxiliar.<br /></span> : null}
-            </p>
+            <HandypayQuoteSummary lines={q.lines.filter((l) => (seatsMissing ? l.line === "seats" : true))} per={per} rate={rate} twoSteps={needsPay && q.lines.length > 1} />
             {q.totalCents > 0 ? (
               <>
                 {terms}
@@ -138,5 +136,25 @@ export function HandypayBillingPanel({ base, initialInterval, focus }: { base: s
         </table>
       ) : null}
     </section>
+  );
+}
+
+/**
+ * Resumen previo al pago: por línea, sin ITBIS + ITBIS (18%) en línea aparte = total (US$), cada monto con su
+ * equivalente de referencia en RD$ (si hay tasa BCRD fijada).
+ */
+export function HandypayQuoteSummary({ lines, per, rate, twoSteps }: { lines: Line[]; per: string; rate: BcrdRateRef | null; twoSteps?: boolean }) {
+  return (
+    <div className="small" data-testid="handypay-quote">
+      {lines.map((l) => (
+        <p key={l.line} data-testid={`handypay-quote-${l.line}`}>
+          {l.line === "plan" ? "Plan médico" : `Cuentas de auxiliar × ${l.quantity}`}: <strong>{usd(l.totalCents)}</strong><DopRef cents={l.totalCents} rate={rate} /> {per}
+          <br />
+          <ItbisBreakdown totalCents={l.totalCents} split={{ netCents: l.netCents, itbisCents: l.itbisCents }} rate={rate} testId={`handypay-itbis-${l.line}`} />
+        </p>
+      ))}
+      {twoSteps ? <p className="muted">Se pagan en dos pasos: primero el plan y luego las cuentas de auxiliar.</p> : null}
+      <DopRefNote rate={rate} />
+    </div>
   );
 }

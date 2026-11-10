@@ -522,7 +522,28 @@ describe("HTTP", () => {
       assert.equal(pr.billingMode, "handypay");
       assert.equal(pr.handypay.doctor.monthlyCents, 6000);
       assert.equal(pr.handypay.doctor.annualCents, 64800);
+      // Sin tasa fijada (solo el valor por defecto del código): la web no muestra equivalente en RD$.
+      assert.equal(pr.rateSource, "default");
+      assert.equal(pr.rateSet, false);
     });
+  });
+  it("GET /billing/pricing: rateSet solo con tasa BCRD fijada por el admin (o env), con su fecha", async () => {
+    const { setPricingOverride } = await import("../services/pricingConfig");
+    const saved = { r: process.env.USD_DOP_RATE, d: process.env.USD_DOP_RATE_DATE };
+    try {
+      await withApp(async (base) => {
+        process.env.USD_DOP_RATE = "63"; process.env.USD_DOP_RATE_DATE = "2026-11-09";
+        let pr = await (await fetch(`${base}/billing/pricing`)).json();
+        assert.deepEqual([pr.rateSource, pr.rateSet, pr.rate, pr.rateDate], ["env", true, 63, "2026-11-09"]);
+        setPricingOverride({ rate: 63, rateDate: "2026-11-10" });
+        pr = await (await fetch(`${base}/billing/pricing`)).json();
+        assert.deepEqual([pr.rateSource, pr.rateSet, pr.rate, pr.rateDate], ["admin", true, 63, "2026-11-10"]);
+      });
+    } finally {
+      setPricingOverride(null);
+      if (saved.r === undefined) delete process.env.USD_DOP_RATE; else process.env.USD_DOP_RATE = saved.r;
+      if (saved.d === undefined) delete process.env.USD_DOP_RATE_DATE; else process.env.USD_DOP_RATE_DATE = saved.d;
+    }
   });
   it("FREE_MODE: checkout HTTP 409", async () => {
     process.env.FREE_MODE = "1";

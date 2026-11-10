@@ -21,8 +21,11 @@ import {
   formatDop,
   formatUsd,
   annualUsd,
+  rateRefFromPricing,
+  type BcrdRateRef,
   type PricingConfig,
 } from "../utils/business";
+import { DopRef, DopRefNote } from "../facturacion/DopReference";
 
 type PricingResponse = PricingConfig & { freeMode?: boolean; displayProvider?: string };
 type Provider = "handypay" | "azul";
@@ -47,19 +50,20 @@ function PriceRow({ label, usd, cfg, months }: { label: string; usd: number; cfg
 }
 
 /** HandyPay: precio fijo en US$ con ITBIS incluido (desglosado). */
-function UsdRow({ label, cents }: { label: string; cents: number }) {
+function UsdRow({ label, cents, rate }: { label: string; cents: number; rate: BcrdRateRef | null }) {
   const s = splitItbisIncluded(cents);
   return (
     <tr>
       <td>{label}</td>
-      <td>{formatUsdCents(s.netCents)}</td>
-      <td>{formatUsdCents(s.itbisCents)}</td>
-      <td><strong>{formatUsdCents(cents)}</strong></td>
+      <td>{formatUsdCents(s.netCents)}<DopRef cents={s.netCents} rate={rate} /></td>
+      <td>{formatUsdCents(s.itbisCents)}<DopRef cents={s.itbisCents} rate={rate} /></td>
+      <td><strong>{formatUsdCents(cents)}</strong><DopRef cents={cents} rate={rate} /></td>
     </tr>
   );
 }
 
-function HandypayPrices() {
+function HandypayPrices({ rate }: { rate: BcrdRateRef | null }) {
+  const usd = (c: number) => <>{formatUsdCents(c)}<DopRef cents={c} rate={rate} /></>;
   const head = <thead><tr><th>Concepto</th><th>Precio sin ITBIS</th><th>ITBIS (18%)</th><th>Total (ITBIS incluido)</th></tr></thead>;
   return (
     <>
@@ -67,8 +71,8 @@ function HandypayPrices() {
       <table className="pricing-table">
         {head}
         <tbody>
-          <UsdRow label="Plan Médico" cents={HP_DOCTOR_MONTHLY_CENTS} />
-          <UsdRow label="Cada Profesional Auxiliar" cents={HP_AUXILIAR_MONTHLY_CENTS} />
+          <UsdRow label="Plan Médico" cents={HP_DOCTOR_MONTHLY_CENTS} rate={rate} />
+          <UsdRow label="Cada Profesional Auxiliar" cents={HP_AUXILIAR_MONTHLY_CENTS} rate={rate} />
         </tbody>
       </table>
       {HP_ANNUAL_ENABLED ? (
@@ -77,17 +81,18 @@ function HandypayPrices() {
           <table className="pricing-table">
             {head}
             <tbody>
-              <UsdRow label="Plan Médico" cents={HP_DOCTOR_ANNUAL_CENTS} />
-              <UsdRow label="Cada Profesional Auxiliar" cents={HP_AUXILIAR_ANNUAL_CENTS} />
+              <UsdRow label="Plan Médico" cents={HP_DOCTOR_ANNUAL_CENTS} rate={rate} />
+              <UsdRow label="Cada Profesional Auxiliar" cents={HP_AUXILIAR_ANNUAL_CENTS} rate={rate} />
             </tbody>
           </table>
         </>
       ) : null}
+      <DopRefNote rate={rate} />
       <h2>Cómo se calcula</h2>
       <ul>
-        <li>Médico: {formatUsdCents(HP_DOCTOR_MONTHLY_CENTS)} al mes + {formatUsdCents(HP_AUXILIAR_MONTHLY_CENTS)} al mes por cada Profesional Auxiliar activo que haya creado.</li>
-        {HP_ANNUAL_ENABLED ? <li>Plan anual: 12 meses con 10% de descuento — {formatUsdCents(HP_DOCTOR_ANNUAL_CENTS)} al año por médico y {formatUsdCents(HP_AUXILIAR_ANNUAL_CENTS)} al año por cada Profesional Auxiliar.</li> : null}
-        <li>Clínicas y hospitales: la cuenta es gratis; solo pagan {formatUsdCents(HP_AUXILIAR_MONTHLY_CENTS)} al mes por cada Profesional Auxiliar activo. Sin auxiliares, no hay cobro.</li>
+        <li>Médico: {usd(HP_DOCTOR_MONTHLY_CENTS)} al mes + {usd(HP_AUXILIAR_MONTHLY_CENTS)} al mes por cada Profesional Auxiliar activo que haya creado.</li>
+        {HP_ANNUAL_ENABLED ? <li>Plan anual: 12 meses con 10% de descuento — {usd(HP_DOCTOR_ANNUAL_CENTS)} al año por médico y {usd(HP_AUXILIAR_ANNUAL_CENTS)} al año por cada Profesional Auxiliar.</li> : null}
+        <li>Clínicas y hospitales: la cuenta es gratis; solo pagan {usd(HP_AUXILIAR_MONTHLY_CENTS)} al mes por cada Profesional Auxiliar activo. Sin auxiliares, no hay cobro.</li>
         <li>Farmacias y laboratorios: gratis.</li>
         <li>Precios fijos en dólares (US$), con el <strong>ITBIS (18%) incluido</strong> y desglosado. Su banco puede aplicar cargos propios por la conversión.</li>
         <li>Los cambios en el número de auxiliares se cobran a partir de la siguiente renovación; no hay cargos por uso.</li>
@@ -97,8 +102,9 @@ function HandypayPrices() {
   );
 }
 
-export function PricingPage(props: { provider?: Provider }) {
+export function PricingPage(props: { provider?: Provider; rateRef?: BcrdRateRef | null }) {
   const forced = props.provider;
+  const [rate, setRate] = useState<BcrdRateRef | null>(props.rateRef ?? null);
   useSeo(pricingMeta());
   const [cfg, setCfg] = useState<PricingConfig>(PRICING_FALLBACK);
   const [free, setFree] = useState<boolean>(FREE_MODE);
@@ -108,6 +114,7 @@ export function PricingPage(props: { provider?: Provider }) {
     request<PricingResponse>("/billing/pricing")
       .then((r) => {
         if (!alive || !(r?.rate > 0)) return;
+        setRate(rateRefFromPricing(r));
         setCfg({ rate: r.rate, rateDate: r.rateDate, annualMonths: PRICING_FALLBACK.annualMonths });
         if (typeof r.freeMode === "boolean") setFree(r.freeMode);
         if (!forced) setProv(r.displayProvider === "azul" ? "azul" : "handypay");
@@ -172,7 +179,7 @@ export function PricingPage(props: { provider?: Provider }) {
 
         </>
       ) : (
-        <HandypayPrices />
+        <HandypayPrices rate={rate} />
       )}
 
       <p><PaymentBrands provider={prov} /></p>

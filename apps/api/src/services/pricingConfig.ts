@@ -10,6 +10,7 @@ import {
   businessInfo,
   type BusinessInfo,
   type PricingConfig,
+  type RateSource,
 } from "@doctoresrd/shared";
 
 let override: Partial<PricingConfig> | null = null;
@@ -30,6 +31,17 @@ export function getPricingConfig(): PricingConfig {
     annualMonths: ANNUAL_MONTHS_DEFAULT,
   };
   return { ...base, ...(override ?? {}) };
+}
+
+/**
+ * Origen de la tasa vigente: "admin" (fijada en /admin/pagos), "env" (USD_DOP_RATE + USD_DOP_RATE_DATE) o
+ * "default" (valor de respaldo del código). Solo una tasa fijada (admin/env) se publica como equivalente en RD$.
+ */
+export function getRateSource(): RateSource {
+  if (override && Number(override.rate) > 0) return "admin";
+  const r = Number(process.env.USD_DOP_RATE);
+  if (Number.isFinite(r) && r > 0 && /^\d{4}-\d{2}-\d{2}$/.test(process.env.USD_DOP_RATE_DATE ?? "")) return "env";
+  return "default";
 }
 
 /** RNC visible solo si PUBLIC_RNC tiene valor (vacío/sin definir = se omite). */

@@ -10,19 +10,22 @@ import {
   HP_DOCTOR_ANNUAL_CENTS,
   HP_DOCTOR_MONTHLY_CENTS,
   formatUsdCents,
-  splitItbisIncluded,
   PRICE_AUXILIAR_ANNUAL_USD,
   PRICE_AUXILIAR_USD,
   PRICING_FALLBACK,
   formatDop,
   formatUsd,
   quote,
+  rateRefFromPricing,
+  type BcrdRateRef,
   type BillingInterval,
   type PricingConfig,
 } from "../utils/business";
+import { DopRef, DopRefNote, ItbisBreakdown } from "./DopReference";
 
-export type SignupPricing = { cfg: PricingConfig; freeMode: boolean; billingMode: string | null; displayProvider?: "handypay" | "azul" };
-export const SIGNUP_PRICING_FALLBACK: SignupPricing = { cfg: PRICING_FALLBACK, freeMode: FREE_MODE, billingMode: null, displayProvider: "handypay" };
+/** rateRef: tasa BCRD fijada por el admin para el equivalente de referencia en RD$ (null = se oculta). */
+export type SignupPricing = { cfg: PricingConfig; freeMode: boolean; billingMode: string | null; displayProvider?: "handypay" | "azul"; rateRef?: BcrdRateRef | null };
+export const SIGNUP_PRICING_FALLBACK: SignupPricing = { cfg: PRICING_FALLBACK, freeMode: FREE_MODE, billingMode: null, displayProvider: "handypay", rateRef: null };
 export const FREE_SIGNUP_NOTE = "Gratis por ahora — te avisaremos antes de cualquier cobro";
 
 /** GET /billing/pricing (público): tasa vigente, FREE_MODE y BILLING_MODE. */
@@ -38,6 +41,7 @@ export function useSignupPricing(): SignupPricing {
           freeMode: typeof r.freeMode === "boolean" ? r.freeMode : FREE_MODE,
           billingMode: r.billingMode ?? null,
           displayProvider: r.displayProvider === "azul" ? "azul" : "handypay",
+          rateRef: rateRefFromPricing(r),
         });
       })
       .catch(() => undefined);
@@ -54,7 +58,7 @@ function fmtDate(iso: string): string {
 }
 
 /** Ruta HandyPay: precio fijo en US$ con ITBIS incluido. */
-function HandypayPlanStep({ value, onChange, freeMode }: { value: BillingInterval; onChange: (v: BillingInterval) => void; freeMode: boolean }) {
+function HandypayPlanStep({ value, onChange, freeMode, rate }: { value: BillingInterval; onChange: (v: BillingInterval) => void; freeMode: boolean; rate: BcrdRateRef | null }) {
   const opts: [BillingInterval, string, number, string][] = [
     ["monthly", "Mensual", HP_DOCTOR_MONTHLY_CENTS, "al mes"],
     ...(HP_ANNUAL_ENABLED ? [["annual", "Anual", HP_DOCTOR_ANNUAL_CENTS, "al año (12 meses con 10% de descuento)"] as [BillingInterval, string, number, string]] : []),
@@ -62,20 +66,19 @@ function HandypayPlanStep({ value, onChange, freeMode }: { value: BillingInterva
   return (
     <fieldset className="signup-plan" data-testid="signup-plan">
       <legend>Elige tu plan</legend>
-      {opts.map(([k, label, cents, per]) => {
-        const s = splitItbisIncluded(cents);
-        return (
-          <label key={k} className={`plan-option${value === k ? " is-selected" : ""}`}>
-            <input type="radio" name="signup-plan" value={k} checked={value === k} onChange={() => onChange(k)} />{" "}
-            <strong>{label}</strong> — {formatUsdCents(cents)} {per}
-            <br />
-            <span className="small">ITBIS (18%) incluido: {formatUsdCents(s.netCents)} + {formatUsdCents(s.itbisCents)}</span>
-          </label>
-        );
-      })}
+      {opts.map(([k, label, cents, per]) => (
+        <label key={k} className={`plan-option${value === k ? " is-selected" : ""}`}>
+          <input type="radio" name="signup-plan" value={k} checked={value === k} onChange={() => onChange(k)} />{" "}
+          <strong>{label}</strong> — {formatUsdCents(cents)}<DopRef cents={cents} rate={rate} /> {per}
+          <br />
+          <ItbisBreakdown totalCents={cents} rate={rate} testId={`signup-itbis-${k}`} />
+        </label>
+      ))}
       <p className="muted small">Precios en dólares (US$), con ITBIS incluido.</p>
+      <DopRefNote rate={rate} />
       <p className="muted small">
-        Cada Profesional Auxiliar cuesta {formatUsdCents(HP_AUXILIAR_MONTHLY_CENTS)} al mes{HP_ANNUAL_ENABLED ? ` o ${formatUsdCents(HP_AUXILIAR_ANNUAL_CENTS)} al año` : ""} (ITBIS incluido) y lo paga el médico. <Link to="/precios" target="_blank">Ver precios</Link>
+        Cada Profesional Auxiliar cuesta {formatUsdCents(HP_AUXILIAR_MONTHLY_CENTS)}<DopRef cents={HP_AUXILIAR_MONTHLY_CENTS} rate={rate} /> al mes
+        {HP_ANNUAL_ENABLED ? <> o {formatUsdCents(HP_AUXILIAR_ANNUAL_CENTS)}<DopRef cents={HP_AUXILIAR_ANNUAL_CENTS} rate={rate} /> al año</> : null} (ITBIS incluido) y lo paga el médico. <Link to="/precios" target="_blank">Ver precios</Link>
       </p>
       {freeMode ? (
         <p className="pricing-page__free" data-testid="signup-plan-free">
@@ -88,7 +91,7 @@ function HandypayPlanStep({ value, onChange, freeMode }: { value: BillingInterva
 
 export function SignupPlanStep({ value, onChange, pricing }: { value: BillingInterval; onChange: (v: BillingInterval) => void; pricing: SignupPricing }) {
   const { cfg, freeMode } = pricing;
-  if (pricing.displayProvider !== "azul") return <HandypayPlanStep value={value} onChange={onChange} freeMode={freeMode} />;
+  if (pricing.displayProvider !== "azul") return <HandypayPlanStep value={value} onChange={onChange} freeMode={freeMode} rate={pricing.rateRef ?? null} />;
   const opts: [BillingInterval, string, string][] = [
     ["monthly", "Mensual", "al mes"],
     ["annual", "Anual", "al año (12 meses con 10% de descuento)"],
