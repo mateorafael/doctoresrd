@@ -515,7 +515,7 @@ describe("HTTP", () => {
       assert.equal(b.quotes.monthly.totalCents, 6000);
       assert.equal(b.quotes.annual.totalCents, 64800);
       assert.equal(JSON.stringify(b).includes("hp_test_"), false);
-      const r = await fetch(`${base}/billing/handypay/checkout`, { method: "POST", headers: auth("doc-7"), body: JSON.stringify({ interval: "monthly", acceptTerms: true, termsVersion: "1.1" }) });
+      const r = await fetch(`${base}/billing/handypay/checkout`, { method: "POST", headers: auth("doc-7"), body: JSON.stringify({ interval: "monthly", acceptTerms: true, termsVersion: "1.3" }) });
       assert.equal(r.status, 200);
       assert.match((await r.json()).url, /^https:\/\/checkout\.handypay\.test\//);
       const p = await fetch(`${base}/billing/pricing`);

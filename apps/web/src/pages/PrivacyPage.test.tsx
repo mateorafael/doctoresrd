@@ -13,7 +13,7 @@ const wrap = (el: ReturnType<typeof createElement>) =>
 
 describe("v1.1 legal pages", () => {
   it("privacy, provider terms and consent render version 1.1 without draft markers", () => {
-    for (const [P, v] of [[PrivacyPage, "Versión 1.3"], [ProviderTermsPage, "Versión 1.1"], [PatientConsentPage, "Versión 1.3"]] as const) {
+    for (const [P, v] of [[PrivacyPage, "Versión 1.5"], [ProviderTermsPage, "Versión 1.1"], [PatientConsentPage, "Versión 1.3"]] as const) {
       const html = wrap(createElement(P));
       assert.ok(html.includes(v));
       assert.ok(!html.includes("BORRADOR"));

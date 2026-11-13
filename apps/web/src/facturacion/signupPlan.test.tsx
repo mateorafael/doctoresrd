@@ -60,7 +60,7 @@ describe("casilla de términos", () => {
       if (kind !== "patient") assert.ok(h.includes(`(versión ${LEGAL_VERSION})`), String(kind));
       assert.ok(!h.includes("versión 1.0"));
     }
-    assert.equal(LEGAL_VERSION, "1.4");
+    assert.equal(LEGAL_VERSION, "1.5");
   });
 });
 

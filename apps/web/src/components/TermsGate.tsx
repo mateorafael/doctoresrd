@@ -6,7 +6,8 @@
  */
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useDialogFocus } from "./useDialogFocus";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import { LEGAL_CHANGED_DOCS } from "../legal/pagos";
 import { emrApi } from "../api/emr";
 import { clearDoctorSession, getDoctorToken } from "../auth/doctorSession";
 import { clearAccountSession, getAccountToken } from "../auth/accountSession";
@@ -15,7 +16,7 @@ import { StatusMessage } from "./StatusMessage";
 import { TermsCheckbox } from "./TermsCheckbox";
 
 /** Legal pages (to read what is being accepted) and /login (so signing in as someone else is never blocked). */
-const EXEMPT_PATHS = ["/terminos", "/privacidad", "/terminos-proveedores", "/consentimiento", "/login"];
+const EXEMPT_PATHS = ["/terminos", "/privacidad", "/terminos-proveedores", "/consentimiento", "/login", "/terminos-pagos", "/reembolsos", "/seguridad-pagos", "/entrega"];
 
 export function TermsGateView({
   onAccept,
@@ -45,7 +46,17 @@ export function TermsGateView({
       <form className="card terms-gate__card stack-form" onSubmit={submit}>
         <h2 id="terms-gate-title">{canAccept ? t("termsGateTitle") : "Comprobación de acceso"}</h2>
         <p>{canAccept ? t("termsGateBody") : "Necesitamos comprobar la aceptación de los Términos de uso para continuar."}</p>
-        {canAccept && <TermsCheckbox checked={checked} onChange={setChecked} />}
+        {canAccept && (
+          <>
+            <p className="muted small">{t("termsGateChanged")}</p>
+            <ul className="terms-gate__docs" data-testid="terms-gate-docs">
+              {LEGAL_CHANGED_DOCS.map((d) => (
+                <li key={d.path}><Link to={d.path} target="_blank" rel="noopener">{d.label}</Link></li>
+              ))}
+            </ul>
+            <TermsCheckbox checked={checked} onChange={setChecked} />
+          </>
+        )}
         {error && <StatusMessage kind="error">{error}</StatusMessage>}
         {canAccept ? <button type="submit" className="btn btn-primary" disabled={!checked || busy}>
           {busy ? t("loading") : t("termsGateAccept")}

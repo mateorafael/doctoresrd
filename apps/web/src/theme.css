@@ -541,3 +541,4 @@ progress, meter { appearance: none; height: 0.75rem; border: 1px solid var(--bor
 .signup-plan .plan-option{display:block;border:1px solid var(--border,#e2e8f0);border-radius:8px;padding:8px 10px;cursor:pointer}
 .signup-plan .plan-option.is-selected{border-color:var(--primary,#0e7490);background:rgba(14,116,144,.06)}
 .signup-plan p{margin:0}
+.terms-gate__docs { margin: 0 0 0.75rem; padding-left: 1.25rem; font-size: 0.9rem; }
