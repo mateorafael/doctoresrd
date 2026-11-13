@@ -6,6 +6,7 @@ import { bookings, getDoctor, getLocationsForDoctor, nextId, recountApprovedRati
 import { generateSlotsForDoctor, listSlotsForDoctor, refreshScheduleFullness, setWeekAvailability, deleteSlotsForLocation } from "../data/slotStore";
 import { DEFAULT_GENERATE_DAYS } from "../services/constants";
 import { requireDoctorAuth } from "../middleware/auth";
+import { isDemoMode } from "../config/demoMode";
 import { doctorHasLoginIpMatch, getClientIp, hashClientIp, ipHashesMatch, toPublicReview } from "../services/reviewSecurity";
 import { deleteBlocksForLocation } from "../data/blockStore";
 import { parseLocationInput } from "../services/locationInput";
@@ -70,7 +71,8 @@ doctorMeRouter.post("/me/reviews/:id/accept", requireDoctorAuth, (req, res) => {
     doctorId,
     review.submitterIpHash
   );
-  if (sameAsSubmitter || sameAsRecentLogin) {
+  // Demo environment: videos are recorded from a single machine, so the self-review guard would reject every demo review.
+  if (!isDemoMode() && (sameAsSubmitter || sameAsRecentLogin)) {
     // Auto-reject suspected self-review / gaming
     review.status = "rejected";
     recountApprovedRatings(doctorId);
