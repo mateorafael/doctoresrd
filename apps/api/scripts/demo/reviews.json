@@ -1,0 +1,142 @@
+[
+ {
+  "p": "perez",
+  "d": "baez",
+  "comment": "Excelente doctor. Me explicó con calma mi tratamiento para la presión y siempre está pendiente de los resultados. Muy recomendado.",
+  "tags": [
+   "explica_bien",
+   "profesional",
+   "recomendado"
+  ]
+ },
+ {
+  "p": "ramirez",
+  "d": "baez",
+  "comment": "Hace años me atiende el doctor Báez. Es muy amable y paciente con los adultos mayores. Nunca me siento apurado.",
+  "tags": [
+   "amable",
+   "escucha",
+   "trato_cercano"
+  ]
+ },
+ {
+  "p": "ramirez",
+  "d": "duarte",
+  "comment": "La doctora Duarte controló mi azúcar como nadie. Explica todo con claridad y el consultorio es muy limpio.",
+  "tags": [
+   "explica_bien",
+   "consultorio_limpio",
+   "profesional"
+  ]
+ },
+ {
+  "p": "delacruz",
+  "d": "duarte",
+  "comment": "Me atendió puntual y me escuchó con atención. Mi tiroides está controlada gracias a ella.",
+  "tags": [
+   "puntualidad",
+   "escucha",
+   "recomendado"
+  ]
+ },
+ {
+  "p": "tavarez",
+  "d": "pena",
+  "comment": "El doctor Peña es un cardiólogo de primera. Muy profesional, me hizo sentir tranquilo con mi corazón.",
+  "tags": [
+   "profesional",
+   "recomendado",
+   "explica_bien"
+  ]
+ },
+ {
+  "p": "vasquez",
+  "d": "pena",
+  "comment": "Buena atención y buen trato. Me explicó cada estudio y no tuve que esperar mucho.",
+  "tags": [
+   "puntualidad",
+   "amable"
+  ]
+ },
+ {
+  "p": "rodriguez",
+  "d": "cabrera",
+  "comment": "El doctor Cabrera es muy cuidadoso y no me dolió nada. El consultorio impecable. Lo recomiendo para toda la familia.",
+  "tags": [
+   "amable",
+   "consultorio_limpio",
+   "recomendado"
+  ]
+ },
+ {
+  "p": "rodriguez",
+  "d": "reyes",
+  "comment": "La doctora Reyes me hizo sentir en confianza desde la primera consulta. Escucha y explica sin prisa.",
+  "tags": [
+   "escucha",
+   "trato_cercano",
+   "profesional"
+  ]
+ },
+ {
+  "p": "perez",
+  "d": "nunez",
+  "comment": "La doctora Núñez es maravillosa con los niños. Mi hija le tiene confianza y sale feliz de la consulta.",
+  "tags": [
+   "amable",
+   "trato_cercano",
+   "recomendado"
+  ]
+ },
+ {
+  "p": "guzman",
+  "d": "santana",
+  "comment": "Mi piel mejoró mucho con el tratamiento que me indicó la doctora Santana. Muy profesional y puntual.",
+  "tags": [
+   "profesional",
+   "puntualidad",
+   "explica_bien"
+  ]
+ },
+ {
+  "p": "fermin",
+  "d": "estevez",
+  "comment": "Me atendió rápido por mi lesión de rodilla y me indicó una rehabilitación clara. Muy buen doctor.",
+  "tags": [
+   "explica_bien",
+   "profesional"
+  ]
+ },
+ {
+  "p": "henriquez",
+  "d": "frias",
+  "comment": "Doctor con mucha experiencia. Me explicó todo con respeto y sin rodeos. Recomendado.",
+  "tags": [
+   "profesional",
+   "escucha",
+   "recomendado"
+  ],
+  "keepPending": true
+ },
+ {
+  "p": "soriano",
+  "d": "concepcion",
+  "comment": "Excelente examen de la vista y muy buena atención. La doctora es muy amable y el lugar es moderno y limpio.",
+  "tags": [
+   "amable",
+   "consultorio_limpio",
+   "puntualidad"
+  ],
+  "keepPending": true
+ },
+ {
+  "p": "tavarez",
+  "d": "baez",
+  "comment": "Lo visité por una consulta general y quedé muy satisfecho con la atención.",
+  "tags": [
+   "amable",
+   "escucha"
+  ],
+  "keepPending": true
+ }
+]
