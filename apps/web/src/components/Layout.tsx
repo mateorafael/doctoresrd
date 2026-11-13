@@ -139,7 +139,7 @@ export function Layout() {
           </div>
         </div>
         <div className="site-footer__bottom">
-          <span className="site-footer__brands"><PaymentBrands label="HandyPay y Stripe" /></span>
+          <span className="site-footer__brands"><PaymentBrands label="Pagos procesados por HandyPay/Stripe" /></span>
           <span className="site-footer__copy">© {new Date().getFullYear()} DoctoresRD.com</span>
           <span className="site-footer__credit">Hecho con ❤️ por <a href="https://rafaelmateo.com" target="_blank" rel="noopener">rafaelmateo.com</a></span>
           {DEMO_MODE ? <span className="site-footer__demo" data-testid="footer-demo" style={{ opacity: 0.4, fontSize: "0.7rem" }}>demo</span> : null}
