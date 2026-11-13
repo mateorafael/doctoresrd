@@ -1,6 +1,36 @@
 {
   "rewrites": [
     {
+      "source": "/sitemap.xml",
+      "has": [
+        {
+          "type": "host",
+          "value": "demo\\.doctoresrd\\.com|web-demo[a-z0-9-]*\\.vercel\\.app"
+        }
+      ],
+      "destination": "/api/not-found"
+    },
+    {
+      "source": "/sitemap-pages.xml",
+      "has": [
+        {
+          "type": "host",
+          "value": "demo\\.doctoresrd\\.com|web-demo[a-z0-9-]*\\.vercel\\.app"
+        }
+      ],
+      "destination": "/api/not-found"
+    },
+    {
+      "source": "/sitemap-doctores.xml",
+      "has": [
+        {
+          "type": "host",
+          "value": "demo\\.doctoresrd\\.com|web-demo[a-z0-9-]*\\.vercel\\.app"
+        }
+      ],
+      "destination": "/api/not-found"
+    },
+    {
       "source": "/Styles/:path*",
       "destination": "/api/gone"
     },
@@ -56,11 +86,41 @@
   "headers": [
     {
       "source": "/(.*)",
+      "missing": [
+        {
+          "type": "host",
+          "value": "demo\\.doctoresrd\\.com|web-demo[a-z0-9-]*\\.vercel\\.app"
+        }
+      ],
       "headers": [
         {
           "key": "Content-Security-Policy",
           "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://api.doctoresrd.com; frame-src https://www.google.com https://maps.google.com; media-src 'self'; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "demo\\.doctoresrd\\.com|web-demo[a-z0-9-]*\\.vercel\\.app"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://demo-api.doctoresrd.com; frame-src https://www.google.com https://maps.google.com; media-src 'self'; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
         },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "headers": [
         {
           "key": "Strict-Transport-Security",
           "value": "max-age=63072000; includeSubDomains"

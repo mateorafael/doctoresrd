@@ -6,6 +6,7 @@
  *  - RFCE (tipo 32 < umbral): POST https://fc.dgii.gov.do/{amb}/recepcionfc/api/recepcion/ecf → {codigo, estado, mensajes} (síncrono)
  * Ambiente por env DGII_AMBIENTE: test → testecf, cert → certecf, prod → ecf. Sin certificado: ProviderUnavailable.
  */
+import { isDemoMode } from "../../../config/demoMode";
 import { isFreeMode } from "../../../services/freeMode";
 import { moduleLogger } from "../../../observability/logger";
 import { ProviderTimeout, ProviderUnavailable, type EmitInput, type EmitResult, type FiscalProvider, type SignedPayload } from "../provider";
@@ -71,6 +72,7 @@ export class DgiiFiscalProvider implements FiscalProvider {
   ) {}
   private get amb() { return this.opts.ambiente ?? ambienteFromEnv(); }
   private assertAllowed(): void {
+    if (isDemoMode()) throw new ProviderUnavailable("DGII_MODO_DEMO"); // the demo never talks to DGII
     // This adapter is legacy/shared code, NOT permission for the web API to emit.
     // The web factory never supplies a desktop origin. No environment flag can
     // change that boundary; only a desktop runtime may explicitly opt in.

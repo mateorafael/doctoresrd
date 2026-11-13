@@ -16,6 +16,7 @@ import {
   setCalendarConnection,
   type CalendarConnection,
 } from "../data/calendarStore";
+import { isDemoMode } from "../config/demoMode";
 import { recordEvent } from "../observability/events";
 import { bookings, getDoctor } from "../data/fake";
 import { getDataBackend } from "../data/persistence";
@@ -53,6 +54,7 @@ function isDeployedEnvironment(): boolean {
  *   otherwise → only local/dev (USE_FAKE_DATA and not deployed).
  */
 export function isCalendarFakeMode(): boolean {
+  if (isDemoMode()) return true; // demo: always the simulated calendar
   if (isGoogleConfigured()) return false;
   const override = process.env.GOOGLE_CALENDAR_FAKE?.trim().toLowerCase();
   if (override === "true" || override === "1") return true;
@@ -117,6 +119,7 @@ export function resetGoogleHttpClient(): void {
 }
 
 export function isGoogleConfigured(): boolean {
+  if (isDemoMode()) return false;
   const id = process.env.GOOGLE_CLIENT_ID?.trim();
   const secret = process.env.GOOGLE_CLIENT_SECRET?.trim();
   const redirect = process.env.GOOGLE_CALENDAR_REDIRECT_URI?.trim();

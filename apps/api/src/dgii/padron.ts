@@ -6,6 +6,7 @@
 import { createInflateRaw } from "node:zlib";
 import { Readable } from "node:stream";
 import { createInterface } from "node:readline";
+import { isDemoMode } from "../config/demoMode";
 import { useFakeData } from "../config/dataMode";
 import { moduleLogger } from "../observability/logger";
 import { parseTaxId, type TaxIdKind } from "./taxId";
@@ -104,6 +105,7 @@ export async function importPadronZip(zip: Buffer, now = new Date(), minRowsToPr
 }
 
 export async function downloadPadron(url = PADRON_URL): Promise<Buffer> {
+  if (isDemoMode()) throw new Error("DEMO_MODE: no se descarga el padrón de la DGII");
   const res = await fetch(url, { headers: { "User-Agent": UA, Accept: "application/zip,*/*" }, signal: AbortSignal.timeout(180_000) });
   if (!res.ok) throw new Error(`DGII respondió ${res.status}`);
   const buf = Buffer.from(await res.arrayBuffer());

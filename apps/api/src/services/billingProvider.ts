@@ -1,3 +1,4 @@
+import { isDemoMode } from "../config/demoMode";
 /**
  * Pasarela de cobro de suscripciones (doctor / institución).
  * - BILLING_MODE=handypay → HandyPay (ruta vigente, US$ fijos con ITBIS incluido).
@@ -8,6 +9,7 @@
 export type PaidProvider = "handypay" | "azul";
 
 export function billingProvider(env: NodeJS.ProcessEnv = process.env): PaidProvider | null {
+  if (isDemoMode(env)) return null; // demo: no payment provider, ever
   const v = (env.BILLING_MODE ?? "").trim().toLowerCase();
   return v === "handypay" ? "handypay" : v === "azul" ? "azul" : null;
 }

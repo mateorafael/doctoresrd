@@ -9,6 +9,7 @@ import { spawn } from "child_process";
 import { createCipheriv, createDecipheriv, randomBytes } from "crypto";
 import { promises as fs } from "fs";
 import path from "path";
+import { isDemoMode } from "../config/demoMode";
 import { parseEncryptionKey } from "./tokenCrypto";
 
 const MAGIC = Buffer.from("DRDB1");
@@ -102,6 +103,7 @@ export const storage = {
 };
 
 export function backupConfigured(): boolean {
+  if (isDemoMode()) return false;
   return !!(env.DATABASE_URL && env.BACKUP_ENCRYPTION_KEY && (env.BACKUP_LOCAL_DIR || (env.GDRIVE_CLIENT_ID && env.GDRIVE_CLIENT_SECRET && env.GDRIVE_REFRESH_TOKEN && env.GDRIVE_FOLDER_ID)));
 }
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Santo_Domingo" });

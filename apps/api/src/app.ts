@@ -7,6 +7,7 @@ import { patientBookingsRouter } from "./routes/patientBookings";
 import { adminAccessLogRouter, patientAccessLogRouter } from "./routes/accessLogViews";
 import cors from "cors";
 import { isFreeMode } from "./services/freeMode";
+import { isDemoMode } from "./config/demoMode";
 import express, { type Express } from "express";
 import helmet from "helmet";
 import path from "path";
@@ -75,6 +76,7 @@ export function healthBody() {
     ...version,
     billingMode: getBillingMode(),
     freeMode: isFreeMode(),
+    ...(isDemoMode() ? { demoMode: true } : {}),
     stripeWebhookConfigured: Boolean(process.env.STRIPE_WEBHOOK_SECRET?.trim()),
     googleCalendar: getGoogleCalendarMode(),
     googleCalendarMissingEnv: getMissingGoogleEnv(),
@@ -128,6 +130,17 @@ export function createApp(): Express {
       xFrameOptions: { action: "deny" },
     })
   );
+
+  // DEMO_MODE (demo.doctoresrd.com): never indexed, whatever the route.
+  if (isDemoMode()) {
+    app.use((_req, res, next) => {
+      res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
+      next();
+    });
+    app.get("/robots.txt", (_req, res) => {
+      res.type("text/plain").send("User-agent: *\nDisallow: /\n");
+    });
+  }
 
   // Observability first: request id + async context, access log, error shape.
   app.use(requestContextMiddleware);

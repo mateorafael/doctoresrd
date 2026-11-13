@@ -3,7 +3,11 @@
  * client, the build-time prerender (scripts/prerender.mjs) and the Vercel functions
  * in apps/web/api/, so keep imports relative with a `.js` suffix.
  */
-export const SITE_URL = "https://www.doctoresrd.com";
+declare const process: { env?: Record<string, string | undefined> } | undefined;
+/** Canonical origin. The demo copy sets SITE_URL (Vercel functions / prerender); the browser bundle is rewritten by scripts/demoize.mjs. */
+export const SITE_URL = (
+  (typeof process !== "undefined" ? process?.env?.SITE_URL?.trim() : "") || "https://www.doctoresrd.com"
+).replace(/\/+$/, "");
 export const SITE_NAME = "DoctoresRD";
 export const SITE_LOCALE = "es_DO";
 export const SITE_LANG = "es-DO";
