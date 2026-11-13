@@ -123,7 +123,7 @@ export class PrismaAzulStore implements AzulStore {
   private async writeSub(write: (tx: Omit<PrismaClient, "$connect" | "$disconnect" | "$on" | "$transaction" | "$use" | "$extends">) => Promise<Sub>): Promise<Sub> {
     const s = await this.db().$transaction(async (tx) => {
       const s = await write(tx);
-      if (s.ownerType === "doctor") await tx.doctor.update({ where: { id: s.ownerId }, data: legacyPlan(s) });
+      if (s.ownerType === "doctor") await tx.doctor.updateMany({ where: { id: s.ownerId }, data: legacyPlan(s) }); // updateMany: un dueño sin fila de médico (p. ej. el de prueba de HandyPay) no debe romper el webhook
       return s;
     });
     syncLegacyCache(s);

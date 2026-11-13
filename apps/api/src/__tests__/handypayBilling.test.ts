@@ -1,5 +1,6 @@
 /** HandyPay (BILLING_MODE=handypay) con cliente HTTP simulado y webhooks firmados. Nunca toca la red. */
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import type { Server } from "node:http";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { HP_DOCTOR_ANNUAL_CENTS, HP_DOCTOR_MONTHLY_CENTS, HP_AUXILIAR_MONTHLY_CENTS, HP_AUXILIAR_ANNUAL_CENTS, hpQuote, splitItbisIncluded } from "@doctoresrd/shared";
@@ -566,13 +567,125 @@ describe("HTTP", () => {
   it("admin sin sesión: 401", async () => {
     await withApp(async (base) => assert.equal((await fetch(`${base}/admin/handypay`)).status, 401));
   });
-  it("con BILLING_MODE=azul las rutas HandyPay no existen (AZUL sigue seleccionable)", async () => {
+  it("con BILLING_MODE=azul las rutas HandyPay de cliente no existen, pero el webhook sigue montado (firma obligatoria)", async () => {
     process.env.BILLING_MODE = "azul";
     await withApp(async (base) => {
       const raw = "{}";
-      assert.equal((await post(base, raw, signBody(raw, SECRET))).status, 404);
+      assert.equal((await post(base, raw, signBody(raw, SECRET))).status, 400); // firma válida, evento inválido
+      assert.equal((await post(base, raw, signBody(raw, "otro"))).status, 401);
+      assert.equal((await fetch(`${base}/billing/handypay`, { headers: auth("doc-7") })).status, 404);
       const p = await (await fetch(`${base}/billing/pricing`)).json();
       assert.equal(p.billingMode, "azul");
     });
+  });
+  it("sin BILLING_MODE y con secreto: el webhook responde 401 a firma mala y 200 a un evento firmado de una suscripción desconocida, que no activa nada", async () => {
+    delete process.env.BILLING_MODE;
+    process.env.FREE_MODE = "1"; // producción: FREE_MODE sigue activo
+    await withApp(async (base) => {
+      const ev = F.invoicePaid({ invoiceId: "in_ghost", subId: "sub_ghost", amount: 6000, meta: { drdSubscriptionId: "no-existe", ownerType: "doctor", ownerId: "doc-1", line: "plan" } });
+      const raw = JSON.stringify(ev);
+      assert.equal((await post(base, raw, "sha256=" + "0".repeat(64))).status, 401);
+      assert.equal((await post(base, raw)).status, 401);
+      const ok = await post(base, raw, signBody(raw, SECRET));
+      assert.equal(ok.status, 200);
+      assert.equal((await ok.json()).result, "unmatched");
+      assert.equal((await events.get(ev.id))!.status, "unmatched");
+      assert.equal((await post(base, raw, signBody(raw, SECRET))).status, 200); // reentrega: sin efectos dobles
+    });
+    assert.equal(await store.getSub("doctor", "doc-1"), null);
+    assert.equal((await store.listPayments()).length, 0);
+    assert.equal((await store.listSubs()).length, 0);
+  });
+  it("sin secreto de webhook la ruta no existe (404) aunque BILLING_MODE=handypay no esté", async () => {
+    delete process.env.BILLING_MODE;
+    delete process.env.HANDYPAY_WEBHOOK_SECRET;
+    await withApp(async (base) => {
+      const raw = "{}";
+      assert.equal((await post(base, raw, signBody(raw, SECRET))).status, 404);
+    });
+  });
+});
+
+describe("firma con secreto uuid (utf8 crudo, sin prefijo whsec_)", () => {
+  it("HMAC-SHA256 del cuerpo crudo con el secreto como cadena utf8", () => {
+    const secret = "219e1060-72fe-414c-8766-3f5a75d109f1";
+    const body = Buffer.from('{"id":"evt_1","type":"x","created":1,"data":{}}');
+    const hex = createHmac("sha256", Buffer.from(secret, "utf8")).update(body).digest("hex");
+    assert.equal(verifySignature(body, secret, `sha256=${hex}`), true);
+    // NO se decodifica como base64/hex ni se le quita nada: otras interpretaciones del secreto fallan
+    const asBase64 = createHmac("sha256", Buffer.from(secret, "base64")).update(body).digest("hex");
+    assert.equal(verifySignature(body, secret, `sha256=${asBase64}`), false);
+    assert.equal(verifySignature(body, secret, `sha256=${hex.toUpperCase()}`), true);
+    assert.equal(verifySignature(body, secret, hex), false);
+  });
+});
+
+describe("activación solo con checkout/suscripción (sin invoice.*)", () => {
+  it("checkout.session.completed pagado activa, registra el pago y emite recibo; invoice.paid posterior lo adopta sin duplicar", async () => {
+    const c = await checkout();
+    const meta = await metaFor(doc, "plan");
+    const at = new Date();
+    remote.set("sub_co", { id: "sub_co", status: "active", cancel_at_period_end: false, quantity: 1, current_period_start: Math.floor(at.getTime() / 1000), current_period_end: Math.floor((at.getTime() + 30 * DAY) / 1000) });
+    const r = await processEvent(F.checkoutCompleted({ sessionId: c.sessionId!, subId: "sub_co", meta, at, amount: HP_DOCTOR_MONTHLY_CENTS }));
+    assert.equal(r.body.result, "linked_paid");
+    const s = (await store.getSub("doctor", "doc-1"))!;
+    assert.equal(s.status, "active");
+    assert.equal(s.hpPlanStatus, "active");
+    assert.equal(s.hpPlanSubId, "sub_co");
+    assert.ok(s.currentPeriodEnd && s.currentPeriodEnd.getTime() > Date.now() + 25 * DAY);
+    let pays = await store.listPayments(s.id);
+    assert.equal(pays.length, 1);
+    assert.equal(pays[0].kind, "initial");
+    assert.equal(pays[0].totalCents, 6000);
+    assert.equal(pays[0].itbisCents, 915);
+    assert.equal(pays[0].providerRef, c.sessionId);
+    assert.match(pays[0].receiptNumber!, /^DRD-R-/);
+    // mismo evento otra vez → sin efectos
+    assert.equal((await processEvent(F.checkoutCompleted({ sessionId: c.sessionId!, subId: "sub_co", meta, at, amount: 6000 }))).body.result, "duplicate_invoice");
+    assert.equal((await store.listPayments(s.id)).length, 1);
+    // la factura del mismo periodo adopta la fila (no duplica ni reenvía recibo) y deja el payment_intent para reembolsos
+    const receipt = pays[0].receiptNumber;
+    const inv = await processEvent(F.invoicePaid({ invoiceId: "in_co", subId: "sub_co", amount: 6000, meta, at, pi: "pi_co" }));
+    assert.equal(inv.status, 200);
+    pays = await store.listPayments(s.id);
+    assert.equal(pays.length, 1);
+    assert.equal(pays[0].orderNumber, "HP-in_co");
+    assert.equal(pays[0].providerRef, "pi_co");
+    assert.equal(pays[0].receiptNumber, receipt);
+    // y la renovación del mes siguiente sí es un pago nuevo
+    await processEvent(F.invoicePaid({ invoiceId: "in_co2", subId: "sub_co", amount: 6000, meta, start: new Date(at.getTime() + 30 * DAY), pi: "pi_co2" }));
+    assert.equal((await store.listPayments(s.id)).length, 2);
+  });
+  it("checkout sin pago confirmado solo enlaza (no activa)", async () => {
+    const c = await checkout();
+    const meta = await metaFor(doc, "plan");
+    const r = await processEvent(F.checkoutCompleted({ sessionId: c.sessionId!, subId: "sub_unpaid", meta, amount: 6000, paymentStatus: "unpaid" }));
+    assert.equal(r.body.result, "linked");
+    const s = (await store.getSub("doctor", "doc-1"))!;
+    assert.equal(s.status, "pending");
+    assert.equal((await store.listPayments(s.id)).length, 0);
+  });
+  it("customer.subscription.created/updated activa y updated→past_due marca atraso (sin invoice.*)", async () => {
+    const c = await checkout();
+    const meta = await metaFor(doc, "plan");
+    await processEvent(F.checkoutCompleted({ sessionId: c.sessionId!, subId: "sub_s", meta, paymentStatus: "unpaid" }));
+    const t0 = new Date();
+    await processEvent(F.subscriptionEvent("created", { subId: "sub_s", status: "active", meta, at: t0, periodEnd: new Date(t0.getTime() + 30 * DAY) }));
+    let s = (await store.getSub("doctor", "doc-1"))!;
+    assert.equal(s.status, "active");
+    await processEvent(F.subscriptionEvent("updated", { subId: "sub_s", status: "past_due", meta, at: new Date(t0.getTime() + 1000) }));
+    s = (await store.getSub("doctor", "doc-1"))!;
+    assert.equal(s.status, "past_due");
+    assert.ok(s.pastDueSince);
+    await processEvent(F.subscriptionEvent("updated", { subId: "sub_s", status: "active", meta, at: new Date(t0.getTime() + 2000) }));
+    assert.equal((await store.getSub("doctor", "doc-1"))!.status, "active");
+    await processEvent(F.subscriptionEvent("deleted", { subId: "sub_s", status: "canceled", meta, at: new Date(t0.getTime() + 3000) }));
+    assert.equal((await store.getSub("doctor", "doc-1"))!.status, "canceled");
+  });
+  it("eventos de suscripción para una suscripción desconocida se aparcan y no activan nada", async () => {
+    const r = await processEvent(F.subscriptionEvent("updated", { subId: "sub_nobody", status: "active", meta: { drdSubscriptionId: "x", ownerType: "doctor", ownerId: "doc-1", line: "plan" } }));
+    assert.equal(r.body.result, "unmatched");
+    assert.equal((await store.listSubs()).length, 0);
+    assert.equal((await store.listSettings("hp-unmatched:", true)).length, 1);
   });
 });

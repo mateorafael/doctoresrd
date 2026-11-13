@@ -489,7 +489,7 @@ describe("AZUL legacy entitlements", () => {
     const writes: unknown[] = [];
     const db = { $transaction: async (fn: (tx: unknown) => unknown) => {
       inTx = true;
-      try { return await fn({ azulSubscription: { update: async () => { assert.ok(inTx); return s; } }, doctor: { update: async (a: unknown) => { assert.ok(inTx); writes.push(a); } } }); }
+      try { return await fn({ azulSubscription: { update: async () => { assert.ok(inTx); return s; } }, doctor: { updateMany: async (a: unknown) => { assert.ok(inTx); writes.push(a); } } }); }
       finally { inTx = false; }
     } };
     await new PrismaAzulStore(() => db as never).updateSub(s.id, { status: "active" });
@@ -665,7 +665,7 @@ describe("AZUL atomic checkout approval recovery", () => {
       azulPayment: { findUniqueOrThrow: async () => structuredClone(payment), update: async ({ data }: any) => { assert.ok(locked); payment = { ...payment, ...data }; return structuredClone(payment); } },
       azulSubscription: { findUniqueOrThrow: async () => { assert.ok(locked); return structuredClone(current); }, update: async ({ data }: any) => { assert.ok(locked); current = { ...current, ...data }; return structuredClone(current); } },
       azulSetting: { upsert: async ({ where, create }: any) => { assert.ok(locked); jobs.set(where.key, create.value); } },
-      doctor: { update: async () => { if (fail) throw new Error("legacy write failed"); doctorWrites++; } },
+      doctor: { updateMany: async () => { if (fail) throw new Error("legacy write failed"); doctorWrites++; } },
       $transaction: async (fn: (tx: any) => Promise<any>) => {
         const p = structuredClone(payment), s = structuredClone(current), saved = new Map(jobs);
         try { return await fn(db); } catch (err) { payment = p; current = s; jobs.clear(); for (const [k, v] of saved) jobs.set(k, v); throw err; } finally { locked = false; }
