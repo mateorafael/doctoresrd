@@ -19,12 +19,12 @@ export function MastercardLogo({ height = 22 }: { height?: number }) {
   );
 }
 
-export function PaymentBrands({ className = "", provider = "handypay" }: { className?: string; provider?: "handypay" | "azul" }) {
+export function PaymentBrands({ className = "", provider = "handypay", label }: { className?: string; provider?: "handypay" | "azul"; label?: string }) {
   return (
     <span className={`payment-brands ${className}`.trim()} data-testid="payment-brands">
       <VisaLogo />
       <MastercardLogo />
-      <span className="payment-brands__azul">{provider === "azul" ? "Pagos procesados por AZUL" : "Pagos procesados por HandyPay"}</span>
+      <span className="payment-brands__azul">{label ?? (provider === "azul" ? "Pagos procesados por AZUL" : "Pagos procesados por HandyPay")}</span>
     </span>
   );
 }
