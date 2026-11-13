@@ -253,12 +253,22 @@ async function onCheckoutCompleted(evt: HpEvent): Promise<string> {
   // Pagada: checkout.session.completed por sí solo basta para activar (HandyPay no documenta invoice.paid en su lista de eventos).
   const at = evt.created ?? new Date();
   const interval = sub.interval as BillingInterval;
-  const remote = handypayApiReady() ? await hp.getSubscription(hpSubId).catch(() => null) : null;
+  // HandyPay espera un 2xx en 10 s: el GET de apoyo (periodo/cantidad) tiene tope de 5 s y es opcional (si falla se usa el intervalo).
+  const remote = handypayApiReady() ? await withTimeout(hp.getSubscription(hpSubId), 5000) : null;
   const periodStart = remote?.currentPeriodStart ?? at;
   const periodEnd = remote?.currentPeriodEnd ?? addInterval(periodStart, interval);
   const qty = line === "seats" ? Math.max(1, remote?.quantity ?? (Number(metadataOfQuantity(evt.object)) || sub.hpSeatQty || 1)) : 1;
   const out = await settlePaid(sub, line, { hpSubId, orderNumber: `HP-${co.sessionId ?? evt.id}`, totalCents: co.amountTotalCents ?? 0, quantity: qty, periodStart, periodEnd, paymentRef: co.sessionId, at, customer, currency: co.currency });
   return out === "paid" ? "linked_paid" : out;
+}
+
+async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  let t: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([p.catch(() => null), new Promise<null>((res) => { t = setTimeout(() => res(null), ms); })]);
+  } finally {
+    if (t) clearTimeout(t);
+  }
 }
 
 const metadataOfQuantity = (o: Record<string, unknown>): string | null => {
