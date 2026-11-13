@@ -12,6 +12,7 @@
  * Reusable for cancellation emails, password reset, and a future "report a problem" form.
  */
 
+import { isDemoMode } from "../config/demoMode";
 import { recordEvent } from "../observability/events";
 import { moduleLogger } from "../observability/logger";
 import { maskEmail } from "../observability/redact";
@@ -80,6 +81,16 @@ export function isValidEmail(value: string | undefined | null): boolean {
 export async function sendMail(msg: MailMessage): Promise<MailResult> {
   const tag = msg.tag ?? "email";
   const to = msg.to ? maskEmail(msg.to) : null;
+  if (isDemoMode()) {
+    // Demo sink: nothing leaves the process. Only the tag and the masked recipient are logged.
+    recordEvent({
+      type: "mail.skipped_unconfigured",
+      summary: `Correo "${tag}" no enviado: modo demo (se descarta)`,
+      doctorId: msg.doctorId ?? null,
+      details: { tag, to, demo: true },
+    });
+    return { sent: false, reason: "not_configured" };
+  }
   if (!isMailConfigured()) {
     const missing = getMissingMailEnv();
     recordEvent({

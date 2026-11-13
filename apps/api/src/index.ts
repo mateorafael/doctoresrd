@@ -16,6 +16,7 @@ import { getMailMode, getMissingMailEnv } from "./services/mail";
 import { lapseEndedSubscriptions } from "./services/subscriptionLifecycle";
 import { getDataBackend, initDataBackendWithRetry } from "./data/persistence";
 import { checkSecurityConfig } from "./config/security";
+import { demoModeProblems } from "./config/demoMode";
 import { startRateLimitPersistence, type RateLimitHitDelegate } from "./services/rateLimit";
 
 // Refuse to start in production with insecure secrets (weak JWT_SECRET, no
@@ -27,6 +28,17 @@ import { startRateLimitPersistence, type RateLimitHitDelegate } from "./services
     for (const e of errors) logger.fatal({ securityConfig: e }, `security config: ${e}`);
     // eslint-disable-next-line no-console
     console.error(`Refusing to start: ${errors.join("; ")}`);
+    process.exit(1);
+  }
+}
+
+// DEMO_MODE: refuse to start with real third-party credentials or production URLs (names only).
+{
+  const problems = demoModeProblems();
+  if (problems.length) {
+    for (const e of problems) logger.fatal({ demoConfig: e }, `demo config: ${e}`);
+    // eslint-disable-next-line no-console
+    console.error(`Refusing to start: ${problems.join("; ")}`);
     process.exit(1);
   }
 }

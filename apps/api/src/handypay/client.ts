@@ -3,6 +3,7 @@
  * Nunca registra la llave ni datos de tarjeta (HandyPay aloja el checkout; aquí no pasa ninguna tarjeta).
  * Respuesta: sobre { success, data, request_id } o { success:false, error:{ code, message } }.
  */
+import { isDemoMode } from "../config/demoMode";
 import { getHandypayConfig, handypayApiReady, type HandypayConfig } from "./config";
 import { sessionFromResponse, subscriptionFromResponse, type HpSession, type HpSubscription } from "./adapter";
 
@@ -39,6 +40,7 @@ export function setHandypayTransportForTests(t: HpTransport | null): void {
 }
 
 export async function hpCall<T = unknown>(req: HpRequest, cfg: HandypayConfig = getHandypayConfig()): Promise<T> {
+  if (isDemoMode()) throw new HandypayApiError("demo_mode", 503, "HandyPay no está disponible en el modo demo.");
   if (!handypayApiReady(cfg)) throw new HandypayApiError("not_configured", 503, "HandyPay no está configurado.");
   const headers: Record<string, string> = { Authorization: `Bearer ${cfg.apiKey}`, Accept: "application/json" };
   if (req.body) headers["Content-Type"] = "application/json";

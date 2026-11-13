@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { PaymentBrands } from "./PaymentBrands";
 import { PAYMENT_POLICY_LINKS } from "../legal/pagos";
 import { BUSINESS } from "../utils/business";
+import { DEMO_MODE } from "../utils/demoMode";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useI18n } from "../i18n/context";
 import { Logo } from "./Logo";
@@ -144,6 +145,7 @@ export function Layout() {
           <span className="site-footer__brands"><PaymentBrands /></span>
           <span className="site-footer__copy">© {new Date().getFullYear()} DoctoresRD.com</span>
           <span className="site-footer__credit">Hecho con ❤️ por Rafael Mateo</span>
+          {DEMO_MODE ? <span className="site-footer__demo" data-testid="footer-demo" style={{ opacity: 0.4, fontSize: "0.7rem" }}>demo</span> : null}
         </div>
       </footer>
       <TermsGate sessionKey={role} />

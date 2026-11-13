@@ -1,3 +1,4 @@
+import { isDemoMode } from "../config/demoMode";
 /**
  * FREE plan (for now): DoctoresRD is free for doctors, laboratories and pharmacies
  * "hasta previo aviso". While on, everyone counts as having an active plan:
@@ -12,6 +13,7 @@
  * Default: ON.
  */
 export function isFreeMode(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (isDemoMode(env)) return true; // the demo can never charge
   const v = env.FREE_MODE?.trim().toLowerCase();
   if (v && ["0", "false", "off", "no"].includes(v)) return false;
   if (v && ["1", "true", "on", "yes"].includes(v)) return true;

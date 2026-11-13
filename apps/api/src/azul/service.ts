@@ -1,3 +1,4 @@
+import { isDemoMode } from "../config/demoMode";
 /**
  * Suscripciones AZUL (BILLING_MODE=azul). Dueños: doctor (US$45 + n×US$10) o institución (n×US$10),
  * mensual o anual; n = auxiliares activos al cierre del ciclo. Primer cobro por Payment Page con
@@ -42,6 +43,7 @@ export class AzulError extends Error {
 }
 
 export function azulBillingEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (isDemoMode(env)) return false;
   return (env.BILLING_MODE ?? "").trim().toLowerCase() === "azul";
 }
 
