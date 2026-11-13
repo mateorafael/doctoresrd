@@ -3,7 +3,7 @@
  * accounts accept. Bump it when either text changes materially: every existing
  * account is asked to accept again on its next login.
  */
-export const LEGAL_VERSION = "1.4";
+export const LEGAL_VERSION = "1.5";
 
 export const LEGAL_OPERATOR_NAME = "Rafael Mateo, persona física";
 

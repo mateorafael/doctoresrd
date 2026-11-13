@@ -227,7 +227,7 @@ export function formatUsd(v: number): string {
 }
 
 /** Versión del anexo de pagos (Cláusulas de Precios y Renovación + políticas de pago). Se acepta en el checkout. */
-export const PAYMENT_TERMS_VERSION = "1.1";
+export const PAYMENT_TERMS_VERSION = "1.3";
 
 /**
  * Sustituye en los textos legales existentes "RNC y domicilio disponibles a solicitud"

@@ -13,3 +13,12 @@ export const PAYMENT_POLICY_LINKS = [
   { path: "/seguridad-pagos", label: "Seguridad de pagos" },
   { path: "/entrega", label: "Política de entrega" },
 ] as const;
+
+/** Documentos que cambiaron con LEGAL_VERSION 1.5 (los lista el aviso de nueva aceptación; mantener al subir la versión). */
+export const LEGAL_CHANGED_DOCS = [
+  { path: "/privacidad", label: "Política de Privacidad (v1.5)" },
+  { path: "/terminos-pagos", label: "Cláusulas de Precios y Renovación (v1.3)" },
+  { path: "/reembolsos", label: "Política de Reembolso y Cancelación (v1.3)" },
+  { path: "/seguridad-pagos", label: "Política de Seguridad de Pagos (v1.3)" },
+  { path: "/entrega", label: "Política de Entrega (v1.3)" },
+] as const;

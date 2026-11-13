@@ -118,7 +118,7 @@ describe("AZUL checkout + retorno", () => {
     void SaveToDataVault; void Locale;
     assert.equal(AuthHash, requestHash(req as never, KEY));
     assert.equal(store.acc[0].hash, PAYMENT_TERMS_HASH);
-    assert.equal(store.acc[0].version, "1.1");
+    assert.equal(store.acc[0].version, "1.3");
     assert.notEqual(store.acc[0].ipHash, "1.2.3.4");
   });
   it("retorno aprobado: activa, guarda solo token/últimos 4/marca/vencimiento y recibo; repetir es idempotente", async () => {
@@ -296,7 +296,7 @@ describe("AZUL HTTP", () => {
     await withApp(async (base) => {
       const no = await fetch(`${base}/billing/azul/checkout`, { method: "POST", headers: auth("doc-9"), body: JSON.stringify({ interval: "monthly" }) });
       assert.equal(no.status, 400);
-      const ok = await fetch(`${base}/billing/azul/checkout`, { method: "POST", headers: auth("doc-9"), body: JSON.stringify({ interval: "monthly", acceptTerms: true, termsVersion: "1.1" }) });
+      const ok = await fetch(`${base}/billing/azul/checkout`, { method: "POST", headers: auth("doc-9"), body: JSON.stringify({ interval: "monthly", acceptTerms: true, termsVersion: "1.3" }) });
       assert.equal(ok.status, 200);
       const c = await ok.json();
       const q = new URLSearchParams(signedReturn(c.orderNumber, c.fields.Amount));
@@ -334,8 +334,8 @@ it("v1.2: anual = 12 meses −10%: US$486 médico / US$108 por auxiliar; línea 
   assert.equal(q.planUsd, 486);
   assert.equal(q.auxUsd, 216);
   assert.equal(quote("institution", 1, "annual", { rate: 60, rateDate: "2026-10-30", annualMonths: 10 }).auxUsd, 108);
-  assert.match(PRICING_CLAUSES_MD_RAW, /Versión 1\.2 —/);
-  assert.match(PRICING_CLAUSES_MD_RAW, /US\$486 más ITBIS por año; cada cuenta de auxiliar, US\$108/);
+  assert.match(PRICING_CLAUSES_MD_RAW, /Versión 1\.3 —/);
+  assert.match(PRICING_CLAUSES_MD_RAW, /médico, US\$648\.00 por año; cada cuenta de auxiliar, US\$127\.44 por año/);
   const b = { name: "X", rnc: "", address: "Calle 1, República Dominicana", phone: "849", email: "c@d" } as never;
   for (const d of PAYMENT_TERMS_DOCS) assert.ok(!/RNC:|\{\{RNC\}\}/.test(fillBusinessTokens(d, b)));
   assert.match(fillBusinessTokens(PRICING_CLAUSES_MD_RAW, { ...(b as object), rnc: "123" } as never), /^RNC: 123$/m);

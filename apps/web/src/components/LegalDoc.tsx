@@ -5,12 +5,13 @@ import { publicIdentity } from "../utils/business";
 
 function inline(s: string): ReactNode[] {
   const out: ReactNode[] = [];
-  const re = /\*\*(.+?)\*\*|\[([^\]]+)\]\(([^)]+)\)/g;
+  const re = /\*\*(.+?)\*\*|\[([^\]]+)\]\(([^)]+)\)|(https:\/\/[^\s)<>]*[^\s).,;:<>])/g;
   let last = 0;
   let m: RegExpExecArray | null;
   while ((m = re.exec(s))) {
     if (m.index > last) out.push(s.slice(last, m.index));
     if (m[1]) out.push(<strong key={m.index}>{m[1]}</strong>);
+    else if (m[4]) out.push(<a key={m.index} href={m[4]} target="_blank" rel="noopener noreferrer">{m[4]}</a>);
     else if (m[3].startsWith("/")) out.push(<Link key={m.index} to={m[3]} target="_blank" rel="noopener">{m[2]}</Link>);
     else out.push(<a key={m.index} href={m[3]}>{m[2]}</a>);
     last = re.lastIndex;
@@ -24,11 +25,11 @@ export type LegalCheckbox = { checked: boolean; onChange: (v: boolean) => void }
 /** `checkbox` binds the "[ ] ..." line to a real, required, unchecked-by-default checkbox; without it the box is shown disabled. */
 export function LegalDoc({ md, checkbox, skipTitle }: { md: string; checkbox?: LegalCheckbox; skipTitle?: boolean }) {
   const blocks: ReactNode[] = [];
-  let list: { ordered: boolean; items: string[] } | null = null;
+  let list: { ordered: boolean; items: string[]; start: number } | null = null;
   const flush = () => {
     if (!list) return;
     const items = list.items.map((it, i) => <li key={i}>{inline(it)}</li>);
-    blocks.push(list.ordered ? <ol key={blocks.length}>{items}</ol> : <ul key={blocks.length}>{items}</ul>);
+    blocks.push(list.ordered ? <ol key={blocks.length} start={list.start > 1 ? list.start : undefined}>{items}</ol> : <ul key={blocks.length}>{items}</ul>);
     list = null;
   };
   for (const raw of publicIdentity(md).split("\n")) {
@@ -39,7 +40,7 @@ export function LegalDoc({ md, checkbox, skipTitle }: { md: string; checkbox?: L
       const ordered = !!ol;
       if (!list || list.ordered !== ordered) {
         flush();
-        list = { ordered, items: [] };
+        list = { ordered, items: [], start: ordered ? Number(ol![0].split(".")[0]) : 1 };
       }
       list.items.push((ol ?? ul)![1]);
       continue;
