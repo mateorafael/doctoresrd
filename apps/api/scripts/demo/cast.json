@@ -1,0 +1,244 @@
+{
+ "doctors": [
+  {
+   "k": "pena",
+   "name": "Dr. Rafael Antonio Peña Jiménez",
+   "g": "male",
+   "email": "dr.pena@demo.doctoresrd.com",
+   "spec": "spec-cardiology",
+   "sub": "sub-interventional",
+   "specName": "Cardiología",
+   "langs": [
+    "es",
+    "en"
+   ],
+   "wa": "809-555-0121",
+   "exq": "EX-DEMO-10021"
+  },
+  {
+   "k": "nunez",
+   "name": "Dra. Altagracia Núñez Rosario",
+   "g": "female",
+   "email": "dra.nunez@demo.doctoresrd.com",
+   "spec": "spec-pediatrics",
+   "sub": "sub-neonatology",
+   "specName": "Pediatría",
+   "langs": [
+    "es",
+    "en"
+   ],
+   "wa": "829-555-0132",
+   "exq": "EX-DEMO-10022"
+  },
+  {
+   "k": "cabrera",
+   "name": "Dr. Luis Manuel Cabrera Tavárez",
+   "g": "male",
+   "email": "dr.cabrera@demo.doctoresrd.com",
+   "spec": "spec-dentistry",
+   "sub": "sub-orthodontics",
+   "specName": "Odontología",
+   "langs": [
+    "es",
+    "en"
+   ],
+   "wa": "849-555-0143",
+   "exq": "EX-DEMO-10023"
+  },
+  {
+   "k": "reyes",
+   "name": "Dra. Yaritza Reyes Mejía",
+   "g": "female",
+   "email": "dra.reyes@demo.doctoresrd.com",
+   "spec": "spec-obgyn",
+   "sub": "sub-maternal-fetal",
+   "specName": "Ginecología y obstetricia",
+   "langs": [
+    "es",
+    "en",
+    "fr"
+   ],
+   "wa": "809-555-0154",
+   "exq": "EX-DEMO-10024"
+  },
+  {
+   "k": "santana",
+   "name": "Dra. Mariela Santana Polanco",
+   "g": "female",
+   "email": "dra.santana@demo.doctoresrd.com",
+   "spec": "spec-dermatology",
+   "sub": "sub-cosmetic-derm",
+   "specName": "Dermatología",
+   "langs": [
+    "es",
+    "en"
+   ],
+   "wa": "829-555-0165",
+   "exq": "EX-DEMO-10025"
+  },
+  {
+   "k": "baez",
+   "name": "Dr. Franklin Báez Ureña",
+   "g": "male",
+   "email": "dr.baez@demo.doctoresrd.com",
+   "spec": "spec-internal",
+   "sub": "sub-internal-medicina-interna-ambulatoria",
+   "specName": "Medicina interna",
+   "langs": [
+    "es"
+   ],
+   "wa": "849-555-0176",
+   "exq": "EX-DEMO-10026"
+  },
+  {
+   "k": "estevez",
+   "name": "Dr. Joel Estévez Almonte",
+   "g": "male",
+   "email": "dr.estevez@demo.doctoresrd.com",
+   "spec": "spec-ortho",
+   "sub": "sub-ortho-sports",
+   "specName": "Traumatología y ortopedia",
+   "langs": [
+    "es",
+    "en"
+   ],
+   "wa": "809-555-0187",
+   "exq": "EX-DEMO-10027"
+  },
+  {
+   "k": "duarte",
+   "name": "Dra. Carolina Duarte Féliz",
+   "g": "female",
+   "email": "dra.duarte@demo.doctoresrd.com",
+   "spec": "spec-endocrinology",
+   "sub": "sub-diabetes",
+   "specName": "Endocrinología",
+   "langs": [
+    "es",
+    "en"
+   ],
+   "wa": "829-555-0198",
+   "exq": "EX-DEMO-10028"
+  },
+  {
+   "k": "frias",
+   "name": "Dr. Osvaldo Frías Guzmán",
+   "g": "male",
+   "email": "dr.frias@demo.doctoresrd.com",
+   "spec": "spec-urology",
+   "sub": "sub-uro-oncology",
+   "specName": "Urología",
+   "langs": [
+    "es",
+    "en"
+   ],
+   "wa": "849-555-0209",
+   "exq": "EX-DEMO-10029"
+  },
+  {
+   "k": "concepcion",
+   "name": "Dra. Ingrid Concepción Vargas",
+   "g": "female",
+   "email": "dra.concepcion@demo.doctoresrd.com",
+   "spec": "spec-ophthalmology",
+   "sub": "sub-retina",
+   "specName": "Oftalmología",
+   "langs": [
+    "es",
+    "en"
+   ],
+   "wa": "809-555-0210",
+   "exq": "EX-DEMO-10030"
+  }
+ ],
+ "patients": [
+  {
+   "k": "rodriguez",
+   "name": "María Altagracia Rodríguez Peralta",
+   "g": "female",
+   "age": 34,
+   "email": "maria.rodriguez@demo.doctoresrd.com"
+  },
+  {
+   "k": "perez",
+   "name": "Juan Carlos Pérez Martínez",
+   "g": "male",
+   "age": 41,
+   "email": "juan.perez@demo.doctoresrd.com"
+  },
+  {
+   "k": "delacruz",
+   "name": "Yolanda Mercedes De la Cruz",
+   "g": "female",
+   "age": 67,
+   "email": "yolanda.delacruz@demo.doctoresrd.com"
+  },
+  {
+   "k": "ramirez",
+   "name": "Pedro Pablo Ramírez Sosa",
+   "g": "male",
+   "age": 72,
+   "email": "pedro.ramirez@demo.doctoresrd.com"
+  },
+  {
+   "k": "guzman",
+   "name": "Wendy Johanna Guzmán Abreu",
+   "g": "female",
+   "age": 26,
+   "email": "wendy.guzman@demo.doctoresrd.com"
+  },
+  {
+   "k": "vasquez",
+   "name": "Ramón Antonio Vásquez Lora",
+   "g": "male",
+   "age": 55,
+   "email": "ramon.vasquez@demo.doctoresrd.com"
+  },
+  {
+   "k": "fermin",
+   "name": "Carmen Luisa Fermín Núñez",
+   "g": "female",
+   "age": 48,
+   "email": "carmen.fermin@demo.doctoresrd.com"
+  },
+  {
+   "k": "henriquez",
+   "name": "Starlin José Henríquez Cáceres",
+   "g": "male",
+   "age": 29,
+   "email": "starlin.henriquez@demo.doctoresrd.com"
+  },
+  {
+   "k": "soriano",
+   "name": "Anabel Soriano Castillo",
+   "g": "female",
+   "age": 38,
+   "email": "anabel.soriano@demo.doctoresrd.com"
+  },
+  {
+   "k": "tavarez",
+   "name": "Dionicio Tavárez Ortiz",
+   "g": "male",
+   "age": 63,
+   "email": "dionicio.tavarez@demo.doctoresrd.com"
+  }
+ ],
+ "dependents": [
+  {
+   "k": "kevin",
+   "name": "Kevin Alexander Rodríguez Lora",
+   "g": "male",
+   "age": 16,
+   "guardian": "rodriguez",
+   "birth": "2010-03-14"
+  },
+  {
+   "k": "sofia",
+   "name": "Sofía Valentina Pérez Díaz",
+   "g": "female",
+   "age": 9,
+   "guardian": "perez",
+   "birth": "2017-08-22"
+  }
+ ]
+}
