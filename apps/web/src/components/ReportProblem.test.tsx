@@ -127,7 +127,8 @@ describe("Reportar problema form", () => {
     );
     assert.match(html, /<footer[\s\S]*Reportar problema[\s\S]*<\/footer>/);
     assert.match(html, /aria-haspopup="dialog"/);
-    assert.match(html, /Hecho con ❤️ por Rafael Mateo/);
+    assert.match(html, /Hecho con ❤️ por <a href="https:\/\/rafaelmateo.com"[^>]*>rafaelmateo.com<\/a>/);
+    assert.match(html, /HandyPay y Stripe/);
     assert.doesNotMatch(html, /persona física|581-8823|Jardines/);
     assert.doesNotMatch(html, /made with/);
   });
