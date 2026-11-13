@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { PaymentBrands } from "./PaymentBrands";
 import { PAYMENT_POLICY_LINKS } from "../legal/pagos";
-import { BUSINESS } from "../utils/business";
 import { DEMO_MODE } from "../utils/demoMode";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useI18n } from "../i18n/context";
@@ -112,7 +111,6 @@ export function Layout() {
             <ul>
               <li><Link to="/">Buscar médico</Link></li>
               <li><Link to="/especialidades" className="site-footer__specialties">{t("footerSpecialties")}</Link></li>
-              <li><Link to="/precios">Precios</Link></li>
               <li><ReportProblemButton /></li>
             </ul>
           </nav>
@@ -136,7 +134,6 @@ export function Layout() {
           <div className="site-footer__col site-footer__business" data-testid="footer-business">
             <h2 className="site-footer__h">Contacto</h2>
             <ul>
-              <li><a href={`mailto:${BUSINESS.email}`}>{BUSINESS.email}</a></li>
               <li><Link to="/contacto">Contacto</Link></li>
             </ul>
           </div>
