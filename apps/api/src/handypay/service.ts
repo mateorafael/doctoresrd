@@ -18,7 +18,7 @@ import { issueCreditNote, issueInvoice } from "../azul/invoice";
 import { SUB_PROVIDER_DEFAULTS, azulStore, type Pay, type Sub, type SubPatch } from "../azul/store";
 import * as hp from "./client";
 import { getHandypayConfig, handypayApiReady, handypayCheckoutReady } from "./config";
-import { invoiceOf, lineStatus, parseEvent, refundOf, sessionIdOf, subscriptionIdOf, subscriptionOf, customerIdOf, metadataOf, type HpEvent, type HpSubscription } from "./adapter";
+import { shapeOf, checkoutOf, invoiceOf, lineStatus, parseEvent, refundOf, sessionIdOf, subscriptionIdOf, subscriptionOf, customerIdOf, metadataOf, type HpEvent, type HpSubscription } from "./adapter";
 import { hpEventStore } from "./events";
 
 const log = moduleLogger("handypay");
@@ -244,50 +244,95 @@ async function onCheckoutCompleted(evt: HpEvent): Promise<string> {
     return "duplicate_subscription";
   }
   const customer = customerIdOf(evt.object);
-  await applyPatch(sub, { ...linePatch(line, lineStat(sub, line) && current === hpSubId ? lineStat(sub, line) : "pending", hpSubId), ...(customer ? { hpCustomerId: customer } : {}) });
-  return "linked";
+  const co = checkoutOf(evt.object);
+  if (!co.paid) {
+    // Sesión completada sin pago confirmado (p. ej. método diferido): solo se enlaza; la activación llega con el cobro.
+    await applyPatch(sub, { ...linePatch(line, lineStat(sub, line) && current === hpSubId ? lineStat(sub, line) : "pending", hpSubId), ...(customer ? { hpCustomerId: customer } : {}) });
+    return "linked";
+  }
+  // Pagada: checkout.session.completed por sí solo basta para activar (HandyPay no documenta invoice.paid en su lista de eventos).
+  const at = evt.created ?? new Date();
+  const interval = sub.interval as BillingInterval;
+  const remote = handypayApiReady() ? await hp.getSubscription(hpSubId).catch(() => null) : null;
+  const periodStart = remote?.currentPeriodStart ?? at;
+  const periodEnd = remote?.currentPeriodEnd ?? addInterval(periodStart, interval);
+  const qty = line === "seats" ? Math.max(1, remote?.quantity ?? (Number(metadataOfQuantity(evt.object)) || sub.hpSeatQty || 1)) : 1;
+  const out = await settlePaid(sub, line, { hpSubId, orderNumber: `HP-${co.sessionId ?? evt.id}`, totalCents: co.amountTotalCents ?? 0, quantity: qty, periodStart, periodEnd, paymentRef: co.sessionId, at, customer, currency: co.currency });
+  return out === "paid" ? "linked_paid" : out;
+}
+
+const metadataOfQuantity = (o: Record<string, unknown>): string | null => {
+  const m = o.metadata;
+  return m && typeof m === "object" && typeof (m as Record<string, unknown>).quantity === "string" ? ((m as Record<string, unknown>).quantity as string) : null;
+};
+
+/**
+ * Registra un periodo pagado (idempotente por orderNumber), activa la línea y emite el recibo interno.
+ * Lo comparten checkout.session.completed (pagado) e invoice.paid. Si ya existe un pago inicial registrado desde el checkout
+ * para esa línea con el mismo monto y periodo, la factura lo ADOPTA (misma fila; no se duplica ni se vuelve a mandar recibo).
+ */
+async function settlePaid(
+  sub0: Sub, line: Line,
+  a: { hpSubId: string | null; orderNumber: string; totalCents: number; quantity: number; periodStart: Date; periodEnd: Date; paymentRef: string | null; at: Date; customer?: string | null; currency?: string | null; invoiceQuantity?: number | null },
+): Promise<string> {
+  let sub = sub0;
+  const st = azulStore();
+  const interval = sub.interval as BillingInterval;
+  if (a.currency && a.currency !== "usd") log.warn({ currency: a.currency }, "handypay: moneda inesperada");
+  const wasActive = lineStat(sub, line) === "active";
+  const total = a.totalCents;
+  let pay: Pay | null = null;
+  let adopted = false;
+  if (total > 0) {
+    const { netCents, itbisCents } = splitItbisIncluded(total);
+    const qty = line === "seats" ? Math.max(1, a.quantity) : 0;
+    const unit = hpUnitCents(line, interval);
+    if (unit !== null && total !== unit * (line === "plan" ? 1 : qty)) log.warn({ subscriptionId: sub.id, line }, "handypay: monto distinto al precio esperado (se registra lo cobrado)");
+    // ¿Ya lo registró el checkout (orderNumber HP-cs_…) para este mismo periodo? Entonces la factura lo adopta.
+    const prior = a.orderNumber.startsWith("HP-cs_") ? null : (await st.listPayments(sub.id, 50)).find((p) =>
+      p.provider === "handypay" && p.providerLine === line && p.kind === "initial" && p.status === "approved" && p.orderNumber.startsWith("HP-cs_") && p.totalCents === total
+      && Math.abs(p.periodStart.getTime() - a.periodStart.getTime()) < 2 * DAY) ?? null;
+    if (prior) {
+      pay = prior;
+      adopted = true;
+      await st.updatePayment(prior.id, { orderNumber: a.orderNumber, providerRef: a.paymentRef ?? prior.providerRef, periodStart: a.periodStart, periodEnd: a.periodEnd });
+    } else {
+      pay = await st.createPayment({
+        id: randomUUID(), subscriptionId: sub.id, kind: wasActive && !a.orderNumber.startsWith("HP-cs_") ? "renewal" : "initial", orderNumber: a.orderNumber.slice(0, 120), periodStart: a.periodStart, periodEnd: a.periodEnd, interval,
+        auxCount: qty, planCents: line === "plan" ? netCents : 0, auxCents: line === "seats" ? netCents : 0, subtotalCents: netCents, itbisCents, totalCents: total, rate: 1,
+        status: "approved", paidAt: a.at, currency: "USD", provider: "handypay", providerRef: a.paymentRef, providerLine: line, responseMessage: "Pago aprobado (HandyPay)",
+      });
+      if (!pay) return "duplicate_invoice"; // ya registrado (idempotente)
+    }
+  }
+  if (!(await isStale(sub, line, a.at))) {
+    const forward = line === primaryLine(sub.ownerType) && (!sub.currentPeriodEnd || a.periodEnd > sub.currentPeriodEnd);
+    sub = await applyPatch(sub, {
+      ...linePatch(line, "active", a.hpSubId ?? undefined),
+      ...(line === "seats" && (a.invoiceQuantity ?? a.quantity) ? { hpSeatQty: a.invoiceQuantity ?? a.quantity } : {}),
+      ...(a.customer ? { hpCustomerId: a.customer } : {}),
+      ...(forward ? { currentPeriodStart: a.periodStart, currentPeriodEnd: a.periodEnd } : {}),
+    }, a.at);
+    await markApplied(sub, line, a.at);
+  }
+  if (pay && !adopted) await finalizeReceipt(pay, sub);
+  return "paid";
 }
 
 async function onInvoicePaid(evt: HpEvent): Promise<string> {
   const r = await resolve(evt.object);
   if (!r) return "unmatched";
-  const { line, hpSubId } = r;
-  let sub = r.sub;
-  const st = azulStore();
+  const { sub, line, hpSubId } = r;
   const inv = invoiceOf(evt.object);
   const at = evt.created ?? new Date();
   if (!inv.id) return "no_invoice_id";
-  if (inv.currency && inv.currency !== "usd") log.warn({ currency: inv.currency }, "handypay: factura en moneda inesperada");
   const interval = sub.interval as BillingInterval;
-  const total = inv.amountPaidCents ?? 0;
   const periodStart = inv.periodStart ?? at;
   const periodEnd = inv.periodEnd ?? addInterval(periodStart, interval);
-  const wasActive = lineStat(sub, line) === "active";
-
-  let pay: Pay | null = null;
-  if (total > 0) {
-    const { netCents, itbisCents } = splitItbisIncluded(total);
-    const qty = line === "seats" ? Math.max(1, inv.quantity ?? sub.hpSeatQty ?? 1) : 0;
-    const unit = hpUnitCents(line, interval);
-    if (unit !== null && total !== unit * (line === "plan" ? 1 : qty)) log.warn({ subscriptionId: sub.id, line }, "handypay: monto de factura distinto al precio esperado (se registra lo cobrado)");
-    pay = await st.createPayment({
-      id: randomUUID(), subscriptionId: sub.id, kind: wasActive ? "renewal" : "initial", orderNumber: `HP-${inv.id}`.slice(0, 120), periodStart, periodEnd, interval,
-      auxCount: qty, planCents: line === "plan" ? netCents : 0, auxCents: line === "seats" ? netCents : 0, subtotalCents: netCents, itbisCents, totalCents: total, rate: 1,
-      status: "approved", paidAt: at, currency: "USD", provider: "handypay", providerRef: inv.paymentRef, providerLine: line, responseMessage: "Pago aprobado (HandyPay)",
-    });
-    if (!pay) return "duplicate_invoice"; // ya registrado (idempotente por factura)
-  }
-  if (!(await isStale(sub, line, at))) {
-    const forward = line === primaryLine(sub.ownerType) && (!sub.currentPeriodEnd || periodEnd > sub.currentPeriodEnd);
-    sub = await applyPatch(sub, {
-      ...linePatch(line, "active", hpSubId ?? undefined),
-      ...(line === "seats" && inv.quantity ? { hpSeatQty: inv.quantity } : {}),
-      ...(forward ? { currentPeriodStart: periodStart, currentPeriodEnd: periodEnd } : {}),
-    }, at);
-    await markApplied(sub, line, at);
-  }
-  if (pay) await finalizeReceipt(pay, sub);
-  return "paid";
+  return settlePaid(sub, line, {
+    hpSubId, orderNumber: `HP-${inv.id}`, totalCents: inv.amountPaidCents ?? 0, quantity: inv.quantity ?? sub.hpSeatQty ?? 1, periodStart, periodEnd,
+    paymentRef: inv.paymentRef, at, currency: inv.currency, invoiceQuantity: line === "seats" ? inv.quantity : null,
+  });
 }
 
 async function finalizeReceipt(p: Pay, s: Sub): Promise<void> {
@@ -321,6 +366,11 @@ async function onInvoiceFailed(evt: HpEvent): Promise<string> {
 }
 
 async function dunningMail(s: Sub): Promise<void> {
+  // Un mismo fallo puede llegar como invoice.payment_failed Y como customer.subscription.updated (past_due): un solo aviso.
+  const key = `hp-dunned:${s.id}:${s.status}`;
+  const prev = (await azulStore().getSetting(key)) as { at?: number } | undefined;
+  if (prev?.at && Date.now() - prev.at < 10 * 60_000) return;
+  await azulStore().setSetting(key, { at: Date.now() }, null);
   const manage = urls(s.ownerType).manage;
   if (s.status === "suspended") {
     await mail(s.billingEmail, "Tu suscripción de DoctoresRD está suspendida",
@@ -357,6 +407,8 @@ async function applySubscriptionState(sub: Sub, line: Line, s: HpSubscription, a
     ...(s.customerId ? { hpCustomerId: s.customerId } : {}),
   });
   await markApplied(sub, line, at);
+  // Fallo de cobro visto solo por el estado de la suscripción (sin invoice.payment_failed): aviso al cliente.
+  if (st === "past_due" && lineStat(sub, line) !== "past_due") await dunningMail(updated);
   return updated.status;
 }
 
@@ -431,6 +483,7 @@ export async function processEvent(raw: unknown, now = new Date()): Promise<Webh
   if (evt.created && evt.created.getTime() - now.getTime() > FUTURE_SKEW_MS) return { status: 400, body: { error: "Evento con fecha futura" } };
   const handler = HANDLERS[evt.type];
   const events = hpEventStore();
+  log.info({ eventId: evt.id, type: evt.type, shape: shapeOf(raw) }, "handypay: evento recibido (forma)");
   const claim = await events.claim(evt.id, evt.type, evt.created);
   if (claim === "duplicate") return { status: 200, body: { received: true, duplicate: true } };
   if (!handler) {
@@ -449,7 +502,7 @@ export async function processEvent(raw: unknown, now = new Date()): Promise<Webh
     } else {
       await events.finish(evt.id, "processed");
       if (await st.getSetting(`hp-unmatched:${evt.id}`)) await st.setSetting(`hp-unmatched:${evt.id}`, { state: "done", at: Date.now() }, null);
-      if (evt.type === "checkout.session.completed" && result === "linked") await replayUnmatched(now);
+      if (evt.type === "checkout.session.completed" && (result === "linked" || result === "linked_paid")) await replayUnmatched(now);
     }
     return { status: 200, body: { received: true, result } };
   } catch (e) {

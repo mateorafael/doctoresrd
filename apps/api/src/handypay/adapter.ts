@@ -133,6 +133,14 @@ export function subscriptionFromResponse(data: unknown): HpSubscription {
   return subscriptionOf(obj(o.subscription) ?? o);
 }
 
+export type HpCheckout = { sessionId: string | null; paid: boolean; amountTotalCents: number | null; currency: string | null };
+
+/** A5/A6: checkout.session.completed. payment_status "paid" | "no_payment_required" = cobrado (comprobado en GET /payment-sessions/:id). */
+export function checkoutOf(o: J): HpCheckout {
+  const ps = str(o.payment_status) ?? str(o.paymentStatus);
+  return { sessionId: sessionIdOf(o), paid: ps === "paid" || ps === "no_payment_required", amountTotalCents: first(num(o.amount_total), num(o.amountTotal)), currency: str(o.currency)?.toLowerCase() ?? null };
+}
+
 export type HpSession = { id: string | null; url: string };
 
 /** A5: POST /subscription-sessions → { url, id }. Solo se acepta una URL https. */
@@ -166,4 +174,27 @@ export function lineStatus(s: string | null): "active" | "past_due" | "canceled"
     default:
       return null;
   }
+}
+
+const SAFE_SCALARS = new Set(["status", "payment_status", "billing_reason", "currency", "mode", "object", "cancel_at_period_end", "quantity", "amount_total", "amount_paid", "amount_due", "amount", "amount_refunded", "interval", "interval_count"]);
+
+/**
+ * Forma del evento para diagnóstico (A1–A6) en los logs: rutas y tipos, y solo unos escalares sin datos personales
+ * (estado, moneda, montos). Nunca valores de correo, nombre, tarjeta, ids de cliente ni metadatos.
+ */
+export function shapeOf(v: unknown, depth = 0, path = "", out: string[] = []): string[] {
+  if (out.length > 120) return out;
+  if (Array.isArray(v)) {
+    out.push(`${path}:array(${v.length})`);
+    if (v.length && depth < 5) shapeOf(v[0], depth + 1, `${path}[0]`, out);
+  } else if (v && typeof v === "object") {
+    for (const [k, x] of Object.entries(v as J)) {
+      if (k === "metadata") { out.push(`${path}.metadata:{${Object.keys((x as J) ?? {}).slice(0, 20).join(",")}}`); continue; }
+      if (depth < 5) shapeOf(x, depth + 1, path ? `${path}.${k}` : k, out);
+    }
+  } else {
+    const leaf = path.split(".").pop() ?? path;
+    out.push(`${path}:${v === null ? "null" : typeof v}${SAFE_SCALARS.has(leaf) ? `=${String(v).slice(0, 40)}` : ""}`);
+  }
+  return out;
 }

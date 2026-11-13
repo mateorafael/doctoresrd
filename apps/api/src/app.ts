@@ -49,6 +49,7 @@ import { adminDgiiRouter, dgiiPublicRouter } from "./dgii/routes";
 import { azulSuspensionMiddleware } from "./azul/suspension";
 import { azulBillingEnabled } from "./azul/service";
 import { handypayBillingEnabled } from "./services/billingProvider";
+import { handypayWebhookConfigured } from "./handypay/config";
 import { adminHandypayRouter, doctorHandypayRouter, handypayWebhookRouter } from "./handypay/routes";
 import { mountFacturacion } from "./facturacion";
 import { staffPortalRouter } from "./auxiliares/staff/portal";
@@ -158,7 +159,7 @@ export function createApp(): Express {
   // AZUL Payment Page vuelve al navegador (GET o POST desde pagos.azul.com.do): antes del CSRF.
   if (azulBillingEnabled()) app.use(azulReturnRouter());
   // HandyPay: webhook firmado sobre el cuerpo crudo, antes del CSRF y del parser JSON.
-  if (handypayBillingEnabled()) app.use(handypayWebhookRouter());
+  if (handypayBillingEnabled() || handypayWebhookConfigured()) app.use(handypayWebhookRouter());
 
   // httpOnly cookie sessions + CSRF check + Bearer→cookie transition.
   app.use(authCookieMiddleware(allowedOrigins));

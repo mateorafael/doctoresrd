@@ -59,3 +59,11 @@ export function handypayCheckoutReady(c: HandypayConfig = getHandypayConfig()): 
 }
 
 export const HANDYPAY_WEBHOOK_PATH = "/billing/handypay/webhook";
+
+/**
+ * El webhook se monta siempre que haya secreto de firma, sea cual sea BILLING_MODE: verifica la firma y registra eventos
+ * de forma idempotente; los de suscripciones desconocidas quedan aparcados y no activan nada. Sin secreto, no hay ruta.
+ */
+export function handypayWebhookConfigured(c: HandypayConfig = getHandypayConfig()): boolean {
+  return !!c.webhookSecret;
+}

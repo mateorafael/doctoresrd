@@ -4,8 +4,8 @@ let seq = 0;
 export const evtId = () => `evt_test_${++seq}_${Date.now().toString(36)}`;
 const unix = (d: Date) => Math.floor(d.getTime() / 1000);
 
-export function checkoutCompleted(a: { sessionId: string; subId: string; meta?: Meta; at?: Date; customer?: string }) {
-  return { id: evtId(), type: "checkout.session.completed", created: unix(a.at ?? new Date()), data: { object: { id: a.sessionId, object: "checkout.session", mode: "subscription", subscription: a.subId, customer: a.customer ?? "cus_test_1", payment_status: "paid", metadata: a.meta ?? {} } } };
+export function checkoutCompleted(a: { sessionId: string; subId: string; meta?: Meta; at?: Date; customer?: string; amount?: number; paymentStatus?: string }) {
+  return { id: evtId(), type: "checkout.session.completed", created: unix(a.at ?? new Date()), data: { object: { id: a.sessionId, object: "checkout.session", mode: "subscription", subscription: a.subId, customer: a.customer ?? "cus_test_1", payment_status: a.paymentStatus ?? "paid", ...(a.amount !== undefined ? { amount_total: a.amount, currency: "usd" } : {}), metadata: a.meta ?? {} } } };
 }
 export function invoicePaid(a: { invoiceId: string; subId: string; amount: number; meta?: Meta; at?: Date; start?: Date; end?: Date; pi?: string; quantity?: number; flat?: boolean }) {
   const start = a.start ?? a.at ?? new Date();
