@@ -1,7 +1,7 @@
 /**
  * Fase 5B — firma XMLDSig enveloped según "Firmado de e-CF" (DGII):
  * Reference URI="", transform enveloped-signature, C14N 20010315, RSA-SHA256, digest SHA-256, X509Certificate en KeyInfo.
- * El certificado (.p12) y su clave vienen de env (DGII_CERT_PATH / DGII_CERT_PASSWORD). Nunca se registran.
+ * El certificado (.p12) y su clave vienen de env (DGII_CERT_PATH o DGII_CERT_B64, y DGII_CERT_PASSWORD). Nunca se registran.
  */
 import { readFileSync } from "node:fs";
 import forge from "node-forge";
@@ -22,9 +22,10 @@ export function loadP12(buf: Buffer, password: string): SigningKey {
 let cached: SigningKey | null = null;
 export function signingKeyFromEnv(): SigningKey {
   if (cached) return cached;
-  const path = process.env.DGII_CERT_PATH, pass = process.env.DGII_CERT_PASSWORD;
-  if (!path || pass == null) throw new Error("DGII_CERT_SIN_CONFIGURAR");
-  cached = loadP12(readFileSync(path), pass);
+  const path = process.env.DGII_CERT_PATH, b64 = process.env.DGII_CERT_B64, pass = process.env.DGII_CERT_PASSWORD;
+  if ((!path && !b64) || pass == null) throw new Error("DGII_CERT_SIN_CONFIGURAR");
+  // DGII_CERT_B64 (el .p12 en base64) sirve en hosts sin archivos secretos; DGII_CERT_PATH tiene prioridad.
+  cached = loadP12(path ? readFileSync(path) : Buffer.from(b64!, "base64"), pass);
   return cached;
 }
 export function resetSigningKeyForTests() { cached = null; }
