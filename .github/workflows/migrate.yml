@@ -1,0 +1,23 @@
+# Apply committed Prisma migrations to Neon (the API on Cloudflare Workers can't run
+# `prisma migrate deploy`). Run this BEFORE deploying a Worker that needs a new schema.
+name: migrate
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Database"
+        type: choice
+        options: [demo, prod]
+jobs:
+  migrate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - working-directory: apps/api
+        env:
+          DATABASE_URL: ${{ inputs.target == 'prod' && secrets.PROD_MIGRATE_DATABASE_URL || secrets.DEMO_MIGRATE_DATABASE_URL }}
+        run: npx prisma migrate deploy --schema prisma/schema.prisma
