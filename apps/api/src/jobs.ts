@@ -73,6 +73,8 @@ export const JOBS: Job[] = [
       }
     },
   },
+  // DoctoresRD's own e-CFs (D1/KV bindings on Workers): send/poll due documents, re-enqueue missed payments.
+  { name: "platformEcf", everyMs: 5 * MIN, enabled: () => !useFakeData, run: () => quiet(import("./platformEcf/service").then((m) => m.platformEcfTick())) },
   // HandyPay (BILLING_MODE=handypay): conciliación por GET (nunca cobra; los webhooks son la fuente de verdad).
   {
     name: "handypay",

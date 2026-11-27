@@ -19,11 +19,16 @@
     "pdfkit": "../../node_modules/pdfkit/js/pdfkit.standalone.js"
   },
   "vars": { "DRD_WORKER": "1", "LOG_PRETTY": "0", "NODE_ENV": "production", "PORT": "3001" },
+  // DoctoresRD's own e-CFs (platformEcf): D1 = index, metadata, signed XML; KV = PDFs. Free plan hard caps, never billed.
+  "d1_databases": [{ "binding": "ECF_DB", "database_name": "drd-ecf", "database_id": "ebed6074-c631-4b90-9bae-b9627f567f8e" }],
+  "kv_namespaces": [{ "binding": "ECF_KV", "id": "eaf3c0a7fcc5415da3bc0a9286ab29a0" }],
   "observability": { "enabled": false },
   "env": {
     "demo": {
       "name": "drd-api-demo",
       "durable_objects": { "bindings": [{ "name": "API", "class_name": "ApiHost" }] },
+      "d1_databases": [{ "binding": "ECF_DB", "database_name": "drd-ecf-demo", "database_id": "e9dec36b-c0c5-4c69-a0c8-b9ec1a027b59" }],
+      "kv_namespaces": [{ "binding": "ECF_KV", "id": "12ff95002e9146c08e2224734c4c905f" }],
       "vars": { "DRD_WORKER": "1", "LOG_PRETTY": "0", "NODE_ENV": "production", "PORT": "3001" }
     }
   }

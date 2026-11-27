@@ -15,6 +15,14 @@ import { securityCode, signingKeyFromEnv, signXml, type SigningKey } from "./sig
 
 const log = moduleLogger("facturacion.dgii");
 
+/**
+ * Production DGII for the platform's own e-CFs: ALL of these must hold (future, explicit decision):
+ * DGII_PRODUCTION_ENABLED=1, DGII_AMBIENTE=prod, PLATFORM_ECF_PRODUCTION=1 and FREE_MODE off.
+ */
+export function platformProductionAllowed(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.DGII_PRODUCTION_ENABLED === "1" && env.DGII_AMBIENTE === "prod" && env.PLATFORM_ECF_PRODUCTION === "1" && !isFreeMode(env);
+}
+
 export type DgiiAmbiente = "testecf" | "certecf" | "ecf";
 export function ambienteFromEnv(v = process.env.DGII_AMBIENTE): DgiiAmbiente {
   return v === "prod" ? "ecf" : v === "cert" ? "certecf" : "testecf";
@@ -36,11 +44,11 @@ export function urls(amb: DgiiAmbiente) {
 }
 
 /** URL del código QR (Representación Impresa). */
-export function qrUrl(doc: EmitInput, firma: Date, code: string, rfce: boolean): string {
+export function qrUrl(doc: EmitInput, firma: Date, code: string, rfce: boolean, amb: DgiiAmbiente = ambienteFromEnv()): string {
   const rnc = issuerParts(doc).rnc;
   const q = (o: Record<string, string>) => new URLSearchParams(o).toString();
   if (rfce) return `https://fc.dgii.gov.do/eCF/ConsultaTimbreFC?${q({ RncEmisor: rnc, ENCF: doc.encf, MontoTotal: money(doc.amountCents), CodigoSeguridad: code })}`;
-  return `https://ecf.dgii.gov.do/${ambienteFromEnv() === "ecf" ? "ecf" : ambienteFromEnv()}/ConsultaTimbre?${q({
+  return `https://ecf.dgii.gov.do/${amb}/ConsultaTimbre?${q({
     RncEmisor: rnc, RncComprador: digits(doc.buyer.taxId) ?? "", ENCF: doc.encf, FechaEmision: fecha(doc.issuedAt),
     MontoTotal: money(doc.amountCents), FechaFirma: fechaHora(firma), CodigoSeguridad: code,
   })}`;
@@ -68,11 +76,17 @@ export class DgiiFiscalProvider implements FiscalProvider {
   readonly name = "dgii";
   private token: { value: string; until: number } | null = null;
   constructor(
-    private opts: { origin?: "desktop"; ambiente?: DgiiAmbiente; key?: () => SigningKey; fetch?: Fetch; timeoutMs?: number; now?: () => Date } = {},
+    private opts: { origin?: "desktop" | "platform"; ambiente?: DgiiAmbiente; key?: () => SigningKey; fetch?: Fetch; timeoutMs?: number; now?: () => Date } = {},
   ) {}
   private get amb() { return this.opts.ambiente ?? ambienteFromEnv(); }
   private assertAllowed(): void {
     if (isDemoMode()) throw new ProviderUnavailable("DGII_MODO_DEMO"); // the demo never talks to DGII
+    // DoctoresRD's OWN subscription e-CFs (platformEcf, emisor = the operator's RNC). Test/cert
+    // environments are not fiscal and run even in FREE_MODE; production needs every flag below.
+    if (this.opts.origin === "platform") {
+      if (this.amb === "ecf" && !platformProductionAllowed()) throw new ProviderUnavailable("DGII_PRODUCCION_NO_AUTORIZADA");
+      return;
+    }
     // This adapter is legacy/shared code, NOT permission for the web API to emit.
     // The web factory never supplies a desktop origin. No environment flag can
     // change that boundary; only a desktop runtime may explicitly opt in.
@@ -110,7 +124,8 @@ export class DgiiFiscalProvider implements FiscalProvider {
     const u = urls(this.amb);
     const seed = await (await this.call(u.semilla)).text();
     if (!seed.includes("<SemillaModel")) throw new ProviderUnavailable("semilla");
-    const signed = signXml(seed.replace(/^\uFEFF/, ""), this.key()).xml;
+    // DGII verifies the seed without preserving whitespace: sign it minified or it answers "Firma del certificado invalida".
+    const signed = signXml(seed.replace(/^\uFEFF/, "").replace(/>\s+</g, "><").trim(), this.key()).xml;
     const r = await this.call(u.validarSemilla, { method: "POST", body: this.form("semilla.xml", signed) });
     if (!r.ok) throw new ProviderUnavailable(`auth ${r.status}`);
     const j = (await r.json()) as { token?: string; expira?: string };
@@ -143,7 +158,7 @@ export class DgiiFiscalProvider implements FiscalProvider {
         throw new DgiiDataError("RFCE_FIRMA_NO_GUARDADA");
     } else {
       const s = this.sign(doc);
-      base = { signedXml: s.xml, signedRfceXml: s.rfceXml, securityCode: s.securityCode, qrUrl: qrUrl(doc, s.firma, s.securityCode, s.rfce) };
+      base = { signedXml: s.xml, signedRfceXml: s.rfceXml, securityCode: s.securityCode, qrUrl: qrUrl(doc, s.firma, s.securityCode, s.rfce, this.amb) };
       // Durable before even authentication: a timeout cannot lose the signed bytes.
       if (doc.persistSigned) await doc.persistSigned(base);
     }

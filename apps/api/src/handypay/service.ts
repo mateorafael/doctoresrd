@@ -5,7 +5,9 @@
  *
  * Fuente de verdad: webhooks firmados. La URL de retorno es solo UX. El cron horario solo concilia (GET),
  * nunca cobra. Sin cobros por uso: la cantidad de asientos cambia con proration_behavior "none".
- * Cumplimiento: el billing web nunca llama a la DGII ni emite e-CF; solo recibos internos DRD-R- (no fiscales).
+ * Fiscal: el recibo DRD-R- es interno; el e-CF propio de DoctoresRD (emisor RNC del operador) lo emite platformEcf
+ * por cada pago confirmado (ambiente de pruebas de la DGII hasta la certificación). Las facturas de los médicos a sus
+ * pacientes siguen siendo exclusivas de la aplicación de escritorio.
  */
 import { createHash, randomUUID } from "node:crypto";
 import { PAYMENT_TERMS_VERSION, PLAN_PAYMENT_GRACE_DAYS, formatUsdCents, hpQuote, hpUnitCents, splitItbisIncluded, HP_ANNUAL_ENABLED, type BillingInterval, type BillingOwnerType, type HpQuote } from "@doctoresrd/shared";
@@ -15,11 +17,13 @@ import { sendMail } from "../services/mail";
 import { moduleLogger } from "../observability/logger";
 import { PAYMENT_TERMS_HASH, addInterval } from "../azul/service";
 import { issueCreditNote, issueInvoice } from "../azul/invoice";
+import { normalizeTaxId } from "../azul/fiscal";
 import { SUB_PROVIDER_DEFAULTS, azulStore, type Pay, type Sub, type SubPatch } from "../azul/store";
 import * as hp from "./client";
 import { getHandypayConfig, handypayApiReady, handypayCheckoutReady } from "./config";
 import { shapeOf, checkoutOf, invoiceOf, lineStatus, parseEvent, refundOf, sessionIdOf, subscriptionIdOf, subscriptionOf, customerIdOf, metadataOf, type HpEvent, type HpSubscription } from "./adapter";
 import { hpEventStore } from "./events";
+import { enqueuePlatformEcf } from "../platformEcf/service";
 
 const log = moduleLogger("handypay");
 const DAY = 86_400_000;
@@ -105,6 +109,8 @@ async function mail(to: string | null, subject: string, text: string, tag: strin
 
 export type CheckoutInput = Owner & {
   actorId: string; interval: BillingInterval; acceptTerms: unknown; termsVersion?: unknown; email?: string | null; ip?: string | null; userAgent?: string | null;
+  /** RNC/cédula for a crédito fiscal e-CF (E31). Optional; without it the e-CF is E32. */
+  buyerTaxId?: unknown;
 };
 export type CheckoutResult = { url: string; sessionId: string | null; line: Line; quantity: number; amountCents: number; currency: "usd"; reused: boolean };
 
@@ -143,10 +149,10 @@ export async function startCheckout(i: CheckoutInput): Promise<CheckoutResult> {
   if (quantity > 1000) throw new HandypayError("TOO_MANY_SEATS", 409, "Demasiadas cuentas de auxiliar para un solo pago; escríbenos.");
 
   const sub = existing?.provider === "handypay" || (existing && !LIVE.includes(existing.status))
-    ? await st.updateSub(existing!.id, { provider: "handypay", ...(next === primaryLine(i.ownerType) ? { interval } : {}), ...(i.email ? { billingEmail: i.email } : {}) })
+    ? await st.updateSub(existing!.id, { provider: "handypay", ...(next === primaryLine(i.ownerType) ? { interval } : {}), ...(i.email ? { billingEmail: i.email } : {}), ...(normalizeTaxId(i.buyerTaxId) ? { buyerTaxId: normalizeTaxId(i.buyerTaxId) } : {}) })
     : await st.upsertSub(i.ownerType, i.ownerId, {
         id: randomUUID(), ownerType: i.ownerType, ownerId: i.ownerId, interval, status: "pending", cancelAtPeriodEnd: false, currentPeriodStart: null, currentPeriodEnd: null,
-        dataVaultToken: null, cardLast4: null, cardBrand: null, tokenExpiry: null, failedAttempts: 0, pastDueSince: null, nextRetryAt: null, billingEmail: i.email ?? null, buyerTaxId: null,
+        dataVaultToken: null, cardLast4: null, cardBrand: null, tokenExpiry: null, failedAttempts: 0, pastDueSince: null, nextRetryAt: null, billingEmail: i.email ?? null, buyerTaxId: normalizeTaxId(i.buyerTaxId),
         ...SUB_PROVIDER_DEFAULTS, provider: "handypay",
       }, { provider: "handypay" });
 
@@ -326,6 +332,8 @@ async function settlePaid(
     await markApplied(sub, line, a.at);
   }
   if (pay && !adopted) await finalizeReceipt(pay, sub);
+  // DoctoresRD's own e-CF for this payment (D1, idempotent per payment; DGII test environment until certified).
+  if (pay) await enqueuePlatformEcf(pay, sub, { simulated: /^HP-(cs|in)_sim_/.test(pay.orderNumber) });
   return "paid";
 }
 

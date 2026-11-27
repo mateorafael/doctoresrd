@@ -19,6 +19,16 @@ export type EcfOptions = {
   indicadorBienoServicio: string;
   /** Obligatorio en e-CF 31 (FechaVencimientoSecuencia). */
   fechaVencimientoSecuencia?: Date | null;
+  /**
+   * Solo comprobantes propios de DoctoresRD (platformEcf): gravado ITBIS 18% (IndicadorFacturacion 1).
+   * Con gravado, doc.amountCents = TOTAL con ITBIS, doc.itbisCents = ITBIS y las líneas van netas.
+   * Las entidades de facturación siguen limitadas a exento (IND_FACTURACION_SOPORTADO).
+   */
+  allowGravado?: boolean;
+  /** Moneda extranjera (sección OtraMoneda): montos originales en centavos de esa moneda. */
+  otraMoneda?: { tipo: "USD"; tipoCambio: number; netCents: number; itbisCents: number; totalCents: number; lineNetCents: number[] } | null;
+  /** FormaPago (TablaFormasPago): 1 efectivo, 2 cheque/transferencia, 3 tarjeta… */
+  formaPago?: string | null;
 };
 
 export const TIPO_INGRESOS = ["01", "02", "03", "04", "05", "06"];
@@ -39,7 +49,7 @@ const el = (n: string, v: string | null | undefined) => (v == null || v === "" ?
 function checkOptions(o: EcfOptions) {
   if (!TIPO_INGRESOS.includes(o.tipoIngresos)) throw new DgiiDataError("TIPO_INGRESOS_SIN_CONFIGURAR");
   if (!TIPO_PAGO.includes(o.tipoPago)) throw new DgiiDataError("TIPO_PAGO_SIN_CONFIGURAR");
-  if (!IND_FACTURACION_SOPORTADO.includes(o.indicadorFacturacion)) throw new DgiiDataError("INDICADOR_FACTURACION_SIN_CONFIGURAR");
+  if (!IND_FACTURACION_SOPORTADO.includes(o.indicadorFacturacion) && !(o.allowGravado && o.indicadorFacturacion === "1")) throw new DgiiDataError("INDICADOR_FACTURACION_SIN_CONFIGURAR");
   if (!["1", "2"].includes(o.indicadorBienoServicio)) throw new DgiiDataError("INDICADOR_BIEN_SERVICIO_SIN_CONFIGURAR");
 }
 
@@ -62,9 +72,11 @@ export function buildEcf(doc: EmitInput, o: EcfOptions, firma: Date): string {
   if (t === "31" && (!buyerRnc || !buyerName)) throw new DgiiDataError("COMPRADOR_SIN_RNC");
   if (t === "31" && !o.fechaVencimientoSecuencia) throw new DgiiDataError("SECUENCIA_SIN_VENCIMIENTO");
   if (t === "34" && !doc.reference) throw new DgiiDataError("NOTA_SIN_REFERENCIA");
-  if (doc.itbisCents !== 0) throw new DgiiDataError("ITBIS_GRAVADO_NO_SOPORTADO");
+  const taxed = o.indicadorFacturacion === "1";
+  if (!taxed && doc.itbisCents !== 0) throw new DgiiDataError("ITBIS_GRAVADO_NO_SOPORTADO");
   const sum = doc.lines.reduce((a, l) => a + l.amountCents, 0);
-  if (sum !== doc.amountCents || !doc.lines.length) throw new DgiiDataError("TOTALES_INCONSISTENTES");
+  if (sum + (taxed ? doc.itbisCents : 0) !== doc.amountCents || !doc.lines.length) throw new DgiiDataError("TOTALES_INCONSISTENTES");
+  const om = taxed ? o.otraMoneda ?? null : null;
 
   let idDoc = el("TipoeCF", t) + el("eNCF", doc.encf);
   if (t === "34") {
@@ -72,11 +84,13 @@ export function buildEcf(doc: EmitInput, o: EcfOptions, firma: Date): string {
     idDoc += el("IndicadorNotaCredito", days > 30 ? "1" : "0") + el("TipoPago", o.tipoPago);
   } else {
     if (t === "31") idDoc = el("TipoeCF", t) + el("eNCF", doc.encf) + el("FechaVencimientoSecuencia", fecha(o.fechaVencimientoSecuencia!));
+    if (taxed) idDoc += el("IndicadorMontoGravado", "0");
     idDoc += el("TipoIngresos", o.tipoIngresos) + el("TipoPago", o.tipoPago);
+    if (o.formaPago) idDoc += `<TablaFormasPago><FormaDePago>${el("FormaPago", o.formaPago)}${el("MontoPago", money(doc.amountCents))}</FormaDePago></TablaFormasPago>`;
   }
   const comprador = el("RNCComprador", buyerRnc) + el("RazonSocialComprador", buyerName);
   const items = doc.lines.map((l, i) =>
-    `<Item>${el("NumeroLinea", String(i + 1))}${el("IndicadorFacturacion", o.indicadorFacturacion)}${el("NombreItem", cut(l.description || "Servicio", 80))}${el("IndicadorBienoServicio", o.indicadorBienoServicio)}${el("CantidadItem", l.quantity.toFixed(2))}${el("PrecioUnitarioItem", (l.amountCents / l.quantity / 100).toFixed(4))}${el("MontoItem", money(l.amountCents))}</Item>`).join("");
+    `<Item>${el("NumeroLinea", String(i + 1))}${el("IndicadorFacturacion", o.indicadorFacturacion)}${el("NombreItem", cut(l.description || "Servicio", 80))}${el("IndicadorBienoServicio", o.indicadorBienoServicio)}${el("CantidadItem", l.quantity.toFixed(2))}${el("PrecioUnitarioItem", (l.amountCents / l.quantity / 100).toFixed(4))}${om ? `<OtraMonedaDetalle>${el("PrecioOtraMoneda", (om.lineNetCents[i] / l.quantity / 100).toFixed(4))}${el("MontoItemOtraMoneda", money(om.lineNetCents[i]))}</OtraMonedaDetalle>` : ""}${el("MontoItem", money(l.amountCents))}</Item>`).join("");
   let ref = "";
   if (t === "34") {
     const r = doc.reference!;
@@ -86,7 +100,10 @@ export function buildEcf(doc: EmitInput, o: EcfOptions, firma: Date): string {
   return `<?xml version="1.0" encoding="utf-8"?><ECF><Encabezado>${el("Version", "1.0")}<IdDoc>${idDoc}</IdDoc>` +
     `<Emisor>${el("RNCEmisor", em.rnc)}${el("RazonSocialEmisor", em.name)}${el("DireccionEmisor", em.address)}${el("FechaEmision", fecha(doc.issuedAt))}</Emisor>` +
     (comprador || t !== "34" ? `<Comprador>${comprador}</Comprador>` : "") +
-    `<Totales>${el("MontoExento", money(doc.amountCents))}${el("MontoTotal", money(doc.amountCents))}</Totales></Encabezado>` +
+    (taxed
+      ? `<Totales>${el("MontoGravadoTotal", money(sum))}${el("MontoGravadoI1", money(sum))}${el("ITBIS1", "18")}${el("TotalITBIS", money(doc.itbisCents))}${el("TotalITBIS1", money(doc.itbisCents))}${el("MontoTotal", money(doc.amountCents))}</Totales>` +
+        (om ? `<OtraMoneda>${el("TipoMoneda", om.tipo)}${el("TipoCambio", om.tipoCambio.toFixed(4))}${el("MontoGravadoTotalOtraMoneda", money(om.netCents))}${el("MontoGravado1OtraMoneda", money(om.netCents))}${el("TotalITBISOtraMoneda", money(om.itbisCents))}${el("TotalITBIS1OtraMoneda", money(om.itbisCents))}${el("MontoTotalOtraMoneda", money(om.totalCents))}</OtraMoneda>` : "")
+      : `<Totales>${el("MontoExento", money(doc.amountCents))}${el("MontoTotal", money(doc.amountCents))}</Totales>`) + `</Encabezado>` +
     `<DetallesItems>${items}</DetallesItems>${ref}${el("FechaHoraFirma", fechaHora(firma))}</ECF>`;
 }
 
@@ -99,5 +116,8 @@ export function buildRfce(doc: EmitInput, o: EcfOptions, codigoSeguridad: string
   return `<?xml version="1.0" encoding="utf-8"?><RFCE><Encabezado>${el("Version", "1.0")}<IdDoc>${el("TipoeCF", "32")}${el("eNCF", doc.encf)}${el("TipoIngresos", o.tipoIngresos)}${el("TipoPago", o.tipoPago)}</IdDoc>` +
     `<Emisor>${el("RNCEmisor", em.rnc)}${el("RazonSocialEmisor", em.name)}${el("FechaEmision", fecha(doc.issuedAt))}</Emisor>` +
     `<Comprador>${el("RNCComprador", buyerRnc)}${el("RazonSocialComprador", buyerName)}</Comprador>` +
-    `<Totales>${el("MontoExento", money(doc.amountCents))}${el("MontoTotal", money(doc.amountCents))}</Totales>${el("CodigoSeguridadeCF", esc(codigoSeguridad))}</Encabezado></RFCE>`;
+    (o.indicadorFacturacion === "1"
+      ? `<Totales>${el("MontoGravadoTotal", money(doc.amountCents - doc.itbisCents))}${el("MontoGravadoI1", money(doc.amountCents - doc.itbisCents))}${el("TotalITBIS", money(doc.itbisCents))}${el("TotalITBIS1", money(doc.itbisCents))}${el("MontoTotal", money(doc.amountCents))}`
+      : `<Totales>${el("MontoExento", money(doc.amountCents))}${el("MontoTotal", money(doc.amountCents))}`) +
+    `</Totales>${el("CodigoSeguridadeCF", esc(codigoSeguridad))}</Encabezado></RFCE>`;
 }

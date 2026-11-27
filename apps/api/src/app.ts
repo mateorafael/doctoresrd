@@ -52,6 +52,7 @@ import { azulBillingEnabled } from "./azul/service";
 import { handypayBillingEnabled } from "./services/billingProvider";
 import { handypayWebhookConfigured } from "./handypay/config";
 import { adminHandypayRouter, doctorHandypayRouter, handypayWebhookRouter } from "./handypay/routes";
+import { adminPlatformEcfRouter, doctorEcfRouter, exportEcfRouter } from "./platformEcf/routes";
 import { mountFacturacion } from "./facturacion";
 import { staffPortalRouter } from "./auxiliares/staff/portal";
 import { auxiliaresRouter } from "./auxiliares/routes";
@@ -254,6 +255,11 @@ export function createApp(): Express {
       .then((r) => res.json({ ok: true, ...r }))
       .catch((e) => (res.headersSent ? next(e) : res.status(500).json({ ok: false })));
   });
+
+  // DoctoresRD's own e-CFs (platformEcf): Financial Expert read-only export (token), admin, doctor receipts.
+  app.use("/ecf-export/v1", exportEcfRouter());
+  app.use("/admin/platform-ecf", requireAdminAuth, adminPlatformEcfRouter());
+  app.use("/doctors/me/ecf", doctorEcfRouter());
 
   app.get("/health", (_req, res) => {
     res.json(healthBody());
