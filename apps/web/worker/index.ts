@@ -22,6 +22,8 @@ const FUNCTIONS: Record<string, (req: Req, res: Res) => unknown> = {
   "/api/sitemap-doctores": sitemapDoctores,
 };
 
+const APEX = "doctoresrd.com";
+
 const matchers = new Map<string, ReturnType<typeof match>>();
 function matchPath(source: string, path: string): Record<string, string> | null {
   let m = matchers.get(source);
@@ -71,7 +73,7 @@ async function runFunction(fn: (req: Req, res: Res) => unknown, req: Request, ta
     end: (b?: string) => { body = b ?? ""; },
   };
   await fn({ url: target.pathname + target.search, method: req.method, headers }, res);
-  return new Response(req.method === "HEAD" ? null : body, { status, headers: out });
+  return new Response(req.method === "HEAD" || body === "" ? null : body, { status, headers: out });
 }
 
 async function asset(env: Env, req: Request, path: string): Promise<Response | null> {
@@ -87,6 +89,8 @@ export default {
     siteHost = env.SITE_HOST ?? "";
     const url = new URL(request.url);
     const path = url.pathname;
+    // Apex → www, 308 with path and query (what Vercel's domain redirect does today).
+    if (url.hostname === APEX) return new Response(null, { status: 308, headers: { location: `https://www.${APEX}${path}${url.search}` } });
     (globalThis as { __drdLoadShell?: () => Promise<string | null> }).__drdLoadShell = async () => {
       const r = await asset(env, request, "/app.html");
       return r ? r.text() : null;
@@ -97,24 +101,33 @@ export default {
     let res: Response | null = null;
     const red = first(vercel.redirects as Rule[], request, path);
     if (red) {
+      // Like Vercel: plain-text body, and config headers are not added to redirects.
       const dest = fill(red[0].destination!, red[1]);
-      res = new Response(null, { status: red[0].statusCode ?? (red[0].permanent === false ? 307 : 308), headers: { location: dest + (dest.includes("?") ? "" : url.search) } });
+      return new Response("Redirecting...\n", { status: red[0].statusCode ?? (red[0].permanent === false ? 307 : 308), headers: { location: dest + (dest.includes("?") ? "" : url.search), "content-type": "text/plain" } });
     }
-    if (!res && !path.startsWith("/api/")) res = await asset(env, request, path);
+    let fromFunction = false;
+    if (!path.startsWith("/api/")) res = await asset(env, request, path);
     if (!res) {
       const rw = first(vercel.rewrites as Rule[], request, path);
       if (rw) {
         const dest = new URL(fill(rw[0].destination!, rw[1]), url);
         for (const [k, v] of url.searchParams) if (!dest.searchParams.has(k)) dest.searchParams.set(k, v);
         const fn = FUNCTIONS[dest.pathname];
+        fromFunction = !!fn;
         res = fn ? await runFunction(fn, request, dest) : await asset(env, request, dest.pathname);
       }
     }
-    if (!res && FUNCTIONS[path]) res = await runFunction(FUNCTIONS[path], request, url);
+    if (!res && FUNCTIONS[path]) {
+      fromFunction = true;
+      res = await runFunction(FUNCTIONS[path], request, url);
+    }
     res ??= new Response("Not found", { status: 404 });
     if ([...extra.keys()].length) {
       res = new Response(res.body, res);
-      extra.forEach((v, k) => res!.headers.set(k, v));
+      // Vercel: config headers override static files, but a function's own header wins.
+      extra.forEach((v, k) => {
+        if (!fromFunction || !res!.headers.has(k)) res!.headers.set(k, v);
+      });
     }
     return res;
   },
