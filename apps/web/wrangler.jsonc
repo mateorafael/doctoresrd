@@ -1,0 +1,21 @@
+// DoctoresRD web on Cloudflare Workers Free: static assets (dist/) + worker/index.ts, which
+// applies vercel.json (headers, redirects, rewrites) and runs the former Vercel functions.
+// Build first: `npm run build` (prod) or with the demo env (see package.json cf:* scripts).
+{
+  "name": "drd-web",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "account_id": "16f9cd21c9de2e61adc923b56aee809b",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none", "not_found_handling": "none" },
+  "vars": { "VITE_API_URL": "https://api.doctoresrd.com", "SEO_API_URL": "https://api.doctoresrd.com", "SITE_HOST": "www.doctoresrd.com" },
+  "observability": { "enabled": false },
+  "env": {
+    "demo": {
+      "name": "drd-web-demo",
+      "vars": { "VITE_API_URL": "https://demo-api.doctoresrd.com", "SEO_API_URL": "https://demo-api.doctoresrd.com", "SITE_URL": "https://demo.doctoresrd.com", "SITE_HOST": "demo.doctoresrd.com" }
+    }
+  }
+}

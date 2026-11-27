@@ -54,3 +54,4 @@ skills-lock.json
 .prerender-ssr/
 apps/e2e/uploads/
 apps/api/.wrangler/
+apps/web/.wrangler/
