@@ -26,11 +26,11 @@ export const JOBS: Job[] = [
   { name: "lifecycle", everyMs: MIN, enabled: () => true, run: async () => { lapseEndedSubscriptions(); expireEndedBoosts(); getDataBackend().scheduleFlush(0); } },
   // Event log retention (DB mode only): prune events older than 90 days.
   { name: "pruneEvents", everyMs: 24 * HOUR, enabled: () => true, run: () => quiet(pruneOldEvents()) },
-  // Nightly encrypted backup (docs/backups.md): from 03:00 DR time, once per day (needs pg_dump: Node only).
+  // Nightly encrypted backup (docs/backups.md): from 03:00 DR time, once per day (Workers: JSON dump).
   {
     name: "backup",
     everyMs: 15 * MIN,
-    enabled: () => !useFakeData && !process.env.DRD_WORKER,
+    enabled: () => !useFakeData,
     run: async () => {
       const h = Number(new Date().toLocaleString("en-US", { timeZone: "America/Santo_Domingo", hour: "numeric", hour12: false }));
       if (h >= 3) await quiet(import("./services/backup").then((m) => m.backupTick((o, msg) => logger.info(o, msg))));
