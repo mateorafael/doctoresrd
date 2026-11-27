@@ -6,6 +6,7 @@ import { BoostPaymentNotice, SubscriptionRenewalNotice } from "../components/Bil
 import { formatRdDate, formatRdDateTime, subscriptionStatusKey } from "../utils/billingState";
 import { fillTemplate } from "../utils/bookingCancel";
 import type { DoctorAreaView } from "./useDoctorArea";
+import { FiscalReceipts } from "../facturacion/FiscalReceipts";
 
 export function DoctorAreaPlanSection({ v }: { v: DoctorAreaView }) {
   const { billing, billingBusy, billingErr, billingMsg, boostState, changeSubscription, doctor, exequaturFields, lang, planActive, planChoice, planOnFile, planSummary, publiclyVisible, runBilling, setBillingErr, setBillingMsg, setPlanChoice, setSubCancelOpen, subCancelOpen, subChangeBusy, subState, t, verifyState } = v;
@@ -244,6 +245,7 @@ export function DoctorAreaPlanSection({ v }: { v: DoctorAreaView }) {
       {billing?.mode === "fake" && !FREE_MODE && billing?.freeMode !== true ? (
         <p className="muted small">{t("billingTestModeNote")}</p>
       ) : null}
+      <FiscalReceipts token={v.token} showTaxIdForm={!FREE_MODE} />
       {billingErr && <StatusMessage kind="error">{billingErr}</StatusMessage>}
       {billingMsg && (
         <StatusMessage kind="success">{billingMsg}</StatusMessage>

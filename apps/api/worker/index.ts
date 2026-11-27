@@ -10,7 +10,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { httpServerHandler } from "cloudflare:node";
 
-type Env = { API: DurableObjectNamespace<ApiHost>; DATABASE_URL?: string; [k: string]: unknown };
+type Env = { API: DurableObjectNamespace<ApiHost>; DATABASE_URL?: string; ECF_DB?: D1Database; ECF_KV?: KVNamespace; [k: string]: unknown };
 
 const PORT = 3001;
 const ALARM_MS = 60 * 60_000;
@@ -24,9 +24,20 @@ export class ApiHost extends DurableObject<Env> {
   private lastJobs = new Map<string, number>();
   private lastKick = 0;
 
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    // Background work started by request handlers (e.g. sending an e-CF after the webhook answered).
+    (globalThis as { __drdWaitUntil?: (p: Promise<unknown>) => void }).__drdWaitUntil = (p) => this.ctx.waitUntil(p);
+  }
+
   private boot() {
     this.ready ??= (async () => {
       console.log(JSON.stringify({ boot: DEPLOY_STAMP }));
+      // DoctoresRD's own e-CFs: D1 (index + XML) and KV (PDF). Free plan, hard caps.
+      if (this.env.ECF_DB && this.env.ECF_KV) {
+        const { setEcfBindings } = await import("../src/platformEcf/bindings");
+        setEcfBindings({ db: this.env.ECF_DB as never, kv: this.env.ECF_KV as never });
+      }
       if (this.env.DATABASE_URL && process.env.USE_FAKE_DATA !== "true") {
         const { PrismaNeon } = await import("@prisma/adapter-neon");
         (globalThis as { __drdPrismaAdapter?: unknown }).__drdPrismaAdapter = new PrismaNeon({ connectionString: String(this.env.DATABASE_URL) });

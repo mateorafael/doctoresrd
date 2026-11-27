@@ -67,7 +67,7 @@ function ownerRoutes(r: Router, owner: (req: Request) => Owner, actor: (req: Req
     const a = actor(req);
     res.json(await startCheckout({
       ...owner(req), actorId: a.id, email: a.email, interval: interval(req.body?.interval), acceptTerms: req.body?.acceptTerms,
-      termsVersion: req.body?.termsVersion, ip: req.ip ?? null, userAgent: req.get("user-agent") ?? null,
+      termsVersion: req.body?.termsVersion, buyerTaxId: req.body?.buyerTaxId, ip: req.ip ?? null, userAgent: req.get("user-agent") ?? null,
     }));
   }));
   r.post("/cancel", wrap(async (req, res) => res.json({ subscription: hpPublicSub(await cancelSubscription(owner(req))) })));

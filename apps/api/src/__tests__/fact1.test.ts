@@ -121,7 +121,7 @@ describe("dispensación — cantidad opcional (aditiva)", () => {
 });
 
 describe("aislamiento: el código clínico nunca importa facturación", () => {
-  it("solo app.ts y jobs.ts (montaje) y los scripts fact* referencian ../facturacion", () => {
+  it("solo app.ts y jobs.ts (montaje), platformEcf (e-CF propio de DoctoresRD) y los scripts fact* referencian ../facturacion", () => {
     const root = path.join(__dirname, "..");
     const offenders: string[] = [];
     const walk = (d: string) => {
@@ -133,6 +133,6 @@ describe("aislamiento: el código clínico nunca importa facturación", () => {
       }
     };
     walk(root);
-    assert.deepEqual(offenders.sort(), ["app.ts", "instituciones/billingF5.ts", "jobs.ts", "scripts/factBackfill.ts", "scripts/factIcd10Import.ts"]);
+    assert.deepEqual(offenders.sort(), ["app.ts", "instituciones/billingF5.ts", "jobs.ts", "platformEcf/pdf.ts", "platformEcf/service.ts", "scripts/factBackfill.ts", "scripts/factIcd10Import.ts"]);
   });
 });
