@@ -22,7 +22,8 @@ const rd = (c: number) => `RD$ ${(c / 100).toLocaleString("en-US", { minimumFrac
 
 export async function renderEcfPdf(r: EcfRow): Promise<Uint8Array> {
   const test = r.environment !== "ecf";
-  const qr = r.qr_url ? await QRCode.toBuffer(r.qr_url, { errorCorrectionLevel: "M", margin: 1, width: 300 }) : null;
+  // QR as vector squares (QRCode.create works in the Workers bundle; toBuffer needs Node's PNG path).
+  const qr = r.qr_url ? QRCode.create(r.qr_url, { errorCorrectionLevel: "M" }).modules : null;
   const doc = new PDFDocument({ size: "LETTER", margins: { top: 54, bottom: 54, left: 60, right: 60 }, info: { Title: r.encf, Creator: "DoctoresRD" } });
   const chunks: Uint8Array[] = [];
   const done = new Promise<Uint8Array>((res, rej) => {
@@ -69,7 +70,12 @@ export async function renderEcfPdf(r: EcfRow): Promise<Uint8Array> {
   doc.moveDown().fontSize(9).text(`Estado en la DGII: ${statusLabel(r.status)}${r.track_id && !r.track_id.startsWith("SIMULADO") ? ` · TrackId: ${r.track_id}` : ""}`, L, doc.y, { width: W });
 
   const size = 25 * MM, qy = doc.page.height - 54 - size - 30;
-  if (qr) doc.image(qr, L, qy, { width: size, height: size });
+  if (qr) {
+    const n = qr.size, cell = size / (n + 2);
+    doc.save().rect(L, qy, size, size).fill("white");
+    for (let yy = 0; yy < n; yy++) for (let xx = 0; xx < n; xx++) if (qr.get(yy, xx)) doc.rect(L + (xx + 1) * cell, qy + (yy + 1) * cell, cell, cell);
+    doc.fill("black").restore();
+  }
   doc.font("Helvetica").fontSize(8).text(`Código de seguridad: ${r.security_code ?? ""}`, L + size + 12, qy + 8, { width: W - size - 12, lineBreak: false });
   const firma = /<FechaHoraFirma>([^<]+)<\/FechaHoraFirma>/.exec(r.signed_xml ?? "")?.[1];
   if (firma) doc.text(`Fecha de firma digital: ${firma}`, L + size + 12, qy + 20, { width: W - size - 12, lineBreak: false });

@@ -333,7 +333,7 @@ async function settlePaid(
   }
   if (pay && !adopted) await finalizeReceipt(pay, sub);
   // DoctoresRD's own e-CF for this payment (D1, idempotent per payment; DGII test environment until certified).
-  if (pay) await enqueuePlatformEcf(pay, sub, { simulated: pay.orderNumber.startsWith("HP-cs_sim_") });
+  if (pay) await enqueuePlatformEcf(pay, sub, { simulated: /^HP-(cs|in)_sim_/.test(pay.orderNumber) });
   return "paid";
 }
 

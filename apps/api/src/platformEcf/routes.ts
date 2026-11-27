@@ -10,6 +10,7 @@ import { randomUUID, timingSafeEqual } from "node:crypto";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { requireDoctorAuth } from "../middleware/auth";
 import { doctors, getDoctor } from "../data/fake";
+import { findDoctorCredByEmail } from "../data/authStore";
 import { azulStore, SUB_PROVIDER_DEFAULTS } from "../azul/store";
 import { hpUnitCents } from "@doctoresrd/shared";
 import { processEvent } from "../handypay/service";
@@ -144,7 +145,8 @@ export function adminPlatformEcfRouter(): Router {
     if (platformEnvironment() === "ecf") return void res.status(409).json({ error: "Simulación no permitida con la DGII de producción.", code: "PROD" });
     const body = req.body ?? {};
     const email = typeof body.doctorEmail === "string" ? body.doctorEmail.trim().toLowerCase() : "";
-    const doctor = body.doctorId ? getDoctor(String(body.doctorId)) : doctors.find((d) => (d.email ?? "").toLowerCase() === email);
+    const doctorId = body.doctorId ? String(body.doctorId) : findDoctorCredByEmail(email)?.doctorId ?? doctors.find((d) => (d.email ?? "").toLowerCase() === email)?.id;
+    const doctor = doctorId ? getDoctor(doctorId) : undefined;
     if (!doctor) return void res.status(404).json({ error: "Doctor no encontrado.", code: "NOT_FOUND" });
     const st = azulStore();
     if ("buyerTaxId" in body) await setBuyerTaxId("doctor", doctor.id, body.buyerTaxId ? String(body.buyerTaxId) : null, "admin-simulation");
@@ -158,16 +160,27 @@ export function adminPlatformEcfRouter(): Router {
     } else if (sub.provider !== "handypay") {
       sub = await st.updateSub(sub.id, { provider: "handypay" });
     }
-    const sid = typeof body.sessionId === "string" && body.sessionId.startsWith("cs_sim_") ? body.sessionId : `cs_sim_${randomUUID().replace(/-/g, "").slice(0, 20)}`;
-    const evtId = typeof body.eventId === "string" && body.eventId ? body.eventId : `evt_sim_${randomUUID().replace(/-/g, "").slice(0, 20)}`;
+    const rand = () => randomUUID().replace(/-/g, "").slice(0, 20);
+    const evtId = typeof body.eventId === "string" && body.eventId.startsWith("evt_sim_") ? body.eventId : `evt_sim_${rand()}`;
+    const meta = { drdSubscriptionId: sub.id, ownerType: "doctor", ownerId: doctor.id, line: "plan", plan: "doctor", interval: "monthly", quantity: "1", simulated: "1" };
     const amount = hpUnitCents("plan", "monthly") ?? 6000;
-    const event = {
-      id: evtId, type: "checkout.session.completed", created: Math.floor(Date.now() / 1000), livemode: false,
-      data: { object: {
-        id: sid, object: "checkout.session", payment_status: "paid", amount_total: amount, currency: "usd", customer: `cus_sim_${doctor.id.slice(0, 8)}`,
-        subscription: `sub_sim_${sid.slice(-12)}`, metadata: { drdSubscriptionId: sub.id, ownerType: "doctor", ownerId: doctor.id, line: "plan", plan: "doctor", interval: "monthly", quantity: "1", simulated: "1" },
-      } },
-    };
+    const now = Math.floor(Date.now() / 1000);
+    const live = sub.hpPlanSubId && ["active", "past_due"].includes(sub.hpPlanStatus ?? "");
+    // First simulated payment = checkout; later ones = renewal invoice of the same plan line (as HandyPay would send).
+    const docId = typeof body.sessionId === "string" && /^(cs|in)_sim_/.test(body.sessionId) ? body.sessionId : live ? `in_sim_${rand()}` : `cs_sim_${rand()}`;
+    const hpSubId = live ? sub.hpPlanSubId! : `sub_sim_${sub.id.replace(/-/g, "").slice(0, 16)}`;
+    const sid = docId;
+    // A renewal pays the NEXT period (otherwise it is the checkout's own first invoice and is adopted, not a new payment).
+    const renewFrom = Math.max(now, Math.floor((sub.currentPeriodEnd?.getTime() ?? Date.now()) / 1000));
+    const event = docId.startsWith("in_")
+      ? { id: evtId, type: "invoice.paid", created: now, livemode: false, data: { object: {
+          id: docId, object: "invoice", amount_paid: amount, currency: "usd", subscription: hpSubId, payment_intent: `pi_sim_${rand()}`,
+          lines: { data: [{ quantity: 1, period: { start: renewFrom, end: renewFrom + 30 * 86_400 }, metadata: meta }] }, metadata: meta,
+        } } }
+      : { id: evtId, type: "checkout.session.completed", created: now, livemode: false, data: { object: {
+          id: docId, object: "checkout.session", payment_status: "paid", amount_total: amount, currency: "usd", customer: `cus_sim_${doctor.id.slice(0, 8)}`,
+          subscription: hpSubId, metadata: meta,
+        } } };
     const out = await processEvent(event);
     const pay = await st.getPaymentByOrder(`HP-${sid}`);
     const b = ecfBindings();
