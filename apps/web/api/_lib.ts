@@ -53,7 +53,10 @@ let shellCache: { html: string; at: number } | null = null;
 export async function loadShell(req: Req): Promise<string | null> {
   if (shellCache && Date.now() - shellCache.at < 5 * 60_000) return shellCache.html;
   let html: string | null = null;
-  try {
+  // Cloudflare Worker (worker/index.ts) reads the shell from its static assets.
+  const hook = (globalThis as { __drdLoadShell?: () => Promise<string | null> }).__drdLoadShell;
+  if (hook) html = await hook().catch(() => null);
+  if (!html) try {
     const fs = await import("node:fs/promises");
     const path = await import("node:path");
     for (const p of [path.join(process.cwd(), "dist", "app.html"), path.join(process.cwd(), "app.html")]) {

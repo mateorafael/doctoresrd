@@ -12,16 +12,20 @@
     "check:mobile": "node scripts/mobile-overflow-check.mjs",
     "typecheck": "tsc --noEmit",
     "posttest": "node --import tsx --test src/utils/emr.test.ts src/auth/accountSession.test.ts src/components/MedicalRecord.test.tsx src/components/Phase3.test.tsx src/components/Phase4.test.tsx src/components/PatientTags.test.tsx src/components/UnclaimedPatients.test.tsx src/components/ClaimProfileForm.test.tsx src/components/PasswordReset.test.tsx src/pages/PatientBookings.test.tsx src/components/AccessLog.test.tsx src/components/Terms.test.tsx src/components/Contrast.test.ts",
-    "prerender": "node scripts/prerender.mjs"
+    "prerender": "node scripts/prerender.mjs",
+    "cf:build": "VITE_API_URL=https://api.doctoresrd.com VITE_AUXILIARES_ENABLED=1 VITE_INSTITUCIONES_ENABLED=1 VITE_PUBLIC_RNC=40226274773 npm run build",
+    "cf:build:demo": "VITE_API_URL=https://demo-api.doctoresrd.com SEO_API_URL=https://demo-api.doctoresrd.com VITE_DEMO_MODE=1 SITE_URL=https://demo.doctoresrd.com VITE_AUXILIARES_ENABLED=1 VITE_INSTITUCIONES_ENABLED=1 npm run build",
+    "cf:deploy": "npm run cf:build && wrangler deploy --env=\"\"",
+    "cf:deploy:demo": "npm run cf:build:demo && wrangler deploy --env demo"
   },
   "dependencies": {
+    "@doctoresrd/shared": "*",
     "@fontsource-variable/inter": "^5.3.0",
     "leaflet": "^1.9.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-leaflet": "^4.2.1",
-    "react-router-dom": "^7.18.4",
-    "@doctoresrd/shared": "*"
+    "react-router-dom": "^7.18.4"
   },
   "devDependencies": {
     "@types/leaflet": "^1.9.22",
@@ -29,6 +33,7 @@
     "@types/react-dom": "^18.3.1",
     "@types/react-router-dom": "^5.3.3",
     "@vitejs/plugin-react": "^4.7.0",
+    "path-to-regexp": "^6.3.0",
     "playwright-core": "^1.63.0",
     "typescript": "^5.6.3",
     "vite": "^6.4.3"
