@@ -71,6 +71,8 @@ function buildLogger(): Logger {
       },
     });
   }
+  // Cloudflare Workers (worker/): no stdout fd, so JSON lines go through console.log.
+  if (process.env.DRD_WORKER) return pino(options, { write: (line: string) => console.log(line.trimEnd()) });
   return pino(options);
 }
 

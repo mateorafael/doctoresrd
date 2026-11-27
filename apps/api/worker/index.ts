@@ -1,0 +1,101 @@
+/**
+ * Cloudflare Workers entry (Free plan). The whole Express API runs inside ONE Durable
+ * Object per environment (ApiHost "main"):
+ *  - keeps the in-memory store cache single-instance, as data/persistence requires;
+ *  - Durable Objects get 30 s CPU per request on Free (plain Workers: 10 ms), enough for
+ *    bcrypt, Prisma, PDFs and e-CF signing.
+ * This thin Worker only stamps the client IP and forwards. Jobs: hourly DO alarm plus
+ * throttled runs after requests (jobs.ts), never Cron Triggers.
+ */
+import { DurableObject } from "cloudflare:workers";
+import { httpServerHandler } from "cloudflare:node";
+
+type Env = { API: DurableObjectNamespace<ApiHost>; DATABASE_URL?: string; [k: string]: unknown };
+
+const PORT = 3001;
+const ALARM_MS = 60 * 60_000;
+
+export class ApiHost extends DurableObject<Env> {
+  private ready: Promise<{ handler: { fetch: (r: Request, e: unknown, c: unknown) => Promise<Response> }; runDue: () => Promise<string[]> }> | null = null;
+  private lastJobs = new Map<string, number>();
+  private lastKick = 0;
+
+  private boot() {
+    this.ready ??= (async () => {
+      if (this.env.DATABASE_URL && process.env.USE_FAKE_DATA !== "true") {
+        const { PrismaNeon } = await import("@prisma/adapter-neon");
+        (globalThis as { __drdPrismaAdapter?: unknown }).__drdPrismaAdapter = new PrismaNeon({ connectionString: String(this.env.DATABASE_URL) });
+      }
+      const { checkSecurityConfig } = await import("../src/config/security");
+      const { demoModeProblems } = await import("../src/config/demoMode");
+      const problems = [...checkSecurityConfig().errors, ...demoModeProblems()];
+      if (problems.length) throw new Error(`Refusing to start: ${problems.join("; ")}`);
+      const { ensureAuthSeeded } = await import("../src/data/authStore");
+      ensureAuthSeeded();
+      const { createApp } = await import("../src/app");
+      const { initDataBackendWithRetry } = await import("../src/data/persistence");
+      const { useFakeData } = await import("../src/db/prisma");
+      const { runDueJobs } = await import("../src/jobs");
+      createApp().listen(PORT);
+      void initDataBackendWithRetry().then(async () => {
+        if (useFakeData) return;
+        const { prisma } = await import("../src/db/prisma");
+        const { startRateLimitPersistence } = await import("../src/services/rateLimit");
+        await startRateLimitPersistence(prisma.rateLimitHit as never, () => {}).catch(() => {});
+        await import("../src/azul/service").then((m) => m.loadPricingOverride()).catch(() => {});
+      });
+      void import("../src/clinicalCodes/paho").then((m) => m.ensureCie10()).catch(() => {});
+      return { handler: httpServerHandler({ port: PORT }) as never, runDue: () => runDueJobs(this.lastJobs) };
+    })();
+    this.ready.catch(() => (this.ready = null));
+    return this.ready;
+  }
+
+  private async ensureAlarm() {
+    if ((await this.ctx.storage.getAlarm()) == null) await this.ctx.storage.setAlarm(Date.now() + ALARM_MS);
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    let app;
+    try {
+      app = await this.boot();
+    } catch (err) {
+      console.error("boot failed", String((err as Error)?.message ?? err).slice(0, 300));
+      return Response.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 });
+    }
+    // A wake reloads the store cache from Neon (~1-2 s): hold requests instead of 503-ing them.
+    if (new URL(request.url).pathname !== "/health") await waitForData(15_000);
+    const res = await app.handler.fetch(request, this.env, this.ctx);
+    // While awake, run due jobs at most once a minute (Neon stays asleep when there is no traffic).
+    const now = Date.now();
+    if (now - this.lastKick > 60_000) {
+      this.lastKick = now;
+      this.ctx.waitUntil(Promise.all([this.ensureAlarm(), app.runDue().catch(() => [])]));
+    }
+    return res;
+  }
+
+  async alarm(): Promise<void> {
+    await this.ctx.storage.setAlarm(Date.now() + ALARM_MS);
+    const app = await this.boot();
+    await waitForData(60_000);
+    const ran = await app.runDue();
+    console.log(JSON.stringify({ alarm: true, ran }));
+  }
+}
+
+async function waitForData(maxMs: number): Promise<void> {
+  const { getDataBackend } = await import("../src/data/persistence");
+  for (let t = 0; t < maxMs && !getDataBackend().ready; t += 100) await new Promise((r) => setTimeout(r, 100));
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const headers = new Headers(request.headers);
+    const ip = request.headers.get("cf-connecting-ip");
+    if (ip) headers.set("x-forwarded-for", ip);
+    else headers.delete("x-forwarded-for");
+    const stub = env.API.get(env.API.idFromName("main"));
+    return stub.fetch(new Request(request, { headers }));
+  },
+} satisfies ExportedHandler<Env>;

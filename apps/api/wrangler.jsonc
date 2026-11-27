@@ -1,0 +1,30 @@
+// DoctoresRD API on Cloudflare Workers Free (worker/index.ts). Free features only:
+// Workers, SQLite-backed Durable Objects, DO alarms. No Cron Triggers, R2, Hyperdrive.
+// Secrets (DATABASE_URL, JWT_SECRET, …) are set with `wrangler secret bulk`, never here.
+{
+  "name": "drd-api",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "account_id": "16f9cd21c9de2e61adc923b56aee809b",
+  "workers_dev": true,
+  "preview_urls": false,
+  "durable_objects": { "bindings": [{ "name": "API", "class_name": "ApiHost" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ApiHost"] }],
+  "alias": {
+    "@prisma/client": "./node_modules/.prisma-worker/client/wasm.js",
+    "sharp": "./worker/stubs/sharp.ts",
+    "iconv-lite": "./worker/stubs/iconv-lite.ts",
+    "dotenv/config": "./worker/stubs/dotenv-config.ts",
+    "pdfkit": "../../node_modules/pdfkit/js/pdfkit.standalone.js"
+  },
+  "vars": { "DRD_WORKER": "1", "LOG_PRETTY": "0", "NODE_ENV": "production", "PORT": "3001" },
+  "observability": { "enabled": false },
+  "env": {
+    "demo": {
+      "name": "drd-api-demo",
+      "durable_objects": { "bindings": [{ "name": "API", "class_name": "ApiHost" }] },
+      "vars": { "DRD_WORKER": "1", "LOG_PRETTY": "0", "NODE_ENV": "production", "PORT": "3001" }
+    }
+  }
+}

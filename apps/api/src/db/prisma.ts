@@ -26,6 +26,10 @@ export const prisma =
   globalForPrisma.prisma ??
   withFieldCrypto(
     new PrismaClient({
+      // Cloudflare Workers (worker/host.ts) installs the Neon driver adapter here first.
+      ...((globalThis as { __drdPrismaAdapter?: unknown }).__drdPrismaAdapter
+        ? ({ adapter: (globalThis as { __drdPrismaAdapter?: unknown }).__drdPrismaAdapter } as object)
+        : {}),
       log:
         process.env.NODE_ENV === "development"
           ? ["error", "warn"]

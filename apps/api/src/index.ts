@@ -1,20 +1,18 @@
 import "dotenv/config";
-import { auxiliaresEnabled, billingEnabled } from "./config/features";
+import { startNodeJobs } from "./jobs";
 import { useFakeData } from "./db/prisma";
 import { createApp } from "./app";
 import { getAllowedCorsOrigins } from "./config/origins";
 import { ensureCie10 } from "./clinicalCodes/paho";
 import { ensureAuthSeeded } from "./data/authStore";
 import { logger } from "./observability/logger";
-import { pruneOldEvents, recordEvent } from "./observability/events";
+import { recordEvent } from "./observability/events";
 import { getVersionInfo } from "./observability/version";
 import { getBillingMode } from "./services/billing";
-import { expireEndedBoosts } from "./services/boostExpiry";
 import { getGeocodeService } from "./services/geocoding/service";
 import { getGoogleCalendarMode, getMissingGoogleEnv } from "./services/googleCalendar";
 import { getMailMode, getMissingMailEnv } from "./services/mail";
-import { lapseEndedSubscriptions } from "./services/subscriptionLifecycle";
-import { getDataBackend, initDataBackendWithRetry } from "./data/persistence";
+import { initDataBackendWithRetry } from "./data/persistence";
 import { checkSecurityConfig } from "./config/security";
 import { demoModeProblems } from "./config/demoMode";
 import { startRateLimitPersistence, type RateLimitHitDelegate } from "./services/rateLimit";
@@ -65,77 +63,10 @@ process.on("uncaughtException", (err) => {
   setTimeout(() => process.exit(1), 200).unref();
 });
 
-// Sweep periodically so lapses / expired boosts are recorded even without traffic.
-setInterval(() => {
-  lapseEndedSubscriptions();
-  expireEndedBoosts();
-  getDataBackend().scheduleFlush(0);
-}, 60_000).unref();
-
-// Event log retention (DB mode only): prune events older than 90 days, daily.
-void pruneOldEvents();
-setInterval(() => void pruneOldEvents(), 24 * 60 * 60 * 1000).unref();
-
-// Nightly encrypted backup (docs/backups.md): from 03:00 DR time, once per day;
-// the InstaCloud cron on POST /internal/backup covers a suspended instance.
-setInterval(() => {
-  const h = Number(new Date().toLocaleString("en-US", { timeZone: "America/Santo_Domingo", hour: "numeric", hour12: false }));
-  if (h >= 3 && !useFakeData) void import("./services/backup").then((m) => m.backupTick((o, msg) => logger.info(o, msg))).catch(() => {});
-}, 15 * 60_000).unref();
-
-// Facturación: encounter projection every 60 s + catch-up on boot (only with BILLING_ENABLED).
-if (billingEnabled() && !useFakeData) void import("./facturacion").then((m) => m.startFacturacionJobs());
-
-// Padrón RNC de la DGII (DGII_RNC.zip): se revisa cada hora, importa como máximo una vez cada 20 h.
-if (billingEnabled() && !useFakeData) {
-  const padron = () => void import("./dgii/padron").then((m) => m.padronTick()).catch(() => {});
-  setTimeout(padron, 5 * 60_000).unref();
-  setInterval(padron, 60 * 60_000).unref();
-}
-
-// Auxiliares notifications: email retries (only with AUXILIARES_ENABLED).
-if (auxiliaresEnabled()) {
-  setInterval(() => void import("./auxiliares/notifications").then((m) => m.processEmailOutbox()).catch(() => {}), 60_000).unref();
-  // B3: close expired permission grants (can() already ignores them; this audits + notifies).
-  setInterval(() => void import("./auxiliares/permissions/service").then((m) => m.sweepExpiredGrants()).catch(() => {}), 5 * 60_000).unref();
-  setInterval(() => void import("./auxiliares/approvals/service").then((m) => m.sweepExpiredActions()).catch(() => {}), 5 * 60_000).unref();
-  // B5: daily retention sweep (photo + email anonymized AUX_RETENTION_MONTHS after the last revocation, default 12).
-  setInterval(() => void import("./auxiliares/staff/lifecycle").then((m) => m.anonymizationSweep()).catch(() => {}), 24 * 3_600_000).unref();
-}
-
-// AZUL: tasa guardada por el admin (siempre) + cobros por token, reintentos y cancelaciones (BILLING_MODE=azul), cada hora.
+// Background jobs (jobs.ts; the Cloudflare Worker runs the same list from its Durable Object).
+startNodeJobs();
+// AZUL: tasa guardada por el admin (siempre).
 if (!useFakeData) void import("./azul/service").then((m) => m.loadPricingOverride()).catch(() => {});
-{
-  let azulRunning = false;
-  setInterval(() => {
-    if (azulRunning) return;
-    azulRunning = true;
-    void import("./azul/service")
-      .then(async (m) => {
-        if (!m.azulBillingEnabled()) return;
-        const rep = await m.runBillingCycle();
-        await m.sweepCanceledTokens();
-        if (rep.charged + rep.failed + rep.suspended + rep.canceled) logger.info({ azul: rep }, "azul: ciclo de cobro");
-      })
-      .catch((err) => logger.error({ err }, "azul: ciclo falló"))
-      .finally(() => (azulRunning = false));
-  }, 60 * 60_000).unref();
-}
-// HandyPay (BILLING_MODE=handypay): conciliación horaria por GET (nunca cobra; los webhooks son la fuente de verdad).
-{
-  let hpRunning = false;
-  setInterval(() => {
-    if (hpRunning) return;
-    hpRunning = true;
-    void import("./handypay/service")
-      .then(async (m) => {
-        const rep = await m.reconcile();
-        if (rep.updated + rep.suspended + rep.seatChanges + rep.errors) logger.info({ handypay: rep }, "handypay: conciliación");
-      })
-      .catch((err) => logger.error({ err }, "handypay: conciliación falló"))
-      .finally(() => (hpRunning = false));
-  }, 60 * 60_000).unref();
-}
 
 async function main(): Promise<void> {
   const app = createApp();
