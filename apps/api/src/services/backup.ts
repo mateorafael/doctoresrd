@@ -69,10 +69,10 @@ const DRIVE = "https://www.googleapis.com/drive/v3/files";
 export const storage = {
   async list(): Promise<BackupFile[]> {
     if (env.BACKUP_LOCAL_DIR) {
-      const names = (await fs.readdir(env.BACKUP_LOCAL_DIR).catch(() => [])).filter((n) => n.endsWith(".dump.enc"));
+      const names = (await fs.readdir(env.BACKUP_LOCAL_DIR).catch(() => [])).filter((n) => n.endsWith(".enc"));
       return Promise.all(names.map(async (n) => ({ id: n, name: n, createdTime: (await fs.stat(path.join(env.BACKUP_LOCAL_DIR!, n))).mtime.toISOString() })));
     }
-    const q = encodeURIComponent(`'${env.GDRIVE_FOLDER_ID}' in parents and trashed=false and name contains '.dump.enc'`);
+    const q = encodeURIComponent(`'${env.GDRIVE_FOLDER_ID}' in parents and trashed=false and name contains '.enc'`);
     const r = await fetch(`${DRIVE}?q=${q}&fields=files(id,name,createdTime)&pageSize=1000&orderBy=createdTime`, { headers: { Authorization: `Bearer ${await driveToken()}` } });
     if (!r.ok) throw new Error(`drive list HTTP ${r.status}`);
     return ((await r.json()) as { files: BackupFile[] }).files;
@@ -114,13 +114,34 @@ export async function runBackup(opts: { force?: boolean } = {}): Promise<{ name:
   const files = await storage.list();
   const prefix = `doctoresrd-${today()}`;
   if (!opts.force && files.some((f) => f.name.startsWith(prefix))) return { skipped: "already done today" };
-  const enc = encryptBackup(await pgDump(env.DATABASE_URL!));
-  const name = `${prefix}T${new Date().toISOString().slice(11, 19).replace(/:/g, "")}Z.dump.enc`;
+  // Cloudflare Workers can't spawn pg_dump: there we write a JSON dump of every table instead.
+  const logical = !!env.DRD_WORKER;
+  const enc = encryptBackup(logical ? await logicalDump() : await pgDump(env.DATABASE_URL!));
+  const name = `${prefix}T${new Date().toISOString().slice(11, 19).replace(/:/g, "")}Z.${logical ? "json.gz" : "dump"}.enc`;
   await storage.upload(name, enc);
   const cutoff = Date.now() - Number(env.BACKUP_RETENTION_DAYS || 30) * 864e5;
   const old = files.filter((f) => Date.parse(f.createdTime) < cutoff);
   for (const f of old) await storage.remove(f);
   return { name, bytes: enc.length, pruned: old.length };
+}
+
+/**
+ * Every public table as JSON (gzip): { format, at, tables: { name: rows[] } }. Values are as
+ * stored (field-encrypted columns stay encrypted; bytea as "\\x…" hex). Raw SQL, so the
+ * field-crypto extension does not touch it.
+ */
+export async function logicalDump(): Promise<Buffer> {
+  const { prisma } = await import("../db/prisma");
+  const { gzipSync } = await import("node:zlib");
+  const tables = await prisma.$queryRawUnsafe<{ t: string }[]>(
+    `select table_name::text as t from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' order by 1`
+  );
+  const out: Record<string, unknown> = {};
+  for (const { t } of tables) {
+    const [r] = await prisma.$queryRawUnsafe<{ j: string }[]>(`select coalesce(json_agg(x), '[]'::json)::text as j from "${t.replace(/"/g, '""')}" x`);
+    out[t] = JSON.parse(r?.j ?? "[]");
+  }
+  return gzipSync(Buffer.from(JSON.stringify({ format: "doctoresrd-json-v1", at: new Date().toISOString(), tables: out })));
 }
 
 let running = false;
@@ -132,7 +153,10 @@ export async function backupTick(log: (o: object, m: string) => void, force = fa
     if (!("skipped" in r) || r.skipped !== "already done today") log(r, "backup");
     return r;
   } catch (e) {
-    log({ err: String((e as Error).message).slice(0, 300) }, "backup failed");
+    const message = String((e as Error)?.message ?? e).slice(0, 300);
+    log({ err: message }, "backup failed");
+    // Also in the admin Registro (Workers logs are not kept).
+    void import("../observability/events").then((m) => m.recordEvent({ type: "error.unhandled", level: "error", summary: "Falló el respaldo nocturno", details: { message } })).catch(() => {});
     throw e;
   } finally { running = false; }
 }
