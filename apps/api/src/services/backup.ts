@@ -134,12 +134,12 @@ export async function logicalDump(): Promise<Buffer> {
   const { prisma } = await import("../db/prisma");
   const { gzipSync } = await import("node:zlib");
   const tables = await prisma.$queryRawUnsafe<{ t: string }[]>(
-    `select table_name as t from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' order by 1`
+    `select table_name::text as t from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' order by 1`
   );
   const out: Record<string, unknown> = {};
   for (const { t } of tables) {
-    const [r] = await prisma.$queryRawUnsafe<{ j: unknown }[]>(`select coalesce(json_agg(x), '[]'::json) as j from "${t.replace(/"/g, '""')}" x`);
-    out[t] = r?.j ?? [];
+    const [r] = await prisma.$queryRawUnsafe<{ j: string }[]>(`select coalesce(json_agg(x), '[]'::json)::text as j from "${t.replace(/"/g, '""')}" x`);
+    out[t] = JSON.parse(r?.j ?? "[]");
   }
   return gzipSync(Buffer.from(JSON.stringify({ format: "doctoresrd-json-v1", at: new Date().toISOString(), tables: out })));
 }
