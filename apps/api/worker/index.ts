@@ -14,6 +14,10 @@ type Env = { API: DurableObjectNamespace<ApiHost>; DATABASE_URL?: string; [k: st
 
 const PORT = 3001;
 const ALARM_MS = 60 * 60_000;
+// Deploy with `--define __DRD_DEPLOY_STAMP__:'"<stamp>"'` to change the bundle, which resets the
+// Durable Object so its store cache reloads from Neon (needed after a data sync).
+declare const __DRD_DEPLOY_STAMP__: string | undefined;
+const DEPLOY_STAMP = typeof __DRD_DEPLOY_STAMP__ === "string" ? __DRD_DEPLOY_STAMP__ : "dev";
 
 export class ApiHost extends DurableObject<Env> {
   private ready: Promise<{ handler: { fetch: (r: Request, e: unknown, c: unknown) => Promise<Response> }; runDue: () => Promise<string[]> }> | null = null;
@@ -22,6 +26,7 @@ export class ApiHost extends DurableObject<Env> {
 
   private boot() {
     this.ready ??= (async () => {
+      console.log(JSON.stringify({ boot: DEPLOY_STAMP }));
       if (this.env.DATABASE_URL && process.env.USE_FAKE_DATA !== "true") {
         const { PrismaNeon } = await import("@prisma/adapter-neon");
         (globalThis as { __drdPrismaAdapter?: unknown }).__drdPrismaAdapter = new PrismaNeon({ connectionString: String(this.env.DATABASE_URL) });
@@ -76,12 +81,22 @@ export class ApiHost extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
+    // A retired instance (after DO_INSTANCE changed) must not run jobs alongside the live one.
+    if (this.ctx.id.toString() !== this.env.API.idFromName(instanceName(this.env)).toString()) {
+      await this.ctx.storage.deleteAlarm();
+      return;
+    }
     await this.ctx.storage.setAlarm(Date.now() + ALARM_MS);
     const app = await this.boot();
     await waitForData(60_000);
     const ran = await app.runDue();
     console.log(JSON.stringify({ alarm: true, ran }));
   }
+}
+
+/** Bump the DO_INSTANCE var to move traffic to a fresh instance (fresh store cache from Neon). */
+function instanceName(env: Env): string {
+  return String((env as { DO_INSTANCE?: string }).DO_INSTANCE || "main");
 }
 
 async function waitForData(maxMs: number): Promise<void> {
@@ -95,7 +110,7 @@ export default {
     const ip = request.headers.get("cf-connecting-ip");
     if (ip) headers.set("x-forwarded-for", ip);
     else headers.delete("x-forwarded-for");
-    const stub = env.API.get(env.API.idFromName("main"));
+    const stub = env.API.get(env.API.idFromName(instanceName(env)));
     return stub.fetch(new Request(request, { headers }));
   },
 } satisfies ExportedHandler<Env>;
