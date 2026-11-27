@@ -153,7 +153,10 @@ export async function backupTick(log: (o: object, m: string) => void, force = fa
     if (!("skipped" in r) || r.skipped !== "already done today") log(r, "backup");
     return r;
   } catch (e) {
-    log({ err: String((e as Error).message).slice(0, 300) }, "backup failed");
+    const message = String((e as Error)?.message ?? e).slice(0, 300);
+    log({ err: message }, "backup failed");
+    // Also in the admin Registro (Workers logs are not kept).
+    void import("../observability/events").then((m) => m.recordEvent({ type: "error.unhandled", level: "error", summary: "Falló el respaldo nocturno", details: { message } })).catch(() => {});
     throw e;
   } finally { running = false; }
 }
