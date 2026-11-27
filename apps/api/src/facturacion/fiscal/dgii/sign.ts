@@ -22,7 +22,9 @@ export function loadP12(buf: Buffer, password: string): SigningKey {
 let cached: SigningKey | null = null;
 export function signingKeyFromEnv(): SigningKey {
   if (cached) return cached;
-  const path = process.env.DGII_CERT_PATH, b64 = process.env.DGII_CERT_B64, pass = process.env.DGII_CERT_PASSWORD;
+  const path = process.env.DGII_CERT_PATH, pass = process.env.DGII_CERT_PASSWORD;
+  // Cloudflare caps each secret at 5 KB: the base64 may be split into DGII_CERT_B64 + DGII_CERT_B64_2.
+  const b64 = process.env.DGII_CERT_B64 ? process.env.DGII_CERT_B64 + (process.env.DGII_CERT_B64_2 ?? "") : undefined;
   if ((!path && !b64) || pass == null) throw new Error("DGII_CERT_SIN_CONFIGURAR");
   // DGII_CERT_B64 (el .p12 en base64) sirve en hosts sin archivos secretos; DGII_CERT_PATH tiene prioridad.
   cached = loadP12(path ? readFileSync(path) : Buffer.from(b64!, "base64"), pass);

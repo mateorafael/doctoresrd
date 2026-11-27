@@ -3,6 +3,14 @@ generator client {
   provider = "prisma-client-js"
 }
 
+/// Cloudflare Workers build (worker/): Rust-free client over the Neon driver adapter.
+generator worker {
+  provider        = "prisma-client-js"
+  output          = "../node_modules/.prisma-worker/client"
+  previewFeatures = ["queryCompiler", "driverAdapters"]
+  engineType      = "client"
+}
+
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")

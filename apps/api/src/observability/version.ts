@@ -9,6 +9,8 @@ const SHA_RE = /^[0-9a-f]{7,40}$/i;
 
 /** Commit recorded at image build time (Dockerfile → dist/BUILD_COMMIT), if any. */
 function readBuildCommit(): string | null {
+  if (process.env.BUILD_COMMIT && SHA_RE.test(process.env.BUILD_COMMIT)) return process.env.BUILD_COMMIT;
+  if (typeof __dirname !== "string") return null; // Workers bundle: no files
   for (const p of [join(__dirname, "..", "BUILD_COMMIT"), join(__dirname, "BUILD_COMMIT")]) {
     try {
       const v = readFileSync(p, "utf8").trim();

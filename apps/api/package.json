@@ -18,10 +18,15 @@
     "test:db": "FREE_MODE=0 tsx --test src/__tests__/dbPersistence.test.ts src/__tests__/inst1Db.test.ts src/__tests__/inst2Db.test.ts src/__tests__/inst3Db.test.ts src/__tests__/inst4Db.test.ts src/__tests__/inst5Db.test.ts src/__tests__/inst6Db.test.ts src/__tests__/auxB1Db.test.ts src/__tests__/auxB2Db.test.ts src/__tests__/auxB3Db.test.ts src/__tests__/fact1Db.test.ts src/__tests__/fact2Db.test.ts src/__tests__/fact3aDb.test.ts src/__tests__/fact3bDb.test.ts src/__tests__/fact4Db.test.ts src/__tests__/fact5aDb.test.ts src/__tests__/fact5bDb.test.ts src/__tests__/fact6Db.test.ts src/__tests__/fact7Db.test.ts src/__tests__/fact8Db.test.ts src/__tests__/handypayDb.test.ts",
     "audit:verify": "tsx src/scripts/auditVerify.ts",
     "fact:cie10": "tsx src/scripts/factIcd10Import.ts",
-    "fact:backfill": "tsx src/scripts/factBackfill.ts"
+    "fact:backfill": "tsx src/scripts/factBackfill.ts",
+    "cf:dev": "wrangler dev --env demo",
+    "cf:deploy": "wrangler deploy --env=\"\"",
+    "cf:deploy:demo": "wrangler deploy --env demo"
   },
   "dependencies": {
     "@doctoresrd/shared": "*",
+    "@neondatabase/serverless": "^1.2.1",
+    "@prisma/adapter-neon": "^6.19.3",
     "@prisma/client": "^6.16.2",
     "@types/cors": "^2.8.17",
     "@types/express": "^4.17.21",
@@ -51,6 +56,7 @@
     "@types/qrcode": "^1.5.6",
     "pino-pretty": "^13.1.3",
     "tsx": "^4.19.1",
+    "wrangler": "^4.168.0",
     "xmllint-wasm": "^5.3.0"
   },
   "prisma": {
