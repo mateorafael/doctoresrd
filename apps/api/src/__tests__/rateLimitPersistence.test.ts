@@ -109,10 +109,16 @@ describe("rate limiter backed by Postgres (rate_limit_hits)", () => {
     assert.equal(errors.length, 2);
   });
 
-  it("rejects duplicate limiter names", () => {
+  it("a duplicate limiter name replaces the old limiter instead of throwing (warm-isolate reboot)", async () => {
     const name = uniq("dup");
-    new SlidingWindowRateLimiter(1, 1000, Date.now, name);
-    assert.throws(() => new SlidingWindowRateLimiter(1, 1000, Date.now, name), /duplicate/);
+    const first = new SlidingWindowRateLimiter(1, 60_000, Date.now, name);
+    const second = new SlidingWindowRateLimiter(1, 60_000, Date.now, name);
+    const table = fakeTable([{ limiter: name, key: "k", at: new Date(), instance: "other" }]);
+    setRateLimitPersistence(new RateLimitPersistence(table));
+    await (await startRateLimitPersistence(table, undefined, { timers: false })).sync();
+    assert.equal(second.isLimited("k"), true); // newest limiter receives persisted hits
+    assert.equal(first.isLimited("k"), false);
+    setRateLimitPersistence(null);
   });
 
   it("Workers mode (timers:false): no timers; rateLimitTick writes hits and prunes hourly", async () => {
