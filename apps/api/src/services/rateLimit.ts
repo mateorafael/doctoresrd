@@ -18,7 +18,8 @@ export class SlidingWindowRateLimiter {
     readonly name?: string
   ) {
     if (name) {
-      if (named.has(name)) throw new Error(`duplicate rate limiter name: ${name}`);
+      // Idempotent: Workers can build the app again inside a warm isolate (new Durable Object
+      // instance). The newest limiter replaces the old one so persisted hits are absorbed by it.
       named.set(name, this);
     }
   }

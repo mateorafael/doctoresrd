@@ -20,9 +20,15 @@ const MIN_ALARM_MS = 60_000;
 declare const __DRD_DEPLOY_STAMP__: string | undefined;
 const DEPLOY_STAMP = typeof __DRD_DEPLOY_STAMP__ === "string" ? __DRD_DEPLOY_STAMP__ : "dev";
 
+type Booted = { handler: { fetch: (r: Request, e: unknown, c: unknown) => Promise<Response> }; runDue: () => Promise<string[]> };
+// A Durable Object that sleeps and wakes again can land in the SAME warm isolate: a new ApiHost, but
+// every module (stores, limiters, registries, the listening Express app) is still loaded. Build the app
+// once per isolate and reuse it; never call createApp()/listen() twice.
+const lastJobs = new Map<string, number>();
+let isolateBoot: { instance: string; ready: Promise<Booted> } | null = null;
+
 export class ApiHost extends DurableObject<Env> {
-  private ready: Promise<{ handler: { fetch: (r: Request, e: unknown, c: unknown) => Promise<Response> }; runDue: () => Promise<string[]> }> | null = null;
-  private lastJobs = new Map<string, number>();
+  private ready: Promise<Booted> | null = null;
   private lastKick = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -32,7 +38,29 @@ export class ApiHost extends DurableObject<Env> {
   }
 
   private boot() {
-    this.ready ??= (async () => {
+    if (this.ready) return this.ready;
+    const instance = this.ctx.id.toString();
+    if (isolateBoot) {
+      const prev = isolateBoot;
+      if (prev.instance === instance) {
+        this.ready = prev.ready; // same object woke up again: its in-memory store is current
+      } else {
+        // Different instance (DO_INSTANCE bumped after a data sync) in a warm isolate: keep the app,
+        // reload the stores from Neon so the post-sync data is what gets served.
+        this.ready = prev.ready.then(async (app) => {
+          const { getDataBackend } = await import("../src/data/persistence");
+          await getDataBackend().init();
+          return app;
+        });
+        isolateBoot = { instance, ready: this.ready };
+      }
+      this.ready.catch(() => {
+        this.ready = null;
+        if (isolateBoot?.instance === instance) isolateBoot = null;
+      });
+      return this.ready;
+    }
+    this.ready = (async () => {
       console.log(JSON.stringify({ boot: DEPLOY_STAMP }));
       // DoctoresRD's own e-CFs: D1 (index + XML) and KV (PDF). Free plan, hard caps.
       if (this.env.ECF_DB && this.env.ECF_KV) {
@@ -63,9 +91,13 @@ export class ApiHost extends DurableObject<Env> {
         await import("../src/azul/service").then((m) => m.loadPricingOverride()).catch(() => {});
       });
       void import("../src/clinicalCodes/paho").then((m) => m.ensureCie10()).catch(() => {});
-      return { handler: httpServerHandler({ port: PORT }) as never, runDue: () => runDueJobs(this.lastJobs) };
+      return { handler: httpServerHandler({ port: PORT }) as never, runDue: () => runDueJobs(lastJobs) };
     })();
-    this.ready.catch(() => (this.ready = null));
+    isolateBoot = { instance, ready: this.ready };
+    this.ready.catch(() => {
+      this.ready = null;
+      if (isolateBoot?.instance === instance) isolateBoot = null; // boot failed: a retry may rebuild
+    });
     return this.ready;
   }
 
