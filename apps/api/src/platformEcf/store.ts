@@ -71,6 +71,13 @@ export async function dueIds(db: D1Like, now: number, limit = 10): Promise<strin
   return r.results.map((x) => x.id);
 }
 
+/** Earliest time (ms) any open e-CF needs work, or null when nothing is pending (Workers alarm scheduling). */
+export async function nextDueAt(db: D1Like): Promise<number | null> {
+  await ensureSchema(db);
+  const r = await db.prepare("SELECT MIN(MAX(next_attempt_at, lease_until)) AS t FROM ecf_docs WHERE status IN ('en_cola', 'firmado', 'enviado')").first<{ t: number | null }>();
+  return r?.t == null ? null : Number(r.t);
+}
+
 /** Fencing lease: only the holder of `token` may write results; an expired lease can be taken over. */
 export async function takeLease(db: D1Like, id: string, token: string, now: number, ms: number): Promise<boolean> {
   const r = await db.prepare("UPDATE ecf_docs SET lease_token = ?, lease_until = ? WHERE id = ? AND lease_until < ?").bind(token, now + ms, id, now).run();

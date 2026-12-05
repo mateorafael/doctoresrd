@@ -14,6 +14,7 @@ type Env = { API: DurableObjectNamespace<ApiHost>; DATABASE_URL?: string; ECF_DB
 
 const PORT = 3001;
 const ALARM_MS = 60 * 60_000;
+const MIN_ALARM_MS = 60_000;
 // Deploy with `--define __DRD_DEPLOY_STAMP__:'"<stamp>"'` to change the bundle, which resets the
 // Durable Object so its store cache reloads from Neon (needed after a data sync).
 declare const __DRD_DEPLOY_STAMP__: string | undefined;
@@ -57,7 +58,8 @@ export class ApiHost extends DurableObject<Env> {
         if (useFakeData) return;
         const { prisma } = await import("../src/db/prisma");
         const { startRateLimitPersistence } = await import("../src/services/rateLimit");
-        await startRateLimitPersistence(prisma.rateLimitHit as never, () => {}).catch(() => {});
+        // timers:false: no intervals (they would keep the Durable Object awake all day); hits are flushed after requests.
+        await startRateLimitPersistence(prisma.rateLimitHit as never, () => {}, { timers: false }).catch(() => {});
         await import("../src/azul/service").then((m) => m.loadPricingOverride()).catch(() => {});
       });
       void import("../src/clinicalCodes/paho").then((m) => m.ensureCie10()).catch(() => {});
@@ -67,8 +69,22 @@ export class ApiHost extends DurableObject<Env> {
     return this.ready;
   }
 
-  private async ensureAlarm() {
-    if ((await this.ctx.storage.getAlarm()) == null) await this.ctx.storage.setAlarm(Date.now() + ALARM_MS);
+  /**
+   * One alarm, never a timer: the hourly sweep (backup at 03:00 DR, padrón, reconciliations), pulled
+   * earlier only while an e-CF is waiting for its next attempt (then at most once a minute).
+   * Between alarms and requests the object has nothing scheduled, so it can sleep.
+   */
+  private async scheduleAlarm(): Promise<void> {
+    const now = Date.now();
+    let at = now + ALARM_MS;
+    try {
+      const due = await (await import("../src/platformEcf/service")).platformEcfNextDue();
+      if (due != null) at = Math.min(at, Math.max(due, now + MIN_ALARM_MS));
+    } catch {
+      // keep the hourly alarm
+    }
+    const cur = await this.ctx.storage.getAlarm();
+    if (cur == null || cur > at || cur <= now) await this.ctx.storage.setAlarm(at);
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -82,11 +98,14 @@ export class ApiHost extends DurableObject<Env> {
     // A wake reloads the store cache from Neon (~1-2 s): hold requests instead of 503-ing them.
     if (new URL(request.url).pathname !== "/health") await waitForData(15_000);
     const res = await app.handler.fetch(request, this.env, this.ctx);
-    // While awake, run due jobs at most once a minute (Neon stays asleep when there is no traffic).
+    // After the response: write rate-limit hits (so none is lost if the object sleeps), and, at most
+    // once a minute, run due jobs and re-arm the single alarm (Neon stays asleep without traffic).
     const now = Date.now();
+    const { rateLimitTick } = await import("../src/services/rateLimit");
+    this.ctx.waitUntil(rateLimitTick());
     if (now - this.lastKick > 60_000) {
       this.lastKick = now;
-      this.ctx.waitUntil(Promise.all([this.ensureAlarm(), app.runDue().catch(() => [])]));
+      this.ctx.waitUntil(app.runDue().catch(() => []).then(() => this.scheduleAlarm()));
     }
     return res;
   }
@@ -97,11 +116,16 @@ export class ApiHost extends DurableObject<Env> {
       await this.ctx.storage.deleteAlarm();
       return;
     }
-    await this.ctx.storage.setAlarm(Date.now() + ALARM_MS);
     const app = await this.boot();
-    await waitForData(60_000);
-    const ran = await app.runDue();
-    console.log(JSON.stringify({ alarm: true, ran }));
+    try {
+      await waitForData(60_000);
+      const ran = await app.runDue();
+      const { rateLimitTick } = await import("../src/services/rateLimit");
+      await rateLimitTick();
+      console.log(JSON.stringify({ alarm: true, ran }));
+    } finally {
+      await this.scheduleAlarm(); // always re-arm, even if a job threw (hourly, or sooner for a pending e-CF)
+    }
   }
 }
 
