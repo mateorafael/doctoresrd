@@ -5,6 +5,8 @@ import {
   RateLimitPersistence,
   SlidingWindowRateLimiter,
   setRateLimitPersistence,
+  startRateLimitPersistence,
+  rateLimitTick,
   type RateLimitHitDelegate,
   type RateLimitHitRow,
 } from "../services/rateLimit";
@@ -111,5 +113,26 @@ describe("rate limiter backed by Postgres (rate_limit_hits)", () => {
     const name = uniq("dup");
     new SlidingWindowRateLimiter(1, 1000, Date.now, name);
     assert.throws(() => new SlidingWindowRateLimiter(1, 1000, Date.now, name), /duplicate/);
+  });
+
+  it("Workers mode (timers:false): no timers; rateLimitTick writes hits and prunes hourly", async () => {
+    const table = fakeTable();
+    const l = new SlidingWindowRateLimiter(2, 60_000, Date.now, uniq("nt"));
+    const handlesBefore = (process as any)._getActiveHandles().length;
+    const p = await startRateLimitPersistence(table, undefined, { timers: false });
+    assert.equal((p as any).timers.length, 0);
+    assert.equal((process as any)._getActiveHandles().length, handlesBefore);
+    l.record("ip-z");
+    l.record("ip-z");
+    assert.equal(l.isLimited("ip-z"), true);
+    await rateLimitTick();
+    assert.equal(table.rows.length, 2);
+    // Old rows are pruned on a tick once an hour has passed.
+    table.rows.push({ id: 999, limiter: "x", key: "k", at: new Date(Date.now() - RATE_LIMIT_RETENTION_MS - 1000), instance: "other" });
+    (p as any).lastCleanup = 0;
+    await rateLimitTick();
+    assert.equal(table.rows.length, 2);
+    setRateLimitPersistence(null);
+    await rateLimitTick(); // no persistence: no-op
   });
 });

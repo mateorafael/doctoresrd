@@ -26,7 +26,7 @@ import { DgiiFiscalProvider, platformProductionAllowed, type DgiiAmbiente } from
 import { DgiiDataError, type EcfOptions } from "../facturacion/fiscal/dgii/xml";
 import { MockFiscalProvider, ProviderTimeout, ProviderUnavailable, type EmitInput, type EmitResult, type FiscalProvider } from "../facturacion/fiscal/provider";
 import { ecfBindings, runInBackground, type EcfBindings } from "./bindings";
-import { byId, dueIds, insertWithEncf, patch, takeLease, type EcfRow } from "./store";
+import { byId, dueIds, nextDueAt, insertWithEncf, patch, takeLease, type EcfRow } from "./store";
 import { renderEcfPdf } from "./pdf";
 
 const log = moduleLogger("platform-ecf");
@@ -213,6 +213,13 @@ export async function platformEcfTick(now = Date.now()): Promise<number> {
   } finally {
     ticking = false;
   }
+}
+
+/** When the next open e-CF is due (ms), or null: lets the Workers host set a DO alarm only while work is pending. */
+export async function platformEcfNextDue(): Promise<number | null> {
+  const b = ecfBindings();
+  if (!b || process.env.PLATFORM_ECF_ENABLED === "0") return null;
+  return nextDueAt(b.db).catch(() => null);
 }
 
 /** Public (doctor-facing) shape. Never exposes XML bytes inline. */

@@ -162,6 +162,21 @@ export class RateLimitPersistence {
     }
   }
 
+  /**
+   * Cloudflare Workers: no timers at all (a pending interval keeps a Durable Object awake
+   * 24/7). Call tick() after requests instead: it writes pending hits right away (so a hit
+   * is stored before the object can sleep) and prunes old rows at most hourly.
+   */
+  private lastCleanup = 0;
+  async tick(): Promise<void> {
+    await this.flush();
+    const now = this.now();
+    if (now - this.lastCleanup >= 60 * 60_000) {
+      this.lastCleanup = now;
+      await this.cleanup();
+    }
+  }
+
   start(): void {
     this.timers.push(setInterval(() => void this.flush(), 2_000).unref());
     this.timers.push(setInterval(() => void this.sync(), 15_000).unref());
@@ -187,14 +202,22 @@ export function setRateLimitPersistence(next: RateLimitPersistence | null): void
  */
 export async function startRateLimitPersistence(
   table: RateLimitHitDelegate,
-  onError?: (err: unknown) => void
+  onError?: (err: unknown) => void,
+  /** timers:false (Workers) = no intervals; the host calls rateLimitTick() after requests. */
+  opts: { timers?: boolean } = {}
 ): Promise<RateLimitPersistence> {
   const p = new RateLimitPersistence(table, Date.now, onError);
   setRateLimitPersistence(p);
   await p.sync();
   await p.cleanup();
-  p.start();
+  if (opts.timers === false) p["lastCleanup"] = Date.now();
+  else p.start();
   return p;
+}
+
+/** Workers: flush pending hits / prune (no-op when persistence is off). Never throws. */
+export function rateLimitTick(): Promise<void> {
+  return persistence ? persistence.tick().catch(() => {}) : Promise.resolve();
 }
 
 /* ------------------------------------------------------------------ */
