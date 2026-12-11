@@ -7,6 +7,7 @@ import type { DoctorSummary } from "../types";
 import { formatRdDate, VERIFICATION_REJECTION_REASON_KEYS, verificationSubmitLabelKey } from "../utils/billingState";
 import type { DoctorAreaView } from "./useDoctorArea";
 
+/** Exequátur verification section. */
 export function DoctorAreaVerificationSection({ v }: { v: DoctorAreaView }) {
   const { billing, doctor, exequaturFields, exequaturNumber, exequaturSpecialtyId, handleBillingError, lang, planActive, setBilling, setDoctor, setJustRegistered, setVerifyBusy, setVerifyErr, setVerifyMsg, t, token, verifyBusy, verifyErr, verifyMsg, verifyState } = v;
   return (

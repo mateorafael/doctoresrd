@@ -7,14 +7,18 @@ import { ledgerFor, receivables, registerPayment, reminders, resolveGlosa } from
 import { parseMoneyCents } from "./text";
 
 const P = FACT_PERMS;
+/** Trimmed text up to max chars, or null. */
 const str = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
+/** Parses a YYYY-MM-DD date. */
 const day = (v: unknown, label: string) => {
   if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw invalid(`${label}: fecha inválida (AAAA-MM-DD).`);
   const d = new Date(`${v}T12:00:00-04:00`);
   if (d.getTime() > Date.now() + 86_400_000) throw invalid(`${label}: no puede ser futura.`);
   return d;
 };
+/** "kind:id" of the acting user. */
 const actorId = (req: Request) => `${ctx(req).actor.kind}:${ctx(req).actor.id}`;
+/** Loads an encounter after a permission check. */
 async function enc(req: Request, perm: string, id = req.params.id) {
   const e = entityOf(req);
   const x = await factDb().factEncounter.findFirst({ where: { id, entityId: e.id } });
@@ -24,7 +28,9 @@ async function enc(req: Request, perm: string, id = req.params.id) {
 }
 const CHANNELS = ["portal", "correo", "fisico", "otro"];
 
+/** Payments, receivables and reminder routes. */
 export function pagosRoutes(r: Router): void {
+  /** Charges and payments of an encounter. */
   r.get("/encuentros/:id/cobros", wrap(async (req, res) => {
     const x = await enc(req, P.ver);
     const db = factDb();
@@ -35,6 +41,7 @@ export function pagosRoutes(r: Router): void {
     res.json({ ledger: x.status === "sin_facturar" ? null : await ledgerFor(db, x.id), payments, glosas, sent: { at: x.arsSentAt, channel: x.arsSentChannel, reference: x.arsSentReference } });
   }));
 
+  /** Registers a payment. */
   r.post("/encuentros/:id/pagos", wrap(async (req, res) => {
     const x = await enc(req, P.pagos);
     const b = req.body ?? {};
@@ -61,7 +68,9 @@ export function pagosRoutes(r: Router): void {
     await factAudit(req, ctx(req), "fact.reclamo.enviado", { object: x.id, after: { channel, sentAt: data.arsSentAt } });
     return { id: x.id, ok: true as const };
   };
+  /** Marks an encounter as sent to the ARS. */
   r.post("/encuentros/:id/enviado", wrap(async (req, res) => res.json(await markSent(req, req.params.id, req.body ?? {}))));
+  /** Marks several encounters as sent. */
   r.post("/encuentros/enviado-lote", wrap(async (req, res) => {
     const ids = Array.isArray(req.body?.ids) ? (req.body.ids as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 200) : [];
     if (!ids.length) throw invalid("Selecciona encuentros.");
@@ -74,6 +83,7 @@ export function pagosRoutes(r: Router): void {
     res.json({ results });
   }));
 
+  /** Changes a glosa's status. */
   r.post("/glosas/:id/estado", wrap(async (req, res) => {
     const e = entityOf(req);
     const g = await factDb().factGlosa.findFirst({ where: { id: req.params.id, entityId: e.id } });
@@ -85,6 +95,7 @@ export function pagosRoutes(r: Router): void {
     res.json(out);
   }));
 
+  /** Accounts receivable with aging. */
   r.get("/cxc", wrap(async (req, res) => {
     const e = entityOf(req);
     await requirePerm(req, P.dashboards);
@@ -92,6 +103,7 @@ export function pagosRoutes(r: Router): void {
     res.json({ asOf, rows: await receivables(factDb(), e.id, asOf) });
   }));
 
+  /** Payment reminder settings and pending reminders. */
   r.get("/recordatorios", wrap(async (req, res) => {
     const e = entityOf(req);
     await requirePerm(req, P.reclamos);
@@ -110,7 +122,7 @@ export function pagosRoutes(r: Router): void {
 }
 
 /** Registry of entity settings; later phases add keys. */
-export const SETTINGS: Record<string, (v: unknown) => unknown> = {
+const SETTINGS: Record<string, (v: unknown) => unknown> = {
   recordatorioEnvioDias: (v) => intIn(v, 1, 365),
   recordatorioCobroDias: (v) => intIn(v, 1, 365),
   // Tipos de e-CF: los define la entidad con su contador (no se asumen). Dos dígitos.
@@ -134,22 +146,26 @@ export const SETTINGS: Record<string, (v: unknown) => unknown> = {
     return out;
   },
 };
+/** Value must be one of allowed (throws otherwise). */
 function oneOf(v: unknown, allowed: string[], label: string) {
   if (v === null || v === "") return null;
   if (typeof v !== "string" || !allowed.includes(v)) throw invalid(`${label}: valor inválido.`);
   return v;
 }
+/** Validates an e-CF type code. */
 function ecfType(v: unknown) {
   if (v === null || v === "") return null;
   if (typeof v !== "string" || !/^\d{2}$/.test(v)) throw invalid("Tipo de e-CF inválido (dos dígitos).");
   return v;
 }
+/** Integer within [lo, hi] (throws otherwise). */
 function intIn(v: unknown, lo: number, hi: number) {
   const n = Number(v);
   if (!Number.isInteger(n) || n < lo || n > hi) throw invalid(`Valor fuera de rango (${lo}–${hi}).`);
   return n;
 }
-export function parseSettings(b: Record<string, unknown>) {
+/** Validates reminder/fiscal settings from the body. */
+function parseSettings(b: Record<string, unknown>) {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(b)) if (k in SETTINGS) out[k] = SETTINGS[k](v);
   return out;

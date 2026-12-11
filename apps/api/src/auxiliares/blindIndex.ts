@@ -1,3 +1,7 @@
+/**
+ * Blind index: a keyed HMAC of a normalized value (e.g. an email) so it can be
+ * searched by equality without storing the value in clear text.
+ */
 import { createHmac } from "node:crypto";
 
 /**
@@ -8,6 +12,7 @@ import { createHmac } from "node:crypto";
  */
 const DEV_KEY = Buffer.from("drd-dev-blind-index-key-not-for-production!!", "utf8");
 
+/** HMAC key from the environment (required in production; a fixed dev key otherwise). */
 function key(env: NodeJS.ProcessEnv = process.env): Buffer {
   const raw = (env.BLIND_INDEX_KEY ?? "").trim();
   if (raw) {

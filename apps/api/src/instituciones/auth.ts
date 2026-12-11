@@ -16,9 +16,9 @@ import { buildActorSnapshot, type ActorSnapshot } from "../auxiliares/audit";
 import { instDb } from "./db";
 import { instChainKey, type InstActor } from "./permissions";
 
-export const INST_COOKIE = "drd_inst";
+const INST_COOKIE = "drd_inst";
 const AUD = "drd-inst";
-export type InstContext = { user: InstUser; institution: InstInstitution; sessionId: string; reauthAt: Date | null; actor: InstActor; snapshot: ActorSnapshot; chainKey: string };
+type InstContext = { user: InstUser; institution: InstInstitution; sessionId: string; reauthAt: Date | null; actor: InstActor; snapshot: ActorSnapshot; chainKey: string };
 declare global {
   namespace Express {
     interface Request {
@@ -26,24 +26,29 @@ declare global {
     }
   }
 }
+/** Session cookie options for institution users. */
 function cookieOpts() {
   const d = process.env.AUTH_COOKIE_DOMAIN?.trim();
   return { httpOnly: true, secure: isProduction(), sameSite: "lax" as const, path: "/", ...(d ? { domain: d } : {}) };
 }
+/** Creates a session and sets the cookie. */
 export async function startSession(res: Response, u: InstUser): Promise<void> {
   const id = newId("is");
   await instDb().instSession.create({ data: { id, userId: u.id, sessionVersion: u.sessionVersion } });
   const tok = jwt.sign({ sub: u.id, sid: id, typ: "inst" }, getJwtSecret(), { algorithm: JWT_ALGORITHM, issuer: JWT_ISSUER, audience: AUD, expiresIn: Math.ceil(staffSessionPolicy().absoluteMs / 1000) } as jwt.SignOptions);
   res.cookie(INST_COOKIE, tok, { ...cookieOpts(), maxAge: staffSessionPolicy().absoluteMs });
 }
+/** Clears the institution session cookie. */
 export function clearInstCookie(res: Response): void {
   res.clearCookie(INST_COOKIE, cookieOpts());
 }
+/** Name and role of a user, frozen into audit records. */
 export function snapshotOf(u: InstUser): ActorSnapshot {
   // Solo IDs/rol en la bitácora (regla de Compliance para este módulo).
   return buildActorSnapshot({ userId: u.id, role: `institution_${u.role}`, name: u.id, ownerType: "institution", ownerId: u.institutionId });
 }
-export async function loadInst(req: Request): Promise<InstContext | null> {
+/** Loads the institution user and institution from the session cookie. */
+async function loadInst(req: Request): Promise<InstContext | null> {
   const raw = parseCookies(req.headers.cookie)[INST_COOKIE];
   if (!raw) return null;
   let sid: string, sub: string;
@@ -72,10 +77,12 @@ export async function loadInst(req: Request): Promise<InstContext | null> {
   const actor: InstActor = { kind: "institution", id: u.id, institutionId: u.institutionId, role: u.role as InstActor["role"], permissions: u.permissions, approved: institution.status === "aprobada" };
   return { user: u as InstUser, institution, sessionId: sid, reauthAt: s.reauthAt, actor, snapshot: snapshotOf(u as InstUser), chainKey: instChainKey(u.institutionId) };
 }
+/** CSRF check for institution requests. */
 export function instCsrf(req: Request, res: Response, next: NextFunction): void {
   if (["GET", "HEAD", "OPTIONS"].includes(req.method) || req.headers["x-drd-csrf"] === "1") return next();
   res.status(403).json({ error: "Solicitud rechazada (CSRF).", code: "CSRF_REJECTED" });
 }
+/** Middleware: requires an active institution session. */
 export function requireInst() {
   return (req: Request, res: Response, next: NextFunction) => {
     loadInst(req)
@@ -91,6 +98,7 @@ export function requireInst() {
 export function reauthFresh(c: InstContext): boolean {
   return !!c.reauthAt && Date.now() - c.reauthAt.getTime() <= OWNER_REAUTH_SECONDS * 1000;
 }
+/** Checks the password again before sensitive actions. */
 export async function reauth(c: InstContext, password: unknown): Promise<boolean> {
   if (typeof password !== "string" || !c.user.passwordHash) return false;
   if (!(await bcrypt.compare(password.slice(0, 256), c.user.passwordHash))) return false;

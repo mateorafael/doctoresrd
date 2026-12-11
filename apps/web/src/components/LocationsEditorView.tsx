@@ -1,3 +1,6 @@
+/**
+ * Doctor's locations editor (view side): address, map pin, ARS, hours.
+ */
 import {
   Suspense,
   lazy,
@@ -45,6 +48,7 @@ type GeoState =
   | { status: "choices"; choices: GeocodeMatch[]; locked: boolean }
   | { status: "error"; key: GeocodeErrorKey };
 
+/** Save, delete and geocode actions. */
 export type LocationService = {
   create: (payload: LocationPayload) => Promise<PracticeLocation>;
   update: (id: string, payload: LocationPayload) => Promise<PracticeLocation>;
@@ -484,6 +488,7 @@ export function LocationsEditorView({ locations, onChange, service, initialDraft
   );
 }
 
+/** Geocoding status line. */
 function GeocodeStatus({
   geo,
   onPick,

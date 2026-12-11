@@ -34,7 +34,7 @@ function readBuildSourceHash(): string | null {
 }
 const BUILD_SOURCE_HASH = readBuildSourceHash();
 
-export type CommitSource = "railway" | "build" | "env" | null;
+type CommitSource = "railway" | "build" | "env" | null;
 
 /**
  * Git commit of the running build, and where it came from. Railway sets
@@ -50,9 +50,6 @@ export function getCommitInfo(buildCommit: string | null = BUILD_COMMIT): { sha:
   return { sha: null, source: null };
 }
 
-export function getCommitSha(): string | null {
-  return getCommitInfo().sha;
-}
 
 /**
  * Human-readable version: the short commit when known; otherwise the short source
@@ -66,6 +63,7 @@ export function versionLabel(sha: string | null, sourceHash: string | null): str
   return "dev";
 }
 
+/** Build version, commit and uptime. */
 export function getVersionInfo(now: Date = new Date()) {
   const { sha, source } = getCommitInfo();
   return {

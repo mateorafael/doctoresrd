@@ -1,3 +1,6 @@
+/**
+ * Scheduled fiscal work: retries pending e-CF submissions and sends queued receipt emails.
+ */
 import { factDb } from "../db";
 import { moduleLogger } from "../../observability/logger";
 const logger = moduleLogger("facturacion-fiscal");
@@ -5,6 +8,7 @@ import { backfillDocs, sweepFiscal } from "./service";
 import { sweepMails } from "./delivery";
 
 let lastBackfill = 0;
+/** One scheduler tick of the fiscal jobs. */
 export async function fiscalTick(now = new Date()): Promise<void> {
   try {
     if (now.getTime() - lastBackfill > 600_000) {

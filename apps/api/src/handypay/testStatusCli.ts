@@ -7,6 +7,7 @@
  */
 import { prisma } from "../db/prisma";
 
+/** CLI: prints the HandyPay configuration status (no secrets). */
 async function main(): Promise<void> {
   const events = await prisma.handypayWebhookEvent.findMany({ orderBy: { receivedAt: "desc" }, take: 20, select: { id: true, type: true, status: true, error: true, receivedAt: true, processedAt: true } });
   const sub = await prisma.azulSubscription.findUnique({

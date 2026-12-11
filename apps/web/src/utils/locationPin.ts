@@ -4,18 +4,21 @@
  */
 import { parseCoord, splitCoordPair, type LocationDraft } from "./locationDraft";
 
+/** Coordinates. */
 export type LatLng = { lat: number; lng: number };
+/** Geocoding match. */
 export type GeocodeMatch = { label: string; lat: number; lng: number };
 
 /** Geocode after the doctor stops typing for this long (or on blur). */
 export const GEOCODE_DEBOUNCE_MS = 800;
 /** Don't geocode addresses shorter than this (too vague, wastes the 1 req/s budget). */
-export const GEOCODE_MIN_ADDRESS = 6;
+const GEOCODE_MIN_ADDRESS = 6;
 /** Whole Dominican Republic when there's no pin yet. */
 export const DR_DEFAULT_VIEW = { center: { lat: 18.8, lng: -70.3 }, zoom: 7 } as const;
+/** Zoom when a pin is placed. */
 export const PIN_ZOOM = 17;
 /** Results farther apart than this are "different places" → let the doctor choose. */
-export const AMBIGUOUS_SPREAD_KM = 0.3;
+const AMBIGUOUS_SPREAD_KM = 0.3;
 
 /** Text we geocode: address + optional city/sector; null when too short. */
 export function geocodeQuery(draft: Pick<LocationDraft, "address" | "city">): string | null {
@@ -26,7 +29,7 @@ export function geocodeQuery(draft: Pick<LocationDraft, "address" | "city">): st
 }
 
 /** Leaflet can report longitudes outside ±180 after panning around the globe. */
-export function normalizeLatLng(lat: number, lng: number): LatLng {
+function normalizeLatLng(lat: number, lng: number): LatLng {
   const clampedLat = Math.max(-90, Math.min(90, lat));
   const wrappedLng = ((((lng + 180) % 360) + 360) % 360) - 180;
   return { lat: clampedLat, lng: wrappedLng };
@@ -43,6 +46,7 @@ export function applyGeocodeMatch(draft: LocationDraft, match: GeocodeMatch): Lo
   return withPin(draft, match.lat, match.lng);
 }
 
+/** Form state without the pin. */
 export function withoutPin(draft: LocationDraft): LocationDraft {
   return { ...draft, lat: "", lng: "" };
 }
@@ -64,7 +68,8 @@ export function draftPin(draft: Pick<LocationDraft, "lat" | "lng">): LatLng | nu
   return { lat, lng };
 }
 
-export function distanceKm(a: LatLng, b: LatLng): number {
+/** Distance in km (haversine). */
+function distanceKm(a: LatLng, b: LatLng): number {
   const R = 6371;
   const toRad = (d: number) => (d * Math.PI) / 180;
   const dLat = toRad(b.lat - a.lat);
@@ -81,7 +86,7 @@ export function isAmbiguous(results: GeocodeMatch[]): boolean {
   return results.some((r) => distanceKm(first, r) > AMBIGUOUS_SPREAD_KM);
 }
 
-export type GeocodePlan =
+type GeocodePlan =
   | { status: "none" }
   | { status: "placed"; match: GeocodeMatch }
   | { status: "choices"; choices: GeocodeMatch[] };
@@ -100,8 +105,10 @@ export function planGeocodeOutcome(results: GeocodeMatch[], opts: { pinLocked: b
   return { status: "choices", choices: isAmbiguous(list) ? list : [list[0]!] };
 }
 
+/** Geocoding error text keys. */
 export type GeocodeErrorKey = "geocodeErrBusy" | "geocodeErrUnavailable" | "locationErrSession";
 
+/** Text key for a geocoding error. */
 export function geocodeErrorKey(err: { status?: number; code?: string } | null | undefined): GeocodeErrorKey {
   if (err?.status === 401 || err?.status === 403) return "locationErrSession";
   if (err?.status === 429 || err?.status === 503 || err?.code === "GEOCODE_RATE_LIMITED" || err?.code === "GEOCODE_BUSY") {

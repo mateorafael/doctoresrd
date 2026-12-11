@@ -24,16 +24,17 @@ import { isCancelPending, lapseEndedSubscriptions } from "./subscriptionLifecycl
 import { moduleLogger } from "../observability/logger";
 import { freeModeConflict, isFreeMode } from "./freeMode";
 export { STRIPE_PRICE_SPECS, buildBoostCheckoutParams, buildSubscribeCheckoutParams, resetPriceCacheForTests, resolveStripePriceId, startBoostCheckout, startSubscribeCheckout } from "./billingCheckout";
-export type { CheckoutResult, PriceKind } from "./billingCheckout";
-export { allowUnsignedWebhooks, applyInvoicePaymentFailed, handleStripeWebhook, startPaymentGrace } from "./billingWebhooks";
+export { allowUnsignedWebhooks, handleStripeWebhook } from "./billingWebhooks";
 export { cancelSubscription, reactivateSubscription } from "./billingSubscription";
-export type { SubscriptionChangeResult } from "./billingSubscription";
 export { adminResolveVerification, resubmitVerification } from "./billingVerification";
 
+/** Billing logger. */
 export const log = moduleLogger("billing");
 
+/** Payment backend in use. */
 export type BillingMode = "fake" | "stripe" | "azul" | "handypay";
 
+/** Payment backend from the environment. */
 export function getBillingMode(): BillingMode {
   const explicit = process.env.BILLING_MODE?.trim().toLowerCase();
   if (explicit === "fake") return "fake";
@@ -44,14 +45,17 @@ export function getBillingMode(): BillingMode {
   return key ? "stripe" : "fake";
 }
 
+/** Stripe client when Stripe is configured. */
 export function getStripe(): Stripe | null {
   const key = process.env.STRIPE_SECRET_KEY?.trim();
   if (!key) return null;
   return new Stripe(key, { apiVersion: "2026-08-26.dahlia" });
 }
 
+/** Plan interval in Spanish. */
 export const PLAN_LABEL_ES: Record<PlanInterval, string> = { monthly: "mensual", yearly: "anual" };
 
+/** Doctor's billing state as shown in the app. */
 export type BillingStatus = {
   mode: BillingMode;
   doctorId: string;
@@ -78,12 +82,13 @@ export type BillingStatus = {
   freeMode: boolean;
 };
 
+/** When a boost bought now ends. */
 export function computeBoostExpiry(from: Date = new Date()): Date {
   return new Date(from.getTime() + BOOST_DURATION_MS);
 }
 
 /** Plan on file for a doctor. Active doctors without a recorded plan count as monthly. */
-export function getDoctorPlan(doctorId: string): PlanInterval | null {
+function getDoctorPlan(doctorId: string): PlanInterval | null {
   const doc = getDoctor(doctorId);
   if (!doc) return null;
   const rec = getSubscriptionRecord(doctorId);
@@ -93,6 +98,7 @@ export function getDoctorPlan(doctorId: string): PlanInterval | null {
     : null;
 }
 
+/** Billing state of a doctor. */
 export function getDoctorBillingStatus(
   doctorId: string,
   now: Date = new Date()
@@ -126,7 +132,7 @@ export function getDoctorBillingStatus(
 }
 
 /** Admin view of a doctor's plan (item 20): plan, status, renewal date, verification. */
-export type AdminPlanInfo = {
+type AdminPlanInfo = {
   plan: PlanInterval | null;
   planAmountDop: number | null;
   subscriptionRenewsAt: string | null;
@@ -136,6 +142,7 @@ export type AdminPlanInfo = {
   publiclyVisible: boolean;
 };
 
+/** Plan details for the admin. */
 export function getAdminPlanInfo(doctorId: string, now: Date = new Date()): AdminPlanInfo {
   const st = getDoctorBillingStatus(doctorId, now);
   return {
@@ -163,7 +170,7 @@ export function addOneMonth(from: Date): Date {
 }
 
 /** Same day next year (Feb 29 → Feb 28), for fake yearly renewals. */
-export function addOneYear(from: Date): Date {
+function addOneYear(from: Date): Date {
   const d = new Date(from.getTime());
   const day = d.getUTCDate();
   const month = d.getUTCMonth();
@@ -174,10 +181,12 @@ export function addOneYear(from: Date): Date {
   return d;
 }
 
-export function addPlanPeriod(from: Date, plan: PlanInterval): Date {
+/** End of one plan period. */
+function addPlanPeriod(from: Date, plan: PlanInterval): Date {
   return plan === "yearly" ? addOneYear(from) : addOneMonth(from);
 }
 
+/** Doctor by id (throws when missing). */
 export function requireDoctor(doctorId: string) {
   const doc = getDoctor(doctorId);
   if (!doc) throw Object.assign(new Error("Doctor not found"), { code: "DOCTOR_NOT_FOUND" });
@@ -211,10 +220,11 @@ export function assertCanBoost(doctorId: string, now: Date = new Date()) {
   return doc;
 }
 
+/** Exequátur submission. */
 export type ExequaturInput = { exequaturNumber?: unknown; specialtyId?: unknown };
 
 /** True when paying the plan (or resubmitting) should send the exequátur for review. */
-export function verificationNeedsSubmission(
+function verificationNeedsSubmission(
   doc: Pick<DoctorProfile, "verificationStatus" | "licenseVerifiedUntil">,
   now: Date = new Date()
 ): boolean {
@@ -350,6 +360,7 @@ export function fakeBoost(doctorId: string, now: Date = new Date()) {
   return getDoctorBillingStatus(doctorId, now)!;
 }
 
+/** Amount as RD$ text. */
 export function fmtDop(n: number): string {
   return n.toLocaleString("en-US");
 }

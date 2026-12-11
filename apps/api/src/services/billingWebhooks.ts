@@ -28,12 +28,14 @@ type InvoiceLike = {
   lines?: { data?: Array<{ period?: { end?: number | null } | null }> } | null;
 };
 
+/** Id of a value that is an id or an expanded object. */
 function refId(v: string | { id?: string } | null | undefined): string | null {
   if (!v) return null;
   if (typeof v === "string") return v;
   return v.id ?? null;
 }
 
+/** Unix seconds to ISO. */
 export function unixToIso(sec: number | null | undefined): string | null {
   if (typeof sec !== "number" || !Number.isFinite(sec) || sec <= 0) return null;
   return new Date(sec * 1000).toISOString();
@@ -55,6 +57,7 @@ async function fetchSubscriptionRenewsAt(subscriptionId: string): Promise<string
   }
 }
 
+/** Applies a finished checkout. */
 async function applyCheckoutCompleted(
   session: CheckoutSessionLike,
   now: Date = new Date()
@@ -255,7 +258,7 @@ function applyInvoicePaid(invoice: InvoiceLike): void {
  * retries; after that it is inactive until a payment succeeds (invoice.paid) or the
  * subscription ends (customer.subscription.deleted).
  */
-export function applyInvoicePaymentFailed(invoice: InvoiceLike, now: Date = new Date()): void {
+function applyInvoicePaymentFailed(invoice: InvoiceLike, now: Date = new Date()): void {
   const details = invoice.parent?.subscription_details ?? null;
   const subscriptionId = refId(invoice.subscription) ?? refId(details?.subscription);
   if (!subscriptionId) return; // one-time payment (boost): nothing to change
@@ -300,7 +303,7 @@ export function applyInvoicePaymentFailed(invoice: InvoiceLike, now: Date = new 
 }
 
 /** Mark past_due and start the grace window (kept if one is already running). */
-export function startPaymentGrace(doctorId: string, now: Date = new Date()): void {
+function startPaymentGrace(doctorId: string, now: Date = new Date()): void {
   const doc = getDoctor(doctorId);
   if (!doc) return;
   doc.subscriptionStatus = "past_due";

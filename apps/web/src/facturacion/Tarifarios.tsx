@@ -1,16 +1,17 @@
 /** Fase 2 UI: catálogo de servicios + tarifarios (importador asistido, sin IA). Solo propietario/administrador edita. */
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { CHANGE_LABEL, dateDr, FIELD_LABEL, money, pct, ROW_STATUS_LABEL, type Analysis, type Ars, type FactApi, type ImportInfo, type ImportRow, type Service, type TariffVersion } from "./api";
 import { errText } from "./errText";
 
 const KIND_LABEL: Record<string, string> = { consulta: "Consulta", procedimiento: "Procedimiento", examen: "Examen", medicamento: "Medicamento", otro: "Otro" };
 
+/** Service catalog. */
 export function Catalogo({ api, isOwner }: { api: FactApi; isOwner: boolean }) {
   const [list, setList] = useState<Service[] | null>(null);
   const [f, setF] = useState({ code: "", description: "", kind: "consulta", particularPrice: "" });
   const [msg, setMsg] = useState("");
-  const load = () => api.services().then((r) => setList(r.services), (e) => setMsg(errText(e)));
-  useEffect(() => { void load(); }, []);
+  const load = useCallback(() => api.services().then((r) => setList(r.services), (e) => setMsg(errText(e))), [api]);
+  useEffect(() => { void load(); }, [load]);
   async function add(e: FormEvent) {
     e.preventDefault();
     try { await api.createService(f); setF({ ...f, code: "", description: "", particularPrice: "" }); setMsg("Servicio creado."); await load(); } catch (x) { setMsg(errText(x)); }
@@ -26,7 +27,7 @@ export function Catalogo({ api, isOwner }: { api: FactApi; isOwner: boolean }) {
           <input placeholder="Descripción" required value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} maxLength={300} />
           <select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>{Object.entries(KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
           <input placeholder="Precio particular RD$" value={f.particularPrice} onChange={(e) => setF({ ...f, particularPrice: e.target.value })} inputMode="decimal" />
-          <button type="submit">Agregar</button>
+          <button className="btn btn-primary btn-small" type="submit">Agregar</button>
         </form>
       ) : null}
       {msg ? <p role="status">{msg}</p> : null}
@@ -65,13 +66,13 @@ export function ImportRows({ rows, services, onResolve }: { rows: ImportRow[]; s
             <td>
               {onResolve && r.status === "revisar" ? (
                 <span>
-                  {r.suggestion ? <button type="button" onClick={() => onResolve(r.row, { action: "emparejar", serviceId: r.suggestion!.serviceId })}>Usar sugerencia</button> : null}
+                  {r.suggestion ? <button className="btn btn-secondary btn-small" type="button" onClick={() => onResolve(r.row, { action: "emparejar", serviceId: r.suggestion!.serviceId })}>Usar sugerencia</button> : null}
                   <select aria-label="Emparejar con" value="" onChange={(e) => e.target.value && onResolve(r.row, { action: "emparejar", serviceId: e.target.value })}>
                     <option value="">Emparejar con…</option>
                     {services.filter((s) => s.active).map((s) => <option key={s.id} value={s.id}>{s.code ? `${s.code} · ` : ""}{s.description}</option>)}
                   </select>
-                  <button type="button" onClick={() => onResolve(r.row, { action: "crear" })}>Crear servicio</button>
-                  <button type="button" onClick={() => onResolve(r.row, { action: "descartar" })}>Descartar</button>
+                  <button className="btn btn-secondary btn-small" type="button" onClick={() => onResolve(r.row, { action: "crear" })}>Crear servicio</button>
+                  <button className="btn btn-secondary btn-small" type="button" onClick={() => onResolve(r.row, { action: "descartar" })}>Descartar</button>
                 </span>
               ) : null}
             </td>
@@ -82,12 +83,13 @@ export function ImportRows({ rows, services, onResolve }: { rows: ImportRow[]; s
   );
 }
 
+/** Tariff import wizard. */
 function Wizard({ api, id, initial, onDone }: { api: FactApi; id: string; initial: Analysis; onDone: () => void }) {
   const [a, setA] = useState(initial);
   const [services, setServices] = useState<Service[]>([]);
   const [validFrom, setValidFrom] = useState(new Date().toISOString().slice(0, 10));
   const [msg, setMsg] = useState("");
-  useEffect(() => { api.services().then((r) => setServices(r.services), () => {}); }, []);
+  useEffect(() => { api.services().then((r) => setServices(r.services), () => {}); }, [api]);
   const run = (p: Promise<{ analysis: Analysis }>) => p.then((r) => { setA(r.analysis); setMsg(""); return api.services().then((s) => setServices(s.services)); }, (e) => setMsg(errText(e)));
   const header = a.headerRow ? a.preview[a.headerRow - 1] ?? [] : [];
   const setCol = (f: string, v: string) => { const m = { ...a.cols }; if (v === "") delete m[f]; else m[f] = Number(v); void run(api.patchImport(id, { mapping: m })); };
@@ -102,7 +104,7 @@ function Wizard({ api, id, initial, onDone }: { api: FactApi; id: string; initia
         <table className="fact-table fact-sheet">
           <tbody>{a.preview.map((r, i) => (
             <tr key={i} style={a.headerRow === i + 1 ? { fontWeight: "bold" } : undefined}>
-              <th><button type="button" onClick={() => void run(api.patchImport(id, { headerRow: i + 1, mapping: null }))}>{i + 1}</button></th>
+              <th><button className="btn btn-secondary btn-small" type="button" onClick={() => void run(api.patchImport(id, { headerRow: i + 1, mapping: null }))}>{i + 1}</button></th>
               {r.map((c, j) => <td key={j}>{c}</td>)}
             </tr>
           ))}</tbody>
@@ -123,8 +125,8 @@ function Wizard({ api, id, initial, onDone }: { api: FactApi; id: string; initia
           <ImportRows rows={a.rows} services={services} onResolve={(row, b) => void run(api.resolveRow(id, row, b))} />
           <p>
             <label>Vigente desde <input type="date" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} /></label>{" "}
-            <button type="button" disabled={!s.ok} onClick={() => api.applyImport(id, validFrom).then((r) => { setMsg(`Aplicadas ${r.applied} tarifas. Las filas a revisar o con error no se aplicaron.`); onDone(); }, (e) => setMsg(errText(e)))}>Confirmar y aplicar {s.ok} tarifas</button>{" "}
-            <button type="button" onClick={() => api.discardImport(id).then(onDone, (e) => setMsg(errText(e)))}>Descartar importación</button>
+            <button className="btn btn-secondary btn-small" type="button" disabled={!s.ok} onClick={() => api.applyImport(id, validFrom).then((r) => { setMsg(`Aplicadas ${r.applied} tarifas. Las filas a revisar o con error no se aplicaron.`); onDone(); }, (e) => setMsg(errText(e)))}>Confirmar y aplicar {s.ok} tarifas</button>{" "}
+            <button className="btn btn-secondary btn-small" type="button" onClick={() => api.discardImport(id).then(onDone, (e) => setMsg(errText(e)))}>Descartar importación</button>
           </p>
         </>
       ) : null}
@@ -133,16 +135,18 @@ function Wizard({ api, id, initial, onDone }: { api: FactApi; id: string; initia
   );
 }
 
+/** Reads a file as base64. */
 const toBase64 = (f: File) => new Promise<string>((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, "")); r.onerror = ko; r.readAsDataURL(f); });
 
+/** Tarifarios tab. */
 export function Tarifarios({ api, isOwner }: { api: FactApi; isOwner: boolean }) {
   const [data, setData] = useState<{ versions: TariffVersion[]; imports: ImportInfo[] } | null>(null);
   const [ars, setArs] = useState<Ars[]>([]);
   const [up, setUp] = useState({ arsId: "", plan: "" });
   const [wiz, setWiz] = useState<{ id: string; analysis: Analysis } | null>(null);
   const [msg, setMsg] = useState("");
-  const load = () => api.tariffs().then(setData, (e) => setMsg(errText(e)));
-  useEffect(() => { void load(); api.ars().then((r) => setArs(r.ars), () => {}); }, []);
+  const load = useCallback(() => api.tariffs().then(setData, (e) => setMsg(errText(e))), [api]);
+  useEffect(() => { void load(); api.ars().then((r) => setArs(r.ars), () => {}); }, [api, load]);
   const arsName = (id: string) => ars.find((x) => x.id === id)?.name ?? id;
   async function upload(f: File | undefined) {
     if (!f || !up.arsId) return setMsg("Elige la ARS antes de subir el archivo.");
@@ -170,13 +174,13 @@ export function Tarifarios({ api, isOwner }: { api: FactApi; isOwner: boolean })
               <thead><tr><th>ARS</th><th>Plan</th><th>Versión</th><th>Vigente desde</th><th>Tarifas</th><th>Estado</th><th></th></tr></thead>
               <tbody>{data.versions.map((v) => (
                 <tr key={v.id}><td>{arsName(v.arsId)}</td><td>{v.plan || "Todos"}</td><td>{v.version}</td><td>{dateDr(v.validFrom)}</td><td>{v.items}</td><td>{v.status === "aplicada" ? "Aplicada" : "Revertida"}</td>
-                  <td>{isOwner && v.status === "aplicada" ? <button type="button" onClick={() => confirm("¿Revertir esta importación completa?") && api.revertVersion(v.id).then(load, (e) => setMsg(errText(e)))}>Revertir</button> : null}</td></tr>
+                  <td>{isOwner && v.status === "aplicada" ? <button className="btn btn-secondary btn-small" type="button" onClick={() => confirm("¿Revertir esta importación completa?") && api.revertVersion(v.id).then(load, (e) => setMsg(errText(e)))}>Revertir</button> : null}</td></tr>
               ))}</tbody>
             </table>
           )}
           {data.imports.some((i) => i.status === "borrador") && isOwner ? (
             <><h3>Importaciones sin terminar</h3><ul>{data.imports.filter((i) => i.status === "borrador").map((i) => (
-              <li key={i.id}>{arsName(i.arsId)} · {i.fileName} <button type="button" onClick={() => api.getImport(i.id).then((r) => setWiz({ id: i.id, analysis: r.analysis }), (e) => setMsg(errText(e)))}>Continuar</button></li>
+              <li key={i.id}>{arsName(i.arsId)} · {i.fileName} <button className="btn btn-secondary btn-small" type="button" onClick={() => api.getImport(i.id).then((r) => setWiz({ id: i.id, analysis: r.analysis }), (e) => setMsg(errText(e)))}>Continuar</button></li>
             ))}</ul></>
           ) : null}
         </>

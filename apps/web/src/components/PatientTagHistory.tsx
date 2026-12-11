@@ -10,6 +10,7 @@ const CAT: Record<PatientTagCategory, DictKey> = {
   condition: "tagCatCondition",
 };
 
+/** Log of tag changes. */
 export function PatientTagHistory({ changes }: { changes: PatientTagChange[] }) {
   const { t, lang } = useI18n();
   return (

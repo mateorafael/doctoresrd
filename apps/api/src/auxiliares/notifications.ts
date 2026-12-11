@@ -1,3 +1,8 @@
+/**
+ * In-app notifications (bell) for doctors, facilities and staff, plus an email
+ * outbox that is swept by the scheduled jobs. Notification text never includes
+ * clinical details, only what is needed to open the right screen.
+ */
 import { randomUUID } from "node:crypto";
 import { useFakeData } from "../config/dataMode";
 import { getFacility } from "../data/accountStore";
@@ -13,14 +18,15 @@ import { escapeHtml, sendMail } from "../services/mail";
  * rendered from Spanish templates by type and never include the payload as-is.
  */
 const log = moduleLogger("notifications");
-export const MAX_EMAIL_ATTEMPTS = 5;
+const MAX_EMAIL_ATTEMPTS = 5;
 /** Backoff after attempt n (1-based): 1, 5, 30, 120 min. */
 const BACKOFF_MIN = [1, 5, 30, 120];
 
+/** Who receives a notification. */
 export type RecipientType = "doctor" | "pharmacy" | "laboratory" | "staff";
-export type EmailStatus = "none" | "pending" | "sent" | "failed" | "skipped";
+type EmailStatus = "none" | "pending" | "sent" | "failed" | "skipped";
 
-export type NotificationRow = {
+type NotificationRow = {
   id: string;
   recipientType: RecipientType;
   recipientId: string;
@@ -33,8 +39,9 @@ export type NotificationRow = {
   createdAt: string;
 };
 
-export type Template = (payload: Record<string, unknown>) => { title: string; subject: string; text: string };
+type Template = (payload: Record<string, unknown>) => { title: string; subject: string; text: string };
 const templates = new Map<string, Template>();
+/** Coerces a payload value to a short string (max 200 chars) for safe rendering. */
 const S = (v: unknown) => (typeof v === "string" ? v.slice(0, 200) : "");
 
 /** Other modules register their notification types here. */
@@ -47,6 +54,7 @@ registerNotificationType("system.test", (p) => ({
   text: `${S(p.title) || "Notificación de prueba"}\n\nEste es un mensaje automático de DoctoresRD. No respondas a este correo.`,
 }));
 
+/** Turns a stored notification into its Spanish title/body for the UI and email. */
 export function renderNotification(n: Pick<NotificationRow, "type" | "payload">) {
   const t = templates.get(n.type);
   return t ? t(n.payload) : { title: "Nueva notificación", subject: "DoctoresRD: nueva notificación", text: "Tienes una nueva notificación en DoctoresRD." };
@@ -58,12 +66,8 @@ const resolvers: Partial<Record<RecipientType, EmailResolver>> = {
   pharmacy: (id) => getFacility(id)?.email,
   laboratory: (id) => getFacility(id)?.email,
 };
-/** B2 registers "staff". */
-export function registerEmailResolver(t: RecipientType, fn: EmailResolver): void {
-  resolvers[t] = fn;
-}
 
-export interface NotificationRepository {
+interface NotificationRepository {
   insert(n: NotificationRow): Promise<void>;
   list(rt: RecipientType, rid: string, offset: number, limit: number): Promise<{ items: NotificationRow[]; total: number; unread: number }>;
   markRead(rt: RecipientType, rid: string, ids: string[] | "all", at: Date): Promise<number>;
@@ -71,6 +75,7 @@ export interface NotificationRepository {
   updateEmail(id: string, patch: Pick<NotificationRow, "emailStatus" | "emailAttempts" | "emailNextAt">): Promise<void>;
 }
 
+/** In-memory notification repository (tests and demo mode). */
 export class MemoryNotificationRepository implements NotificationRepository {
   rows: NotificationRow[] = [];
   async insert(n: NotificationRow) {
@@ -106,10 +111,13 @@ type D = {
   updateMany(a: Record<string, unknown>): Promise<{ count: number }>;
   update(a: Record<string, unknown>): Promise<unknown>;
 };
+/** Date or string to ISO string (null stays null). */
 const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : v == null ? null : String(v));
+/** Maps a database row to a NotificationRow. */
 function fromDb(r: Record<string, unknown>): NotificationRow {
   return { ...(r as unknown as NotificationRow), readAt: iso(r.readAt), emailNextAt: iso(r.emailNextAt), createdAt: iso(r.createdAt)! };
 }
+/** Postgres notification repository. */
 export class PrismaNotificationRepository implements NotificationRepository {
   constructor(private readonly t: D) {}
   async insert(n: NotificationRow) {
@@ -145,22 +153,25 @@ export class PrismaNotificationRepository implements NotificationRepository {
 }
 
 let repo: NotificationRepository | null = null;
+/** Current notification repository. */
 export function getNotificationRepository(): NotificationRepository {
   if (!repo) {
     if (useFakeData) repo = new MemoryNotificationRepository();
     else {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+       
       const { prisma } = require("../db/prisma") as typeof import("../db/prisma");
       repo = new PrismaNotificationRepository((prisma as unknown as { notification: D }).notification);
     }
   }
   return repo;
 }
+/** Test hook: swaps the notification repository. */
 export function setNotificationRepositoryForTests(next?: NotificationRepository): NotificationRepository {
   repo = next ?? new MemoryNotificationRepository();
   return repo;
 }
 
+/** Stores a notification and, when requested, queues its email in the outbox. */
 export async function notify(input: {
   recipientType: RecipientType;
   recipientId: string;
@@ -187,6 +198,7 @@ export async function notify(input: {
   return row;
 }
 
+/** "From" address for Auxiliares emails (env override, else the platform sender). */
 export function auxiliariesMailFrom(env: NodeJS.ProcessEnv = process.env): string {
   return env.AUXILIARES_MAIL_FROM?.trim() || "DoctoresRD <no-responder@doctoresrd.com>";
 }
@@ -200,6 +212,7 @@ export function processEmailOutbox(now: Date = new Date(), limit = 20): Promise<
   return run;
 }
 
+/** Sends up to limit queued emails; failures stay queued for the next sweep. */
 async function sweepOutbox(now: Date, limit: number): Promise<number> {
   let sent = 0;
   try {

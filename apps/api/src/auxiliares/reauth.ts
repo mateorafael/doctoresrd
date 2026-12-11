@@ -13,18 +13,23 @@ import { getJwtSecret, JWT_ALGORITHM, JWT_ISSUER } from "../middleware/auth";
 import type { Actor } from "./can";
 
 const AUD = "drd-reauth";
+/** Owner re-authentication tokens expire after 5 minutes. */
 export const OWNER_REAUTH_SECONDS = 300;
+/** Token subject for an owner actor ("role:id"). */
 const subOf = (a: Actor) => `${a.role}:${a.id}`;
 
+/** Checks the owner's current password (bcrypt). */
 export async function ownerPasswordOk(a: Actor, password: unknown): Promise<boolean> {
   if (typeof password !== "string" || !password) return false;
   const hash = a.kind === "doctor" ? doctorCredentials.find((c) => c.doctorId === a.id)?.passwordHash : getFacility(a.id)?.passwordHash;
   if (!hash) return false;
   return verifyPassword(password.slice(0, 256), hash);
 }
+/** Issues the signed, short-lived reauth token (own audience, cannot be used as a session). */
 export function issueOwnerReauth(a: Actor): string {
   return jwt.sign({ sub: subOf(a), typ: "reauth" }, getJwtSecret(), { algorithm: JWT_ALGORITHM, issuer: JWT_ISSUER, audience: AUD, expiresIn: OWNER_REAUTH_SECONDS } as jwt.SignOptions);
 }
+/** True when the request carries a valid, unexpired X-DRD-Reauth token for this owner. */
 export function ownerReauthFresh(req: Request, a: Actor): boolean {
   const raw = req.headers["x-drd-reauth"];
   if (typeof raw !== "string" || raw.length > 2000) return false;
@@ -42,7 +47,8 @@ export function ownerReauthFresh(req: Request, a: Actor): boolean {
  * and audited (no PII, never the password). Returns false after sending the error response.
  */
 const confirmLimiter = createLimiter(5, 15 * 60_000, "aux_confirm_pw");
-export type ConfirmWho = { kind: "owner"; actor: Actor } | { kind: "staff"; userId: string; passwordHash: string | null };
+type ConfirmWho = { kind: "owner"; actor: Actor } | { kind: "staff"; userId: string; passwordHash: string | null };
+/** Requires the password in the request body right now (signing/approving never reuse an earlier login). */
 export async function confirmPasswordNow(req: Request, res: Response, who: ConfirmWho, purpose: "sign" | "approve", log: { chainKey: string; actor: ActorSnapshot }): Promise<boolean> {
   const key = who.kind === "owner" ? `${who.actor.role}:${who.actor.id}` : `staff:${who.userId}`;
   if (confirmLimiter.isLimited(key)) {

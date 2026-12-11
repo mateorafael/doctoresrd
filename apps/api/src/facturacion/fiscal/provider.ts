@@ -1,7 +1,10 @@
 /** Fase 5A/5B — interfaz FiscalProvider. MOCK por defecto; adaptador DGII directo con FISCAL_PROVIDER=dgii (./dgii). */
 import { DgiiFiscalProvider } from "./dgii/client";
+/** One line of a fiscal receipt. */
 export type FiscalLine = { description: string; quantity: number; unitCents: number; amountCents: number };
+/** Signed XML and security code returned after signing. */
 export type SignedPayload = { signedXml: string; signedRfceXml: string | null; securityCode: string | null; qrUrl: string | null };
+/** Everything a provider needs to issue an e-CF. */
 export type EmitInput = {
   /** Immutable bytes saved before network I/O; retries never invoke document signing. */
   signedPayload?: SignedPayload;
@@ -16,13 +19,17 @@ export type EmitInput = {
   /** Opciones DGII configurables por entidad (5B). */
   options?: import("./dgii/xml").EcfOptions;
 };
+/** Outcome of an e-CF submission. */
 export type EmitResult = {
   status: "enviado" | "aceptado" | "aceptado_condicional" | "rechazado";
   trackId?: string | null; reason?: string | null; signedRfceXml?: string | null; signedXml?: string | null; qrUrl?: string | null; securityCode?: string | null;
 };
+/** The provider did not answer in time (status unknown; must be queried later). */
 export class ProviderTimeout extends Error { constructor() { super("timeout"); } }
+/** The provider is not available right now. */
 export class ProviderUnavailable extends Error {}
 
+/** Contract for issuing, querying and voiding e-CFs. */
 export interface FiscalProvider {
   readonly name: string;
   /** Idempotente por e-NCF: reenviar el mismo e-NCF nunca crea otro comprobante. */
@@ -65,9 +72,11 @@ export class MockFiscalProvider implements FiscalProvider {
 }
 
 let current: FiscalProvider | null = null;
+/** Current fiscal provider (DGII direct when DRD_ECF is on, otherwise disabled). */
 export function fiscalProvider(): FiscalProvider {
   if (current) return current;
   current = process.env.FISCAL_PROVIDER === "dgii" ? new DgiiFiscalProvider() : new MockFiscalProvider();
   return current;
 }
+/** Test hook: replaces the fiscal provider. */
 export function setFiscalProviderForTests(p: FiscalProvider | null): void { current = p; }

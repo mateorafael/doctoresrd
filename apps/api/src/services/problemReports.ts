@@ -26,19 +26,24 @@ import { moduleLogger } from "../observability/logger";
 
 const log = moduleLogger("reports");
 
+/** Default recipient of problem reports. */
 export const DEFAULT_REPORTS_TO = "rafaelarturomateo@gmail.com";
+/** Reports allowed per IP per hour. */
 export const REPORTS_PER_IP_PER_HOUR = 5;
 
+/** Rate limiter for reports. */
 export const reportRateLimiter = new SlidingWindowRateLimiter(
   REPORTS_PER_IP_PER_HOUR,
   60 * 60 * 1000
 );
 
+/** Recipient from the env, or the default. */
 export function getReportsRecipient(): string {
   const configured = process.env.REPORTS_TO?.trim();
   return configured && isValidEmail(configured) ? configured : DEFAULT_REPORTS_TO;
 }
 
+/** Date in Spanish, Dominican time. */
 function formatReportDate(iso: string): string {
   return new Intl.DateTimeFormat("es-DO", {
     timeZone: DR_TIME_ZONE,
@@ -50,6 +55,7 @@ function formatReportDate(iso: string): string {
     .replace(/[\u00a0\u202f]/g, " ");
 }
 
+/** Problem report email. */
 export function buildProblemReportEmail(
   report: StoredProblemReport,
   to: string = getReportsRecipient()

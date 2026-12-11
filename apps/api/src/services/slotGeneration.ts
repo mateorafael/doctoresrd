@@ -1,3 +1,6 @@
+/**
+ * Generates bookable slots from weekly hours, minus bookings and blocks.
+ */
 import {
   addDaysToDateKey,
   dateKeyDayOfWeek,
@@ -16,7 +19,7 @@ import { SLOT_LENGTH_MINUTES } from "./constants";
  * server's own TZ.
  */
 
-export type GenerateSlotsInput = {
+type GenerateSlotsInput = {
   doctorId: string;
   locationIds: string[];
   weeklyHours: WeeklyHours[];
@@ -29,13 +32,14 @@ export type GenerateSlotsInput = {
   slotLengthMinutes?: number;
 };
 
-export type GenerateSlotsResult = {
+type GenerateSlotsResult = {
   /** All open slots in range after merge (existing booked/blocked preserved). */
   slots: SlotRecord[];
   created: number;
   skippedOverlapping: number;
 };
 
+/** "HH:mm" to hours and minutes. */
 function parseHm(hm: string): { h: number; m: number } {
   const [h, m] = hm.split(":").map(Number);
   return { h: h ?? 0, m: m ?? 0 };
@@ -46,6 +50,7 @@ export function slotIdFor(locationId: string, start: Date): string {
   return `slot-${locationId}-${start.toISOString()}`;
 }
 
+/** Whether two time ranges overlap. */
 function overlaps(
   aStart: number,
   aEnd: number,

@@ -16,15 +16,19 @@ import { useFakeData } from "../config/dataMode";
 import { newEntityId } from "../data/ids";
 import { optimizeImage } from "./imageOptimize";
 
+/** Doctor image kinds. */
 export type MediaKind = "photo" | "cover";
 
+/** Max upload size (5 MB). */
 export const MAX_MEDIA_BYTES = 5 * 1024 * 1024;
 
+/** URL and id of a stored image. */
 export type SavedMedia = { url: string; id: string };
 
 /** Who owns an upload (EMR phase 1: patients and facilities have a photo too). */
 export type MediaOwnerType = "doctor" | "patient" | "facility";
 
+/** Image to store. */
 export type MediaSaveInput = {
   /** Owner id (doctor, patient or facility id; the name predates EMR accounts). */
   doctorId: string;
@@ -35,6 +39,7 @@ export type MediaSaveInput = {
   baseUrl: string;
 };
 
+/** Image storage backend. */
 export interface MediaStore {
   readonly storage: "disk" | "database";
   save(input: MediaSaveInput): Promise<SavedMedia>;
@@ -47,8 +52,8 @@ export interface MediaStore {
 }
 
 /** The only image types accepted and served (no SVG: it can carry scripts). */
-export const ALLOWED_IMAGE_MIME = ["image/jpeg", "image/png", "image/webp"] as const;
-export type AllowedImageMime = (typeof ALLOWED_IMAGE_MIME)[number];
+const ALLOWED_IMAGE_MIME = ["image/jpeg", "image/png", "image/webp"] as const;
+type AllowedImageMime = (typeof ALLOWED_IMAGE_MIME)[number];
 
 /**
  * Detect the real image type from its first bytes (magic numbers). The
@@ -74,6 +79,7 @@ export function sniffImageMime(buf: Buffer): AllowedImageMime | null {
   return null;
 }
 
+/** Image types we serve. */
 export function isServableImageMime(mime: string): mime is AllowedImageMime {
   return (ALLOWED_IMAGE_MIME as readonly string[]).includes(mime);
 }
@@ -89,12 +95,14 @@ export function setMediaSecurityHeaders(res: Response): void {
   res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
 }
 
-export function mediaExtension(mimeType: string): "png" | "webp" | "jpg" {
+/** File extension for a MIME type. */
+function mediaExtension(mimeType: string): "png" | "webp" | "jpg" {
   const m = String(mimeType || "");
   return m.includes("png") ? "png" : m.includes("webp") ? "webp" : "jpg";
 }
 
-export function normalizedImageMime(mimeType: string): string {
+/** Normalized MIME type. */
+function normalizedImageMime(mimeType: string): string {
   const ext = mediaExtension(mimeType);
   return ext === "jpg" ? "image/jpeg" : `image/${ext}`;
 }
@@ -114,7 +122,7 @@ async function optimizedInput(input: MediaSaveInput): Promise<MediaSaveInput> {
   return o.changed ? { ...input, data: o.data, mimeType: o.mimeType } : input;
 }
 
-export class DiskMediaStore implements MediaStore {
+class DiskMediaStore implements MediaStore {
   readonly storage = "disk" as const;
   async save(raw: MediaSaveInput): Promise<SavedMedia> {
     const input = await optimizedInput(raw);
@@ -162,7 +170,7 @@ type MediaDelegate = {
   findUnique(args: unknown): Promise<{ mimeType: string; data: Uint8Array; ownerType?: string | null } | null>;
 };
 
-export class PrismaMediaStore implements MediaStore {
+class PrismaMediaStore implements MediaStore {
   readonly storage = "database" as const;
   constructor(private readonly table: MediaDelegate) {}
   async save(raw: MediaSaveInput): Promise<SavedMedia> {
@@ -205,11 +213,12 @@ export class PrismaMediaStore implements MediaStore {
 
 let store: MediaStore | null = null;
 
+/** Current image store. */
 export function getMediaStore(): MediaStore {
   if (!store) {
     if (useFakeData) store = new DiskMediaStore();
     else {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+       
       const { prisma } = require("../db/prisma") as typeof import("../db/prisma");
       store = new PrismaMediaStore(prisma.mediaAsset as unknown as MediaDelegate);
     }
@@ -217,6 +226,7 @@ export function getMediaStore(): MediaStore {
   return store;
 }
 
+/** Replaces the image store (tests, Worker setup). */
 export function setMediaStore(next: MediaStore | null): void {
   store = next;
 }

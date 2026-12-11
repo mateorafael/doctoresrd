@@ -1,3 +1,6 @@
+/**
+ * E2E: doctor-created patient profile claimed later with the claim code.
+ */
 import type { Browser, Page } from "@playwright/test";
 import { DOCTORS } from "../support/env";
 import { expect, loginDoctorUi, test } from "../support/fixtures";
@@ -14,6 +17,7 @@ const PASSWORD = "Clave-E2E-segura-2026";
 /** 1×1 PNG. */
 const PNG_1PX = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 
+/** Unique suffix for test data. */
 function uniq(): string {
   return `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
 }
@@ -32,6 +36,7 @@ function validCedula(): string {
   return `${d.slice(0, 3)}-${d.slice(3, 10)}-${d.slice(10)}`;
 }
 
+/** Generates a claim code in the UI. */
 async function generateCode(page: Page): Promise<string> {
   page.once("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: /Generar código de recuperación/ }).click();
@@ -40,6 +45,7 @@ async function generateCode(page: Page): Promise<string> {
   return (await value.textContent())!.trim();
 }
 
+/** New page in a fresh browser context. */
 async function newPage(browser: Browser): Promise<Page> {
   const ctx = await browser.newContext();
   return ctx.newPage();

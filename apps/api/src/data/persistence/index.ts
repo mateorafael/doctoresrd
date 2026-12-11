@@ -9,20 +9,21 @@ import { moduleLogger } from "../../observability/logger";
 import { getRequestId } from "../../observability/requestContext";
 import { MemoryDataBackend, PrismaDataBackend, type DataBackend } from "./backend";
 
-export { MemoryDataBackend, PrismaDataBackend, syncSpecialtyCatalog, type DataBackend } from "./backend";
 
 const log = moduleLogger("persistence");
 
 let backend: DataBackend | null = null;
 
+/** Chooses the backend for this process (memory in fake-data mode, Postgres otherwise). */
 function createBackend(): DataBackend {
   if (useFakeData) return new MemoryDataBackend();
   // Lazy: only DB mode needs the generated Prisma client.
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+   
   const { prisma } = require("../../db/prisma") as typeof import("../../db/prisma");
   return new PrismaDataBackend(prisma);
 }
 
+/** The process-wide data backend. */
 export function getDataBackend(): DataBackend {
   if (!backend) backend = createBackend();
   return backend;
@@ -33,12 +34,6 @@ export function setDataBackend(next: DataBackend | null): void {
   backend = next;
 }
 
-/** Load stores from the database (DB mode). */
-export async function initDataBackend(): Promise<DataBackend> {
-  const b = getDataBackend();
-  await b.init();
-  return b;
-}
 
 /**
  * Keep trying to load the stores until it works (database down at boot, or the
@@ -80,6 +75,7 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 /** GET endpoints that change stored state (OAuth callback saves the calendar connection). */
 const MUTATING_GET_PATHS = new Set(["/auth/google/callback"]);
 
+/** 503 body when a write could not be saved (the client should retry; nothing was half-saved). */
 const PERSIST_FAILED_BODY = (requestId: string | null) =>
   JSON.stringify({
     error: {

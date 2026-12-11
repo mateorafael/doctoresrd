@@ -1,6 +1,7 @@
 /** 410 Gone for URLs of the old (pre-2025) site, e.g. /Styles/*.php and /Articulo.aspx. */
 import type { Req, Res } from "./_lib.js";
 
+/** 410 Gone for removed URLs. */
 export default function handler(_req: Req, res: Res) {
   res.statusCode = 410;
   res.setHeader("Content-Type", "text/html; charset=utf-8");

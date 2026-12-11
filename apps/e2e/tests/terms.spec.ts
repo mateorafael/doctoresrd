@@ -1,3 +1,6 @@
+/**
+ * E2E: terms acceptance.
+ */
 import { expect, test } from "../support/fixtures";
 
 /**

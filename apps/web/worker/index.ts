@@ -3,7 +3,7 @@
  * vercel.json stays the single source of routing truth: headers, redirects, then static
  * files, then rewrites (Vercel's order). Static asset requests are free and unmetered.
  */
-import { compile, match } from "path-to-regexp";
+import { match } from "path-to-regexp";
 import vercel from "../vercel.json";
 import doctor from "../api/doctor";
 import gone from "../api/gone";
@@ -25,6 +25,7 @@ const FUNCTIONS: Record<string, (req: Req, res: Res) => unknown> = {
 const APEX = "doctoresrd.com";
 
 const matchers = new Map<string, ReturnType<typeof match>>();
+/** Matches a vercel.json route pattern and returns its params. */
 function matchPath(source: string, path: string): Record<string, string> | null {
   let m = matchers.get(source);
   if (!m) matchers.set(source, (m = match(source, { decode: decodeURIComponent })));
@@ -40,6 +41,7 @@ function hostOf(req: Request): string {
   const h = new URL(req.url).hostname;
   return siteHost && h.endsWith(".workers.dev") ? siteHost : h;
 }
+/** Whether a rule's has/missing conditions hold. */
 function condOk(rule: Rule, req: Request): boolean {
   const test = (c: Cond) => {
     const v = c.type === "host" ? hostOf(req) : c.type === "header" ? req.headers.get(c.key ?? "") : null;
@@ -47,9 +49,11 @@ function condOk(rule: Rule, req: Request): boolean {
   };
   return (rule.has ?? []).every(test) && !(rule.missing ?? []).some(test);
 }
+/** Fills params into a destination. */
 function fill(dest: string, params: Record<string, string>): string {
   return dest.replace(/:([A-Za-z_]\w*)/g, (s, k) => (k in params ? encodeURIComponent(params[k]).replace(/%2F/g, "/") : s));
 }
+/** First matching rule. */
 function first(rules: Rule[] | undefined, req: Request, path: string): [Rule, Record<string, string>] | null {
   for (const r of rules ?? []) {
     const p = matchPath(r.source, path);
@@ -58,6 +62,7 @@ function first(rules: Rule[] | undefined, req: Request, path: string): [Rule, Re
   return null;
 }
 
+/** Runs an api/* handler with a Node-like req/res. */
 async function runFunction(fn: (req: Req, res: Res) => unknown, req: Request, target: URL): Promise<Response> {
   const headers: Record<string, string> = {};
   req.headers.forEach((v, k) => (headers[k] = v));
@@ -76,6 +81,7 @@ async function runFunction(fn: (req: Req, res: Res) => unknown, req: Request, ta
   return new Response(req.method === "HEAD" || body === "" ? null : body, { status, headers: out });
 }
 
+/** Static asset, if one exists. */
 async function asset(env: Env, req: Request, path: string): Promise<Response | null> {
   const u = new URL(req.url);
   u.pathname = path.endsWith("/") ? path + "index.html" : path;

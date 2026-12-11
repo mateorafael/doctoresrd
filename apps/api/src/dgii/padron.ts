@@ -12,11 +12,12 @@ import { moduleLogger } from "../observability/logger";
 import { parseTaxId, type TaxIdKind } from "./taxId";
 
 const log = moduleLogger("dgii-padron");
-export const PADRON_URL = process.env.DGII_PADRON_URL || "https://dgii.gov.do/app/WebApps/Consultas/RNC/DGII_RNC.zip";
+const PADRON_URL = process.env.DGII_PADRON_URL || "https://dgii.gov.do/app/WebApps/Consultas/RNC/DGII_RNC.zip";
 const UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36";
 
-export type PadronRow = { rnc: string; name: string; commercialName: string | null; activity: string | null; status: string | null; regime: string | null };
+type PadronRow = { rnc: string; name: string; commercialName: string | null; activity: string | null; status: string | null; regime: string | null };
 
+/** Parses one line of the DGII RNC registry (padrón) file. */
 export function parsePadronLine(line: string): PadronRow | null {
   const f = line.split("|").map((x) => x.trim());
   const rnc = f[0] ?? "";
@@ -43,13 +44,14 @@ export async function* zipLines(zip: Buffer): AsyncGenerator<string> {
   for await (const l of createInterface({ input: stream, crlfDelay: Infinity })) yield l;
 }
 
-export interface PadronStore {
+interface PadronStore {
   get(rnc: string): Promise<PadronRow | null>;
   upsertMany(rows: PadronRow[], seenAt: Date): Promise<void>;
   pruneBefore(seenAt: Date): Promise<number>;
   count(): Promise<number>;
 }
 
+/** In-memory RNC registry (tests and demo mode). */
 export class MemoryPadronStore implements PadronStore {
   rows = new Map<string, PadronRow & { seenAt: Date }>();
   async get(r: string) { const x = this.rows.get(r); return x ? { rnc: x.rnc, name: x.name, commercialName: x.commercialName, activity: x.activity, status: x.status, regime: x.regime } : null; }
@@ -59,7 +61,7 @@ export class MemoryPadronStore implements PadronStore {
 }
 
 class PrismaPadronStore implements PadronStore {
-  private db() { return (require("../db/prisma") as typeof import("../db/prisma")).prisma; } // eslint-disable-line @typescript-eslint/no-var-requires
+  private db() { return (require("../db/prisma") as typeof import("../db/prisma")).prisma; }  
   async get(rnc: string) {
     const r = await this.db().dgiiRnc.findUnique({ where: { rnc } });
     return r ? { rnc: r.rnc, name: r.name, commercialName: r.commercialName, activity: r.activity, status: r.status, regime: r.regime } : null;
@@ -80,10 +82,12 @@ class PrismaPadronStore implements PadronStore {
 }
 
 let store: PadronStore | null = null;
+/** Current RNC registry store. */
 export function padronStore(): PadronStore { return (store ??= useFakeData ? new MemoryPadronStore() : new PrismaPadronStore()); }
+/** Test hook: replaces the RNC registry store. */
 export function setPadronStoreForTests(s: PadronStore | null): void { store = s; }
 
-export type ImportResult = { rows: number; pruned: number; ms: number };
+type ImportResult = { rows: number; pruned: number; ms: number };
 let running = false;
 
 /** Importa un DGII_RNC.zip ya descargado. Solo poda si la importación trajo un volumen razonable. */
@@ -104,6 +108,7 @@ export async function importPadronZip(zip: Buffer, now = new Date(), minRowsToPr
   return { rows, pruned, ms: Date.now() - t0 };
 }
 
+/** Downloads the DGII registry archive. */
 export async function downloadPadron(url = PADRON_URL): Promise<Buffer> {
   if (isDemoMode()) throw new Error("DEMO_MODE: no se descarga el padrón de la DGII");
   const res = await fetch(url, { headers: { "User-Agent": UA, Accept: "application/zip,*/*" }, signal: AbortSignal.timeout(180_000) });
@@ -113,9 +118,11 @@ export async function downloadPadron(url = PADRON_URL): Promise<Buffer> {
   return buf;
 }
 
-export type PadronStatus = { lastImportAt: string | null; rows: number | null; error: string | null; lastAttemptAt: string | null };
+type PadronStatus = { lastImportAt: string | null; rows: number | null; error: string | null; lastAttemptAt: string | null };
 const KEY = "dgii_padron";
+/** Settings store (where the import status is kept). */
 async function settings() { return (await import("../azul/store")).azulStore(); }
+/** Status of the last registry import. */
 export async function padronStatus(): Promise<PadronStatus> {
   const v = (await (await settings()).getSetting(KEY)) as Partial<PadronStatus> | undefined;
   return { lastImportAt: v?.lastImportAt ?? null, rows: v?.rows ?? null, error: v?.error ?? null, lastAttemptAt: v?.lastAttemptAt ?? null };
@@ -152,7 +159,7 @@ export async function padronTick(now = new Date()): Promise<void> {
   await syncPadron(now);
 }
 
-export type TaxIdLookup = { taxId: string; kind: TaxIdKind; valid: boolean; found: boolean; name: string | null; commercialName: string | null; status: string | null; personaJuridica: boolean };
+type TaxIdLookup = { taxId: string; kind: TaxIdKind; valid: boolean; found: boolean; name: string | null; commercialName: string | null; status: string | null; personaJuridica: boolean };
 
 /** Valida forma + dígito verificador y busca en el padrón. Válido = dígito correcto o presente en el padrón. */
 export async function lookupTaxId(v: unknown): Promise<TaxIdLookup | null> {

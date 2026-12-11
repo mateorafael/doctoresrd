@@ -10,6 +10,7 @@
  */
 import { fromDrWallClock } from "./drTime";
 
+/** Schedule block. */
 export type ScheduleBlock = {
   id: string;
   doctorId: string;
@@ -30,6 +31,7 @@ export type ScheduleBlock = {
   createdAt: string;
 };
 
+/** Block input. */
 export type ScheduleBlockInput = {
   locationId?: string | null;
   startDate: string;
@@ -40,6 +42,7 @@ export type ScheduleBlockInput = {
   note?: string | null;
 };
 
+/** Block validation errors. */
 export type ScheduleBlockErrorCode =
   | "BLOCK_INVALID_DATE"
   | "BLOCK_DATE_ORDER"
@@ -51,6 +54,7 @@ export type ScheduleBlockErrorCode =
 
 /** Longest allowed block (days, inclusive). */
 export const MAX_SCHEDULE_BLOCK_DAYS = 366;
+/** Max note length. */
 export const MAX_SCHEDULE_BLOCK_NOTE_LENGTH = 200;
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -86,6 +90,7 @@ export function parseBlockTime(raw: unknown): number {
   return mins > 24 * 60 ? NaN : mins;
 }
 
+/** Validation result. */
 export type ValidateScheduleBlockResult =
   | { ok: true; value: ScheduleBlockInput }
   | { ok: false; code: ScheduleBlockErrorCode; error: string };

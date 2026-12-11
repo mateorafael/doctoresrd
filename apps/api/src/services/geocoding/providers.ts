@@ -13,6 +13,7 @@ import { moduleLogger } from "../../observability/logger";
 
 const log = moduleLogger("geocode");
 
+/** Coordinates and label for an address. */
 export type GeocodeResult = {
   /** Human-readable address (Spanish), without the trailing country name. */
   label: string;
@@ -20,6 +21,7 @@ export type GeocodeResult = {
   lng: number;
 };
 
+/** A geocoding backend. */
 export type GeocodeProvider = {
   readonly name: "nominatim" | "google" | string;
   search(query: string, opts: { limit: number }): Promise<GeocodeResult[]>;
@@ -35,30 +37,33 @@ export class GeocodeProviderError extends Error {
 
 type FetchLike = typeof fetch;
 
-export const NOMINATIM_URL = "https://nominatim.openstreetmap.org/search";
-export const GOOGLE_GEOCODE_URL = "https://maps.googleapis.com/maps/api/geocode/json";
+const NOMINATIM_URL = "https://nominatim.openstreetmap.org/search";
+const GOOGLE_GEOCODE_URL = "https://maps.googleapis.com/maps/api/geocode/json";
 const UPSTREAM_TIMEOUT_MS = 6000;
 
 /** Contact for the Nominatim User-Agent (policy: identify the app + a way to reach us). */
-export function geocoderContactEmail(env: NodeJS.ProcessEnv = process.env): string {
+function geocoderContactEmail(env: NodeJS.ProcessEnv = process.env): string {
   return env.GEOCODER_CONTACT_EMAIL?.trim() || env.REPORTS_TO?.trim() || DEFAULT_REPORTS_TO;
 }
 
-export function nominatimUserAgent(env: NodeJS.ProcessEnv = process.env): string {
+/** User-Agent required by Nominatim's usage policy. */
+function nominatimUserAgent(env: NodeJS.ProcessEnv = process.env): string {
   return `DoctoresRD/1.0 (+https://www.doctoresrd.com; ${geocoderContactEmail(env)})`;
 }
 
+/** Drops the trailing country from a label. */
 function stripCountry(label: string): string {
   return label.replace(/,\s*(República Dominicana|Dominican Republic)\s*$/i, "").trim();
 }
 
+/** Finite number or null. */
 function finite(n: unknown): number | null {
   const v = typeof n === "string" ? Number(n) : n;
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
 /** Drop duplicates (same label, or the same spot to ~10 m). */
-export function dedupeResults(results: GeocodeResult[]): GeocodeResult[] {
+function dedupeResults(results: GeocodeResult[]): GeocodeResult[] {
   const out: GeocodeResult[] = [];
   for (const r of results) {
     const dup = out.some(
@@ -71,6 +76,7 @@ export function dedupeResults(results: GeocodeResult[]): GeocodeResult[] {
   return out;
 }
 
+/** GET JSON (throws on non-2xx). */
 async function getJson(fetchImpl: FetchLike, url: string, headers: Record<string, string>): Promise<unknown> {
   let res: Response;
   try {
@@ -86,6 +92,7 @@ async function getJson(fetchImpl: FetchLike, url: string, headers: Record<string
   }
 }
 
+/** OpenStreetMap Nominatim provider (limited to the DR). */
 export function createNominatimProvider(opts: {
   fetchImpl?: FetchLike;
   baseUrl?: string;
@@ -126,7 +133,8 @@ export function createNominatimProvider(opts: {
   };
 }
 
-export function createGoogleProvider(opts: { apiKey: string; fetchImpl?: FetchLike; baseUrl?: string }): GeocodeProvider {
+/** Google Geocoding provider. */
+function createGoogleProvider(opts: { apiKey: string; fetchImpl?: FetchLike; baseUrl?: string }): GeocodeProvider {
   const fetchImpl = opts.fetchImpl ?? fetch;
   const baseUrl = opts.baseUrl ?? GOOGLE_GEOCODE_URL;
   return {

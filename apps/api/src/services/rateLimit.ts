@@ -1,3 +1,6 @@
+/**
+ * Sliding-window rate limits, persisted so they survive restarts of the API host.
+ */
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { getClientIp, hashClientIp } from "./reviewSecurity";
 /**
@@ -76,6 +79,7 @@ export class SlidingWindowRateLimiter {
 
 const named = new Map<string, SlidingWindowRateLimiter>();
 
+/** Stored hit. */
 export type RateLimitHitRow = { id?: bigint | number; limiter: string; key: string; at: Date; instance: string };
 
 /** Minimal shape of prisma.rateLimitHit used here (keeps tests free of a generated client). */
@@ -88,6 +92,7 @@ export type RateLimitHitDelegate = {
 /** Oldest hit any limiter can still need (longest window is 24 h). */
 export const RATE_LIMIT_RETENTION_MS = 25 * 60 * 60 * 1000;
 
+/** Writes and loads hits from Postgres. */
 export class RateLimitPersistence {
   readonly instance = `${process.pid}-${Math.random().toString(36).slice(2, 10)}`;
   private pending: RateLimitHitRow[] = [];
@@ -192,6 +197,7 @@ export class RateLimitPersistence {
 
 let persistence: RateLimitPersistence | null = null;
 
+/** Sets the persistence (tests, startup). */
 export function setRateLimitPersistence(next: RateLimitPersistence | null): void {
   persistence?.stop();
   persistence = next;
@@ -229,7 +235,7 @@ export function rateLimitTick(): Promise<void> {
  * RATE_LIMIT_MULTIPLIER scales every limit below (e.g. "20" in the e2e stack,
  * where one browser on 127.0.0.1 plays every user). Default 1.
  */
-export function rateLimitMultiplier(env: NodeJS.ProcessEnv = process.env): number {
+function rateLimitMultiplier(env: NodeJS.ProcessEnv = process.env): number {
   const n = Number(env.RATE_LIMIT_MULTIPLIER);
   return Number.isFinite(n) && n >= 1 ? n : 1;
 }
@@ -248,10 +254,12 @@ export function resetAllRateLimitsForTests(): void {
   for (const l of registry) l.reset();
 }
 
+/** Rate-limit key of a request (client IP). */
 export function clientKey(req: Request): string {
   return hashClientIp(getClientIp(req));
 }
 
+/** 429 with Retry-After. */
 export function sendRateLimited(res: Response, retryAfterSeconds: number, message?: string): void {
   res.setHeader("Retry-After", String(Math.max(1, retryAfterSeconds)));
   res.status(429).json({

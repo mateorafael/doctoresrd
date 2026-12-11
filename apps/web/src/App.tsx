@@ -1,3 +1,6 @@
+/**
+ * App shell: routes (lazy-loaded pages), header, footer.
+ */
 import { lazy, Suspense } from "react";
 import { AgendaRedirect } from "./components/AgendaRedirect";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
@@ -50,6 +53,7 @@ const AdminInstituciones = lazy(() => import("./instituciones/AdminInstituciones
 const InstitutionTermsPage = lazy(() => import("./pages/TermsPage").then((m) => ({ default: m.InstitutionTermsPage })));
 const DoctorAreaPage = lazy(() => import("./pages/DoctorAreaPage").then((m) => ({ default: m.DoctorAreaPage })));
 
+/** Fallback while a page loads. */
 function Loading() {
   return <div className="page" aria-busy="true" />;
 }
@@ -59,6 +63,7 @@ function s(el: JSX.Element) {
   return <Suspense fallback={<Loading />}>{el}</Suspense>;
 }
 
+/** Root component. */
 export default function App() {
   return (
     <I18nProvider>

@@ -6,8 +6,9 @@ import PDFDocument from "pdfkit";
 import { formatDrDate, formatDrDateTime, LAB_ORDER_URGENCY_LABELS, signedByLine, type RecordEntry } from "@doctoresrd/shared";
 import { pdfSafe } from "./prescriptionPdf";
 
-export type LabOrderPdfOptions = { compress?: boolean };
+type LabOrderPdfOptions = { compress?: boolean };
 
+/** PDF of a lab order. */
 export function renderLabOrderPdf(entry: RecordEntry, opts: LabOrderPdfOptions = {}): Promise<Buffer> {
   if (entry.type !== "lab_order" || entry.data.kind !== "lab_order") {
     return Promise.reject(Object.assign(new Error("Not a lab order"), { code: "NOT_A_LAB_ORDER" }));

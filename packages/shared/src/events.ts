@@ -4,8 +4,10 @@
  */
 
 export const EVENT_LEVELS = ["info", "warn", "error"] as const;
+/** Event level. */
 export type EventLevel = (typeof EVENT_LEVELS)[number];
 
+/** Event types. */
 export const EVENT_TYPES = [
   "booking.created",
   "booking.cancelled",
@@ -36,12 +38,15 @@ export const EVENT_TYPES = [
   "client.error",
   "audit.write_failed",
 ] as const;
+/** Event type. */
 export type EventType = (typeof EVENT_TYPES)[number];
 
+/** True for an event type. */
 export function isEventType(value: unknown): value is EventType {
   return typeof value === "string" && (EVENT_TYPES as readonly string[]).includes(value);
 }
 
+/** True for an event level. */
 export function isEventLevel(value: unknown): value is EventLevel {
   return typeof value === "string" && (EVENT_LEVELS as readonly string[]).includes(value);
 }
@@ -68,6 +73,7 @@ export type AppEvent = {
   unread?: boolean;
 };
 
+/** Page of admin events. */
 export type AdminEventsPage = {
   items: AppEvent[];
   total: number;
@@ -76,6 +82,7 @@ export type AdminEventsPage = {
   hasMore: boolean;
 };
 
+/** Admin event counters. */
 export type AdminEventsSummary = {
   errorsLast24h: number;
   /** Errors in the last 24 h the asking admin has not opened yet (tab badge). */
@@ -167,5 +174,7 @@ export type ClientErrorReport = {
   release?: string;
 };
 
+/** Browser error kinds. */
 export const CLIENT_ERROR_KINDS = ["error", "unhandledrejection", "api", "boundary"] as const;
+/** Max size of a browser error report. */
 export const CLIENT_ERROR_MAX_BYTES = 8 * 1024;

@@ -1,3 +1,6 @@
+/**
+ * E2E: admin login.
+ */
 import { ADMIN_PASSWORD, ADMIN_USER } from "../support/env";
 import { expect, loginUi, test } from "../support/fixtures";
 

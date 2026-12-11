@@ -15,6 +15,7 @@ import { getSignupPlan } from "./signupPlan";
 import { F607_HEADER, azulTotals, build607, periodOf, toCsv } from "./fiscal";
 
 type H = (req: Request, res: Response) => Promise<unknown>;
+/** Wraps an async handler so rejections reach Express' error handler. */
 const wrap = (h: H) => (req: Request, res: Response, next: NextFunction) => {
   h(req, res).catch((e) => {
     if (e instanceof AzulError) return void res.status(e.status).json({ error: e.message, code: e.code });
@@ -22,6 +23,7 @@ const wrap = (h: H) => (req: Request, res: Response, next: NextFunction) => {
   });
 };
 
+/** Validates the billing interval (monthly or annual). */
 function interval(v: unknown): BillingInterval {
   return v === "annual" ? "annual" : "monthly";
 }
@@ -37,11 +39,14 @@ export function azulReturnRouter(): Router {
     const path = out.ownerType === "institution" ? "/instituciones/ingresar" : "/area";
     res.redirect(303, `${base}${path}?seccion=${out.ownerType === "institution" ? "pagos" : "plan"}&pago=${out.outcome}`);
   });
+  /** AZUL Payment Page return (GET): verifies the hash and finalizes the payment. */
   r.get("/billing/azul/return/:result", handler);
+  /** AZUL Payment Page return (POST variant). */
   r.post("/billing/azul/return/:result", express.urlencoded({ extended: false, limit: "16kb" }), handler);
   return r;
 }
 
+/** Subscription, payments and quote shown to the owner. */
 async function ownerState(o: Owner) {
   const st = azulStore();
   const sub = await st.getSub(o.ownerType, o.ownerId);
@@ -55,8 +60,11 @@ async function ownerState(o: Owner) {
   };
 }
 
+/** Mounts the owner billing endpoints (state, checkout, cancel, resume). */
 function ownerRoutes(r: Router, owner: (req: Request) => Owner, actor: (req: Request) => { id: string; email: string | null }, defaultTaxId: (req: Request) => string | null = () => null) {
+  /** Current subscription state. */
   r.get("/", wrap(async (req, res) => res.json(await ownerState(owner(req)))));
+  /** Starts a checkout on the AZUL Payment Page. */
   r.post("/checkout", wrap(async (req, res) => {
     const a = actor(req);
     const out = await startCheckout({
@@ -65,10 +73,13 @@ function ownerRoutes(r: Router, owner: (req: Request) => Owner, actor: (req: Req
     });
     res.json(out);
   }));
+  /** Cancels at the end of the paid period. */
   r.post("/cancel", wrap(async (req, res) => res.json({ subscription: publicSub(await cancelSubscription(owner(req))) })));
+  /** Undoes a pending cancellation. */
   r.post("/resume", wrap(async (req, res) => res.json({ subscription: publicSub(await resumeSubscription(owner(req))) })));
 }
 
+/** Doctor billing router (AZUL). */
 export function doctorAzulRouter(): Router {
   const r = Router();
   r.use(requireDoctorAuth);
@@ -99,6 +110,7 @@ export function institutionAzulRouter(): Router {
 /** /admin/azul (detrás de requireAdminAuth). */
 export function adminAzulRouter(): Router {
   const r = Router();
+  /** Admin: AZUL subscriptions and payments overview. */
   r.get("/", wrap(async (_req, res) => {
     const st = azulStore();
     const subs = await st.listSubs();
@@ -112,6 +124,7 @@ export function adminAzulRouter(): Router {
       payments: payments.map((p) => ({ ...publicPayment(p), ownerType: byId.get(p.subscriptionId)?.ownerType ?? null, ownerId: byId.get(p.subscriptionId)?.ownerId ?? null })),
     });
   }));
+  /** Admin: records a manual (bank transfer) payment. */
   r.post("/manual-payment", wrap(async (req, res) => {
     const b = req.body ?? {};
     if (b.ownerType !== "doctor" && b.ownerType !== "institution") throw new AzulError("BAD_OWNER", 400, "Tipo de cuenta inválido.");
@@ -131,7 +144,9 @@ export function adminAzulRouter(): Router {
     res.setHeader("Content-Disposition", `attachment; filename="607-${period}.csv"`);
     res.send(csv);
   }));
+  /** Admin: refunds a payment. */
   r.post("/payments/:id/refund", wrap(async (req, res) => res.json({ payment: publicPayment(await refundPayment(String(req.params.id), req.auth?.email ?? "admin")) })));
+  /** Admin: overrides the exchange rate / annual pricing. */
   r.put("/pricing", wrap(async (req, res) => res.json({ pricing: await savePricingOverride(req.body ?? {}, req.auth?.email ?? "admin") })));
   return r;
 }

@@ -1,15 +1,23 @@
+/**
+ * Institution users and legal acceptance.
+ */
 import { LegalDoc } from "../components/LegalDoc";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { errMsg, instApi, PERM_LABEL, ROLE_LABEL, TEMPLATE_LABEL, USER_STATUS, type InstLegalDoc, type InstMe, type InstUserRow } from "./api";
 
 /** Documentos que administradores y auxiliares deben aceptar (texto literal, incl. Acuerdo de Confidencialidad). */
 export function InstLegalGate({ onDone }: { onDone: () => void }) {
   const [docs, setDocs] = useState<InstLegalDoc[] | null>(null);
   const [msg, setMsg] = useState("");
-  const load = () => instApi.legal().then((r) => { setDocs(r.pending); if (!r.pending.length) onDone(); }).catch((e) => setMsg(errMsg(e)));
-  useEffect(() => { load(); }, []);
+  // Keep the latest onDone in a ref so the mount-only load below never goes stale (and never loops).
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
+  const load = () => instApi.legal().then((r) => { setDocs(r.pending); if (!r.pending.length) onDoneRef.current(); }).catch((e) => setMsg(errMsg(e)));
+  // Load once on mount; "load" only reads refs and state setters.
+  useEffect(() => { void load(); }, []);
   return <InstLegalList docs={docs} msg={msg} onAccept={(d) => instApi.acceptLegal(d).then(load).catch((e) => setMsg(errMsg(e)))} />;
 }
+/** Legal documents to accept. */
 export function InstLegalList({ docs, msg, onAccept }: { docs: InstLegalDoc[] | null; msg: string; onAccept: (d: InstLegalDoc) => void }) {
   if (!docs?.length) return msg ? <p role="alert" className="error">{msg}</p> : null;
   const d = docs[0];
@@ -33,6 +41,7 @@ export function InstUsers({ me }: { me: InstMe }) {
   useEffect(() => { load(); }, []);
   return <InstUsersView me={me} users={users} templates={templates} msg={msg} setMsg={setMsg} reload={load} />;
 }
+/** Users table with invite, edit and revoke. */
 export function InstUsersView({ me, users, templates, msg, setMsg, reload }: { me: InstMe; users: InstUserRow[]; templates: Record<string, string[]>; msg: string; setMsg: (s: string) => void; reload: () => void }) {
   const isOwner = me.user.role === "owner";
   const grantable = Object.keys(PERM_LABEL).filter((p) => isOwner || me.user.permissions.includes(p));

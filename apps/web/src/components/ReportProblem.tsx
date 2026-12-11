@@ -1,3 +1,6 @@
+/**
+ * "Reportar un problema" dialog.
+ */
 import {
   createContext,
   useCallback,
@@ -36,7 +39,7 @@ import { useDialogFocus } from "./useDialogFocus";
 import { Icon } from "./Icon";
 
 /** Optional prefill (e.g. from the error screen: type page_error + request id). */
-export type ReportPrefill = Partial<Pick<ReportDraft, "type" | "description">>;
+type ReportPrefill = Partial<Pick<ReportDraft, "type" | "description">>;
 
 type ReportProblemContextValue = { openReportProblem: (prefill?: ReportPrefill) => void };
 
@@ -76,6 +79,7 @@ export function ReportProblemButton({ className }: { className?: string }) {
   );
 }
 
+/** Form view props. */
 export type ReportProblemFormViewProps = {
   draft: ReportDraft;
   onChange: (field: keyof ReportDraft, value: string) => void;
@@ -232,6 +236,7 @@ export function ReportProblemFormView({
   );
 }
 
+/** localStorage, or null when blocked. */
 function safeLocalStorage(): Storage | null {
   try {
     return window.localStorage;
@@ -241,7 +246,7 @@ function safeLocalStorage(): Storage | null {
 }
 
 /** Stateful dialog: captures page URL + user agent, submits to POST /reports. */
-export function ReportProblemDialog({
+function ReportProblemDialog({
   onClose,
   prefill,
 }: {

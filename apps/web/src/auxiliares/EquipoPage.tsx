@@ -8,6 +8,7 @@ import { getSessionRole } from "../auth/accountSession";
 const STATUS: Record<TeamMember["status"], string> = { invitado: "Invitado", activo: "Activo", revocado: "Revocado" };
 const EMPTY = { title: "Lic.", firstNames: "", lastNames: "", cedula: "", email: "", profession: "", otherProfession: "" };
 
+/** Auxiliares team: invite, edit, revoke. */
 export function EquipoPage() {
   const [items, setItems] = useState<TeamMember[]>([]);
   const [opts, setOpts] = useState<{ titles: string[]; professions: string[] }>({ titles: [], professions: [] });
@@ -80,7 +81,7 @@ export function EquipoPage() {
           {form.profession === "otro" ? <input aria-label="Otra profesión" value={form.otherProfession} onChange={set("otherProfession")} maxLength={60} /> : null}
           <label>Plantilla de permisos <select disabled value="sin_permisos"><option value="sin_permisos">Sin permisos</option></select></label>{" "}
           <label>Foto <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => e.target.files?.[0] && readFileAsDataUrl(e.target.files[0]).then(setPhoto, (x) => setMsg(errorText(x)))} /></label>{" "}
-          <button type="submit">Enviar invitación</button>
+          <button className="btn btn-primary btn-small" type="submit">Enviar invitación</button>
         </form>
       </section>
       {revoking ? (
@@ -99,9 +100,9 @@ export function EquipoPage() {
               {photoSrc(m.photoUrl) ? <img src={photoSrc(m.photoUrl)!} alt="" width={32} height={32} style={{ borderRadius: "50%" }} /> : null} {m.title} {m.name} · {m.profession ?? "—"} · {m.cedula} · {m.email} · <strong>{STATUS[m.status]}</strong>
               {m.lastAccessAt ? ` · último acceso ${formatDr(m.lastAccessAt)}` : ""}
               {m.totpEnabled ? " · 2FA activa" : ""}{" "}
-              {m.status === "invitado" ? <button onClick={() => act(teamApi.resend(m.membershipId), "Invitación reenviada.")}>Reenviar</button> : null}{" "}
-              {m.status !== "revocado" ? <button onClick={() => setRevoking(m)}>Revocar</button> : null}{" "}
-              {m.status === "activo" ? <button onClick={() => teamApi.sessions(m.membershipId).then((r) => setSessions({ ...sessions, [m.membershipId]: r.items }))}>Sesiones</button> : null}
+              {m.status === "invitado" ? <button type="button" className="btn btn-secondary btn-small" onClick={() => act(teamApi.resend(m.membershipId), "Invitación reenviada.")}>Reenviar</button> : null}{" "}
+              {m.status !== "revocado" ? <button type="button" className="btn btn-secondary btn-small" onClick={() => setRevoking(m)}>Revocar</button> : null}{" "}
+              {m.status === "activo" ? <button type="button" className="btn btn-secondary btn-small" onClick={() => teamApi.sessions(m.membershipId).then((r) => setSessions({ ...sessions, [m.membershipId]: r.items }))}>Sesiones</button> : null}
               {sessions[m.membershipId] ? (
                 <ul>{sessions[m.membershipId].map((s) => <li key={s.id}>{formatDr(s.createdAt)} → {formatDr(s.lastSeenAt)} {s.revokedAt ? "(cerrada)" : "(activa)"}</li>)}</ul>
               ) : null}
@@ -116,7 +117,7 @@ export function EquipoPage() {
 const DOC_STATUS: Record<string, string> = { borrador: "Borrador", pendiente_firma: "Esperando firma" };
 
 /** B5: revocation with hand-over of unsigned documents, optional email and password confirmation. */
-export function RevokeDialog({ member, others, onClose }: { member: TeamMember; others: TeamMember[]; onClose: (done?: string) => void }) {
+function RevokeDialog({ member, others, onClose }: { member: TeamMember; others: TeamMember[]; onClose: (done?: string) => void }) {
   const [pending, setPending] = useState<PendingItem[] | null>(null);
   const [to, setTo] = useState("owner");
   const [notifyStaff, setNotifyStaff] = useState(true);
@@ -150,7 +151,7 @@ export function RevokeDialog({ member, others, onClose }: { member: TeamMember; 
         <label><input type="checkbox" checked={notifyStaff} onChange={(e) => setNotifyStaff(e.target.checked)} /> Enviarle un correo avisando de la revocación</label>
         <label>Tu contraseña <input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" required /></label>
         {err ? <p role="alert">{err}</p> : null}
-        <button type="submit" disabled={pending === null}>Confirmar revocación</button> <button type="button" onClick={() => onClose()}>Cancelar</button>
+        <button className="btn btn-primary btn-small" type="submit" disabled={pending === null}>Confirmar revocación</button> <button className="btn btn-secondary btn-small" type="button" onClick={() => onClose()}>Cancelar</button>
       </form>
     </section>
   );

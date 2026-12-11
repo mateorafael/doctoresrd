@@ -10,12 +10,11 @@ import { MemoryAuditRepository, setAuditRepositoryForTests, verifyAudit } from "
 import { setNotificationRepositoryForTests } from "../auxiliares/notifications";
 import { setStaffRepositoryForTests, type MemoryStaffRepository } from "../auxiliares/staff/store";
 import { issueOwnerReauth } from "../auxiliares/reauth";
-import { setPermissionRepositoryForTests, type MemoryPermissionRepository } from "../auxiliares/permissions/store";
-import { DEMO_PATIENT_CEDULA, DEMO_PHARMACY_EMAIL, resetAccountsForTests } from "../data/accountStore";
+import { setPermissionRepositoryForTests } from "../auxiliares/permissions/store";
+import { DEMO_PATIENT_CEDULA, resetAccountsForTests } from "../data/accountStore";
 import { resetAccessLogForTests } from "../data/accessLog";
-import { getRecordStore, resetRecordStoreForTests } from "../data/recordStore";
+import { resetRecordStoreForTests } from "../data/recordStore";
 import { setSigningRepositoryForTests, type MemorySigningRepository } from "../auxiliares/signing/store";
-import { verifyDocument } from "../auxiliares/signing/service";
 
 const doc1 = signToken({ sub: "doc-1", role: "doctor", email: "d1@x.com" });
 const doc2 = signToken({ sub: "doc-2", role: "doctor", email: "d2@x.com" });
@@ -40,7 +39,6 @@ let server: Server;
 let sent: Array<{ to: string[]; subject: string; text: string }> = [];
 let audits: MemoryAuditRepository;
 let staff: MemoryStaffRepository;
-let perms: MemoryPermissionRepository;
 let signing: MemorySigningRepository;
 
 async function call(path: string, init: { method?: string; body?: unknown; bearer?: string; cookie?: string; csrf?: boolean } = {}) {
@@ -65,7 +63,6 @@ async function call(path: string, init: { method?: string; body?: unknown; beare
   const m = /drd_staff=([^;]*)/.exec(sc);
   return { status: res.status, body, cookie: m && m[1] ? `drd_staff=${m[1]}` : null };
 }
-const strip = (b: any) => JSON.stringify(b).replace(/"requestId":"[^"]*"/g, "");
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function mailTo(email: string, subjectPart: string): Promise<string> {
   for (let i = 0; i < 100; i++) {
@@ -91,7 +88,6 @@ async function activate(token: string, cedula: string, password = PW) {
 async function login(email: string, password = PW, extra: Record<string, unknown> = {}) {
   return call("/auxiliares/portal/login", { body: { email, password, ...extra } });
 }
-const events = (action: string) => audits.rows.filter((r) => r.action === action);
 
 before(async () => {
   process.env.AUXILIARES_ENABLED = "1";
@@ -124,15 +120,13 @@ beforeEach(() => {
   setNotificationRepositoryForTests();
   staff = setStaffRepositoryForTests() as MemoryStaffRepository;
   resetAllRateLimitsForTests();
-  perms = setPermissionRepositoryForTests() as MemoryPermissionRepository;
+  setPermissionRepositoryForTests();
   signing = setSigningRepositoryForTests() as MemorySigningRepository;
   resetAccountsForTests();
   resetAccessLogForTests();
   resetRecordStoreForTests();
   delete process.env.AUX_LEGAL_VERSION_TERMINOS;
 });
-
-
 
 const RE1 = issueOwnerReauth({ kind: "doctor", id: "doc-1", role: "doctor" } as never);
 const admin = signToken({ sub: "adm-1", role: "admin", email: "a@x.com" });

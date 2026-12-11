@@ -11,7 +11,9 @@ import os from "node:os";
 import path from "node:path";
 import { isCie10Loaded, setCie10List, type Cie10Row } from "./search";
 
+/** PAHO/WHO Spanish ICD-10 (CIE-10) chapters, the edition the Dominican Republic uses. */
 export const PAHO_BASE_URL = "https://ais.paho.org/classifications/chapters/";
+/** Number of CIE-10 chapters. */
 export const PAHO_CHAPTERS = 22;
 const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const RETRY_AFTER_FAIL_MS = 5 * 60 * 1000;
@@ -19,6 +21,7 @@ const MIN_ROWS = 5000;
 const FETCH_TIMEOUT_MS = 30_000;
 
 const ENTITIES: Record<string, string> = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+/** Decodes the HTML entities used on the PAHO pages. */
 function decodeEntities(s: string): string {
   return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
     if (e[0] === "#") {
@@ -29,6 +32,7 @@ function decodeEntities(s: string): string {
   });
 }
 
+/** HTML fragment to plain text. */
 function plain(fragment: string): string {
   // Inline tags can split a word ("mel</span>litus"): remove them without adding a space; <br> is a space.
   return decodeEntities(fragment.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]*>/g, ""))
@@ -107,6 +111,7 @@ export function parseChapterHtml(html: string): Cie10Row[] {
   return out;
 }
 
+/** Downloads and parses one chapter. */
 async function fetchChapter(n: number, fetchImpl: typeof fetch): Promise<Cie10Row[]> {
   const url = `${PAHO_BASE_URL}CAP${String(n).padStart(2, "0")}.html`;
   const res = await fetchImpl(url, {
@@ -118,6 +123,7 @@ async function fetchChapter(n: number, fetchImpl: typeof fetch): Promise<Cie10Ro
   return parseChapterHtml(html);
 }
 
+/** Rejects an implausibly small download (keeps the bundled list instead). */
 export function validateRows(rows: Cie10Row[], minRows = MIN_ROWS): Cie10Row[] {
   const seen = new Map<string, string>();
   for (const [c, t] of rows) if (/^[A-Z]\d\d[0-9]?$/.test(c) && t.length >= 3 && t.length < 400 && !seen.has(c)) seen.set(c, t);
@@ -126,6 +132,7 @@ export function validateRows(rows: Cie10Row[], minRows = MIN_ROWS): Cie10Row[] {
   return out;
 }
 
+/** Downloads the full CIE-10 list from PAHO. */
 export async function fetchOpsCie10(fetchImpl: typeof fetch = fetch, minRows = MIN_ROWS): Promise<Cie10Row[]> {
   const rows: Cie10Row[] = [];
   const queue = Array.from({ length: PAHO_CHAPTERS }, (_, i) => i + 1);
@@ -151,9 +158,11 @@ export async function fetchOpsCie10(fetchImpl: typeof fetch = fetch, minRows = M
   return validateRows(rows, minRows);
 }
 
+/** Path of the local CIE-10 cache file. */
 function cachePath(): string {
   return path.join(process.env.CIE10_CACHE_DIR?.trim() || os.tmpdir(), "doctoresrd-cie10-ops-v1.json");
 }
+/** Reads the cache and whether it is still fresh. */
 async function readCache(): Promise<{ rows: Cie10Row[]; fresh: boolean } | null> {
   try {
     const j = JSON.parse(await fs.readFile(cachePath(), "utf8")) as { fetchedAt: number; rows: Cie10Row[] };
@@ -162,6 +171,7 @@ async function readCache(): Promise<{ rows: Cie10Row[]; fresh: boolean } | null>
     return null;
   }
 }
+/** Writes the cache file. */
 async function writeCache(rows: Cie10Row[]): Promise<void> {
   try {
     await fs.writeFile(cachePath(), JSON.stringify({ fetchedAt: Date.now(), rows }), "utf8");

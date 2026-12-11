@@ -1,3 +1,6 @@
+/**
+ * Doctor edits education entries.
+ */
 import { useEffect, useState } from "react";
 import { useI18n } from "../i18n/context";
 import { fillTemplate } from "../utils/bookingCancel";

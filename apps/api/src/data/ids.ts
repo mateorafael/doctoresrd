@@ -1,3 +1,6 @@
+/**
+ * Random id generators for records created by the API.
+ */
 import { randomBytes } from "crypto";
 
 const ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz";

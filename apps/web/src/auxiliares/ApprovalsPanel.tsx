@@ -4,6 +4,7 @@ import { formatDr } from "./api";
 import { errorText } from "./staffApi";
 import { ACTION_STATUS, approvalsApi, myActionRequests, type ActionReq } from "./permApi";
 
+/** Pending action approvals (owner approves, staff sees theirs). */
 export function ApprovalsPanel({ kind }: { kind: "owner" | "staff" }) {
   const api = useMemo(() => approvalsApi(kind), [kind]);
   const [items, setItems] = useState<ActionReq[] | null>(null);
@@ -41,8 +42,8 @@ export function ApprovalsPanel({ kind }: { kind: "owner" | "staff" }) {
             <ul>{r.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
             {r.status !== "pendiente" ? <small>{ACTION_STATUS[r.status]}</small> : r.mine ? <small>Es tu solicitud: debe aprobarla otro profesional.</small> : (
               <>
-                <button type="button" onClick={() => { setPw(""); setAsk(r); }}>Aprobar</button>{" "}
-                <button type="button" onClick={() => void api.reject(r).then(() => { setMsg("Rechazada."); load(); }, (e) => setMsg(errorText(e)))}>Rechazar</button>
+                <button className="btn btn-secondary btn-small" type="button" onClick={() => { setPw(""); setAsk(r); }}>Aprobar</button>{" "}
+                <button className="btn btn-secondary btn-small" type="button" onClick={() => void api.reject(r).then(() => { setMsg("Rechazada."); load(); }, (e) => setMsg(errorText(e)))}>Rechazar</button>
               </>
             )}
           </li>
@@ -52,13 +53,14 @@ export function ApprovalsPanel({ kind }: { kind: "owner" | "staff" }) {
         <form onSubmit={confirm} aria-label="Confirma tu contraseña">
           <p>Confirma tu contraseña para aprobar.</p>
           <label>Contraseña <input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} required /></label>
-          <p><button type="submit">Confirmar y aprobar</button> <button type="button" onClick={() => setAsk(null)}>Cancelar</button></p>
+          <p><button className="btn btn-primary btn-small" type="submit">Confirmar y aprobar</button> <button className="btn btn-secondary btn-small" type="button" onClick={() => setAsk(null)}>Cancelar</button></p>
         </form>
       ) : null}
     </section>
   );
 }
 
+/** Staff member's own action requests. */
 export function MyActionRequests() {
   const [items, setItems] = useState<ActionReq[]>([]);
   useEffect(() => void myActionRequests().then((r) => setItems(r.items), () => null), []);

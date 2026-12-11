@@ -1,3 +1,8 @@
+/**
+ * Demo/fake data: doctors, locations, reviews and bookings used in fake-data
+ * mode (local development and demo.doctoresrd.com) and as the in-memory working
+ * set that the persistence layer mirrors to Postgres in production.
+ */
 import type {
   Booking,
   DoctorProfile,
@@ -14,6 +19,7 @@ import { isFreeMode } from "../services/freeMode";
 import { seedDemoInMemory } from "../config/dataMode";
 import { newEntityId } from "./ids";
 
+/** Specialty catalog (shared with the web app). */
 export const specialties = SPECIALTY_CATALOG;
 
 const locations: PracticeLocation[] = [
@@ -325,6 +331,7 @@ const demoDoctors: DoctorProfile[] = [
   },
 ];
 
+/** All reviews (approved and pending moderation). */
 export const reviews: Review[] = [];
 const demoReviews: Review[] = [
   {
@@ -440,6 +447,7 @@ const demoReviews: Review[] = [
   },
 ];
 
+/** All bookings. */
 export const bookings: Booking[] = [];
 const demoBookings: Booking[] = [
   {
@@ -489,12 +497,14 @@ export function nextId(prefix: string): string {
 }
 
 
+/** Approved reviews, optionally for one doctor. */
 export function approvedReviews(doctorId?: string): Review[] {
   return reviews.filter(
     (r) => r.status === "approved" && (doctorId === undefined || r.doctorId === doctorId)
   );
 }
 
+/** Recomputes a doctor's approved review count and tag totals. */
 export function recountApprovedRatings(doctorId: string): number {
   const count = approvedReviews(doctorId).length;
   const doc = doctors.find((d) => d.id === doctorId);
@@ -585,6 +595,7 @@ type ListingInput = {
   licenseVerifiedUntil?: string | null;
 };
 
+/** True when a doctor appears in public search (active, verified, not hidden, subscription in good standing). */
 export function isPubliclyListed(d: ListingInput): boolean {
   return isPubliclyListedAt(d, new Date());
 }
@@ -606,10 +617,12 @@ export function hasPaidPlanAt(d: ListingInput, now: Date): boolean {
   return false;
 }
 
+/** Finds a doctor profile by id. */
 export function getDoctor(id: string): DoctorProfile | undefined {
   return doctors.find((d) => d.id === id);
 }
 
+/** A doctor's practice locations. */
 export function getLocationsForDoctor(doctorId: string): PracticeLocation[] {
   const doc = getDoctor(doctorId);
   return doc?.locations ?? [];
@@ -632,6 +645,3 @@ export function distanceKm(
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 
-export function fakeToken(prefix: string): string {
-  return `fake-${prefix}-token-${Date.now()}`;
-}

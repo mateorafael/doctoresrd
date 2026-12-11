@@ -1,3 +1,6 @@
+/**
+ * Doctor area: profile, agenda, plan, verification, calendar.
+ */
 import { PaidBillingPanel } from "../facturacion/PaidBillingPanel";
 import { SignupPlanStep } from "../facturacion/SignupPlanStep";
 import { DoctorInstituciones } from "../instituciones/DoctorInstituciones";
@@ -25,6 +28,7 @@ import { DoctorAreaPlanSection } from "./DoctorAreaPlanSection";
 import { DoctorAreaCalendarSection } from "./DoctorAreaCalendarSection";
 import { DoctorAreaVerificationSection } from "./DoctorAreaVerificationSection";
 
+/** Doctor area page. */
 export function DoctorAreaPage() {
   const area = useDoctorArea();
   const { regPlan, setRegPlan, signupPricing, startCheckout } = area;

@@ -1,3 +1,6 @@
+/**
+ * Doctor's time-off blocks.
+ */
 import { useState, type FormEvent } from "react";
 import { formatCedulaTyping } from "../utils/cedulaInput";
 import { api, ApiError } from "../api/client";
@@ -41,6 +44,7 @@ type Props = {
 
 type Msg = { kind: "success" | "error"; lines: string[] };
 
+/** Panel component. */
 export function ScheduleBlocksPanel({
   token,
   locations,

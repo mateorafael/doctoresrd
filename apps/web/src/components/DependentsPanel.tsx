@@ -39,6 +39,7 @@ export function validateDependentForm(f: { name: string; birthDate: string; cedu
   return null;
 }
 
+/** Form to add a dependent under 18. */
 export function CreateDependentForm({
   create,
   onCreated,
@@ -211,6 +212,7 @@ export function MigrateDependentForm({
   );
 }
 
+/** List of dependents (migration button only once they turn 18). */
 export function DependentsList({
   items,
   onOpen,

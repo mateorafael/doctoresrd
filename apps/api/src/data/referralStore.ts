@@ -8,6 +8,7 @@ import { useFakeData } from "../config/dataMode";
 import { getAccessLog, toAccessLogEntry, type AccessLogInput } from "./accessLog";
 import { newEntityId } from "./ids";
 
+/** A signed referral from one doctor to another for a patient. */
 export type ReferralRow = {
   id: string;
   fromDoctorId: string;
@@ -24,9 +25,9 @@ export type ReferralRow = {
   createdAt: string;
 };
 
-export type NewReferral = Omit<ReferralRow, "id" | "readAt" | "createdAt">;
+type NewReferral = Omit<ReferralRow, "id" | "readAt" | "createdAt">;
 
-export interface ReferralRepository {
+interface ReferralRepository {
   readonly storage: "memory" | "database";
   /** Writes the referral + the audit rows (all or nothing); throws on failure. */
   create(input: NewReferral, audits: (id: string) => AccessLogInput[]): Promise<ReferralRow>;
@@ -42,9 +43,10 @@ export interface ReferralRepository {
   purge(patientIds: string[], doctorIds: string[], tx?: unknown): Promise<number>;
 }
 
+/** Sort comparator: newest first. */
 const newest = (a: ReferralRow, b: ReferralRow) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : a.id < b.id ? 1 : -1);
 
-export class MemoryReferralRepository implements ReferralRepository {
+class MemoryReferralRepository implements ReferralRepository {
   readonly storage = "memory" as const;
   rows: ReferralRow[] = [];
 
@@ -86,6 +88,7 @@ export class MemoryReferralRepository implements ReferralRepository {
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Db = any;
 
+/** Maps a database row to a referral. */
 function fromDb(r: any): ReferralRow {
   return {
     id: String(r.id),
@@ -103,7 +106,7 @@ function fromDb(r: any): ReferralRow {
   };
 }
 
-export class PrismaReferralRepository implements ReferralRepository {
+class PrismaReferralRepository implements ReferralRepository {
   readonly storage = "database" as const;
   constructor(private readonly db: Db) {}
 
@@ -151,11 +154,12 @@ export class PrismaReferralRepository implements ReferralRepository {
 
 let repo: ReferralRepository | null = null;
 
+/** Current referral repository. */
 export function getReferralStore(): ReferralRepository {
   if (!repo) {
     if (useFakeData) repo = new MemoryReferralRepository();
     else {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+       
       const { prisma } = require("../db/prisma") as typeof import("../db/prisma");
       repo = new PrismaReferralRepository(prisma);
     }
@@ -163,6 +167,7 @@ export function getReferralStore(): ReferralRepository {
   return repo;
 }
 
+/** Test hook: replaces the referral repository. */
 export function resetReferralStoreForTests(next: ReferralRepository = new MemoryReferralRepository()): ReferralRepository {
   repo = next;
   return repo;

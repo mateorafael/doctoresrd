@@ -8,7 +8,7 @@
  * we never silently drop a bad value.
  */
 
-export type LocationInputErrorCode =
+type LocationInputErrorCode =
   | "LOCATION_FIELDS_REQUIRED"
   | "LOCATION_COORDS_INCOMPLETE"
   | "LOCATION_INVALID_COORDS"
@@ -22,6 +22,7 @@ export const LOCATION_FIELD_MAX: Record<"name" | "address" | "city" | "phone", n
   phone: 40,
 };
 
+/** Spanish messages for location errors. */
 export const LOCATION_ERROR_MESSAGES: Record<LocationInputErrorCode, string> = {
   LOCATION_FIELDS_REQUIRED: "Escribe el nombre y la dirección del consultorio.",
   LOCATION_COORDS_INCOMPLETE:
@@ -32,7 +33,7 @@ export const LOCATION_ERROR_MESSAGES: Record<LocationInputErrorCode, string> = {
     "Un campo del consultorio es demasiado largo: nombre (máx. 120), dirección (300), ciudad (100), teléfono (40).",
 };
 
-export type LocationFields = {
+type LocationFields = {
   name?: string;
   address?: string;
   /** undefined = clear / not set. Only meaningful when `hasCity`. */
@@ -46,14 +47,16 @@ export type LocationFields = {
   hasCoords: boolean;
 };
 
-export type LocationInputResult =
+type LocationInputResult =
   | { ok: true; value: LocationFields }
   | { ok: false; code: LocationInputErrorCode; error: string };
 
+/** Failed result. */
 function fail(code: LocationInputErrorCode): LocationInputResult {
   return { ok: false, code, error: LOCATION_ERROR_MESSAGES[code] };
 }
 
+/** Empty or whitespace. */
 function blank(v: unknown): boolean {
   return v === undefined || v === null || (typeof v === "string" && v.trim() === "");
 }
@@ -69,6 +72,7 @@ function toCoord(v: unknown): number {
   return Number.NaN;
 }
 
+/** Trimmed text or undefined. */
 function optionalText(v: unknown): string | undefined {
   if (v === undefined || v === null) return undefined;
   const s = String(v).trim();

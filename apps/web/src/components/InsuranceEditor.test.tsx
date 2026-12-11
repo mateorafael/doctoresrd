@@ -59,9 +59,9 @@ describe("InsuranceFields + drafts", () => {
 });
 
 describe("shared mirror + privacy", () => {
-  it("web utils/insurance.ts is byte-identical to packages/shared", () => {
-    const a = readFileSync(new URL("../utils/insurance.ts", import.meta.url));
-    const b = readFileSync(new URL("../../../../packages/shared/src/insurance.ts", import.meta.url));
-    assert.ok(a.equals(b));
+  it("has no local copy: re-exports packages/shared/src/insurance.ts", () => {
+    const web = readFileSync(new URL("../utils/insurance.ts", import.meta.url), "utf8");
+    assert.match(web, /export \* from "\.\.\/\.\.\/\.\.\/\.\.\/packages\/shared\/src\/insurance";/);
+    assert.ok(!/export (function|const|type|interface) /.test(web), "no duplicated definitions in the web copy");
   });
 });

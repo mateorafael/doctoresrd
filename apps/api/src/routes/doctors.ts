@@ -1,3 +1,6 @@
+/**
+ * Public doctor directory: search, profile, locations, open slots and reviews.
+ */
 import { doctorUpdatedAt } from "../data/authStore";
 import { countReviewTags, featuredReviewTags, doctorSpeaksLanguage, DEFAULT_SEARCH_RADIUS_KM, isUnlimitedSearchRadius, radiusKmFromQuery, isGender, toPublicDoctor } from "@doctoresrd/shared";
 import { Router } from "express";
@@ -13,8 +16,8 @@ import { scheduleBlocksRouter } from "./scheduleBlocks";
 import { withLocationLabel } from "./doctorsInput";
 import { doctorMeRouter } from "./doctorsMe";
 import { doctorProfileRouter } from "./doctorsProfile";
-export { MAX_ENABLED_STARTS, MAX_GENERATE_DAYS, MAX_HOURS_ROWS, MAX_LOCATIONS_PER_DOCTOR, PROFILE_BIO_MAX, PROFILE_NAME_MAX } from "./doctorsInput";
 
+/** Public doctor routes. */
 export const doctorsRouter = Router();
 // Google Calendar connect/disconnect (Bearer doctor JWT)
 doctorsRouter.use(calendarRouter);
@@ -24,6 +27,7 @@ doctorsRouter.use(doctorAgendaRouter);
 // Doctor blocks time (vacation, conference, hours) (Bearer doctor JWT)
 doctorsRouter.use(scheduleBlocksRouter);
 
+/** Searches doctors (specialty, city, ARS, language, distance in km). */
 doctorsRouter.get("/", (req, res) => {
   const nameQ = (req.query.q ?? req.query.name)
     ? String(req.query.q ?? req.query.name).toLowerCase().trim()
@@ -201,6 +205,7 @@ function requireViewableDoctor(req: import("express").Request, res: import("expr
   return pub ? { doc: pub, inactive: false } : null;
 }
 
+/** Public profile. */
 doctorsRouter.get("/:id", (req, res) => {
   const found = requireViewableDoctor(req, res);
   if (!found) return;
@@ -220,12 +225,14 @@ doctorsRouter.get("/:id", (req, res) => {
   });
 });
 
+/** Locations. */
 doctorsRouter.get("/:id/locations", (req, res) => {
   const found = requireViewableDoctor(req, res);
   if (!found) return;
   res.json(getLocationsForDoctor(req.params.id));
 });
 
+/** Open slots for a week. */
 doctorsRouter.get("/:id/slots", async (req, res) => {
   const doc = requirePublicDoctor(req.params.id, res);
   if (!doc) return;
@@ -244,6 +251,7 @@ doctorsRouter.get("/:id/slots", async (req, res) => {
   res.json(slots);
 });
 
+/** Published reviews. */
 doctorsRouter.get("/:id/reviews", (req, res) => {
   const found = requireViewableDoctor(req, res);
   if (!found) return;

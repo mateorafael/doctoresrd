@@ -2,12 +2,15 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { COMMON_PASSWORDS_RAW } from "./commonPasswords";
 
+/** Hex SHA-256 of a UTF-8 string. */
 export const sha256 = (s: string): string => createHash("sha256").update(s, "utf8").digest("hex");
 /** 32 random bytes, URL-safe. Only sha256(token) is stored. */
 export const newToken = (): string => randomBytes(32).toString("base64url");
+/** Random, URL-safe id with a readable prefix. */
 export const newId = (prefix: string): string => `${prefix}-${randomBytes(12).toString("base64url")}`;
 
-export function safeEqual(a: string, b: string): boolean {
+/** Constant-time string comparison (avoids timing attacks on secrets). */
+function safeEqual(a: string, b: string): boolean {
   const x = Buffer.from(a);
   const y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);
@@ -15,12 +18,13 @@ export function safeEqual(a: string, b: string): boolean {
 
 // ---------- Password policy (spec B2.3b: ≥ 12 chars, local common list) ----------
 let common: Set<string> | null = null;
+/** Lazily built set of very common passwords that are always rejected. */
 function commonSet(): Set<string> {
   if (!common) common = new Set(COMMON_PASSWORDS_RAW.split("\n").map((s) => s.trim()).filter(Boolean));
   return common;
 }
-export const PASSWORD_MIN = 12;
-export const PASSWORD_MAX = 128;
+const PASSWORD_MIN = 12;
+const PASSWORD_MAX = 128;
 /** null = OK, else a Spanish message. `personal` = name/email/cédula parts that must not be the password. */
 export function passwordProblem(pw: unknown, personal: string[] = []): string | null {
   if (typeof pw !== "string" || pw.length < PASSWORD_MIN) return `La contraseña debe tener al menos ${PASSWORD_MIN} caracteres.`;
@@ -39,7 +43,8 @@ export function passwordProblem(pw: unknown, personal: string[] = []): string | 
 
 // ---------- TOTP (RFC 6238: SHA-1, 6 digits, 30 s, ±1 step) ----------
 const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-export function base32Encode(buf: Buffer): string {
+/** RFC 4648 base32 (used by authenticator apps for TOTP secrets). */
+function base32Encode(buf: Buffer): string {
   let bits = 0, value = 0, out = "";
   for (const b of buf) {
     value = (value << 8) | b;
@@ -52,6 +57,7 @@ export function base32Encode(buf: Buffer): string {
   if (bits > 0) out += B32[(value << (5 - bits)) & 31];
   return out;
 }
+/** Decodes RFC 4648 base32 (ignores spaces and padding). */
 export function base32Decode(s: string): Buffer {
   const clean = s.toUpperCase().replace(/[^A-Z2-7]/g, "");
   let bits = 0, value = 0;
@@ -66,7 +72,9 @@ export function base32Decode(s: string): Buffer {
   }
   return Buffer.from(out);
 }
+/** New random 160-bit TOTP secret, base32 encoded. */
 export const newTotpSecret = (): string => base32Encode(randomBytes(20));
+/** HOTP code (RFC 4226) for a counter. */
 export function hotp(secret: Buffer, counter: number): string {
   const c = Buffer.alloc(8);
   c.writeBigUInt64BE(BigInt(counter));
@@ -75,6 +83,7 @@ export function hotp(secret: Buffer, counter: number): string {
   const n = ((h[o] & 0x7f) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
   return String(n % 1_000_000).padStart(6, "0");
 }
+/** Current 6-digit TOTP code (RFC 6238, 30-second steps). */
 export function totp(secretB32: string, now = Date.now()): string {
   return hotp(base32Decode(secretB32), Math.floor(now / 30_000));
 }
@@ -90,6 +99,7 @@ export function verifyTotp(secretB32: string, code: unknown, now = Date.now(), l
   }
   return null;
 }
+/** otpauth:// URI shown as a QR code to set up an authenticator app. */
 export function otpauthUri(secretB32: string, account: string): string {
   return `otpauth://totp/${encodeURIComponent(`DoctoresRD:${account}`)}?secret=${secretB32}&issuer=DoctoresRD&algorithm=SHA1&digits=6&period=30`;
 }
@@ -100,4 +110,5 @@ export function newRecoveryCodes(n = 10): string[] {
     return `${s.slice(0, 5)}-${s.slice(5)}`;
   });
 }
+/** Normalizes a typed recovery code (case, spaces and dashes don't matter). */
 export const normalizeRecoveryCode = (c: string): string => c.trim().toLowerCase().replace(/[^0-9a-f]/g, "");

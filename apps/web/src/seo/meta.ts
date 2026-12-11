@@ -12,8 +12,10 @@ import {
   SITE_NAME,
 } from "./site.js";
 
+/** JSON-LD object. */
 export type JsonLd = Record<string, unknown>;
 
+/** Page meta (title, description, canonical, robots, JSON-LD). */
 export type SeoMeta = {
   title: string;
   description: string;
@@ -30,9 +32,12 @@ export type SeoMeta = {
   jsonLd?: JsonLd[];
 };
 
+/** Robots value for indexable pages. */
 export const INDEX_ROBOTS = "index,follow,max-image-preview:large,max-snippet:-1";
+/** Robots value for non-indexable pages. */
 export const NOINDEX_ROBOTS = "noindex,follow";
 
+/** HTML-escapes text. */
 export function escapeHtml(s: string): string {
   return s
     .replace(/&/g, "&amp;")
@@ -62,12 +67,13 @@ export function clip(s: string, max = 158): string {
 }
 
 /** Ordered list of head tags as [tag, attributes, text?] triples. */
-export type HeadTag =
+type HeadTag =
   | { tag: "title"; text: string }
   | { tag: "meta"; attrs: Record<string, string> }
   | { tag: "link"; attrs: Record<string, string> }
   | { tag: "script"; attrs: Record<string, string>; text: string };
 
+/** Head tags for a page. */
 export function headTags(meta: SeoMeta): HeadTag[] {
   const canonical = meta.canonical ? absoluteUrl(meta.canonical) : "";
   const image = absoluteUrl(meta.image ?? OG_IMAGE_PATH);

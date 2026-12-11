@@ -6,18 +6,21 @@
 import { COOKIE_SESSION, forgetSubject, rememberSubject, serverLogout } from "./cookieSession";
 import { DOCTOR_AUTH_EVENT, clearDoctorSession, isDoctorLoggedIn } from "./doctorSession";
 
+/** Roles of non-doctor accounts. */
 export type AccountRole = "patient" | "pharmacy" | "laboratory";
-export type SessionRole = AccountRole | "doctor";
+type SessionRole = AccountRole | "doctor";
 
-export const ACCOUNT_TOKEN_KEY = "doctoresrd-account-token";
-export const ACCOUNT_ROLE_KEY = "doctoresrd-account-role";
-export const ACCOUNT_NAME_KEY = "doctoresrd-account-name";
-export const ACCOUNT_AUTH_EVENT = "doctoresrd-account-auth";
+const ACCOUNT_TOKEN_KEY = "doctoresrd-account-token";
+const ACCOUNT_ROLE_KEY = "doctoresrd-account-role";
+const ACCOUNT_NAME_KEY = "doctoresrd-account-name";
+const ACCOUNT_AUTH_EVENT = "doctoresrd-account-auth";
 
+/** True for a known account role. */
 function isAccountRole(v: unknown): v is AccountRole {
   return v === "patient" || v === "pharmacy" || v === "laboratory";
 }
 
+/** Logged-in account role, if any. */
 export function getAccountRole(): AccountRole | null {
   try {
     const role = localStorage.getItem(ACCOUNT_ROLE_KEY);
@@ -39,7 +42,8 @@ export function getAccountToken(role?: AccountRole | AccountRole[]): string | nu
   }
 }
 
-export function notifyAccountAuthChanged(): void {
+/** Notifies the app that login state changed. */
+function notifyAccountAuthChanged(): void {
   try {
     window.dispatchEvent(new Event(ACCOUNT_AUTH_EVENT));
   } catch {
@@ -47,6 +51,7 @@ export function notifyAccountAuthChanged(): void {
   }
 }
 
+/** Saves the account session. */
 export function setAccountSession(token: string, role: AccountRole, name: string): void {
   // One identity at a time in this browser.
   if (isDoctorLoggedIn()) clearDoctorSession();
@@ -68,6 +73,7 @@ export function logoutAccount(): void {
   clearAccountSession();
 }
 
+/** Clears the account session. */
 export function clearAccountSession(): void {
   try {
     localStorage.removeItem(ACCOUNT_TOKEN_KEY);
@@ -98,7 +104,7 @@ export function subscribeSession(cb: () => void): () => void {
   };
 }
 
-export type NavItem = { to: string; labelKey: "navSearchDoctor" | "navSearchPatient" | "navProfile" | "navDoctor"; end?: boolean };
+type NavItem = { to: string; labelKey: "navSearchDoctor" | "navSearchPatient" | "navProfile" | "navDoctor"; end?: boolean };
 
 /**
  * Menus per role (spec): Doctor / Farmacia / Laboratorio: Buscar Médico · Buscar
@@ -121,6 +127,7 @@ export function navItemsFor(role: SessionRole | null): NavItem[] {
   }
 }
 
+/** Profile page of a role. */
 export function profilePathFor(role: AccountRole): string {
   return role === "patient" ? "/paciente" : role === "pharmacy" ? "/farmacia" : "/laboratorio";
 }

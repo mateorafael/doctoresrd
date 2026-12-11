@@ -1,5 +1,5 @@
 /** Masking helpers for the Auxiliares module (UI, logs, audit snapshots). */
-export { maskEmail, maskPhone } from "../observability/redact";
+export { maskEmail } from "../observability/redact";
 
 /** Cédula → only the last 3 digits survive: "***-*****67-8". */
 export function maskCedula3(value: string | null | undefined): string | null {

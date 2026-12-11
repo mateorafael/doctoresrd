@@ -1,8 +1,12 @@
-import { useEffect, useState } from "react";
+/**
+ * Institution announcements and reviews.
+ */
+import { useCallback, useEffect, useState } from "react";
 import { getAccountToken } from "../auth/accountSession";
 import { getAdminToken } from "../auth/adminSession";
 import { errMsg, instApi, stars, type InstAnnouncement, type InstReviews } from "./api";
 
+/** Announcements list (remove button for staff). */
 export function InstAnnouncementsView({ rows, onRemove }: { rows: InstAnnouncement[]; onRemove?: (id: string) => void }) {
   if (!rows.length) return null;
   return <ul className="inst-announcements" data-testid="inst-announcements">{rows.map((a) => <li key={a.id}><strong>{a.title}</strong><p style={{ whiteSpace: "pre-wrap" }}>{a.body}</p>{onRemove ? <button className="btn btn-small" type="button" onClick={() => onRemove(a.id)}>Eliminar</button> : null}</li>)}</ul>;
@@ -28,6 +32,7 @@ export function InstAnnouncementsEditor() {
   );
 }
 
+/** Reviews summary and list. */
 export function InstReviewsView({ r }: { r: InstReviews }) {
   return (
     <div data-testid="inst-reviews">
@@ -45,12 +50,12 @@ export function InstPublicExtras({ id }: { id: string }) {
   const [can, setCan] = useState(false);
   const [rating, setRating] = useState(5); const [comment, setComment] = useState(""); const [msg, setMsg] = useState("");
   const token = getAccountToken("patient");
-  const load = () => instApi.publicReviews(id).then(setRev).catch(() => undefined);
+  const load = useCallback(() => instApi.publicReviews(id).then(setRev).catch(() => undefined), [id]);
   useEffect(() => {
     instApi.publicAnnouncements(id).then((r) => setAnn(r.announcements)).catch(() => undefined);
     load();
     if (token) instApi.canReview(id, token).then((r) => { setCan(r.eligible); if (r.mine) { setRating(r.mine.rating); setComment(r.mine.comment ?? ""); } }).catch(() => undefined);
-  }, [id]);
+  }, [id, load, token]);
   return (
     <section className="card">
       {ann.length ? <><h2>Anuncios</h2><InstAnnouncementsView rows={ann} /></> : null}
@@ -80,7 +85,7 @@ export function AdminInstReviews() {
     <section><h2>Reseñas de instituciones</h2>
       <select value={status} onChange={(e) => setStatus(e.target.value)}><option value="publicada">Publicadas</option><option value="oculta">Ocultas</option></select>
       {err ? <p role="alert">{err}</p> : null}
-      <ul>{rows.map((r) => <li key={r.id}>{stars(r.rating)} {r.comment ?? ""} <span className="muted">({r.institutionId})</span> <button onClick={() => instApi.adminModerate(token, r.id, status === "publicada" ? "ocultar" : "publicar").then(load).catch((e) => setErr(errMsg(e)))}>{status === "publicada" ? "Ocultar" : "Publicar"}</button></li>)}</ul>
+      <ul>{rows.map((r) => <li key={r.id}>{stars(r.rating)} {r.comment ?? ""} <span className="muted">({r.institutionId})</span> <button type="button" className="btn btn-secondary btn-small" onClick={() => instApi.adminModerate(token, r.id, status === "publicada" ? "ocultar" : "publicar").then(load).catch((e) => setErr(errMsg(e)))}>{status === "publicada" ? "Ocultar" : "Publicar"}</button></li>)}</ul>
     </section>
   );
 }

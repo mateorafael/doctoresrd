@@ -1,3 +1,6 @@
+/**
+ * Language context (Spanish default, English option).
+ */
 import {
   createContext,
   useCallback,
@@ -19,6 +22,7 @@ const I18nContext = createContext<I18nValue | null>(null);
 
 const STORAGE_KEY = "doctoresrd-lang";
 
+/** Saved language, or Spanish. */
 function loadLang(): Lang {
   try {
     const v = localStorage.getItem(STORAGE_KEY);
@@ -29,6 +33,7 @@ function loadLang(): Lang {
   return "es";
 }
 
+/** Language provider. */
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(loadLang);
 
@@ -59,6 +64,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
 
+/** Current language and translator. */
 export function useI18n(): I18nValue {
   const ctx = useContext(I18nContext);
   if (!ctx) throw new Error("useI18n must be used within I18nProvider");

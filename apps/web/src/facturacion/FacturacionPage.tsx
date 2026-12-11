@@ -1,6 +1,9 @@
+/**
+ * Facturación page (owner and auxiliar): entity setup and tabs.
+ */
 import { Dashboard } from "./Dashboard";
 import { Reclamaciones } from "./Reclamaciones";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { isOwnerSession } from "../auxiliares/api";
 import { AUTH_LABEL, dateDr, factApi, STATUS_LABEL, TYPE_LABEL, type Ars, type Encounter, type Entity, type FactApi, type FactKind } from "./api";
 
@@ -38,14 +41,16 @@ export function EncounterTable({ rows, onOpen }: { rows: Encounter[]; onOpen?: (
   );
 }
 
+/** Reads a file as a data URL. */
 const fileToDataUrl = (f: File) => new Promise<string>((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = ko; r.readAsDataURL(f); });
 
+/** Billing entity form (RNC, address, logo). */
 function EntidadForm({ api, entity, onSaved }: { api: FactApi; entity: Entity; onSaved: (e: Entity) => void }) {
   const [f, setF] = useState({ name: entity.name, rnc: entity.rnc ?? "", cedula: entity.cedula ?? "", licenseNumber: entity.licenseNumber ?? "", address: entity.address ?? "", phone: entity.phone ?? "" });
   const [imgs, setImgs] = useState<{ logo?: string; stamp?: string }>({});
   const [ars, setArs] = useState<Ars[]>([]);
   const [msg, setMsg] = useState("");
-  useEffect(() => { api.ars().then((r) => setArs(r.ars), () => {}); }, []);
+  useEffect(() => { api.ars().then((r) => setArs(r.ars), () => {}); }, [api]);
   async function save(e: FormEvent) {
     e.preventDefault();
     try {
@@ -69,7 +74,7 @@ function EntidadForm({ api, entity, onSaved }: { api: FactApi; entity: Entity; o
         {field("phone", "Teléfono")}
         <label style={{ display: "block" }}>Logo (PNG/JPEG, máx. 300 KB) <input type="file" accept="image/png,image/jpeg" onChange={async (e) => { const x = e.target.files?.[0]; if (x) { const d = await fileToDataUrl(x); setImgs((o) => ({ ...o, logo: d })); } }} /></label>
         <label style={{ display: "block" }}>Sello (PNG/JPEG, máx. 300 KB) <input type="file" accept="image/png,image/jpeg" onChange={async (e) => { const x = e.target.files?.[0]; if (x) { const d = await fileToDataUrl(x); setImgs((o) => ({ ...o, stamp: d })); } }} /></label>
-        <button type="submit">Guardar</button>
+        <button className="btn btn-primary btn-small" type="submit">Guardar</button>
       </form>
       {msg ? <p role="status">{msg}</p> : null}
       <h3>Código de prestador por ARS</h3>
@@ -83,9 +88,9 @@ function EntidadForm({ api, entity, onSaved }: { api: FactApi; entity: Entity; o
   );
 }
 
-export type Tab = { key: string; label: string; ownerOnly?: boolean; render: (api: FactApi, entity: Entity, isOwner: boolean) => ReactNode };
+type Tab = { key: string; label: string; ownerOnly?: boolean; render: (api: FactApi, entity: Entity, isOwner: boolean) => ReactNode };
 /** Phases add tabs here. */
-export const TABS: Tab[] = [
+const TABS: Tab[] = [
   { key: "encuentros", label: "Encuentros", render: (api) => <Encuentros api={api} /> },
   { key: "cxc", label: "Cuentas por cobrar", render: (api, _e, o) => <Cxc api={api} isOwner={o} /> },
   { key: "comprobantes", label: "Comprobantes", render: (api, _e, o) => <Comprobantes api={api} isOwner={o} /> },
@@ -95,12 +100,14 @@ export const TABS: Tab[] = [
   { key: "tarifarios", label: "Tarifarios", render: (api, _e, o) => <Tarifarios api={api} isOwner={o} /> },
 ];
 
+/** Page view for owner or staff. */
 export function FacturacionView({ kind }: { kind: FactKind }) {
-  const api = factApi(kind);
+  // One API client per portal kind, so child effects can depend on "api" without re-running every render.
+  const api = useMemo(() => factApi(kind), [kind]);
   const [st, setSt] = useState<{ activated: boolean; isOwner: boolean; entity?: Entity } | null>(null);
   const [tab, setTab] = useState("encuentros");
   const [msg, setMsg] = useState("");
-  useEffect(() => { api.entity().then(setSt, (e) => setMsg(errText(e))); }, []);
+  useEffect(() => { api.entity().then(setSt, (e) => setMsg(errText(e))); }, [api]);
   if (msg && !st) return <p role="alert">{msg}</p>;
   if (!st) return <p aria-busy="true">Cargando…</p>;
   if (!st.activated || !st.entity) {
@@ -109,7 +116,7 @@ export function FacturacionView({ kind }: { kind: FactKind }) {
       <section>
         <h2>Activar facturación</h2>
         <p>Se creará tu entidad de facturación con los datos de tu perfil y se migrarán tus encuentros desde la fecha de corte configurada (por defecto 1 de enero de 2026). Tus récords clínicos no cambian.</p>
-        <button onClick={() => api.activate().then((r) => setSt({ activated: true, isOwner: true, entity: r.entity }), (e) => setMsg(errText(e)))}>Activar facturación</button>
+        <button type="button" className="btn btn-secondary btn-small" onClick={() => api.activate().then((r) => setSt({ activated: true, isOwner: true, entity: r.entity }), (e) => setMsg(errText(e)))}>Activar facturación</button>
         {msg ? <p role="alert">{msg}</p> : null}
       </section>
     );
@@ -120,7 +127,7 @@ export function FacturacionView({ kind }: { kind: FactKind }) {
     <div>
       <h1>Facturación — {st.entity.name}</h1>
       <nav className="fact-tabs" role="tablist">
-        {tabs.map((t) => <button key={t.key} role="tab" aria-selected={t.key === cur.key} onClick={() => setTab(t.key)}>{t.label}</button>)}
+        {tabs.map((t) => <button type="button" className="btn btn-secondary btn-small" key={t.key} role="tab" aria-selected={t.key === cur.key} onClick={() => setTab(t.key)}>{t.label}</button>)}
       </nav>
       {cur.render(api, st.entity, st.isOwner)}
     </div>

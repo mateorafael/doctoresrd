@@ -26,8 +26,10 @@ const backupDir = path.resolve(args.find((a) => a.startsWith("--backup-dir="))?.
 
 type Change = { table: string; id: string; mimeType: string; before: number; after: number; data: Buffer; newMime: string };
 
+/** Bytes as KB text. */
 const mb = (n: number) => `${(n / 1024).toFixed(1)} KB`;
 
+/** CLI: recompresses stored images that are larger than needed. */
 async function main() {
   const changes: Change[] = [];
   let scanned = 0;

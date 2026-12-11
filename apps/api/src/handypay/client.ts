@@ -7,16 +7,20 @@ import { isDemoMode } from "../config/demoMode";
 import { getHandypayConfig, handypayApiReady, type HandypayConfig } from "./config";
 import { sessionFromResponse, subscriptionFromResponse, type HpSession, type HpSubscription } from "./adapter";
 
-export type HpRequest = { method: "GET" | "POST" | "PATCH" | "DELETE"; path: string; body?: Record<string, unknown> };
+type HpRequest = { method: "GET" | "POST" | "PATCH" | "DELETE"; path: string; body?: Record<string, unknown> };
+/** Raw HTTP response. */
 export type HpResponse = { status: number; json: unknown };
+/** HTTP transport (replaceable in tests). */
 export type HpTransport = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<HpResponse>;
 
+/** HandyPay API error with HTTP status. */
 export class HandypayApiError extends Error {
   constructor(public code: string, public httpStatus: number, message: string) {
     super(message);
   }
 }
 
+/** Default transport using fetch. */
 const fetchTransport: HpTransport = async (url, init) => {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 20_000);
@@ -35,10 +39,12 @@ const fetchTransport: HpTransport = async (url, init) => {
 };
 
 let transport: HpTransport = fetchTransport;
+/** Test hook: replaces the transport. */
 export function setHandypayTransportForTests(t: HpTransport | null): void {
   transport = t ?? fetchTransport;
 }
 
+/** Calls the HandyPay API with the configured key. */
 export async function hpCall<T = unknown>(req: HpRequest, cfg: HandypayConfig = getHandypayConfig()): Promise<T> {
   if (isDemoMode()) throw new HandypayApiError("demo_mode", 503, "HandyPay no está disponible en el modo demo.");
   if (!handypayApiReady(cfg)) throw new HandypayApiError("not_configured", 503, "HandyPay no está configurado.");
@@ -54,7 +60,7 @@ export async function hpCall<T = unknown>(req: HpRequest, cfg: HandypayConfig = 
 }
 
 /** Metadatos que viajan con la suscripción y vuelven en los webhooks (docs: "echoed on webhooks"). */
-export type HpMetadata = { drdSubscriptionId: string; ownerType: string; ownerId: string; line: "plan" | "seats"; plan: string; interval: string; quantity: string };
+type HpMetadata = { drdSubscriptionId: string; ownerType: string; ownerId: string; line: "plan" | "seats"; plan: string; interval: string; quantity: string };
 
 /** POST /subscription-sessions, forma inline (amount_cents + currency + interval). */
 export async function createSubscriptionSession(a: {
@@ -72,14 +78,17 @@ export async function createSubscriptionSession(a: {
   return sessionFromResponse(data);
 }
 
+/** Fetches a subscription. */
 export async function getSubscription(id: string): Promise<HpSubscription> {
   return subscriptionFromResponse(await hpCall({ method: "GET", path: `/subscriptions/${encodeURIComponent(id)}` }));
 }
 
+/** Sets a subscription to cancel at period end. */
 export async function cancelAtPeriodEnd(id: string): Promise<HpSubscription> {
   return subscriptionFromResponse(await hpCall({ method: "POST", path: `/subscriptions/${encodeURIComponent(id)}/cancel` }));
 }
 
+/** Undoes a pending cancellation. */
 export async function resume(id: string): Promise<HpSubscription> {
   return subscriptionFromResponse(await hpCall({ method: "POST", path: `/subscriptions/${encodeURIComponent(id)}/resume` }));
 }
@@ -89,6 +98,7 @@ export async function setQuantity(id: string, quantity: number): Promise<HpSubsc
   return subscriptionFromResponse(await hpCall({ method: "PATCH", path: `/subscriptions/${encodeURIComponent(id)}/quantity`, body: { quantity, proration_behavior: "none" } }));
 }
 
+/** Opens a customer portal session (update card, invoices). */
 export async function createPortalSession(id: string): Promise<{ url: string }> {
   const d = (await hpCall({ method: "POST", path: `/subscriptions/${encodeURIComponent(id)}/portal-session` })) as { url?: unknown };
   if (typeof d?.url !== "string" || !/^https:\/\//.test(d.url)) throw new HandypayApiError("bad_response", 502, "HandyPay: portal sin URL");

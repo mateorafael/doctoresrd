@@ -19,9 +19,10 @@ import { sendMail } from "../services/mail";
 import { getPrimaryFrontendUrl } from "../config/origins";
 import { recordEvent } from "../observability/events";
 
+/** Patient's own bookings. */
 export const patientBookingsRouter = Router();
 
-export type PatientBookingView = {
+type PatientBookingView = {
   id: string;
   doctorId: string;
   doctorName: string;
@@ -42,6 +43,7 @@ export type PatientBookingView = {
   cedulaIsGuardian: boolean;
 };
 
+/** Booking as shown to the patient (can it still be cancelled?). */
 function toView(b: Booking, now: number): PatientBookingView {
   const doc = getDoctor(b.doctorId);
   const loc = doc?.locations.find((l) => l.id === b.locationId);
@@ -66,18 +68,20 @@ function toView(b: Booking, now: number): PatientBookingView {
 }
 
 /** Upcoming (soonest first) and past (most recent first). Cancelled future ones are listed under upcoming. */
-export function patientBookings(patientId: string, now = Date.now()): { upcoming: PatientBookingView[]; past: PatientBookingView[] } {
+function patientBookings(patientId: string, now = Date.now()): { upcoming: PatientBookingView[]; past: PatientBookingView[] } {
   const mine = bookings.filter((b) => b.patientId === patientId).map((b) => toView(b, now));
   const upcoming = mine.filter((b) => Date.parse(b.start) > now).sort((a, b) => a.start.localeCompare(b.start));
   const past = mine.filter((b) => Date.parse(b.start) <= now).sort((a, b) => b.start.localeCompare(a.start));
   return { upcoming, past };
 }
 
+/** Lists bookings. */
 patientBookingsRouter.get("/me/bookings", requirePatientAuth, (req, res) => {
   res.set("Cache-Control", "no-store");
   res.json(patientBookings(req.auth!.sub));
 });
 
+/** Cancels a booking. */
 patientBookingsRouter.post("/me/bookings/:id/cancel", requirePatientAuth, (req, res, next) => {
   (async () => {
     const patientId = req.auth!.sub;

@@ -9,6 +9,7 @@ import { useI18n } from "../i18n/context";
 import { StatusMessage } from "../components/StatusMessage";
 import { errorText, staffApi } from "./staffApi";
 
+/** Auxiliar login form. */
 export function StaffLoginForm({ onBack }: { onBack: () => void }) {
   const { t } = useI18n();
   const nav = useNavigate();

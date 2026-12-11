@@ -24,6 +24,7 @@ import { facilities, getFacility, type FacilityRecord } from "../data/accountSto
 import { hasProcessedStripeKey, logPaymentEvent, markStripeKeyProcessed } from "../data/billingStore";
 import { addOneMonth, getBillingMode, resolveStripePriceId } from "./billing";
 
+/** Amount from an env var, or the fallback. */
 function amountFromEnv(name: string, fallback: number): number {
   const raw = process.env[name]?.trim();
   if (!raw) return fallback;
@@ -38,10 +39,10 @@ export function facilityPlanAmountDop(kind: FacilityKind): number {
     : amountFromEnv("PHARMACY_PLAN_MONTHLY_AMOUNT_DOP", PHARMACY_PLAN_MONTHLY_AMOUNT_DOP);
 }
 
-export const FACILITY_LABEL_ES: Record<FacilityKind, string> = { pharmacy: "farmacia", laboratory: "laboratorio" };
+const FACILITY_LABEL_ES: Record<FacilityKind, string> = { pharmacy: "farmacia", laboratory: "laboratorio" };
 
 /** Lapse a cancel-pending plan whose paid period ended, and an expired grace. */
-export function refreshFacilitySubscription(f: FacilityRecord, now: Date = new Date()): void {
+function refreshFacilitySubscription(f: FacilityRecord, now: Date = new Date()): void {
   if (
     f.subscriptionStatus === "active" &&
     f.subscriptionCancelAtPeriodEnd &&
@@ -66,6 +67,7 @@ export function facilityHasActivePlan(f: FacilityRecord, now: Date = new Date())
   return false;
 }
 
+/** Pharmacy/laboratory subscription state. */
 export function getFacilityBillingStatus(f: FacilityRecord, now: Date = new Date()): FacilityBillingStatus {
   refreshFacilitySubscription(f, now);
   return {
@@ -83,11 +85,13 @@ export function getFacilityBillingStatus(f: FacilityRecord, now: Date = new Date
   };
 }
 
+/** Conflict error with a code. */
 function conflict(message: string, code: string): Error {
   return Object.assign(new Error(message), { code, status: 409 });
 }
 
-export function assertFacilityCanSubscribe(f: FacilityRecord, now: Date = new Date()): void {
+/** Throws if the facility can't subscribe now. */
+function assertFacilityCanSubscribe(f: FacilityRecord, now: Date = new Date()): void {
   if (isFreeMode()) throw freeModeConflict();
   refreshFacilitySubscription(f, now);
   if (f.subscriptionStatus === "active" && !f.subscriptionCancelAtPeriodEnd) {
@@ -126,7 +130,7 @@ export function fakeFacilityCancel(facilityId: string): FacilityBillingStatus {
 /* Stripe                                                              */
 /* ------------------------------------------------------------------ */
 
-export function facilityPlanCheckoutMessage(kind: FacilityKind): string {
+function facilityPlanCheckoutMessage(kind: FacilityKind): string {
   const amount = facilityPlanAmountDop(kind).toLocaleString("en-US");
   return (
     `Plan de ${FACILITY_LABEL_ES[kind]} de RD$${amount} al mes por sucursal: se renueva automáticamente cada mes hasta que lo canceles. / ` +
@@ -134,6 +138,7 @@ export function facilityPlanCheckoutMessage(kind: FacilityKind): string {
   );
 }
 
+/** Stripe checkout parameters for a facility. */
 export function buildFacilityCheckoutParams(input: {
   priceId: string;
   successUrl: string;
@@ -154,10 +159,11 @@ export function buildFacilityCheckoutParams(input: {
   };
 }
 
-export type FacilityCheckoutResult =
+type FacilityCheckoutResult =
   | { mode: "fake"; status: FacilityBillingStatus; message: string }
   | { mode: "stripe"; checkoutUrl: string; sessionId: string };
 
+/** Starts the facility checkout. */
 export async function startFacilityCheckout(
   facilityId: string,
   successUrl: string,
@@ -194,6 +200,7 @@ export async function startFacilityCheckout(
 
 type Obj = Record<string, unknown>;
 
+/** Id of an id-or-object value. */
 function refId(v: unknown): string | null {
   if (!v) return null;
   if (typeof v === "string") return v;
@@ -201,21 +208,25 @@ function refId(v: unknown): string | null {
   return typeof id === "string" ? id : null;
 }
 
+/** Metadata of a Stripe object. */
 function metaOf(o: Obj): Record<string, string> {
   const m = o.metadata;
   return m && typeof m === "object" ? (m as Record<string, string>) : {};
 }
 
+/** Subscription id of an invoice. */
 function invoiceSubscriptionId(o: Obj): string | null {
   const parent = o.parent as { subscription_details?: { subscription?: unknown } } | undefined;
   return refId(o.subscription) ?? refId(parent?.subscription_details?.subscription);
 }
 
+/** Metadata of an invoice (or its subscription). */
 function invoiceMeta(o: Obj): Record<string, string> {
   const parent = o.parent as { subscription_details?: { metadata?: Record<string, string> | null } } | undefined;
   return parent?.subscription_details?.metadata ?? {};
 }
 
+/** Facility by Stripe subscription id. */
 function facilityBySubscription(subId: string | null): FacilityRecord | undefined {
   return subId ? facilities.find((f) => f.stripeSubscriptionId === subId) : undefined;
 }
@@ -238,6 +249,7 @@ export function facilityForStripeEvent(type: string, o: Obj): FacilityRecord | n
   return id ? getFacility(id) ?? null : null;
 }
 
+/** Applies a Stripe event to a facility. */
 export function applyFacilityStripeEvent(type: string, o: Obj, f: FacilityRecord, now: Date = new Date()): void {
   if (type === "checkout.session.completed") {
     const key = typeof o.id === "string" ? `cs:${o.id}` : null;

@@ -20,7 +20,7 @@ import {
 let cached: Promise<BcrdRateRef | null> | null = null;
 
 /** Tasa BCRD fijada (GET /billing/pricing), compartida entre componentes. null = no se muestra equivalente. */
-export function fetchBcrdRate(): Promise<BcrdRateRef | null> {
+function fetchBcrdRate(): Promise<BcrdRateRef | null> {
   cached ??= request<unknown>("/billing/pricing").then(rateRefFromPricing).catch(() => {
     cached = null;
     return null;
@@ -28,10 +28,8 @@ export function fetchBcrdRate(): Promise<BcrdRateRef | null> {
   return cached;
 }
 
-export function resetBcrdRateCacheForTests(): void {
-  cached = null;
-}
 
+/** Banco Central USD/DOP reference rate. */
 export function useBcrdRate(initial: BcrdRateRef | null = null): BcrdRateRef | null {
   const [ref, setRef] = useState<BcrdRateRef | null>(initial);
   useEffect(() => {

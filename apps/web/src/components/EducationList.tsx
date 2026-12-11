@@ -1,3 +1,6 @@
+/**
+ * Education list on the public profile.
+ */
 import { coerceEducation } from "../utils/education";
 import { formatEducationYears } from "../utils/educationDraft";
 import { Icon } from "./Icon";

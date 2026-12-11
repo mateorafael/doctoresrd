@@ -10,13 +10,10 @@ import {
 } from "./languagesCatalog";
 
 describe("web languages catalog mirror", () => {
-  it("is byte-identical to packages/shared/src/languagesCatalog.ts", () => {
-    const shared = readFileSync(
-      new URL("../../../../packages/shared/src/languagesCatalog.ts", import.meta.url),
-      "utf8"
-    );
+  it("has no local copy: re-exports packages/shared/src/languagesCatalog.ts", () => {
     const web = readFileSync(new URL("./languagesCatalog.ts", import.meta.url), "utf8");
-    assert.equal(web, shared, "copy packages/shared/src/languagesCatalog.ts over the web mirror");
+    assert.match(web, /export \* from "\.\.\/\.\.\/\.\.\/\.\.\/packages\/shared\/src\/languagesCatalog";/);
+    assert.ok(!/export (function|const|type|interface) /.test(web), "no duplicated definitions in the web copy");
   });
 
   it("offers the whole catalog, pinned DR languages first", () => {

@@ -31,12 +31,12 @@ import { renderEcfPdf } from "./pdf";
 
 const log = moduleLogger("platform-ecf");
 
-export const EMISOR = { rnc: "40226274773", name: "Rafael Mateo", address: LEGAL_OPERATOR_ADDRESS, commercial: "DoctoresRD.com" } as const;
-export const FINAL = ["aceptado", "aceptado_condicional", "rechazado"];
+const EMISOR = { rnc: "40226274773", name: "Rafael Mateo", address: LEGAL_OPERATOR_ADDRESS, commercial: "DoctoresRD.com" } as const;
+const FINAL = ["aceptado", "aceptado_condicional", "rechazado"];
 const BACKOFF_MIN = [1, 5, 15, 60, 240, 360];
 const LEASE_MS = 120_000;
 
-export type PlatformEnv = DgiiAmbiente | "demo";
+type PlatformEnv = DgiiAmbiente | "demo";
 /** Where this API's own e-CFs go. Never production unless every production flag is set. */
 export function platformEnvironment(env: NodeJS.ProcessEnv = process.env): PlatformEnv {
   if (isDemoMode(env)) return "demo";
@@ -44,10 +44,8 @@ export function platformEnvironment(env: NodeJS.ProcessEnv = process.env): Platf
   if (v === "prod" && platformProductionAllowed(env)) return "ecf";
   return v === "cert" ? "certecf" : "testecf";
 }
-export const isTestCopy = (environment: string) => environment !== "ecf";
-export function platformEcfEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.PLATFORM_ECF_ENABLED !== "0" && !!ecfBindings();
-}
+/** Anything outside the "ecf" environment is a test copy. */
+const isTestCopy = (environment: string) => environment !== "ecf";
 
 /** DGII options for a subscription sale: income from operations, paid (contado), card, taxed ITBIS 18%, service. */
 function options(row: Pick<EcfRow, "ecf_type" | "rate" | "orig_net_cents" | "orig_itbis_cents" | "orig_total_cents">): EcfOptions {
@@ -59,6 +57,7 @@ function options(row: Pick<EcfRow, "ecf_type" | "rate" | "orig_net_cents" | "ori
   };
 }
 
+/** Provider input from a stored receipt row. */
 export function emitInput(row: EcfRow): EmitInput {
   return {
     encf: row.encf, ecfType: row.ecf_type, issuedAt: new Date(row.issued_at),
@@ -77,6 +76,7 @@ export async function buyerTaxIdFor(sub: Pick<Sub, "ownerType" | "ownerId" | "bu
   const v = (await azulStore().getSetting(`ecf-buyer:${sub.ownerType}:${sub.ownerId}`)) as { taxId?: string } | undefined;
   return v?.taxId ? parseTaxId(v.taxId)?.id ?? null : null;
 }
+/** Validates and saves the buyer's RNC/cédula. */
 export async function setBuyerTaxId(ownerType: string, ownerId: string, taxId: string | null, by: string): Promise<string | null> {
   const p = taxId ? parseTaxId(taxId) : null;
   if (taxId && !p) throw Object.assign(new Error("Escribe un RNC de 9 dígitos o una cédula de 11 dígitos."), { status: 400, code: "BAD_TAX_ID" });
@@ -120,13 +120,16 @@ export async function enqueuePlatformEcf(pay: Pay, sub: Sub, opts: { simulated?:
 }
 
 let providerOverride: ((environment: string) => FiscalProvider) | null = null;
+/** Test hook: replaces the provider. */
 export function setPlatformProviderForTests(f: ((environment: string) => FiscalProvider) | null) { providerOverride = f; }
+/** Fiscal provider for an environment. */
 function provider(environment: string): FiscalProvider {
   if (providerOverride) return providerOverride(environment);
   if (environment === "demo") return new MockFiscalProvider(); // never used to reach DGII
   return new DgiiFiscalProvider({ origin: "platform", ambiente: environment as DgiiAmbiente });
 }
 
+/** Demo-mode signature: clearly marked as a simulation, never a real e-CF. */
 const mockSign = (row: EcfRow) => ({ signedXml: `<!-- Simulación (demo): no es un e-CF real --><ECF><eNCF>${row.encf}</eNCF><MontoTotal>${(row.total_cents / 100).toFixed(2)}</MontoTotal></ECF>`, signedRfceXml: null, securityCode: row.encf.slice(-6), qrUrl: `https://ecf.dgii.gov.do/testecf/ConsultaTimbre?ENCF=${row.encf}` });
 
 /** One document: lease → sign once → send / poll → PDF. Safe to call concurrently (fenced). */
@@ -174,13 +177,15 @@ export async function processOne(id: string, b: EcfBindings | null = ecfBindings
   return byId(b.db, id);
 }
 
-export async function storePdf(b: EcfBindings, row: EcfRow): Promise<void> {
+/** Renders and caches the PDF in KV. */
+async function storePdf(b: EcfBindings, row: EcfRow): Promise<void> {
   const pdf = await renderEcfPdf(row);
   const key = `pdf/${row.id}`;
   await b.kv.put(key, pdf, { metadata: { encf: row.encf, status: row.status } });
   await patch(b.db, row.id, null, { pdf_key: key, pdf_bytes: pdf.byteLength });
 }
 
+/** Cached PDF, rendered on a miss. */
 export async function getPdf(b: EcfBindings, row: EcfRow): Promise<Uint8Array> {
   if (row.pdf_key) {
     const v = await b.kv.get(row.pdf_key, "arrayBuffer");

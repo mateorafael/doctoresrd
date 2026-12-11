@@ -1,3 +1,6 @@
+/**
+ * Review tag labels.
+ */
 import type { DictKey } from "../i18n/dict";
 
 /** Mirrors @doctoresrd/shared REVIEW_TAG_IDS for the web bundle. */
@@ -12,7 +15,6 @@ export const REVIEW_TAG_OPTIONS = [
   "trato_cercano",
 ] as const;
 
-export type WebReviewTagId = (typeof REVIEW_TAG_OPTIONS)[number];
 
 const TAG_I18N: Record<string, DictKey> = {
   puntualidad: "tagPunctuality",
@@ -28,6 +30,7 @@ const TAG_I18N: Record<string, DictKey> = {
   explicacion: "tagExplainsWell",
 };
 
+/** Text key of a tag. */
 export function tagLabelKey(tagId: string): DictKey {
   return TAG_I18N[tagId] ?? "tagRecommended";
 }

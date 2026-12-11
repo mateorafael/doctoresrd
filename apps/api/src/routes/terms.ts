@@ -9,8 +9,10 @@ import { doctorCredentials } from "../data/authStore";
 import { getFacility, getPatient } from "../data/accountStore";
 import { checkTermsAccepted, stampTerms, type TermsHolder } from "../services/terms";
 
+/** Terms acceptance routes. */
 export const termsRouter = Router();
 
+/** Account that must accept terms, from the token. */
 function holderFor(req: Request): { holder: TermsHolder | undefined; ok: boolean; status?: number } {
   const auth = tryGetAuth(req);
   if (!auth) return { holder: undefined, ok: false, status: 401 };
@@ -23,6 +25,7 @@ function holderFor(req: Request): { holder: TermsHolder | undefined; ok: boolean
   return { holder: undefined, ok: false, status: 403 };
 }
 
+/** Current terms and whether they were accepted. */
 termsRouter.get("/terms", (req, res) => {
   const h = holderFor(req);
   if (!h.ok) {
@@ -42,6 +45,7 @@ termsRouter.get("/terms", (req, res) => {
   });
 });
 
+/** Accepts the current terms. */
 termsRouter.post("/terms/accept", (req, res) => {
   const h = holderFor(req);
   if (!h.ok) {

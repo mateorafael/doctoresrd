@@ -1,3 +1,6 @@
+/**
+ * Patient profile: data, ARS, dependents, medical record.
+ */
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";

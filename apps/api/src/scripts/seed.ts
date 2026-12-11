@@ -1,3 +1,6 @@
+/**
+ * CLI: seeds a local or demo database with sample data.
+ */
 import "dotenv/config";
 /**
  * Database seed (Step 16).
@@ -18,6 +21,7 @@ function truthy(v: string | undefined): boolean {
   return /^(1|true|yes)$/i.test(String(v ?? "").trim());
 }
 
+/** Runs the seed. */
 async function main(): Promise<void> {
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required for seeding");
   const demo = truthy(process.env.SEED_DEMO);
@@ -28,10 +32,10 @@ async function main(): Promise<void> {
   // Must be set before any store module is loaded (they read it at import time).
   if (demo) process.env.USE_FAKE_DATA = "true";
 
-  /* eslint-disable @typescript-eslint/no-var-requires */
+   
   const { PrismaClient } = require("@prisma/client") as typeof import("@prisma/client");
   const { syncSpecialtyCatalog, PrismaDataBackend } = require("../data/persistence/backend") as typeof import("../data/persistence/backend");
-  /* eslint-enable @typescript-eslint/no-var-requires */
+   
 
   const prisma = new PrismaClient();
   try {

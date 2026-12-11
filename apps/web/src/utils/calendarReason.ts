@@ -1,3 +1,6 @@
+/**
+ * Texts for calendar connection results.
+ */
 import type { DictKey } from "../i18n/dict";
 
 /**

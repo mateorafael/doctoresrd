@@ -1,3 +1,6 @@
+/**
+ * Doctor's locations editor (data side).
+ */
 import { useMemo } from "react";
 import { api } from "../api/client";
 import type { PracticeLocation } from "../types";
@@ -10,6 +13,7 @@ type Props = {
   onChange: (locations: PracticeLocation[]) => void;
 };
 
+/** Loads and saves locations. */
 export function LocationsEditor({ token, locations, onChange }: Props) {
   const service: LocationService = useMemo(() => ({
     create: (payload) => api.createMyLocation(payload, token),

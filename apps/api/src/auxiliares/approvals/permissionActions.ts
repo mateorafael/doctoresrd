@@ -3,18 +3,21 @@
  * approvable action. Same rules as the direct path: prepareChange() with the requester as
  * supervisor (ceiling rule included); executed with applyChange() as the requester.
  */
-import { applyChange, effectiveGrants, isLive, modeOf, PermError, prepareChange, type GrantChange, type Supervisor } from "../permissions/service";
+import { applyChange, isLive, modeOf, PermError, prepareChange, type GrantChange, type Supervisor } from "../permissions/service";
 import { getPermission } from "../permissions/registry";
 import { getPermissionRepository } from "../permissions/store";
 import { fullName, staffSnapshot } from "../staff/service";
 import { getStaffRepository } from "../staff/store";
 import { registerApprovableAction, type RequesterCtx } from "./service";
 
+/** Approvable action type: a staff member asks the professional to change someone's permissions. */
 export const PERMISSION_CHANGES = "permissions.change";
 const MAX = 200;
 
+/** The staff requester acting as supervisor of the change, scoped to its owner entity. */
 const supervisorOf = (c: RequesterCtx): Supervisor => ({ type: "staff", ownerType: c.ownerType, ownerId: c.ownerId, membership: c.membership, snapshot: staffSnapshot(c.user, c.membership), reauthFresh: c.reauthFresh });
 
+/** Validates an action payload into a list of grant/revoke changes (throws on bad input). */
 function normalize(payload: unknown): GrantChange[] {
   const list = (payload as { changes?: unknown })?.changes;
   if (!Array.isArray(list) || !list.length || list.length > MAX) throw new PermError(400, "VALIDATION_ERROR", `Envía entre 1 y ${MAX} cambios.`);
@@ -75,4 +78,3 @@ registerApprovableAction({
   },
 });
 
-export { effectiveGrants };

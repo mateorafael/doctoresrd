@@ -9,12 +9,15 @@
 import { getStaffRepository } from "../staff/store";
 import { getSigningRepository, type SignerRow } from "./store";
 
+/** Who a signer is: the owner professional or a team membership. */
 export type SignerPrincipal =
   | { kind: "doctor"; id: string }
   | { kind: "facility"; id: string; role: string }
   | { kind: "staff"; id: string; membershipId: string | null };
 
+/** Map key for an owner entity. */
 const ownerKey = (t: string, id: string) => `${t}:${id}`;
+/** Audit chain key for an owner (doctor chain or facility chain). */
 const chainOf = (t: string, id: string) => (t === "doctor" ? `doctor:${id}` : `facility:${id}`);
 
 /** A verified, live signer row (and, for staff, an active "firmante" membership). */

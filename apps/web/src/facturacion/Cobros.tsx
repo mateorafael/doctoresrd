@@ -1,15 +1,18 @@
 /** Fase 4 — cobros: pagos del paciente y de la ARS, envío manual asistido, glosas con historial y CxC. */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { COLOR_LABEL, dateDr, GLOSA_LABEL, METHOD_LABEL, money, type Cobro, type Cobros, type CxcRow, type FactApi } from "./api";
 import { errText } from "./errText";
 
 const BG = { verde: "#1e7e34", ambar: "#b26a00", rojo: "#b00020", gris: "#6c757d" } as const;
+/** Payment status badge. */
 export function CobroBadge({ c }: { c: Cobro | null | undefined }) {
   const color = c?.color ?? "gris";
   return <span className={`fact-badge fact-badge-${color}`} style={{ background: BG[color], color: "#fff", borderRadius: 4, padding: "1px 6px", fontSize: "0.85em" }}>{COLOR_LABEL[color]}</span>;
 }
+/** Today in Dominican time. */
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Santo_Domingo" });
 
+/** Charges, payments and glosas of an encounter. */
 export function CobrosView({ d, canPay, onPay, onSend, onGlosa }: {
   d: Cobros; canPay: boolean;
   onPay: (b: Record<string, unknown>) => void; onSend: (b: Record<string, unknown>) => void; onGlosa: (id: string, status: string, note: string) => void;
@@ -30,7 +33,7 @@ export function CobrosView({ d, canPay, onPay, onSend, onGlosa }: {
           <input type="date" aria-label="Fecha de envío" value={s.sentAt} onChange={(e) => setS({ ...s, sentAt: e.target.value })} />{" "}
           <select aria-label="Medio de envío" value={s.channel} onChange={(e) => setS({ ...s, channel: e.target.value })}>{["portal", "correo", "fisico", "otro"].map((c) => <option key={c} value={c}>{c === "fisico" ? "Físico" : c[0].toUpperCase() + c.slice(1)}</option>)}</select>{" "}
           <input aria-label="Referencia de envío" placeholder="Referencia" value={s.reference} onChange={(e) => setS({ ...s, reference: e.target.value })} maxLength={80} />{" "}
-          <button type="button" onClick={() => onSend(s)}>Marcar como enviado</button>
+          <button className="btn btn-secondary btn-small" type="button" onClick={() => onSend(s)}>Marcar como enviado</button>
         </p>
       ) : null}
       <table className="fact-table">
@@ -46,7 +49,7 @@ export function CobrosView({ d, canPay, onPay, onSend, onGlosa }: {
           <input aria-label="Referencia" placeholder="Referencia" value={f.reference} onChange={(e) => set("reference", e.target.value)} maxLength={80} />
           {f.payer === "ars" ? <>{" "}<input aria-label="Lote" placeholder="Lote" value={f.batch} onChange={(e) => set("batch", e.target.value)} maxLength={80} />{" "}
             <input aria-label="Motivo de glosa" placeholder="Motivo de glosa (si paga menos)" value={f.glosaReason} onChange={(e) => set("glosaReason", e.target.value)} maxLength={500} /></> : null}{" "}
-          <button type="submit">Registrar pago</button>
+          <button className="btn btn-primary btn-small" type="submit">Registrar pago</button>
         </form>
       ) : null}
       {d.glosas.length ? <>
@@ -57,7 +60,7 @@ export function CobrosView({ d, canPay, onPay, onSend, onGlosa }: {
             <small> — {g.events.map((e) => `${dateDr(e.at)}: ${GLOSA_LABEL[e.toStatus] ?? e.toStatus}${e.note ? ` (${e.note})` : ""}`).join(" → ")}</small>
             {canPay && (g.status === "abierta" || g.status === "reclamada") ? <>{" "}
               <input aria-label="Nota" placeholder="Nota" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
-              {(g.status === "abierta" ? ["aceptada", "reclamada", "anulada"] : ["aceptada", "anulada"]).map((t) => <button key={t} type="button" onClick={() => onGlosa(g.id, t, note)}>{t === "aceptada" ? "Aceptar" : t === "reclamada" ? "Reclamar de nuevo" : "Anular"}</button>)}
+              {(g.status === "abierta" ? ["aceptada", "reclamada", "anulada"] : ["aceptada", "anulada"]).map((t) => <button className="btn btn-secondary btn-small" key={t} type="button" onClick={() => onGlosa(g.id, t, note)}>{t === "aceptada" ? "Aceptar" : t === "reclamada" ? "Reclamar de nuevo" : "Anular"}</button>)}
             </> : null}
           </li>))}</ul>
       </> : null}
@@ -65,11 +68,12 @@ export function CobrosView({ d, canPay, onPay, onSend, onGlosa }: {
   );
 }
 
+/** Loads and acts on an encounter's payments. */
 export function CobrosPanel({ api, id, canPay, onChanged }: { api: FactApi; id: string; canPay: boolean; onChanged: () => void }) {
   const [d, setD] = useState<Cobros | null>(null);
   const [msg, setMsg] = useState("");
-  const load = () => api.cobros(id).then(setD, (e) => setMsg(errText(e)));
-  useEffect(() => { void load(); }, [id]);
+  const load = useCallback(() => api.cobros(id).then(setD, (e) => setMsg(errText(e))), [api, id]);
+  useEffect(() => { void load(); }, [load]);
   const run = (p: Promise<unknown>, ok: string) => p.then(() => { setMsg(ok); onChanged(); return load(); }, (e) => setMsg(errText(e)));
   if (!d) return msg ? <p role="alert">{msg}</p> : null;
   return <>
@@ -79,6 +83,7 @@ export function CobrosPanel({ api, id, canPay, onChanged }: { api: FactApi; id: 
 }
 
 const BK = ["0-30", "31-60", "61-90", "+90"] as const;
+/** Receivables table by age. */
 export function CxcTable({ rows }: { rows: CxcRow[] }) {
   if (!rows.length) return <p>No hay cuentas por cobrar.</p>;
   const tot = (k: keyof CxcRow) => rows.reduce((a, r) => a + (r[k] as number), 0);
@@ -91,13 +96,14 @@ export function CxcTable({ rows }: { rows: CxcRow[] }) {
   );
 }
 
+/** Accounts receivable. */
 export function Cxc({ api, isOwner }: { api: FactApi; isOwner: boolean }) {
   const [corte, setCorte] = useState("");
   const [rows, setRows] = useState<CxcRow[] | null>(null);
   const [rem, setRem] = useState<Awaited<ReturnType<FactApi["reminders"]>> | null>(null);
   const [msg, setMsg] = useState("");
-  useEffect(() => { setRows(null); api.cxc(corte || undefined).then((r) => setRows(r.rows), (e) => setMsg(errText(e))); }, [corte]);
-  useEffect(() => { api.reminders().then(setRem, () => {}); }, []);
+  useEffect(() => { setRows(null); api.cxc(corte || undefined).then((r) => setRows(r.rows), (e) => setMsg(errText(e))); }, [api, corte]);
+  useEffect(() => { api.reminders().then(setRem, () => {}); }, [api]);
   return (
     <section>
       <h2>Cuentas por cobrar</h2>
@@ -110,7 +116,7 @@ export function Cxc({ api, isOwner }: { api: FactApi; isOwner: boolean }) {
         {isOwner ? <form onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); api.saveSettings({ recordatorioEnvioDias: Number(f.get("e")), recordatorioCobroDias: Number(f.get("c")) }).then(() => api.reminders().then(setRem), (x) => setMsg(errText(x))); }}>
           <label>Recordar envío tras <input name="e" type="number" min={1} max={365} defaultValue={rem.enviarDias} /> días</label>{" "}
           <label>Recordar cobro tras <input name="c" type="number" min={1} max={365} defaultValue={rem.cobrarDias} /> días</label>{" "}
-          <button type="submit">Guardar</button>
+          <button className="btn btn-primary btn-small" type="submit">Guardar</button>
         </form> : null}
       </> : null}
     </section>

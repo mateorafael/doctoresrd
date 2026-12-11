@@ -1,3 +1,6 @@
+/**
+ * Color legend of record entry types.
+ */
 import { useI18n } from "../i18n/context";
 import { RECORD_ENTRY_TYPES, type RecordEntryType } from "../utils/emr";
 

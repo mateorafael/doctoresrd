@@ -13,8 +13,9 @@ const PATHS: Record<string, string> = {
   hospital: "M3 21h18M5 21V7l7-4 7 4v14M10 21v-4h4v4M12 8v4M10 10h4",
   flag: "M4 22V4m0 0h13l-2 4 2 4H4",
 };
-export type IconName = keyof typeof PATHS;
+type IconName = keyof typeof PATHS;
 
+/** Inline SVG icon. */
 export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
   return (
     <svg

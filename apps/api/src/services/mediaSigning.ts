@@ -12,12 +12,15 @@
 import { createHmac, timingSafeEqual } from "crypto";
 import { DEV_JWT_SECRET } from "../config/security";
 
+/** Signed URLs are stable within one-hour buckets (cache friendly). */
 export const MEDIA_URL_BUCKET_MS = 60 * 60 * 1000;
 
+/** Signing secret. */
 function secret(): string {
   return process.env.MEDIA_URL_SECRET?.trim() || process.env.JWT_SECRET?.trim() || DEV_JWT_SECRET;
 }
 
+/** HMAC of id and expiry. */
 function hmac(id: string, exp: number): string {
   return createHmac("sha256", secret()).update(`media:${id}:${exp}`).digest("base64url").slice(0, 32);
 }
@@ -26,6 +29,7 @@ const MEDIA_PATH = /\/media\/([A-Za-z0-9._-]+)$/;
 
 /** Adds exp/sig to a `/media/<id>` URL; any other value is returned unchanged. */
 export function signMediaUrl(url: string | null, now?: number): string | null;
+/** Adds an expiring signature to a private media URL. */
 export function signMediaUrl(url: string | null | undefined, now?: number): string | null | undefined;
 export function signMediaUrl(url: string | null | undefined, now: number = Date.now()): string | null | undefined {
   if (!url) return url;

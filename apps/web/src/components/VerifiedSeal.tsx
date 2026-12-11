@@ -1,3 +1,6 @@
+/**
+ * Verified-doctor seal.
+ */
 import { useEffect, useId, useRef, useState } from "react";
 
 /**

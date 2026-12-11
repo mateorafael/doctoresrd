@@ -1,3 +1,6 @@
+/**
+ * Booking form that opens in place on the doctor's profile.
+ */
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api/client";
 import { getAccountToken } from "../auth/accountSession";
@@ -13,11 +16,12 @@ import { StatusMessage } from "./StatusMessage";
 import { locationOptionLabel } from "../utils/locationLabels";
 import { formatCedulaTyping, isCompleteCedula } from "../utils/cedulaInput";
 
+/** Message key for a booking error code. */
 function bookingErrorKey(code?: string): DictKey | null {
   return code ? (`err${code}` as DictKey) : null;
 }
 
-export type InlineBookingFormProps = {
+type InlineBookingFormProps = {
   doctorId: string;
   doctorName: string;
   slot: Slot;

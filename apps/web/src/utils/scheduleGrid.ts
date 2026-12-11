@@ -19,15 +19,17 @@ import {
   toDrWallClock,
 } from "./drTime";
 
+/** Grid row length in minutes. */
 export const SLOT_MINUTES = 30;
-export const HOUR_START = 7; // 7:00 a. m.
-export const HOUR_END = 20; // last slot ends at 8:00 p. m. → last start 7:30 p. m.
+const HOUR_START = 7; // 7:00 a. m.
+const HOUR_END = 20; // last slot ends at 8:00 p. m. → last start 7:30 p. m.
 
+/** Two-digit padding. */
 function pad2(n: number): string {
   return n < 10 ? `0${n}` : String(n);
 }
 
-export type GridRow = { hour: number; minute: number; hm: string; label: string };
+type GridRow = { hour: number; minute: number; hm: string; label: string };
 
 /** Half-hour rows 7:00 a. m. … 7:30 p. m. (Dominican time) with 12-hour labels. */
 export function gridRows(lang: Lang): GridRow[] {
@@ -51,7 +53,7 @@ export function shiftGridWeek(weekStart: string, weeks: number): string {
   return addDaysToDateKey(weekStart, weeks * 7);
 }
 
-export type GridWeek = {
+type GridWeek = {
   /** Monday, YYYY-MM-DD */
   weekStart: string;
   /** Mon … Sun, YYYY-MM-DD (Dominican calendar days) */
@@ -62,6 +64,7 @@ export type GridWeek = {
   to: string;
 };
 
+/** Days and rows of a grid week. */
 export function gridWeek(weekStart: string): GridWeek {
   return {
     weekStart,

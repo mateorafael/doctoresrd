@@ -8,6 +8,7 @@ import { billingBackfillFrom } from "../config/features";
 import { factDb } from "../facturacion/db";
 import { projectEntity } from "../facturacion/projection";
 
+/** CLI: projects past EMR consultations into Facturación encounters. */
 async function main(): Promise<void> {
   const from = billingBackfillFrom({ FACT_BACKFILL_FROM: process.argv[2] ?? process.env.FACT_BACKFILL_FROM } as NodeJS.ProcessEnv);
   for (const e of await factDb().factBillingEntity.findMany({ where: { active: true } })) {

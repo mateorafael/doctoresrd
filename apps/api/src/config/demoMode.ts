@@ -44,6 +44,7 @@ export const DEMO_FORBIDDEN_ENV = [
 
 const PROD_HOSTS = new Set(["www.doctoresrd.com", "api.doctoresrd.com", "doctoresrd.com"]);
 
+/** Host part of an origin or URL entry. */
 function hostOf(entry: string): string {
   const e = entry.trim();
   if (!e) return "";

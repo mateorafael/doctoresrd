@@ -1,3 +1,6 @@
+/**
+ * E2E: booking times stay in Dominican time whatever the browser's zone.
+ */
 import { DOCTORS } from "../support/env";
 import {
   addDays,
@@ -21,6 +24,7 @@ test.use({ timezoneId: "Asia/Tokyo" });
 const ANA_LOC = "loc-4"; // Pediatría Este, Mon–Thu 8:00–16:00
 const HM = "14:30";
 
+/** Accessible name of a slot cell. */
 function cellName(date: string): RegExp {
   // Booked cells prefix the patient's first name; the "hora fecha" tail is what identifies the cell.
   return new RegExp(`(^|\\s)${timeLabel(HM).source}\\s+${date}$`);

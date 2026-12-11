@@ -8,13 +8,18 @@ import { FACT_PERMS } from "./permissions";
 import { normalize, parseMoneyCents } from "./text";
 import { analyze, applyImport, createImport, createService, FIELDS, getDraft, KINDS, resolveRow, revertVersion, type Cols, type ImportParams, type RowAction, type Scale } from "./tariffs";
 
+/** "kind:id" of the acting user. */
 const by = (req: Request) => { const a = ctx(req).actor; return `${a.kind}:${a.id}`; };
+/** True for a known ARS id. */
 const isArs = (id: unknown): id is string => typeof id === "string" && INSURERS.some((i) => i.id === id);
+/** Trimmed string up to max chars. */
 const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+/** Whether the user may read tariffs. */
 async function canRead(req: Request) {
   if (ctx(req).isOwner) return;
   await requirePerm(req, FACT_PERMS.confirmar);
 }
+/** Import options (sheet, header row, column mapping, scale) from the body. */
 function params(b: Record<string, unknown>): ImportParams {
   const p: ImportParams = {};
   if (b.sheet !== undefined) p.sheet = b.sheet === null ? null : str(b.sheet, 100);
@@ -35,9 +40,11 @@ function params(b: Record<string, unknown>): ImportParams {
   }
   return p;
 }
+/** Tariff import as shown to the user. */
 const importView = (i: { id: string; arsId: string; plan: string; fileName: string; fileSha256: string; status: string; createdAt: Date; appliedAt: Date | null }) =>
   ({ id: i.id, arsId: i.arsId, plan: i.plan, fileName: i.fileName, fileSha256: i.fileSha256, status: i.status, createdAt: i.createdAt, appliedAt: i.appliedAt });
 
+/** Service catalog and ARS tariff routes. */
 export function tariffRoutes(r: Router): void {
   const db = () => factDb();
 
@@ -49,6 +56,7 @@ export function tariffRoutes(r: Router): void {
     const rows = await db().factService.findMany({ where: { entityId: e.id, ...(q ? { normalized: { contains: q } } : {}), ...(req.query.todos === "1" ? {} : { active: true }) }, orderBy: [{ description: "asc" }], take: 500 });
     res.json({ services: rows });
   }));
+  /** Adds a service to the catalog. */
   r.post("/servicios", wrap(async (req, res) => {
     const e = entityOf(req); requireOwner(req);
     const b = req.body ?? {};
@@ -58,6 +66,7 @@ export function tariffRoutes(r: Router): void {
     await factAudit(req, ctx(req), "fact.servicio.creado", { object: `fact_service:${s.id}`, after: { kind: s.kind, particularPriceCents: s.particularPriceCents } });
     res.status(201).json({ service: s });
   }));
+  /** Edits a service. */
   r.patch("/servicios/:id", wrap(async (req, res) => {
     const e = entityOf(req); requireOwner(req);
     const s = await db().factService.findFirst({ where: { id: req.params.id, entityId: e.id } });
@@ -89,6 +98,7 @@ export function tariffRoutes(r: Router): void {
     const imports = await db().factTariffImport.findMany({ where: { entityId: e.id }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, arsId: true, plan: true, fileName: true, fileSha256: true, status: true, createdAt: true, appliedAt: true } });
     res.json({ versions: versions.map(({ _count, ...v }) => ({ ...v, items: _count.items })), imports: imports.map(importView) });
   }));
+  /** One tariff version. */
   r.get("/tarifarios/versiones/:id", wrap(async (req, res) => {
     const e = entityOf(req); await canRead(req);
     const v = await db().factTariffVersion.findFirst({ where: { id: req.params.id, entityId: e.id }, include: { items: true } });
@@ -97,6 +107,7 @@ export function tariffRoutes(r: Router): void {
     const m = new Map(svc.map((s) => [s.id, s]));
     res.json({ version: { ...v, items: v.items.map((i) => ({ ...i, service: m.get(i.serviceId) ?? null })) } });
   }));
+  /** Reverts to a previous tariff version. */
   r.post("/tarifarios/versiones/:id/revertir", wrap(async (req, res) => {
     const e = entityOf(req); requireOwner(req);
     await revertVersion(db(), e.id, req.params.id!, by(req));
@@ -117,11 +128,13 @@ export function tariffRoutes(r: Router): void {
     await factAudit(req, ctx(req), "fact.tarifario.importacion_creada", { object: `fact_tariff_import:${imp.id}`, after: { arsId: imp.arsId, sha256: imp.fileSha256, bytes: bytes.length, rows: a.summary.total } });
     res.status(201).json({ import: importView(imp), analysis: a });
   }));
+  /** One tariff import with its analysis. */
   r.get("/tarifarios/importaciones/:id", wrap(async (req, res) => {
     const e = entityOf(req); await canRead(req);
     const imp = await getDraft(db(), e.id, req.params.id!);
     res.json({ import: importView(imp), analysis: imp.status === "borrador" ? await analyze(db(), imp) : { rows: imp.rows } });
   }));
+  /** Downloads the original import file. */
   r.get("/tarifarios/importaciones/:id/archivo", wrap(async (req, res) => {
     const e = entityOf(req); requireOwner(req);
     const imp = await getDraft(db(), e.id, req.params.id!);
@@ -129,12 +142,14 @@ export function tariffRoutes(r: Router): void {
     res.setHeader("Content-Disposition", `attachment; filename="${imp.fileName.replace(/[^\w.\- ]/g, "_")}"`);
     res.send(Buffer.from(imp.fileBytes));
   }));
+  /** Changes import options and re-analyzes. */
   r.patch("/tarifarios/importaciones/:id", wrap(async (req, res) => {
     const e = entityOf(req); requireOwner(req);
     const imp = await getDraft(db(), e.id, req.params.id!);
     if (imp.status !== "borrador") throw invalid("La importación ya no es editable.", "IMPORT_CLOSED");
     res.json({ import: importView(imp), analysis: await analyze(db(), imp, params(req.body ?? {})) });
   }));
+  /** Resolves one row (match a service or create one). */
   r.post("/tarifarios/importaciones/:id/filas/:row", wrap(async (req, res) => {
     const e = entityOf(req); requireOwner(req);
     const imp = await getDraft(db(), e.id, req.params.id!);
@@ -149,6 +164,7 @@ export function tariffRoutes(r: Router): void {
     const fresh = await getDraft(db(), e.id, imp.id);
     res.json({ import: importView(fresh), analysis: await analyze(db(), fresh) });
   }));
+  /** Applies the import as a new tariff version. */
   r.post("/tarifarios/importaciones/:id/aplicar", wrap(async (req, res) => {
     const e = entityOf(req); requireOwner(req);
     const vf = str(req.body?.validFrom, 10);
@@ -159,6 +175,7 @@ export function tariffRoutes(r: Router): void {
     await factAudit(req, ctx(req), "fact.tarifario.aplicado", { object: `fact_tariff_version:${out.version.id}`, after: { importId: imp.id, arsId: imp.arsId, version: out.version.version, validFrom: vf, items: out.applied, sha256: imp.fileSha256 } });
     res.json({ version: out.version, applied: out.applied });
   }));
+  /** Discards the import. */
   r.post("/tarifarios/importaciones/:id/descartar", wrap(async (req, res) => {
     const e = entityOf(req); requireOwner(req);
     const u = await db().factTariffImport.updateMany({ where: { id: req.params.id, entityId: e.id, status: "borrador" }, data: { status: "descartada" } });
@@ -166,6 +183,7 @@ export function tariffRoutes(r: Router): void {
     await factAudit(req, ctx(req), "fact.tarifario.importacion_descartada", { object: `fact_tariff_import:${req.params.id}` });
     res.json({ ok: true });
   }));
+  /** Column-name synonyms (entity's own). */
   r.get("/sinonimos", wrap(async (req, res) => {
     entityOf(req);
     res.json({ fields: FIELDS, synonyms: await db().factHeaderSynonym.findMany({ orderBy: [{ field: "asc" }, { synonym: "asc" }] }) });
@@ -176,15 +194,18 @@ export function tariffRoutes(r: Router): void {
 export function factAdminRouter(): Router {
   const r = Router();
   r.use(requireRoles("admin"));
+  /** Column-name synonyms (admin, global). */
   r.get("/sinonimos", wrap(async (_req, res) => {
     res.json({ fields: FIELDS, synonyms: await factDb().factHeaderSynonym.findMany({ orderBy: [{ field: "asc" }, { synonym: "asc" }] }) });
   }));
+  /** Adds a synonym. */
   r.post("/sinonimos", wrap(async (req, res) => {
     const field = str(req.body?.field, 20), synonym = normalize(str(req.body?.synonym, 60));
     if (!(FIELDS as readonly string[]).includes(field) || !synonym) throw invalid("Campo o sinónimo no válido.");
     const s = await factDb().factHeaderSynonym.upsert({ where: { synonym }, create: { field, synonym }, update: { field } });
     res.status(201).json({ synonym: s });
   }));
+  /** Removes a synonym. */
   r.delete("/sinonimos/:id", wrap(async (req, res) => {
     const d = await factDb().factHeaderSynonym.deleteMany({ where: { id: req.params.id } });
     if (!d.count) throw notFound();

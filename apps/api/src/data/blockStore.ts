@@ -1,3 +1,6 @@
+/**
+ * In-memory store of doctor schedule blocks ("Bloquear horario").
+ */
 import { findCoveringBlock, type ScheduleBlock } from "@doctoresrd/shared";
 import type { ScheduleBlockStore } from "../services/scheduleBlocks";
 import { nextId } from "./fake";
@@ -5,7 +8,8 @@ import { nextId } from "./fake";
 /** In-memory schedule blocks for the fake layer (USE_FAKE_DATA=true). */
 export const scheduleBlocks: ScheduleBlock[] = [];
 
-export function blocksForDoctor(doctorId: string): ScheduleBlock[] {
+/** Mutable list of one doctor's blocks. */
+function blocksForDoctor(doctorId: string): ScheduleBlock[] {
   return scheduleBlocks.filter((b) => b.doctorId === doctorId);
 }
 
@@ -37,6 +41,7 @@ export function resetScheduleBlocksForTests(): void {
   scheduleBlocks.length = 0;
 }
 
+/** ScheduleBlockStore backed by memory (persisted by the data backend). */
 export const fakeScheduleBlockStore: ScheduleBlockStore = {
   listBlocks(doctorId) {
     return blocksForDoctor(doctorId);

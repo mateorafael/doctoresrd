@@ -13,8 +13,9 @@ import { moduleLogger } from "../observability/logger";
 
 const log = moduleLogger("booking-emails");
 
-export type BookingCreatedNotice = { patient: MailResult | null; doctor: MailResult | null };
+type BookingCreatedNotice = { patient: MailResult | null; doctor: MailResult | null };
 
+/** Emails the doctor and patient about a new booking. */
 export async function notifyBookingCreated(booking: Booking): Promise<BookingCreatedNotice> {
   try {
     const doc = getDoctor(booking.doctorId);

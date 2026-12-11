@@ -1,3 +1,6 @@
+/**
+ * Institution registration.
+ */
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { LEGAL_VERSION } from "../utils/legal";
@@ -10,6 +13,7 @@ const FIELDS: [string, string, string?][] = [
   ["responsibleName", "Nombre del responsable"], ["password", "Contraseña", "password"],
 ];
 
+/** Registration form. */
 export function InstRegisterPage() {
   const [f, setF] = useState<Record<string, string>>({ kind: "clinica" });
   const [terms, setTerms] = useState(false);

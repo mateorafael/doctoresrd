@@ -8,6 +8,7 @@
  */
 import { useFakeData } from "./dataMode";
 
+/** Development-only JWT secret; refused in production. */
 export const DEV_JWT_SECRET = "dev-only-change-me-doctoresrd";
 /** Known non-secrets that must never sign production tokens. */
 const KNOWN_WEAK_SECRETS = new Set([
@@ -18,8 +19,9 @@ const KNOWN_WEAK_SECRETS = new Set([
   "change-me",
   "jwt-secret",
 ]);
-export const MIN_JWT_SECRET_LENGTH = 32;
+const MIN_JWT_SECRET_LENGTH = 32;
 
+/** True when NODE_ENV is production. */
 export function isProduction(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.NODE_ENV === "production";
 }
@@ -35,7 +37,7 @@ export function jwtSecretProblems(secret: string | undefined): string[] {
   return problems;
 }
 
-export type ConfigCheck = { errors: string[]; warnings: string[] };
+type ConfigCheck = { errors: string[]; warnings: string[] };
 
 /**
  * Validate security-relevant env. `errors` block startup in production;
@@ -71,6 +73,7 @@ export function checkSecurityConfig(env: NodeJS.ProcessEnv = process.env): Confi
   return { errors, warnings };
 }
 
+/** True when a base64 key decodes to 32 bytes. */
 function decodeKeyLength(raw: string): boolean {
   const v = raw.trim();
   if (/^[0-9a-f]{64}$/i.test(v)) return true;

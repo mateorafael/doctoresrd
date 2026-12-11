@@ -1,3 +1,6 @@
+/**
+ * Admin event log with filters and paging.
+ */
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { api, ApiError, type AdminEventsParams } from "../api/client";
 import type { DictKey } from "../i18n/dict";
@@ -13,6 +16,7 @@ import {
 } from "../utils/events";
 import { StatusMessage } from "./StatusMessage";
 
+/** Event log filters. */
 export type LogFilters = {
   level: "" | EventLevel;
   type: string;
@@ -22,9 +26,10 @@ export type LogFilters = {
   to: string;
 };
 
+/** Empty filters. */
 export const EMPTY_LOG_FILTERS: LogFilters = { level: "", type: "", doctorId: "", q: "", from: "", to: "" };
 
-export const LOG_PAGE_SIZE = 50;
+const LOG_PAGE_SIZE = 50;
 
 const LEVEL_KEY: Record<EventLevel, DictKey> = {
   info: "logLevelInfo",
@@ -50,6 +55,7 @@ export function formatEventTime(iso: string, lang: "es" | "en"): string {
     .replace(/\u202f|\u00a0/g, " ");
 }
 
+/** Filters to API params. */
 export function filtersToParams(f: LogFilters, page = 1): AdminEventsParams {
   return {
     level: f.level || undefined,
@@ -203,7 +209,8 @@ type FiltersProps = {
   doctors: Array<{ id: string; name: string }>;
 };
 
-export function AdminEventsFilters({ collapsed, value, onChange, onSubmit, onClear, doctors }: FiltersProps) {
+/** Filter form. */
+function AdminEventsFilters({ collapsed, value, onChange, onSubmit, onClear, doctors }: FiltersProps) {
   const { t, lang } = useI18n();
   const labels = EVENT_TYPE_LABELS[lang];
   const set = (k: keyof LogFilters) => (v: string) => onChange({ ...value, [k]: v } as LogFilters);

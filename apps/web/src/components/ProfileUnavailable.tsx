@@ -1,3 +1,6 @@
+/**
+ * Shown when a profile is hidden or missing.
+ */
 import { Link } from "react-router-dom";
 import type { DictKey } from "../i18n/dict";
 

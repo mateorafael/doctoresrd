@@ -7,11 +7,13 @@
 import type { ClientErrorReport } from "./events";
 
 const API_URL = import.meta.env?.VITE_API_URL ?? "http://localhost:3001";
+/** Max error reports per page load. */
 export const MAX_REPORTS_PER_PAGE = 10;
 const RELEASE = (import.meta.env?.VITE_RELEASE as string | undefined) ?? undefined;
 
 let sent = 0;
 const seen = new Set<string>();
+/** Sends a report (sendBeacon, falling back to fetch). */
 let transport: (url: string, body: string) => void = (url, body) => {
   try {
     void fetch(url, {
@@ -30,6 +32,7 @@ export function setClientErrorTransport(fn: (url: string, body: string) => void)
   transport = fn;
 }
 
+/** Test hook: resets the reporter. */
 export function resetClientErrorReporterForTests(): void {
   sent = 0;
   seen.clear();
@@ -48,6 +51,7 @@ export function scrubText(value: string, max = 500): string {
     .slice(0, max);
 }
 
+/** URL without query or hash (no personal data). */
 function pathOnly(url: string | undefined): string | undefined {
   if (!url) return undefined;
   try {
@@ -58,6 +62,7 @@ function pathOnly(url: string | undefined): string | undefined {
   }
 }
 
+/** Builds an error report. */
 export function buildClientErrorReport(input: {
   kind: ClientErrorReport["kind"];
   message: string;

@@ -7,6 +7,7 @@
  */
 import type { FacilityKind } from "@doctoresrd/shared";
 
+/** Which user to purge completely (admin "Eliminar usuario"). */
 export type PurgeSpec = {
   /** Patients (incl. dependents) being deleted: their whole record goes. */
   patientIds: string[];
@@ -18,18 +19,12 @@ export type PurgeSpec = {
   subjectIds: string[];
 };
 
+/** How many record rows a purge removed or anonymized. */
 export type RecordPurgeCounts = { entries: number; attachments: number; alerts: number; anonymizedFulfilments: number };
 
+/** Neutral facility name kept on other patients' fulfilment records after a facility is purged. */
 export const ANON_FACILITY_NAME: Record<FacilityKind, string> = {
   pharmacy: "Farmacia eliminada",
   laboratory: "Laboratorio eliminado",
 };
 
-/** Minimal Prisma client surface used inside the purge transaction. */
-export type PurgeTx = {
-  [model: string]: {
-    findMany?(args: Record<string, unknown>): Promise<Array<Record<string, unknown>>>;
-    updateMany?(args: Record<string, unknown>): Promise<{ count: number }>;
-    deleteMany(args: Record<string, unknown>): Promise<{ count: number }>;
-  };
-} & { $executeRaw?: unknown };

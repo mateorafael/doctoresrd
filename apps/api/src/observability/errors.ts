@@ -20,14 +20,14 @@ import { logger } from "./logger";
 import { redactText } from "./redact";
 import { getRequestId } from "./requestContext";
 
-export type ApiErrorPayload = {
+type ApiErrorPayload = {
   error: { code: string; message: string; requestId: string | null; detail?: string };
   code: string;
   [extra: string]: unknown;
 };
 
 /** Throw from a route/service to answer with a specific status/code/message. */
-export class AppError extends Error {
+class AppError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
@@ -40,7 +40,7 @@ export class AppError extends Error {
 }
 
 /** Spanish messages for codes whose route messages are English / technical. */
-export const SPANISH_MESSAGES: Record<string, string> = {
+const SPANISH_MESSAGES: Record<string, string> = {
   UNAUTHORIZED: "Tu sesión expiró o no es válida. Inicia sesión de nuevo.",
   FORBIDDEN: "No tienes permiso para hacer esto.",
   NOT_FOUND: "No encontramos lo que buscas.",
@@ -107,7 +107,8 @@ export function looksEnglish(message: string): boolean {
   return ENGLISH_HINT.test(message) && !SPANISH_HINT.test(message);
 }
 
-export function genericServerMessage(requestId: string | null): string {
+/** Generic 500 message with the request id for support. */
+function genericServerMessage(requestId: string | null): string {
   return requestId
     ? `Algo salió mal en el servidor. Intenta de nuevo; si sigue pasando, comparte este código con soporte: ${requestId}`
     : "Algo salió mal en el servidor. Intenta de nuevo en unos minutos.";
@@ -127,6 +128,7 @@ export function spanishMessage(status: number, code: string, original: string, r
   return SPANISH_MESSAGES[code] ?? STATUS_MESSAGES[status] ?? STATUS_MESSAGES[400];
 }
 
+/** Default error code for a status. */
 function defaultCode(status: number): string {
   if (status === 401) return "UNAUTHORIZED";
   if (status === 403) return "FORBIDDEN";
@@ -137,7 +139,7 @@ function defaultCode(status: number): string {
 }
 
 /** Build the standard error body. */
-export function buildErrorBody(
+function buildErrorBody(
   status: number,
   input: { code?: string; message?: string; extra?: Record<string, unknown> },
   requestId: string | null = getRequestId() ?? null

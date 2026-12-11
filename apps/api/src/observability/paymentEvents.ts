@@ -9,15 +9,18 @@ import { recordEvent } from "./events";
 
 type Mapped = { type: EventType; level?: EventLevel; summary: string } | null;
 
+/** Doctor label for event text. */
 function who(doctorId: string | null | undefined): string {
   if (!doctorId) return "médico desconocido";
   return getDoctor(doctorId)?.name ?? doctorId;
 }
 
+/** Plan name in Spanish. */
 function planEs(plan: unknown): string {
   return plan === "yearly" ? "anual" : plan === "monthly" ? "mensual" : "";
 }
 
+/** Maps a payment webhook to an admin event. */
 export function mapPaymentEvent(
   type: string,
   doctorId: string | null | undefined,
@@ -143,6 +146,7 @@ export function mapPaymentEvent(
   }
 }
 
+/** Records a payment event. */
 export function recordPaymentEvent(input: {
   doctorId?: string | null;
   stripeEventId?: string | null;

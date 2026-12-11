@@ -7,23 +7,24 @@ import {
   ANNUAL_MONTHS_DEFAULT,
   USD_DOP_RATE_DATE_DEFAULT,
   USD_DOP_RATE_DEFAULT,
-  businessInfo,
-  type BusinessInfo,
   type PricingConfig,
   type RateSource,
 } from "@doctoresrd/shared";
 
 let override: Partial<PricingConfig> | null = null;
 
+/** Test hook: overrides prices. */
 export function setPricingOverride(o: Partial<PricingConfig> | null): void {
   override = o;
 }
 
+/** Number from an env var, or the default. */
 function num(v: string | undefined, d: number): number {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : d;
 }
 
+/** Current prices. */
 export function getPricingConfig(): PricingConfig {
   const base: PricingConfig = {
     rate: num(process.env.USD_DOP_RATE, USD_DOP_RATE_DEFAULT),
@@ -44,7 +45,3 @@ export function getRateSource(): RateSource {
   return "default";
 }
 
-/** RNC visible solo si PUBLIC_RNC tiene valor (vacío/sin definir = se omite). */
-export function getBusinessInfo(): BusinessInfo {
-  return businessInfo(process.env.PUBLIC_RNC);
-}

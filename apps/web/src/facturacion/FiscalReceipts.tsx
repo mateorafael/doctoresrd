@@ -14,8 +14,10 @@ const TIPO: Record<string, string> = { "31": "Crédito fiscal (E31)", "32": "Con
 const ESTADO: Record<string, string> = {
   en_cola: "En proceso", firmado: "En proceso", enviado: "En validación en la DGII", aceptado: "Aceptado", aceptado_condicional: "Aceptado condicional", rechazado: "Rechazado",
 };
+/** Cents to US$. */
 const usd = (c: number) => `US$${(c / 100).toFixed(2)}`;
 
+/** Receipts DoctoresRD issued to the subscriber. */
 export function FiscalReceipts({ token, showTaxIdForm }: { token: string | null; showTaxIdForm: boolean }) {
   const [rows, setRows] = useState<Receipt[] | null>(null);
   const [taxId, setTaxId] = useState("");

@@ -21,26 +21,33 @@ import { getPermission, listPermissions, TEMPLATES } from "./registry";
 import { applyChange, applyTemplate, effectiveGrants, isLive, PermError, prepareChange, REAUTH_MS, type GrantChange, type Supervisor, modeOf } from "./service";
 import { getPermissionRepository, type GrantRow } from "./store";
 
+/** Wraps an async handler so rejections reach Express' error handler. */
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) => (req: Request, res: Response, next: NextFunction) => {
   fn(req, res).catch((e) => (e instanceof PermError ? res.status(e.status).json({ error: e.message, code: e.code }) : next(e)));
 };
+/** 403 with a Spanish message. */
 const forbid = (res: Response, error = "No tienes permiso para esta acción.") => res.status(403).json({ error, code: "FORBIDDEN" });
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
 const MAX_BULK = 200;
+/** Current staff repository. */
 const sRepo = () => getStaffRepository();
+/** Current permission repository. */
 const pRepo = () => getPermissionRepository();
 
+/** Escapes one CSV cell and neutralizes spreadsheet formulas (=, +, -, @). */
 const csvCell = (v: unknown) => {
   let s = v === null || v === undefined ? "" : typeof v === "string" ? v : JSON.stringify(v);
   if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return `"${s.replace(/"/g, '""')}"`;
 };
+/** Sends rows as a downloadable UTF-8 CSV file. */
 const sendCsv = (res: Response, name: string, head: string[], rows: unknown[][]) => {
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", `attachment; filename="${name}"`);
   res.setHeader("Cache-Control", "no-store");
   res.send("\uFEFF" + [head.join(","), ...rows.map((r) => r.map(csvCell).join(","))].join("\r\n"));
 };
+/** Public view of the permission registry (names, risk levels, groups). */
 const registryView = () => ({
   permissions: listPermissions().map((p) => ({ key: p.key, name: p.name, description: p.description, category: p.category, risk: p.risk, ownerOnlyGrant: Boolean(p.ownerOnlyGrant) })),
   templates: Object.entries(TEMPLATES).map(([key, t]) => ({ key, name: t.name, permissions: t.permissions })),
@@ -53,10 +60,12 @@ async function ownerSupervisor(req: Request, res: Response): Promise<Supervisor 
   const { snapshotFor } = await import("../routes");
   return { type: "owner", ownerType: (a.kind === "doctor" ? "doctor" : a.role) as OwnerType, ownerId: a.id, snapshot: snapshotFor(a), reauthFresh: ownerReauthFresh(req, a) };
 }
+/** True when the staff member confirmed their password within the reauth window. */
 const staffReauthFresh = (req: Request) => {
   const at = req.staff!.session.reauthAt;
   return !!at && Date.now() - new Date(at).getTime() <= REAUTH_MS;
 };
+/** Resolves the staff member as a supervisor (needs the team-management permission). */
 async function staffSupervisor(req: Request, res: Response): Promise<Supervisor | null> {
   const { user, membership: m } = req.staff!;
   const chainKey = chainKeyOf(m!.ownerType, m!.ownerId);
@@ -73,7 +82,8 @@ async function teamMemberships(s: Supervisor): Promise<MembershipRow[]> {
   return (await sRepo().listMemberships({ ownerType: s.ownerType, ownerId: s.ownerId })).filter((m) => m.kind === "auxiliar");
 }
 type Cell = { state: "concedido" | "con_vencimiento" | "pendiente"; expiresAt?: Date | null; professionalIds?: string[]; mode?: string };
-export async function buildMatrix(s: Supervisor, now = new Date()) {
+/** Builds the team × permission matrix the supervisor may see and change. */
+async function buildMatrix(s: Supervisor, now = new Date()) {
   const ms = await teamMemberships(s);
   const ids = ms.map((m) => m.id);
   const grants = ids.length ? await pRepo().listGrants(ids) : [];
@@ -91,6 +101,7 @@ export async function buildMatrix(s: Supervisor, now = new Date()) {
   return { ...registryView(), rows };
 }
 
+/** Validates the body into grant/revoke changes. */
 function parseChanges(body: unknown): GrantChange[] {
   const list = (body as { changes?: unknown })?.changes;
   if (!Array.isArray(list) || !list.length || list.length > MAX_BULK) throw new PermError(400, "VALIDATION_ERROR", `Envía entre 1 y ${MAX_BULK} cambios.`);
@@ -104,6 +115,7 @@ function parseChanges(body: unknown): GrantChange[] {
   });
 }
 
+/** Mounts the supervisor endpoints (matrix, changes, history) under a prefix. */
 function mountSupervisor(r: Router, prefix: string, resolve: Resolve) {
   r.get(`${prefix}/permissions/matrix`, wrap(async (req, res) => {
     const s = await resolve(req, res);
@@ -188,6 +200,7 @@ function mountSupervisor(r: Router, prefix: string, resolve: Resolve) {
     res.json({ ok: true, status: approve ? "aprobada" : "rechazada" });
   }));
 }
+/** One history entry of a grant (who, when, until when, revoked). */
 const histItem = (g: GrantRow, now: Date) => ({
   id: g.id, permission: g.permission, permissionName: getPermission(g.permission)?.name ?? g.permission, professionalIds: g.professionalIds, mode: g.mode,
   expiresAt: g.expiresAt, grantedAt: g.grantedAt, grantedByType: g.grantedByType, revokedAt: g.revokedAt ?? (g.expiresAt && new Date(g.expiresAt) <= now ? g.expiresAt : null),
@@ -197,6 +210,7 @@ const histItem = (g: GrantRow, now: Date) => ({
 // ---------- owner router ----------
 export const ownerPermissionsRouter = Router();
 const reauthLimiter = rateLimitByAccount({ name: "aux_reauth", limit: 5, windowMs: 15 * 60_000, key: (req) => (req.auth ? `${req.auth.role}:${req.auth.sub}` : null), message: "Demasiados intentos. Intenta más tarde." });
+/** Owner password re-prompt; returns a short-lived token sent back in X-DRD-Reauth. */
 ownerPermissionsRouter.post("/reauth", reauthLimiter, wrap(async (req, res) => {
   const a = actorFromAuth(req.auth) as Actor | null;
   if (!a) return forbid(res);
@@ -205,16 +219,20 @@ ownerPermissionsRouter.post("/reauth", reauthLimiter, wrap(async (req, res) => {
   await audit.log({ chainKey: ownChainKey(a), actor: snapshotFor(a), action: "owner.reauthenticated", req });
   res.json({ reauthToken: issueOwnerReauth(a), expiresIn: OWNER_REAUTH_SECONDS });
 }));
+/** Permission catalog (names and risk levels). */
 ownerPermissionsRouter.get("/permissions/registry", wrap(async (req, res) => {
   if (await ownerSupervisor(req, res)) res.json(registryView());
 }));
 mountSupervisor(ownerPermissionsRouter, "", ownerSupervisor);
 
 // ---------- staff router (inside the portal "ready" router) ----------
-export const staffPermissionsRouter = Router();
+const staffPermissionsRouter = Router();
+/** Staff actor for the logged-in auxiliar. */
 const staffActor = (req: Request) => ({ kind: "staff" as const, id: req.staff!.user.id, membershipId: req.staff!.membership!.id });
+/** Audit chain of the auxiliar's current entity. */
 const staffChain = (req: Request) => chainKeyOf(req.staff!.membership!.ownerType, req.staff!.membership!.ownerId);
 
+/** Staff password (and TOTP if enabled) re-prompt. */
 staffPermissionsRouter.post("/reauth", wrap(async (req, res) => {
   const { user, session, membership } = req.staff!;
   const pw = req.body?.password;
@@ -224,6 +242,7 @@ staffPermissionsRouter.post("/reauth", wrap(async (req, res) => {
   await audit.log({ chainKey: staffChain(req), actor: staffSnapshot(user, membership), action: "staff.reauthenticated", req });
   res.json({ ok: true, validSeconds: REAUTH_MS / 1000 });
 }));
+/** Auxiliar: their own live permissions in the current entity. */
 staffPermissionsRouter.get("/permissions", wrap(async (req, res) => {
   const m = req.staff!.membership!;
   const now = new Date();
@@ -236,6 +255,7 @@ staffPermissionsRouter.get("/permissions", wrap(async (req, res) => {
   });
 }));
 const REQ_PER_DAY = 5;
+/** Auxiliar asks the professional for a permission (creates an access request). */
 staffPermissionsRouter.post("/access-requests", wrap(async (req, res) => {
   const { user, membership: m } = req.staff!;
   const def = typeof req.body?.permission === "string" ? getPermission(req.body.permission) : undefined;
@@ -253,6 +273,7 @@ staffPermissionsRouter.post("/access-requests", wrap(async (req, res) => {
   await notify({ recipientType: m!.ownerType, recipientId: m!.ownerId, type: "staff.access_requested", payload: { text: `${staffSnapshot(user, m).display} solicita el permiso "${def.name}".` }, email: true });
   res.status(201).json({ ok: true, id });
 }));
+/** Auxiliar: their notifications. */
 staffPermissionsRouter.get("/notifications", wrap(async (req, res) => {
   const m = req.staff!.membership!;
   const r = await getNotificationRepository().list("staff", m.id, 0, 30);
@@ -266,12 +287,14 @@ staffPermissionsRouter.get("/reports/audit", wrap(async (req, res) => {
   const { items, total } = await getAuditRepository().search({ chainKey: staffChain(req) }, (page - 1) * 50, 50);
   res.json({ items: items.map((r) => ({ id: r.id, seq: r.seq, createdAt: r.createdAt, actor: r.actorDisplay, action: r.action, object: r.object })), total, page });
 }));
+/** Supervisor: audit log export as CSV. */
 staffPermissionsRouter.get("/reports/audit.csv", wrap(async (req, res) => {
   if (!(await can(staffActor(req), "descargar_reportes", { chainKey: staffChain(req) }))) return denyWithRequest(res, "descargar_reportes");
   const { items } = await getAuditRepository().search({ chainKey: staffChain(req) }, 0, 10_000);
   await audit.log({ chainKey: staffChain(req), actor: staffSnapshot(req.staff!.user, req.staff!.membership), action: "audit.exported", after: { rows: items.length }, req });
   sendCsv(res, "bitacora.csv", ["fecha_utc", "seq", "actor", "accion", "objeto"], items.map((r) => [r.createdAt, r.seq, r.actorDisplay, r.action, r.object]));
 }));
+/** 403 that also tells the UI which permission to request. */
 function denyWithRequest(res: Response, permission: string) {
   res.status(403).json({ error: `No tienes el permiso "${getPermission(permission)?.name}". Puedes solicitar acceso a tu supervisor.`, code: "PERMISSION_REQUIRED", permission, canRequest: true });
 }

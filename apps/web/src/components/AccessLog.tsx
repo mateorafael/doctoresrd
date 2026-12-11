@@ -12,6 +12,7 @@ import { StatusMessage } from "./StatusMessage";
 
 type Lang = "es" | "en";
 
+/** Labels of access actions. */
 export const ACCESS_ACTION_LABELS: Record<AccessLogAction, { es: string; en: string }> = {
   "referral.send": { es: "Refirió al paciente", en: "Referred the patient" },
   "referral.received": { es: "Recibió una referencia (acceso)", en: "Received a referral (access)" },
@@ -46,7 +47,7 @@ export const ACCESS_ACTION_LABELS: Record<AccessLogAction, { es: string; en: str
   "admin.user_delete": { es: "Eliminó un usuario completamente", en: "Deleted a user completely" },
 };
 
-export const ACTOR_TYPE_LABELS: Record<AccountRole, { es: string; en: string }> = {
+const ACTOR_TYPE_LABELS: Record<AccountRole, { es: string; en: string }> = {
   doctor: { es: "Médico", en: "Doctor" },
   pharmacy: { es: "Farmacia", en: "Pharmacy" },
   laboratory: { es: "Laboratorio", en: "Laboratory" },
@@ -54,6 +55,7 @@ export const ACTOR_TYPE_LABELS: Record<AccountRole, { es: string; en: string }> 
   admin: { es: "Administración", en: "Admin" },
 };
 
+/** Label of an action. */
 export function actionLabel(a: string, lang: Lang): string {
   return ACCESS_ACTION_LABELS[a as AccessLogAction]?.[lang] ?? a;
 }
@@ -110,6 +112,7 @@ export function AccessLogTable({ items, showPatient }: { items: AccessLogView[];
   );
 }
 
+/** Pagination controls. */
 function Pager({ page, pageSize, total, onPage }: { page: number; pageSize: number; total: number; onPage: (p: number) => void }) {
   const { t } = useI18n();
   const pages = Math.max(1, Math.ceil(total / pageSize));

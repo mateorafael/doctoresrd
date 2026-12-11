@@ -16,8 +16,10 @@ export const PROBLEM_REPORT_TYPES = [
   "access_misuse",
 ] as const;
 
+/** Report type. */
 export type ProblemReportType = (typeof PROBLEM_REPORT_TYPES)[number];
 
+/** Report type labels. */
 export const PROBLEM_REPORT_TYPE_LABELS: Record<
   "es" | "en",
   Record<ProblemReportType, string>
@@ -40,14 +42,20 @@ export const PROBLEM_REPORT_TYPE_LABELS: Record<
   },
 };
 
+/** Min description length. */
 export const REPORT_DESCRIPTION_MIN_LENGTH = 10;
+/** Max description length. */
 export const REPORT_DESCRIPTION_MAX_LENGTH = 2000;
+/** Max email length. */
 export const REPORT_EMAIL_MAX_LENGTH = 254;
+/** Max page URL length. */
 export const REPORT_PAGE_URL_MAX_LENGTH = 2000;
+/** Max user agent length. */
 export const REPORT_USER_AGENT_MAX_LENGTH = 512;
 /** Hidden form field real users never fill in (bots do). */
 export const REPORT_HONEYPOT_FIELD = "website";
 
+/** Report input. */
 export type ProblemReportInput = {
   type: ProblemReportType;
   description: string;
@@ -56,6 +64,7 @@ export type ProblemReportInput = {
   userAgent?: string;
 };
 
+/** Stored report. */
 export type ProblemReport = ProblemReportInput & {
   id: string;
   /** Logged-in user at submit time (from the Bearer token, never the body). */
@@ -66,18 +75,21 @@ export type ProblemReport = ProblemReportInput & {
   createdAt: string;
 };
 
+/** Validation errors. */
 export type ProblemReportErrorCode =
   | "INVALID_REPORT_TYPE"
   | "DESCRIPTION_TOO_SHORT"
   | "DESCRIPTION_TOO_LONG"
   | "INVALID_CONTACT_EMAIL";
 
+/** Validation result. */
 export type ValidateProblemReportResult =
   | { ok: true; value: ProblemReportInput }
   | { ok: false; code: ProblemReportErrorCode; field: string; error: string };
 
 const REPORT_EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
 
+/** True for a report type. */
 export function isProblemReportType(value: unknown): value is ProblemReportType {
   return (
     typeof value === "string" &&
@@ -85,6 +97,7 @@ export function isProblemReportType(value: unknown): value is ProblemReportType 
   );
 }
 
+/** Label of a report type. */
 export function problemReportTypeLabel(
   type: string,
   lang: "es" | "en" = "es"
@@ -92,6 +105,7 @@ export function problemReportTypeLabel(
   return isProblemReportType(type) ? PROBLEM_REPORT_TYPE_LABELS[lang][type] : type;
 }
 
+/** Trimmed text up to max, undefined when empty. */
 function optionalText(value: unknown, max: number): string | undefined {
   if (typeof value !== "string") return undefined;
   const v = value.trim().slice(0, max);

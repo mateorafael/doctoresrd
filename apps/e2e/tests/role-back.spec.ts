@@ -1,3 +1,6 @@
+/**
+ * E2E: back navigation after switching roles.
+ */
 import { expect, test } from "../support/fixtures";
 
 /** «Cambiar tipo de cuenta» sits right below the title in every login type, doctors included. */

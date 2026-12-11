@@ -17,8 +17,9 @@ import { newEntityId } from "./ids";
  * (knowing the cédula is the patient's consent) or receiving a referral of that
  * patient from a doctor who already had access.
  */
-export const GRANTS_ACCESS: ReadonlySet<string> = new Set(["patient.lookup", "referral.received"]);
+const GRANTS_ACCESS: ReadonlySet<string> = new Set(["patient.lookup", "referral.received"]);
 
+/** What is recorded when someone opens, prints or changes a patient's record. */
 export type AccessLogInput = {
   actorType: AccountRole;
   actorId: string;
@@ -30,6 +31,7 @@ export type AccessLogInput = {
   now?: Date;
 };
 
+/** Filters for reading the access log. */
 export type AccessLogFilters = {
   patientId?: string;
   /** Patient view: hide this actor's own rows. */
@@ -42,7 +44,8 @@ export type AccessLogFilters = {
   to?: Date;
 };
 
-export function matchesAccessFilters(r: AccessLogEntry, f: AccessLogFilters): boolean {
+/** In-memory filter matching, mirroring the Prisma where clause. */
+function matchesAccessFilters(r: AccessLogEntry, f: AccessLogFilters): boolean {
   if (f.patientId !== undefined && r.patientId !== f.patientId) return false;
   if (f.excludeActor && r.actorType === f.excludeActor.actorType && r.actorId === f.excludeActor.actorId) return false;
   if (f.actorType && r.actorType !== f.actorType) return false;
@@ -53,8 +56,10 @@ export function matchesAccessFilters(r: AccessLogEntry, f: AccessLogFilters): bo
   return true;
 }
 
+/** A provider's lookup history entry (last view and count per patient). */
 export type LookupHistoryRow = { patientId: string; lastViewedAt: string; views: number };
 
+/** Storage contract of the patient-record access log (Ley 172-13: patients can see who accessed their record). */
 export interface AccessLogRepository {
   readonly storage: "memory" | "database";
   append(input: AccessLogInput): Promise<AccessLogEntry>;
@@ -80,6 +85,7 @@ export interface AccessLogRepository {
 
 const USER_AGENT_MAX = 300;
 
+/** Builds a complete log entry (id, timestamp) from an input. */
 export function toAccessLogEntry(input: AccessLogInput): AccessLogEntry {
   return {
     id: newEntityId("acc"),
@@ -94,6 +100,7 @@ export function toAccessLogEntry(input: AccessLogInput): AccessLogEntry {
   };
 }
 
+/** In-memory access log (tests and demo mode). */
 export class MemoryAccessLogRepository implements AccessLogRepository {
   readonly storage = "memory" as const;
   private rows: AccessLogEntry[] = [];
@@ -154,7 +161,7 @@ export class MemoryAccessLogRepository implements AccessLogRepository {
 }
 
 /** Minimal prisma.accessLog surface (tests don't need a generated client). */
-export type AccessLogDelegate = {
+type AccessLogDelegate = {
   create(args: { data: Record<string, unknown> }): Promise<unknown>;
   findMany(args: Record<string, unknown>): Promise<Array<Record<string, unknown>>>;
   groupBy(args: Record<string, unknown>): Promise<Array<Record<string, unknown>>>;
@@ -163,6 +170,7 @@ export type AccessLogDelegate = {
   updateMany?(args: Record<string, unknown>): Promise<{ count: number }>;
 };
 
+/** Prisma where clause for the filters. */
 function prismaWhere(f: AccessLogFilters): Record<string, unknown> {
   const and: Array<Record<string, unknown>> = [];
   if (f.patientId !== undefined) and.push({ patientId: f.patientId });
@@ -174,6 +182,7 @@ function prismaWhere(f: AccessLogFilters): Record<string, unknown> {
   return and.length ? { AND: and } : {};
 }
 
+/** Maps a database row to an access log entry. */
 function rowToEntry(r: Record<string, unknown>): AccessLogEntry {
   return {
     id: String(r.id),
@@ -188,7 +197,7 @@ function rowToEntry(r: Record<string, unknown>): AccessLogEntry {
   };
 }
 
-export class PrismaAccessLogRepository implements AccessLogRepository {
+class PrismaAccessLogRepository implements AccessLogRepository {
   readonly storage = "database" as const;
   constructor(private readonly table: AccessLogDelegate) {}
 
@@ -258,11 +267,12 @@ export class PrismaAccessLogRepository implements AccessLogRepository {
 
 let repo: AccessLogRepository | null = null;
 
+/** Current access log repository. */
 export function getAccessLog(): AccessLogRepository {
   if (!repo) {
     if (useFakeData) repo = new MemoryAccessLogRepository();
     else {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+       
       const { prisma } = require("../db/prisma") as typeof import("../db/prisma");
       repo = new PrismaAccessLogRepository(prisma.accessLog as unknown as AccessLogDelegate);
     }

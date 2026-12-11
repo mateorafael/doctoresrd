@@ -10,12 +10,11 @@ import { MemoryAuditRepository, setAuditRepositoryForTests, verifyAudit } from "
 import { setNotificationRepositoryForTests } from "../auxiliares/notifications";
 import { can } from "../auxiliares/can";
 import { setStaffRepositoryForTests, type MemoryStaffRepository } from "../auxiliares/staff/store";
-import { passwordProblem, totp, verifyTotp, base32Decode, hotp } from "../auxiliares/staff/crypto";
 import { DEMO_DOCTOR_PASSWORD } from "../data/authStore";
 import { issueOwnerReauth } from "../auxiliares/reauth";
-import { setPermissionRepositoryForTests, type MemoryPermissionRepository } from "../auxiliares/permissions/store";
-import { sweepExpiredGrants, effectiveGrants } from "../auxiliares/permissions/service";
-import { listPermissions, TEMPLATES } from "../auxiliares/permissions/registry";
+import { setPermissionRepositoryForTests } from "../auxiliares/permissions/store";
+import { effectiveGrants } from "../auxiliares/permissions/service";
+import { TEMPLATES } from "../auxiliares/permissions/registry";
 
 const DPW = DEMO_DOCTOR_PASSWORD;
 const doc1 = signToken({ sub: "doc-1", role: "doctor", email: "d1@x.com" });
@@ -41,7 +40,6 @@ let server: Server;
 let sent: Array<{ to: string[]; subject: string; text: string }> = [];
 let audits: MemoryAuditRepository;
 let staff: MemoryStaffRepository;
-let perms: MemoryPermissionRepository;
 
 async function call(path: string, init: { method?: string; body?: unknown; bearer?: string; cookie?: string; csrf?: boolean } = {}) {
   const res = await fetch(`${base}${path}`, {
@@ -65,7 +63,6 @@ async function call(path: string, init: { method?: string; body?: unknown; beare
   const m = /drd_staff=([^;]*)/.exec(sc);
   return { status: res.status, body, cookie: m && m[1] ? `drd_staff=${m[1]}` : null };
 }
-const strip = (b: any) => JSON.stringify(b).replace(/"requestId":"[^"]*"/g, "");
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function mailTo(email: string, subjectPart: string): Promise<string> {
   for (let i = 0; i < 100; i++) {
@@ -124,10 +121,9 @@ beforeEach(() => {
   setNotificationRepositoryForTests();
   staff = setStaffRepositoryForTests() as MemoryStaffRepository;
   resetAllRateLimitsForTests();
-  perms = setPermissionRepositoryForTests() as MemoryPermissionRepository;
+  setPermissionRepositoryForTests();
   delete process.env.AUX_LEGAL_VERSION_TERMINOS;
 });
-
 
 const RE1 = issueOwnerReauth({ kind: "doctor", id: "doc-1", role: "doctor" } as never);
 async function member(email: string, cedula: string, bearer = doc1) {
@@ -146,7 +142,6 @@ async function bulk(changes: unknown[], o: { bearer?: string; reauth?: string; c
   });
   return { status: res.status, body: await res.json() };
 }
-const DAY = 86_400_000;
 import { setApprovalRepositoryForTests, type MemoryApprovalRepository } from "../auxiliares/approvals/store";
 import { sweepExpiredActions, getApprovableAction } from "../auxiliares/approvals/service";
 

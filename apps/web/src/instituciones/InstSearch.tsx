@@ -1,3 +1,6 @@
+/**
+ * Public institution search.
+ */
 import { useEffect, useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { CITIES_SEO } from "../seo/cities";
@@ -5,7 +8,8 @@ import { useSeo } from "../seo/useSeo";
 import { instApi, instPath, KIND_LABEL, SERVICE_LABEL, type InstHit } from "./api";
 import { institucionesEnabled } from "./flag";
 
-export function InstHitList({ hits }: { hits: InstHit[] }) {
+/** Search results. */
+function InstHitList({ hits }: { hits: InstHit[] }) {
   return (
     <ul className="doctor-list" data-testid="inst-hits">
       {hits.map((i) => (

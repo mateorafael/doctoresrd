@@ -1,3 +1,6 @@
+/**
+ * Auxiliares audit log (bitácora) with filters and CSV export.
+ */
 import { useEffect, useState, type FormEvent } from "react";
 import { saveBlob } from "../api/emr";
 import { downloadAuditCsv, fetchAudit, formatDr, isOwnerSession, type AuditFilters, type AuditPage } from "./api";
@@ -43,8 +46,8 @@ export function BitacoraPage() {
         {field("patientId", "Paciente (ID)")}
         {field("from", "Desde", "date")}
         {field("to", "Hasta", "date")}
-        <button type="submit">Filtrar</button>
-        <button type="button" onClick={exportCsv}>Exportar CSV</button>
+        <button className="btn btn-primary btn-small" type="submit">Filtrar</button>
+        <button className="btn btn-secondary btn-small" type="button" onClick={exportCsv}>Exportar CSV</button>
       </form>
       {error ? <p role="alert">{error}</p> : null}
       {data ? (
@@ -63,9 +66,9 @@ export function BitacoraPage() {
           </table>
           {data.items.length === 0 ? <p>Sin eventos.</p> : null}
           <p>
-            <button type="button" disabled={page <= 1} onClick={() => setFilters({ ...filters, page: page - 1 })}>Anterior</button>{" "}
+            <button className="btn btn-secondary btn-small" type="button" disabled={page <= 1} onClick={() => setFilters({ ...filters, page: page - 1 })}>Anterior</button>{" "}
             Página {page} de {pages}{" "}
-            <button type="button" disabled={page >= pages} onClick={() => setFilters({ ...filters, page: page + 1 })}>Siguiente</button>
+            <button className="btn btn-secondary btn-small" type="button" disabled={page >= pages} onClick={() => setFilters({ ...filters, page: page + 1 })}>Siguiente</button>
           </p>
         </>
       ) : null}

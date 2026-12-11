@@ -10,6 +10,7 @@ import { parseMoneyCents, parsePercentBp } from "./text";
 const P = FACT_PERMS;
 const AUTH = ["pendiente", "obtenida", "no_requerida"] as const;
 
+/** Loads an encounter the user may still edit. */
 async function editable(req: Request) {
   const e = entityOf(req);
   const x = await factDb().factEncounter.findFirst({ where: { id: req.params.id, entityId: e.id }, include: { lines: true } });
@@ -18,6 +19,7 @@ async function editable(req: Request) {
   if (x.status !== "sin_facturar") throw new FactError(409, "INMUTABLE", "El encuentro ya fue confirmado; corrige con nota de crédito o reverso.");
   return x;
 }
+/** Parses a money amount into cents. */
 const money = (v: unknown, label: string) => {
   if (v === null || v === undefined || v === "") return null;
   const c = parseMoneyCents(String(v));
@@ -25,7 +27,9 @@ const money = (v: unknown, label: string) => {
   return c;
 };
 
+/** Calculation and confirmation routes. */
 export function calcRoutes(r: Router): void {
+  /** Current calculation of an encounter. */
   r.get("/encuentros/:id/calculo", wrap(async (req, res) => {
     const e = entityOf(req);
     const x = await factDb().factEncounter.findFirst({ where: { id: req.params.id, entityId: e.id }, include: { lines: true } });
@@ -34,6 +38,7 @@ export function calcRoutes(r: Router): void {
     res.json({ calculo: await priceEncounter(factDb(), x) });
   }));
 
+  /** Edits encounter fields (ARS, authorization, diagnoses). */
   r.patch("/encuentros/:id", wrap(async (req, res) => {
     const x = await editable(req);
     const b = req.body ?? {};
@@ -69,6 +74,7 @@ export function calcRoutes(r: Router): void {
     res.json({ encounter: u, calculo: await priceEncounter(factDb(), u) });
   }));
 
+  /** Edits one line (manual price/coverage requires a reason). */
   r.patch("/encuentros/:id/lineas/:lineId", wrap(async (req, res) => {
     const x = await editable(req);
     const line = x.lines.find((l) => l.id === req.params.lineId);
@@ -115,6 +121,7 @@ export function calcRoutes(r: Router): void {
     return r;
   };
 
+  /** Confirms several encounters. */
   r.post("/encuentros/confirmar-lote", wrap(async (req, res) => {
     entityOf(req);
     await requirePerm(req, P.confirmar);
@@ -125,6 +132,7 @@ export function calcRoutes(r: Router): void {
     res.json({ confirmed: results.filter((x) => x.ok).length, results });
   }));
 
+  /** Confirms one encounter. */
   r.post("/encuentros/:id/confirmar", wrap(async (req, res) => {
     const r0 = await confirmOne(req, req.params.id);
     if (r0.ok) return res.json(r0);

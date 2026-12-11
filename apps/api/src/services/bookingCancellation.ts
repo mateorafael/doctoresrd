@@ -1,12 +1,15 @@
+/**
+ * Booking cancellation rules (who may cancel, until when) and the reason text.
+ */
 import type { Booking } from "@doctoresrd/shared";
 
-export type CancelBookingErrorCode =
+type CancelBookingErrorCode =
   | "BOOKING_NOT_FOUND"
   | "FORBIDDEN"
   | "ALREADY_CANCELLED"
   | "BOOKING_NOT_CANCELLABLE";
 
-export const MAX_CANCELLATION_REASON_LENGTH = 1000;
+const MAX_CANCELLATION_REASON_LENGTH = 1000;
 
 /** Store interface so the fake in-memory store and Prisma can share the path. */
 export interface CancellationStore {
@@ -17,7 +20,7 @@ export interface CancellationStore {
   freeSlot(booking: Booking): void;
 }
 
-export type CancelBookingInput = {
+type CancelBookingInput = {
   bookingId: string;
   /** Authenticated doctor (JWT sub). */
   doctorId?: string;
@@ -27,11 +30,12 @@ export type CancelBookingInput = {
   now?: Date;
 };
 
-export type CancelBookingResult =
+type CancelBookingResult =
   | { ok: true; booking: Booking }
   | { ok: false; code: CancelBookingErrorCode; error: string; status: number };
 
-export function normalizeCancellationReason(raw: unknown): string | undefined {
+/** Trimmed reason up to the max length. */
+function normalizeCancellationReason(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;
   const trimmed = raw.trim();
   if (!trimmed) return undefined;

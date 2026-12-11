@@ -37,6 +37,7 @@ export type SchemaSpecialty =
   | "Surgical"
   | "Urologic";
 
+/** Specialty landing page data. */
 export type SpecialtySeo = {
   /** Catalog id (spec-…), same as the API's specialtyId. */
   id: string;
@@ -60,6 +61,7 @@ export type SpecialtySeo = {
   schema?: SchemaSpecialty;
 };
 
+/** Specialty landing pages. */
 export const SPECIALTIES_SEO: SpecialtySeo[] = [
   {
     id: "spec-general",
@@ -1655,13 +1657,16 @@ export const SPECIALTIES_SEO: SpecialtySeo[] = [
   },
 ];
 
+/** Specialty by slug. */
 export const SPECIALTY_BY_SLUG: Record<string, SpecialtySeo> = Object.fromEntries(
   SPECIALTIES_SEO.map((s) => [s.slug, s])
 );
+/** Specialty by id. */
 export const SPECIALTY_BY_ID: Record<string, SpecialtySeo> = Object.fromEntries(
   SPECIALTIES_SEO.map((s) => [s.id, s])
 );
 
+/** Path of a specialty page, optionally for a city. */
 export function specialtyPath(s: Pick<SpecialtySeo, "slug">, citySlug?: string): string {
   return citySlug ? `/especialidades/${s.slug}/${citySlug}` : `/especialidades/${s.slug}`;
 }

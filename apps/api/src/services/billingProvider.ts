@@ -1,3 +1,6 @@
+/**
+ * Which paid billing provider is active.
+ */
 import { isDemoMode } from "../config/demoMode";
 /**
  * Pasarela de cobro de suscripciones (doctor / institución).
@@ -6,14 +9,16 @@ import { isDemoMode } from "../config/demoMode";
  * - otro / sin definir    → ninguna (flujo legado fake/Stripe del plan RD$).
  * FREE_MODE sigue mandando: con FREE_MODE activo no hay checkout, ni suspensión, ni cobros.
  */
-export type PaidProvider = "handypay" | "azul";
+type PaidProvider = "handypay" | "azul";
 
+/** Active paid provider, or null. */
 export function billingProvider(env: NodeJS.ProcessEnv = process.env): PaidProvider | null {
   if (isDemoMode(env)) return null; // demo: no payment provider, ever
   const v = (env.BILLING_MODE ?? "").trim().toLowerCase();
   return v === "handypay" ? "handypay" : v === "azul" ? "azul" : null;
 }
 
+/** Whether HandyPay billing is enabled. */
 export function handypayBillingEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return billingProvider(env) === "handypay";
 }

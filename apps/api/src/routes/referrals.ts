@@ -36,26 +36,31 @@ import { getClientIp, hashClientIp } from "../services/reviewSecurity";
 import { lookupGate } from "./patientLookup";
 
 const log = moduleLogger("referrals");
+/** Doctor-to-doctor referrals. */
 export const referralsRouter = Router();
 
+/** Max referrals per doctor per day. */
 export const REFERRALS_PER_DOCTOR_PER_DAY = 20;
-export const REFERRALS_PER_IP = 40;
-export const referralDoctorLimiter = createLimiter(REFERRALS_PER_DOCTOR_PER_DAY, 24 * 60 * 60 * 1000, "referrals.referralDoctorLimiter");
-export const referralIpLimiter = createLimiter(REFERRALS_PER_IP, 60 * 60 * 1000, "referrals.referralIpLimiter");
-export const referralReadLimiter = createLimiter(300, 10 * 60 * 1000, "referrals.referralReadLimiter");
+const REFERRALS_PER_IP = 40;
+const referralDoctorLimiter = createLimiter(REFERRALS_PER_DOCTOR_PER_DAY, 24 * 60 * 60 * 1000, "referrals.referralDoctorLimiter");
+const referralIpLimiter = createLimiter(REFERRALS_PER_IP, 60 * 60 * 1000, "referrals.referralIpLimiter");
+const referralReadLimiter = createLimiter(300, 10 * 60 * 1000, "referrals.referralReadLimiter");
 const LIST_LIMIT = 100;
 
 const requireDoctor = requireRoles("doctor");
 
+/** Error response. */
 function bad(res: Response, status: number, code: string, error: string) {
   res.status(status).json({ error, code });
 }
 
+/** User-Agent for the audit log. */
 function ua(req: Request): string | null {
   const v = req.headers["user-agent"];
   return typeof v === "string" ? v.slice(0, 300) : null;
 }
 
+/** Trimmed text up to max chars. */
 function cleanText(v: unknown, max: number): string {
   // eslint-disable-next-line no-control-regex -- strip control chars from free text
   return typeof v === "string" ? v.replace(/\r\n/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim().slice(0, max) : "";
@@ -73,11 +78,13 @@ export function decodeSignaturePng(v: unknown): Buffer | null {
   return buf;
 }
 
-export function doctorRef(id: string): ReferralDoctorRef {
+/** Name and specialty of a doctor. */
+function doctorRef(id: string): ReferralDoctorRef {
   const d = getDoctor(id);
   return { id, name: d?.name ?? "Médico", specialty: d?.specialtyNameEs ?? d?.specialtyName ?? null, profilePath: `/doctores/${encodeURIComponent(id)}` };
 }
 
+/** Referral list item. */
 function summary(r: ReferralRow): ReferralSummary {
   const p = getPatient(r.patientId);
   return {
@@ -93,6 +100,7 @@ function summary(r: ReferralRow): ReferralSummary {
   };
 }
 
+/** Requires an approved doctor with exequátur; responds if not. */
 function gateOrFail(req: Request, res: Response): boolean {
   const gate = lookupGate("doctor", req.auth!.sub);
   if (!gate.ok) {
@@ -102,6 +110,7 @@ function gateOrFail(req: Request, res: Response): boolean {
   return true;
 }
 
+/** Rate limit for reads; true if blocked. */
 function readLimited(req: Request, res: Response): boolean {
   const k = `doctor:${req.auth!.sub}`;
   if (referralReadLimiter.isLimited(k)) {
@@ -120,7 +129,7 @@ referralsRouter.get("/can-refer/:doctorId", requireDoctor, (req, res) => {
 });
 
 /** Who signs (click-to-sign preview): the doctor's own profile. No saved image is reused. */
-export function signerSnapshot(doctorId: string): { signerName: string; signerExequatur: string; signerSpecialty: string | null } {
+function signerSnapshot(doctorId: string): { signerName: string; signerExequatur: string; signerSpecialty: string | null } {
   const me = getDoctor(doctorId);
   return {
     signerName: cleanText(me?.name ?? "", 120),
@@ -129,12 +138,13 @@ export function signerSnapshot(doctorId: string): { signerName: string; signerEx
   };
 }
 
+/** Preview of the doctor's electronic signature block. */
 referralsRouter.get("/signature", requireDoctor, (req, res) => {
   res.json(signerSnapshot(req.auth!.sub));
 });
 
 /** The click time must be a real, recent instant (not future, at most 12 h old). */
-export function validSignedAt(v: unknown, now = new Date()): string | null {
+function validSignedAt(v: unknown, now = new Date()): string | null {
   if (typeof v !== "string" || v.length > 40) return null;
   const t = Date.parse(v);
   if (!Number.isFinite(t)) return null;
@@ -142,6 +152,7 @@ export function validSignedAt(v: unknown, now = new Date()): string | null {
   return new Date(t).toISOString();
 }
 
+/** Sends a signed referral (receiver is emailed). */
 referralsRouter.post("/", requireDoctor, (req, res, next) => {
   (async () => {
     const fromId = req.auth!.sub;
@@ -215,6 +226,7 @@ referralsRouter.post("/", requireDoctor, (req, res, next) => {
   })().catch(next);
 });
 
+/** Received referrals. */
 referralsRouter.get("/received", requireDoctor, (req, res, next) => {
   (async () => {
     if (readLimited(req, res)) return;
@@ -225,6 +237,7 @@ referralsRouter.get("/received", requireDoctor, (req, res, next) => {
   })().catch(next);
 });
 
+/** Unread count. */
 referralsRouter.get("/received/unread", requireDoctor, (req, res, next) => {
   getReferralStore()
     .unreadCount(req.auth!.sub)
@@ -232,6 +245,7 @@ referralsRouter.get("/received/unread", requireDoctor, (req, res, next) => {
     .catch(next);
 });
 
+/** Sent referrals. */
 referralsRouter.get("/sent", requireDoctor, (req, res, next) => {
   (async () => {
     if (readLimited(req, res)) return;
@@ -240,6 +254,7 @@ referralsRouter.get("/sent", requireDoctor, (req, res, next) => {
   })().catch(next);
 });
 
+/** Referral where the doctor is sender or receiver. */
 async function loadOwn(req: Request, res: Response): Promise<{ row: ReferralRow; isReceiver: boolean } | null> {
   const row = await getReferralStore().get(String(req.params.id).slice(0, 100));
   const me = req.auth!.sub;
@@ -250,6 +265,7 @@ async function loadOwn(req: Request, res: Response): Promise<{ row: ReferralRow;
   return { row, isReceiver: row.toDoctorId === me };
 }
 
+/** One referral (marks it read for the receiver). */
 referralsRouter.get("/:id", requireDoctor, (req, res, next) => {
   (async () => {
     if (readLimited(req, res)) return;
@@ -273,6 +289,7 @@ referralsRouter.get("/:id", requireDoctor, (req, res, next) => {
   })().catch(next);
 });
 
+/** Referral PDF. */
 referralsRouter.get("/:id/pdf", requireDoctor, (req, res, next) => {
   (async () => {
     if (readLimited(req, res)) return;

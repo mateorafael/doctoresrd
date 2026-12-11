@@ -1,3 +1,8 @@
+/**
+ * In-memory appointment slots and the booking store built on them (persisted by
+ * the data backend). A slot is booked atomically so two patients can never take
+ * the same time.
+ */
 import type {
   AvailabilityException,
   Booking,
@@ -56,6 +61,7 @@ export function replaceAllSlots(records: SlotRecord[]): void {
   for (const r of records) slotsById.set(r.id, { ...r });
 }
 
+/** Marks slots as booked for existing demo bookings. */
 function seedBookedFromBookings(): void {
   for (const b of bookings) {
     if (slotsById.has(b.slotId)) continue;
@@ -72,10 +78,12 @@ function seedBookedFromBookings(): void {
 
 seedBookedFromBookings();
 
+/** All slots. */
 export function listAllSlots(): SlotRecord[] {
   return [...slotsById.values()];
 }
 
+/** A doctor's slots in a time range (optionally one location). */
 export function listSlotsForDoctor(
   doctorId: string,
   opts: {
@@ -95,6 +103,7 @@ export function listSlotsForDoctor(
   });
 }
 
+/** Inserts or updates slots by id. */
 export function upsertSlots(records: SlotRecord[]): void {
   for (const r of records) {
     const existing = slotsById.get(r.id);
@@ -107,7 +116,8 @@ export function upsertSlots(records: SlotRecord[]): void {
   }
 }
 
-export function toPublicSlot(s: SlotRecord): Slot {
+/** Slot as returned by the public API. */
+function toPublicSlot(s: SlotRecord): Slot {
   return {
     id: s.id,
     doctorId: s.doctorId,
@@ -118,6 +128,7 @@ export function toPublicSlot(s: SlotRecord): Slot {
   };
 }
 
+/** BookingStore backed by memory. */
 export const fakeBookingStore: BookingStore = {
   findSlot(slotId: string) {
     return slotsById.get(slotId);
@@ -166,7 +177,7 @@ export const fakeCancellationStore: CancellationStore = {
   },
 };
 
-export type GenerateForDoctorOptions = {
+type GenerateForDoctorOptions = {
   doctorId: string;
   locationId?: string;
   from?: Date;
@@ -262,15 +273,8 @@ export async function ensureSlotsForQuery(
   return open.filter((s) => !blockCoveringSlot(s)).map(toPublicSlot);
 }
 
-/** Delete an open slot by id (no-op for booked/blocked). */
-export function deleteOpenSlot(slotId: string): boolean {
-  const s = slotsById.get(slotId);
-  if (!s || s.status !== "open") return false;
-  slotsById.delete(slotId);
-  return true;
-}
 
-export type WeekAvailabilityInput = {
+type WeekAvailabilityInput = {
   doctorId: string;
   locationId: string;
   weekStart: Date;
@@ -381,7 +385,7 @@ export function deleteSlotsForLocation(doctorId: string, locationId: string): nu
 }
 
 /** Seed open slots from weekly hours so public booking works without lazy gen. */
-export function seedSlotsFromWeeklyHours(days = 21): void {
+function seedSlotsFromWeeklyHours(days = 21): void {
   for (const doc of doctors) {
     if (!doc.locations.length) continue;
     const from = new Date();
@@ -421,6 +425,7 @@ export function resetOpenSlotsForTests(): void {
   }
 }
 let _openSlotsSeeded = false;
+/** Generates the demo open slots once. */
 function ensureSeededOpenSlotsOnce(): void {
   if (_openSlotsSeeded) return;
   _openSlotsSeeded = true;

@@ -1,3 +1,7 @@
+/**
+ * Request context for the Facturación module: who is billing (owner or
+ * auxiliar), for which billing entity, plus shared error helpers.
+ */
 import type { NextFunction, Request, Response } from "express";
 import type { FactBillingEntity } from "@prisma/client";
 import { audit, type ActorSnapshot } from "../auxiliares/audit";
@@ -7,7 +11,7 @@ import { chainKeyOf, staffSnapshot } from "../auxiliares/staff/service";
 import { factAvailable, factDb } from "./db";
 
 /** Who is acting on which billing entity. Built per request, never cached. */
-export type FactCtx = {
+type FactCtx = {
   chainKey: string;
   ownerType: "doctor" | "pharmacy" | "laboratory";
   ownerId: string;
@@ -24,16 +28,21 @@ declare module "express-serve-static-core" {
   }
 }
 
+/** Facturación error with HTTP status and code. */
 export class FactError extends Error {
   constructor(public status: number, public code: string, msg: string) {
     super(msg);
   }
 }
-export const forbidden = () => new FactError(403, "FORBIDDEN", "No tienes permiso para esta acción.");
+/** 403 FactError. */
+const forbidden = () => new FactError(403, "FORBIDDEN", "No tienes permiso para esta acción.");
+/** 404 FactError. */
 export const notFound = () => new FactError(404, "NOT_FOUND", "No encontrado.");
+/** 400 FactError. */
 export const invalid = (msg: string, code = "VALIDATION_ERROR") => new FactError(400, code, msg);
 
-export function sendError(res: Response, err: unknown): void {
+/** Sends a FactError (or a generic 500) as JSON. */
+function sendError(res: Response, err: unknown): void {
   if (err instanceof FactError) {
     res.status(err.status).json({ error: err.message, code: err.code });
     return;
@@ -41,6 +50,7 @@ export function sendError(res: Response, err: unknown): void {
   throw err;
 }
 
+/** Wraps an async handler and turns errors into JSON responses. */
 export const wrap =
   (fn: (req: Request, res: Response) => Promise<unknown>) =>
   (req: Request, res: Response, next: NextFunction): void => {
@@ -50,10 +60,12 @@ export const wrap =
     });
   };
 
+/** Billing entity of a chain (doctor or facility), if activated. */
 async function loadEntity(chainKey: string): Promise<FactBillingEntity | null> {
   return factDb().factBillingEntity.findUnique({ where: { chainKey } });
 }
 
+/** Answers 503 when Facturación has no database (returns true when it did). */
 function unavailable(res: Response): boolean {
   if (factAvailable()) return false;
   res.status(503).json({ error: "Facturación requiere la base de datos (no disponible en modo demo).", code: "BILLING_UNAVAILABLE" });
@@ -70,6 +82,7 @@ const mw =
     );
   };
 
+/** Middleware that builds the owner's billing context. */
 export function ownerContext() {
   return mw(async (req, res) => {
     if (unavailable(res)) return false;
@@ -103,10 +116,12 @@ export function staffContext() {
   });
 }
 
+/** The billing context attached to the request. */
 export function ctx(req: Request): FactCtx {
   if (!req.fact) throw forbidden();
   return req.fact;
 }
+/** The billing entity (throws when Facturación is not activated). */
 export function entityOf(req: Request): FactBillingEntity {
   const c = ctx(req);
   if (!c.entity || !c.entity.active) throw new FactError(409, "BILLING_NOT_ACTIVE", "La facturación no está activada para esta entidad.");

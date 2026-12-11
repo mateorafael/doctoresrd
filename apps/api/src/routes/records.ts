@@ -1,3 +1,8 @@
+/**
+ * Electronic medical record: viewing, adding entries (signed entries are never
+ * edited, only corrected by the signer), tags, PDFs, attachments and
+ * pharmacy/laboratory fulfillment. Every access is logged.
+ */
 import { afterRecordCommit } from "../data/recordCommitEffects";
 /**
  * EMR phase 2 — the medical record (expediente).
@@ -108,14 +113,16 @@ import { lookupGate } from "./patientLookup";
 
 const log = moduleLogger("records");
 
+/** Record routes under /patients. */
 export const recordsPatientRouter = Router();
+/** Record entry file routes (PDF, attachments, fulfillment). */
 export const recordFilesRouter = Router();
 
 /** Record opens / downloads per account: 120 / 10 min; adds: 60 / 10 min. */
-export const recordViewLimiter = createLimiter(120, 10 * 60 * 1000, "records.recordViewLimiter");
-export const recordAddLimiter = createLimiter(60, 10 * 60 * 1000, "records.recordAddLimiter");
+const recordViewLimiter = createLimiter(120, 10 * 60 * 1000, "records.recordViewLimiter");
+const recordAddLimiter = createLimiter(60, 10 * 60 * 1000, "records.recordAddLimiter");
 /** Typing in the comment box asks for suggestions (debounced on the client). */
-export const codeSuggestLimiter = createLimiter(600, 10 * 60 * 1000, "records.codeSuggestLimiter");
+const codeSuggestLimiter = createLimiter(600, 10 * 60 * 1000, "records.codeSuggestLimiter");
 
 type Role = Exclude<AccountRole, "admin">;
 type Fail = { status: number; code: string; error: string };
@@ -123,6 +130,7 @@ type Fail = { status: number; code: string; error: string };
 const professional = requireRoles("doctor", "pharmacy", "laboratory");
 const anyAccount = requireRoles("patient", "doctor", "pharmacy", "laboratory");
 
+/** Sends a failure. */
 function fail(res: Response, f: Fail): void {
   res.status(f.status).json({ error: f.error, code: f.code });
 }
@@ -140,6 +148,7 @@ const LOG_FAILED: Fail = {
   error: "No pudimos registrar el acceso al expediente. Intenta de nuevo en unos segundos.",
 };
 
+/** User-Agent for the audit log. */
 function userAgent(req: Request): string | null {
   const ua = req.headers["user-agent"];
   return typeof ua === "string" ? ua : null;
@@ -164,6 +173,7 @@ async function audit(
   }
 }
 
+/** Audit-log input for a record access. */
 function auditInput(req: Request, action: AccessLogAction, patientId: string, entity: string) {
   return {
     actorType: req.auth!.role as AccountRole,
@@ -212,6 +222,7 @@ async function resolveAccess(req: Request, res: Response, patientId: string): Pr
   return p;
 }
 
+/** Rate limit for record views; true if blocked. */
 function viewLimited(req: Request, res: Response): boolean {
   const key = `${req.auth!.role}:${req.auth!.sub}`;
   if (recordViewLimiter.isLimited(key) || recordViewLimiter.isLimited(`ip:${clientKey(req)}`)) {
@@ -222,11 +233,13 @@ function viewLimited(req: Request, res: Response): boolean {
   return false;
 }
 
+/** Entry types a role may see (pharmacies see prescriptions, labs see lab orders). */
 function visibleTypesFor(role: Role): RecordEntryType[] | "all" {
   const v = RECORD_PERMISSIONS[role].view;
   return v === "all" || v === "own" ? "all" : [...v];
 }
 
+/** Record view for a role. */
 async function buildView(role: Role, p: PatientRecord, viewerId: string): Promise<PatientRecordView> {
   const visible = visibleTypesFor(role);
   const entries = await getRecordStore().listForPatient(p.id, visible);
@@ -247,6 +260,7 @@ async function buildView(role: Role, p: PatientRecord, viewerId: string): Promis
 
 const TAG_HISTORY_LIMIT = 200;
 
+/** Logs the access and sends the record. */
 async function sendRecord(req: Request, res: Response, patientId: string): Promise<void> {
   if (viewLimited(req, res)) return;
   const p = await resolveAccess(req, res, patientId);
@@ -257,6 +271,7 @@ async function sendRecord(req: Request, res: Response, patientId: string): Promi
   res.json(view);
 }
 
+/** Patient's own record. */
 recordsPatientRouter.get("/me/record", requirePatientAuth, (req, res, next) => {
   sendRecord(req, res, req.auth!.sub).catch(next);
 });
@@ -280,6 +295,7 @@ recordsPatientRouter.get("/:id/access-log", requireRoles("doctor"), (req, res, n
   })().catch(next);
 });
 
+/** A patient's record (doctor, pharmacy, laboratory). */
 recordsPatientRouter.get("/:id/record", professional, (req, res, next) => {
   sendRecord(req, res, String(req.params.id).slice(0, 100)).catch(next);
 });
@@ -292,6 +308,7 @@ function bad(code: string, error: string, extra: Record<string, unknown> = {}): 
   return { status: 400, code, error, ...extra };
 }
 
+/** Multi-line text up to max chars. */
 function text(raw: unknown, max: number): string | null | "invalid" {
   if (raw === undefined || raw === null) return null;
   if (typeof raw !== "string") return "invalid";
@@ -300,6 +317,7 @@ function text(raw: unknown, max: number): string | null | "invalid" {
   return t.length > max ? "invalid" : t;
 }
 
+/** Single-line text up to max chars. */
 function line(raw: unknown, max: number): string | null | "invalid" {
   const t = text(raw, max);
   return typeof t === "string" && t !== "invalid" ? t.replace(/\s+/g, " ") : t;
@@ -377,6 +395,7 @@ export function safeFileName(raw: unknown, mime: RecordAttachmentMime): string {
   return `${base || "adjunto"}.${EXT[mime]}`;
 }
 
+/** Validates and stores attachments. */
 async function parseAttachments(raw: unknown, profile: ImageProfile = "photo"): Promise<NewAttachment[] | Fail> {
   if (raw === undefined || raw === null) return [];
   if (!Array.isArray(raw)) return bad("INVALID_ATTACHMENTS", "Adjuntos inválidos.");
@@ -410,6 +429,7 @@ async function parseAttachments(raw: unknown, profile: ImageProfile = "photo"): 
   return out;
 }
 
+/** When the event happened (not in the future). */
 function parseOccurredAt(raw: unknown, now: Date): string | Fail {
   if (raw === undefined || raw === null || raw === "") return now.toISOString();
   const d = typeof raw === "string" ? new Date(raw) : null;
@@ -481,6 +501,7 @@ function resolveAuthor(req: Request, body: Record<string, unknown>, type: Record
   };
 }
 
+/** Patient's primary ARS. */
 function primaryInsurance(p: PatientRecord) {
   const i = p.insurances?.[0];
   return i ? { insurerName: i.insurerName, plan: i.plan, policyNumber: i.policyNumber } : null;
@@ -794,6 +815,7 @@ export function addRecordHandler(req: Request, res: Response): Promise<void> {
     res.status(201).json(entry);
   })();
 }
+/** Adds an entry (consultation, prescription, lab order, correction…). */
 recordsPatientRouter.post("/:id/records", requireRoles("doctor", "laboratory"), (req, res, next) => {
   addRecordHandler(req, res).catch(next);
 });
@@ -917,7 +939,9 @@ function tagRoute(action: "add" | "remove") {
   };
 }
 
+/** Doctor adds a tag (allergy, medication, condition). */
 recordsPatientRouter.post("/:id/tags", requireRoles("doctor"), tagRoute("add"));
+/** Doctor removes a tag. */
 recordsPatientRouter.post("/:id/tags/remove", requireRoles("doctor"), tagRoute("remove"));
 
 /* ------------------------------------------------------------------ */
@@ -925,7 +949,7 @@ recordsPatientRouter.post("/:id/tags/remove", requireRoles("doctor"), tagRoute("
 /* ------------------------------------------------------------------ */
 
 /** Per doctor: 30 codes / day. */
-export const recoveryCodeLimiter = createLimiter(30, 24 * 60 * 60 * 1000, "records.recoveryCodeLimiter");
+const recoveryCodeLimiter = createLimiter(30, 24 * 60 * 60 * 1000, "records.recoveryCodeLimiter");
 
 /**
  * POST /patients/:id/recovery-code — single-use code (~49 bits, 30 days) that
@@ -989,6 +1013,7 @@ async function entryForViewer(req: Request, res: Response): Promise<RecordEntry 
   return p ? e : null;
 }
 
+/** Entry PDF. */
 recordFilesRouter.get("/:entryId/pdf", anyAccount, (req, res, next) => {
   (async () => {
     const e = await entryForViewer(req, res);
@@ -1040,6 +1065,7 @@ recordFilesRouter.get("/:entryId/pdf", anyAccount, (req, res, next) => {
   })().catch(next);
 });
 
+/** Attachment download. */
 recordFilesRouter.get("/:entryId/attachments/:attId", anyAccount, (req, res, next) => {
   (async () => {
     const e = await entryForViewer(req, res);
@@ -1080,6 +1106,7 @@ const FULFILL_REFUSED: Record<string, (e: RecordEntry | null) => Fail> = {
   }),
 };
 
+/** Error for an order that can't be fulfilled. */
 function labOrderRefusal(code: string, e: RecordEntry | null): Fail {
   switch (code) {
     case "ENTRY_NOT_FOUND":
@@ -1120,6 +1147,7 @@ export function parseDispenseQuantities(raw: unknown, e: RecordEntry): { index: 
   return out;
 }
 
+/** Pharmacy or laboratory marks a prescription or order as fulfilled. */
 export function fulfillRecordHandler(req: Request, res: Response): Promise<void> {
   return (async () => {
     const { sub, role } = req.auth!;
@@ -1184,6 +1212,7 @@ export function fulfillRecordHandler(req: Request, res: Response): Promise<void>
     }
   })();
 }
+/** Marks an entry fulfilled. */
 recordFilesRouter.post("/:entryId/fulfill", requireRoles("pharmacy", "laboratory"), (req, res, next) => {
   fulfillRecordHandler(req, res).catch(next);
 });

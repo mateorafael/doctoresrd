@@ -27,11 +27,13 @@ import { enqueuePlatformEcf } from "../platformEcf/service";
 
 const log = moduleLogger("handypay");
 const DAY = 86_400_000;
-export const OPEN_SESSION_TTL_MS = 20 * 60_000;
+const OPEN_SESSION_TTL_MS = 20 * 60_000;
 
-export type Line = "plan" | "seats";
+type Line = "plan" | "seats";
+/** The account that pays: a doctor or an institution. */
 export type Owner = { ownerType: BillingOwnerType; ownerId: string };
 
+/** Billing error with HTTP status and code for the API response. */
 export class HandypayError extends Error {
   constructor(public code: string, public status: number, message: string) {
     super(message);
@@ -41,12 +43,15 @@ export class HandypayError extends Error {
 // ---------- utilidades ----------
 
 const primaryLine = (ownerType: string): Line => (ownerType === "doctor" ? "plan" : "seats");
+/** HandyPay subscription id of a line (plan or extra seats). */
 const lineSubId = (s: Sub, l: Line) => (l === "plan" ? s.hpPlanSubId : s.hpSeatsSubId);
+/** Stored status of a line. */
 const lineStat = (s: Sub, l: Line) => (l === "plan" ? s.hpPlanStatus : s.hpSeatsStatus);
 const LIVE = ["active", "past_due"];
 
 /** Serializa los cambios de una misma suscripción dentro del proceso (webhooks concurrentes). */
 const locks = new Map<string, Promise<unknown>>();
+/** Serializes work per owner so webhooks and user actions don't race. */
 async function withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const prev = locks.get(key) ?? Promise.resolve();
   const run = prev.catch(() => undefined).then(fn);
@@ -72,11 +77,13 @@ export function aggregateStatus(s: Pick<Sub, "ownerType" | "status" | "hpPlanSta
   return s.status === "active" ? "active" : "pending";
 }
 
+/** Price quote for the owner's plan and seats. */
 export async function currentQuote(o: Owner, interval: BillingInterval): Promise<HpQuote | null> {
   const n = await azulStore().countActiveAuxiliares(o.ownerType, o.ownerId);
   return hpQuote(o.ownerType, n, interval);
 }
 
+/** Subscription fields safe to show the owner. */
 export function hpPublicSub(s: Sub | null) {
   if (!s) return null;
   return {
@@ -90,12 +97,14 @@ export function hpPublicSub(s: Sub | null) {
   };
 }
 
+/** Success and cancel return URLs for checkout. */
 function urls(ownerType: string) {
   const fe = getHandypayConfig().frontendUrl;
   const base = ownerType === "institution" ? `${fe}/instituciones/ingresar?seccion=pagos` : `${fe}/area?seccion=plan`;
   return { success: `${base}&pago=procesando`, cancel: `${base}&pago=cancel`, manage: ownerType === "institution" ? `${fe}/instituciones/ingresar?seccion=pagos` : `${fe}/area?seccion=plan` };
 }
 
+/** Sends a billing email; failures are logged, never thrown. */
 async function mail(to: string | null, subject: string, text: string, tag: string): Promise<void> {
   if (!to) return;
   try {
@@ -107,12 +116,12 @@ async function mail(to: string | null, subject: string, text: string, tag: strin
 
 // ---------- checkout ----------
 
-export type CheckoutInput = Owner & {
+type CheckoutInput = Owner & {
   actorId: string; interval: BillingInterval; acceptTerms: unknown; termsVersion?: unknown; email?: string | null; ip?: string | null; userAgent?: string | null;
   /** RNC/cédula for a crédito fiscal e-CF (E31). Optional; without it the e-CF is E32. */
   buyerTaxId?: unknown;
 };
-export type CheckoutResult = { url: string; sessionId: string | null; line: Line; quantity: number; amountCents: number; currency: "usd"; reused: boolean };
+type CheckoutResult = { url: string; sessionId: string | null; line: Line; quantity: number; amountCents: number; currency: "usd"; reused: boolean };
 
 /** Elige qué línea falta pagar. Atrasos → portal (nunca una segunda suscripción). */
 function nextLine(s: Sub | null, ownerType: BillingOwnerType, aux: number): Line | "portal" | "resume" | null {
@@ -125,6 +134,7 @@ function nextLine(s: Sub | null, ownerType: BillingOwnerType, aux: number): Line
   return null;
 }
 
+/** Creates the HandyPay checkout session(s) for the plan and seats. */
 export async function startCheckout(i: CheckoutInput): Promise<CheckoutResult> {
   if (isFreeMode()) throw new HandypayError("FREE_MODE", 409, "DoctoresRD es gratis por ahora; no hace falta pagar.");
   if (!handypayCheckoutReady()) throw new HandypayError("HANDYPAY_NOT_CONFIGURED", 503, "Los pagos con tarjeta aún no están disponibles.");
@@ -185,7 +195,7 @@ export async function startCheckout(i: CheckoutInput): Promise<CheckoutResult> {
 
 // ---------- webhooks ----------
 
-export type WebhookOutcome = { status: number; body: Record<string, unknown> };
+type WebhookOutcome = { status: number; body: Record<string, unknown> };
 
 /** Resuelve nuestra suscripción y la línea del objeto del evento. */
 async function resolve(o: Record<string, unknown>): Promise<{ sub: Sub; line: Line; hpSubId: string | null } | null> {
@@ -216,10 +226,12 @@ async function isStale(sub: Sub, line: Line, at: Date): Promise<boolean> {
   const v = (await azulStore().getSetting(`hp-line:${sub.id}:${line}`)) as { at?: number } | undefined;
   return !!v?.at && at.getTime() < v.at;
 }
+/** Records when a line's payment was applied. */
 async function markApplied(sub: Sub, line: Line, at: Date): Promise<void> {
   await azulStore().setSetting(`hp-line:${sub.id}:${line}`, { at: at.getTime() }, null);
 }
 
+/** Database patch for one line's status and subscription id. */
 function linePatch(line: Line, status: string | null, hpSubId?: string | null): SubPatch {
   const p: SubPatch = line === "plan" ? { hpPlanStatus: status } : { hpSeatsStatus: status };
   if (hpSubId) Object.assign(p, line === "plan" ? { hpPlanSubId: hpSubId } : { hpSeatsSubId: hpSubId });
@@ -234,6 +246,7 @@ async function applyPatch(sub: Sub, patch: SubPatch, now = new Date()): Promise<
   return azulStore().updateSub(sub.id, { ...patch, status, ...(clearDue ? { pastDueSince: null, failedAttempts: 0 } : {}) });
 }
 
+/** Webhook: checkout finished, links the HandyPay subscription. */
 async function onCheckoutCompleted(evt: HpEvent): Promise<string> {
   const r = await resolve(evt.object);
   if (!r) return "unmatched";
@@ -268,6 +281,7 @@ async function onCheckoutCompleted(evt: HpEvent): Promise<string> {
   return out === "paid" ? "linked_paid" : out;
 }
 
+/** Resolves to null if p takes longer than ms. */
 async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
   let t: NodeJS.Timeout | undefined;
   try {
@@ -277,6 +291,7 @@ async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
   }
 }
 
+/** Our metadata from an invoice line, if any. */
 const metadataOfQuantity = (o: Record<string, unknown>): string | null => {
   const m = o.metadata;
   return m && typeof m === "object" && typeof (m as Record<string, unknown>).quantity === "string" ? ((m as Record<string, unknown>).quantity as string) : null;
@@ -337,6 +352,7 @@ async function settlePaid(
   return "paid";
 }
 
+/** Webhook: invoice paid, records the payment and extends access. */
 async function onInvoicePaid(evt: HpEvent): Promise<string> {
   const r = await resolve(evt.object);
   if (!r) return "unmatched";
@@ -353,6 +369,7 @@ async function onInvoicePaid(evt: HpEvent): Promise<string> {
   });
 }
 
+/** Issues the receipt for a payment. */
 async function finalizeReceipt(p: Pay, s: Sub): Promise<void> {
   const inv = issueInvoice(p, null);
   await azulStore().updatePayment(p.id, { receiptNumber: inv.number, invoiceKind: inv.kind });
@@ -362,6 +379,7 @@ async function finalizeReceipt(p: Pay, s: Sub): Promise<void> {
     "handypay_receipt");
 }
 
+/** Webhook: payment failed, marks past due and emails the owner. */
 async function onInvoiceFailed(evt: HpEvent): Promise<string> {
   const r = await resolve(evt.object);
   if (!r) return "unmatched";
@@ -383,6 +401,7 @@ async function onInvoiceFailed(evt: HpEvent): Promise<string> {
   return sub.status;
 }
 
+/** Past-due email to the owner. */
 async function dunningMail(s: Sub): Promise<void> {
   // Un mismo fallo puede llegar como invoice.payment_failed Y como customer.subscription.updated (past_due): un solo aviso.
   const key = `hp-dunned:${s.id}:${s.status}`;
@@ -430,6 +449,7 @@ async function applySubscriptionState(sub: Sub, line: Line, s: HpSubscription, a
   return updated.status;
 }
 
+/** Webhook: subscription updated or deleted. */
 async function onSubscriptionEvent(evt: HpEvent, deleted: boolean): Promise<string> {
   const r = await resolve(evt.object);
   if (!r) return "unmatched";
@@ -440,6 +460,7 @@ async function onSubscriptionEvent(evt: HpEvent, deleted: boolean): Promise<stri
   return applySubscriptionState(r.sub, r.line, s, evt.created ?? new Date(), deleted);
 }
 
+/** Payment by invoice, charge or payment-intent reference. */
 async function findPaymentByRef(ref: string): Promise<Pay | null> {
   return (await azulStore().listPayments(undefined, 5000)).find((p) => p.provider === "handypay" && p.providerRef === ref && p.kind !== "refund" && (p.status === "approved" || p.status === "refunded")) ?? null;
 }
@@ -466,6 +487,7 @@ async function recordRefund(p: Pay, amountCents: number, by: string, fully: bool
   return fully && p.status !== "refunded" ? st.updatePayment(p.id, { status: "refunded" }) : (await st.getPayment(p.id))!;
 }
 
+/** Webhook: charge refunded. */
 async function onChargeRefunded(evt: HpEvent): Promise<string> {
   const r = refundOf(evt.object);
   if (!r.paymentRef) return "no_payment_ref";
@@ -489,6 +511,7 @@ const HANDLERS: Record<string, (e: HpEvent) => Promise<string>> = {
   "customer.subscription.deleted": (e) => onSubscriptionEvent(e, true),
   "charge.refunded": onChargeRefunded,
 };
+/** Event types this service handles; others are acknowledged and ignored. */
 export const HANDLED_EVENTS = Object.keys(HANDLERS);
 
 /** Tolerancia de reloj: un evento "del futuro" (> 5 min) se rechaza. Los viejos se aceptan (reintentos) y la idempotencia los cubre. */
@@ -533,7 +556,7 @@ export async function processEvent(raw: unknown, now = new Date()): Promise<Webh
 const UNMATCHED_TTL_MS = 7 * DAY;
 let replaying = false;
 /** Reprocesa eventos que llegaron antes de poder enlazarlos (orden de entrega no garantizado). */
-export async function replayUnmatched(now = new Date()): Promise<number> {
+async function replayUnmatched(now = new Date()): Promise<number> {
   if (replaying) return 0;
   replaying = true;
   let done = 0;
@@ -562,13 +585,16 @@ async function ownSub(o: Owner): Promise<Sub> {
   if (!s || s.provider !== "handypay") throw new HandypayError("NO_SUBSCRIPTION", 404, "No tienes una suscripción activa.");
   return s;
 }
+/** Lines that have a live HandyPay subscription. */
 const liveLines = (s: Sub): Array<[Line, string]> =>
   (["plan", "seats"] as Line[]).flatMap((l) => (lineSubId(s, l) && LIVE.includes(lineStat(s, l) ?? "") ? [[l, lineSubId(s, l)!] as [Line, string]] : []));
 
+/** Throws when the HandyPay API is not configured. */
 function apiOrThrow(): void {
   if (!handypayApiReady()) throw new HandypayError("HANDYPAY_NOT_CONFIGURED", 503, "La gestión de pagos aún no está disponible.");
 }
 
+/** Cancels all lines at period end. */
 export async function cancelSubscription(o: Owner): Promise<Sub> {
   apiOrThrow();
   const s = await ownSub(o);
@@ -579,6 +605,7 @@ export async function cancelSubscription(o: Owner): Promise<Sub> {
   return azulStore().updateSub(s.id, { cancelAtPeriodEnd: true });
 }
 
+/** Undoes a pending cancellation. */
 export async function resumeSubscription(o: Owner): Promise<Sub> {
   apiOrThrow();
   const s = await ownSub(o);
@@ -654,7 +681,7 @@ export async function refundPayment(id: string, by: string): Promise<Pay> {
 
 // ---------- cron (solo conciliación) ----------
 
-export type ReconcileReport = { checked: number; updated: number; suspended: number; seatChanges: number; errors: number };
+type ReconcileReport = { checked: number; updated: number; suspended: number; seatChanges: number; errors: number };
 
 /** Hora a hora: GET de cada suscripción, gracia → suspensión, asientos. NUNCA crea cobros. */
 export async function reconcile(now = new Date()): Promise<ReconcileReport> {

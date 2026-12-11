@@ -7,6 +7,7 @@ import { randomBytes } from "crypto";
 import jwt from "jsonwebtoken";
 import { getJwtSecret } from "../middleware/auth";
 
+/** A doctor's Google Calendar connection (tokens encrypted at rest). */
 export type CalendarConnection = {
   doctorId: string;
   refreshToken: string;
@@ -29,20 +30,24 @@ const usedStateNonces = new Map<string, number>();
 const STATE_PURPOSE = "gcal_oauth";
 const STATE_TTL_MS = 10 * 60 * 1000;
 
+/** A doctor's calendar connection, if any. */
 export function getCalendarConnection(
   doctorId: string
 ): CalendarConnection | undefined {
   return connections.get(doctorId);
 }
 
+/** Saves a calendar connection. */
 export function setCalendarConnection(conn: CalendarConnection): void {
   connections.set(conn.doctorId, conn);
 }
 
+/** Disconnects Google Calendar; true if one existed. */
 export function clearCalendarConnection(doctorId: string): boolean {
   return connections.delete(doctorId);
 }
 
+/** Connection status shown in the doctor area. */
 export function getCalendarStatus(doctorId: string): {
   connected: boolean;
   email?: string;
@@ -57,6 +62,7 @@ export function getCalendarStatus(doctorId: string): {
   };
 }
 
+/** Creates a signed, single-use OAuth state for the Google callback. */
 export function createOAuthState(doctorId: string): string {
   const nonce = randomBytes(16).toString("hex");
   return jwt.sign(
@@ -66,6 +72,7 @@ export function createOAuthState(doctorId: string): string {
   );
 }
 
+/** Forgets used OAuth nonces older than their lifetime. */
 function pruneUsedNonces(now: number): void {
   for (const [nonce, exp] of usedStateNonces) {
     if (exp <= now) usedStateNonces.delete(nonce);
@@ -109,6 +116,7 @@ export function consumeOAuthState(
 /** bookingId → Google Calendar event id (so a cancellation can delete it). */
 const bookingEventIds = new Map<string, { doctorId: string; eventId: string; fake?: boolean }>();
 
+/** Remembers the calendar event created for a booking. */
 export function setBookingEventId(
   bookingId: string,
   doctorId: string,
@@ -118,12 +126,14 @@ export function setBookingEventId(
   bookingEventIds.set(bookingId, { doctorId, eventId, fake });
 }
 
+/** Calendar event id of a booking. */
 export function getBookingEventId(
   bookingId: string
 ): { doctorId: string; eventId: string; fake?: boolean } | undefined {
   return bookingEventIds.get(bookingId);
 }
 
+/** Forgets a booking's calendar event. */
 export function clearBookingEventId(bookingId: string): void {
   bookingEventIds.delete(bookingId);
 }
@@ -133,10 +143,12 @@ export function listCalendarConnections(): CalendarConnection[] {
   return [...connections.values()];
 }
 
+/** All booking → event links (persistence). */
 export function listBookingEventIds(): Array<[string, { doctorId: string; eventId: string; fake?: boolean }]> {
   return [...bookingEventIds.entries()];
 }
 
+/** Replaces all calendar state (used when loading from the database). */
 export function replaceCalendarState(input: {
   connections: CalendarConnection[];
   bookingEvents: Array<[string, { doctorId: string; eventId: string; fake?: boolean }]>;

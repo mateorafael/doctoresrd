@@ -1,12 +1,15 @@
+/**
+ * Which doctors appear in public search (hidden and inactive excluded).
+ */
 import type { GeoResult } from "./geolocation";
 
-export type LocationNoteKey =
+type LocationNoteKey =
   | "locationUsing"
   | "locationDenied"
   | "locationUnavailable"
   | "locationUnsupported";
 
-export type SearchOrigin = {
+type SearchOrigin = {
   lat?: number;
   lng?: number;
   /** Soft status note (never a hard error). */

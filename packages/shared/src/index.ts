@@ -3,12 +3,15 @@ import type { Gender } from "./gender";
 import type { EducationEntry } from "./education";
 import { normalizeProfileUrl, profileLinkHref } from "./profileUrls";
 
+/** App name. */
 export const APP_NAME = "DoctoresRD" as const;
 
+/** Health check response. */
 export type HealthResponse = {
   ok: boolean;
 };
 
+/** Specialty. */
 export type Specialty = {
   id: string;
   name: string;
@@ -16,6 +19,7 @@ export type Specialty = {
   subspecialties: Subspecialty[];
 };
 
+/** Subspecialty. */
 export type Subspecialty = {
   id: string;
   specialtyId: string;
@@ -23,6 +27,7 @@ export type Subspecialty = {
   nameEs: string;
 };
 
+/** Practice location. */
 export type PracticeLocation = {
   id: string;
   doctorId: string;
@@ -47,8 +52,10 @@ export type WeeklyHours = {
   closeTime: string;
 };
 
+/** Exequátur verification status. */
 export type VerificationStatus = "none" | "pending" | "verified" | "rejected";
 
+/** Doctor in search results. */
 export type DoctorSummary = {
   id: string;
   name: string;
@@ -101,6 +108,7 @@ export const PRIVATE_DOCTOR_FIELDS = [
   "exequaturSpecialtyId",
 ] as const;
 
+/** Doctor field never sent publicly. */
 export type PrivateDoctorField = (typeof PRIVATE_DOCTOR_FIELDS)[number];
 
 /** Doctor card as returned by public search (`GET /doctors`). */
@@ -136,6 +144,7 @@ export function toPublicDoctor<T extends Partial<DoctorSummary>>(
  */
 export type PlanInterval = "monthly" | "yearly";
 
+/** Plan intervals. */
 export const PLAN_INTERVALS: readonly PlanInterval[] = ["monthly", "yearly"] as const;
 
 /** Monthly plan (Dominican pesos), charged every month until canceled. */
@@ -148,6 +157,7 @@ export const PLAN_YEARLY_DISCOUNT_PERCENT = 10;
 export const PLAN_YEARLY_AMOUNT_DOP =
   (PLAN_MONTHLY_AMOUNT_DOP * 12 * (100 - PLAN_YEARLY_DISCOUNT_PERCENT)) / 100;
 
+/** Plan prices in DOP. */
 export const PLAN_AMOUNT_DOP: Record<PlanInterval, number> = {
   monthly: PLAN_MONTHLY_AMOUNT_DOP,
   yearly: PLAN_YEARLY_AMOUNT_DOP,
@@ -159,6 +169,7 @@ export const PLAN_STRIPE_LOOKUP_KEYS: Record<PlanInterval, string> = {
   yearly: "plan_yearly_dop_5400",
 };
 
+/** True for a plan interval. */
 export function isPlanInterval(v: unknown): v is PlanInterval {
   return v === "monthly" || v === "yearly";
 }
@@ -177,10 +188,13 @@ export const BOOST_AMOUNT_STRIPE_CENTAVOS = BOOST_AMOUNT_DOP * 100;
 
 /** Boost duration from purchase/activation: 3 days (72 hours). */
 export const BOOST_DURATION_HOURS = 72;
+/** Boost duration in ms. */
 export const BOOST_DURATION_MS = BOOST_DURATION_HOURS * 60 * 60 * 1000;
 
+/** Stripe lookup key of the boost price. */
 export const BOOST_STRIPE_LOOKUP_KEY = "boost_3d_dop_500";
 
+/** Full doctor profile. */
 export type DoctorProfile = DoctorSummary & {
   /** Admin "oculto": hidden from the public (search, profile, booking); can still log in. */
   hidden?: boolean;
@@ -196,6 +210,7 @@ export type DoctorProfile = DoctorSummary & {
   hours: WeeklyHours[];
 };
 
+/** Bookable slot. */
 export type Slot = {
   id: string;
   doctorId: string;
@@ -205,6 +220,7 @@ export type Slot = {
   available: boolean;
 };
 
+/** Booking. */
 export type Booking = {
   /** Stable calendar resource generation; incremented only on reschedule. */
   calendarRevision?: number;
@@ -239,6 +255,7 @@ export type Booking = {
 /** Moderation lifecycle for patient reviews. */
 export type ReviewStatus = "pending" | "approved" | "rejected";
 
+/** Review. */
 export type Review = {
   id: string;
   doctorId: string;
@@ -262,19 +279,23 @@ export type Review = {
   submitterFingerprint?: string;
 };
 
+/** Published review. */
 export function isApprovedReview(r: { status?: ReviewStatus | string | null }): boolean {
   return r.status === "approved";
 }
 
+/** Pending review. */
 export function isPendingReview(r: { status?: ReviewStatus | string | null }): boolean {
   return r.status === "pending";
 }
 
+/** Featured tag. */
 export type FeaturedTag = {
   id: string;
   count: number;
 };
 
+/** Profile with featured tags. */
 export type DoctorProfileWithTags = DoctorProfile & {
   tagCounts?: FeaturedTag[];
   featuredTags?: FeaturedTag[];
@@ -283,12 +304,14 @@ export type DoctorProfileWithTags = DoctorProfile & {
 /** Public profile (`GET /doctors/:id` for anonymous visitors / other users). */
 export type PublicDoctorProfile = Omit<DoctorProfileWithTags, PrivateDoctorField>;
 
+/** Login response. */
 export type AuthTokenResponse = {
   token: string;
   doctor?: DoctorSummary;
   admin?: { id: string; username: string; email?: string };
 };
 
+/** Admin doctor row. */
 export type AdminDoctorRow = DoctorSummary;
 
 /** Calendar exception overriding weekly hours for a date. */
@@ -306,6 +329,7 @@ export type AvailabilityException = {
   note?: string;
 };
 
+/** Slot status. */
 export type SlotStatus = "open" | "booked" | "blocked";
 
 /** Mutable slot record used by generation + booking (mirrors Prisma Slot). */
@@ -359,8 +383,10 @@ export function radiusKmFromQuery(q: { radiusKm?: unknown; radiusMiles?: unknown
   return undefined;
 }
 
+/** Default slot length. */
 export const DEFAULT_SLOT_LENGTH_MINUTES = 30;
 
+/** Booking error codes. */
 export type BookingErrorCode =
   | "SLOT_NOT_FOUND"
   | "SLOT_NOT_OPEN"

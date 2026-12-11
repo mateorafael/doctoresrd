@@ -1,3 +1,6 @@
+/**
+ * E2E: medical record entries, prescriptions and fulfillment.
+ */
 import fs from "node:fs";
 import type { Page } from "@playwright/test";
 import { DEMO_PASSWORD, DOCTORS } from "../support/env";
@@ -10,6 +13,7 @@ import { doctorToken, expect, loginDoctorUi, test } from "../support/fixtures";
  */
 const PATIENT = { email: "paciente@example.com", name: "Juan Pérez", cedula: "001-1234567-8" };
 
+/** Unique suffix for test data. */
 function uniq(): string {
   return `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
 }
@@ -22,6 +26,7 @@ function tinyPdf(text: string): Buffer {
   );
 }
 
+/** Logs in a patient, pharmacy or laboratory. */
 async function loginAccount(page: Page, cls: "patient" | "pharmacy" | "lab", email: string): Promise<void> {
   await page.goto("/login");
   await page.locator(`.role-card--${cls}`).click();
@@ -30,6 +35,7 @@ async function loginAccount(page: Page, cls: "patient" | "pharmacy" | "lab", ema
   await page.getByRole("button", { name: "Iniciar sesión" }).click();
 }
 
+/** Searches the demo patient by cédula. */
 async function searchDemoPatient(page: Page): Promise<void> {
   await page.locator("#site-nav").getByRole("link", { name: "Buscar Paciente" }).click();
   await page.getByLabel("Cédula").fill(PATIENT.cedula);

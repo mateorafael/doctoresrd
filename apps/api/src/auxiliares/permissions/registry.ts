@@ -2,8 +2,8 @@
  * Auxiliares B3 — central permission registry. Other modules call registerPermission()
  * from their own files; this code never needs to change for them.
  */
-export type RiskLevel = "normal" | "sensible" | "critico";
-export type PermissionDef = { key: string; name: string; description: string; category: string; risk: RiskLevel; ownerOnlyGrant?: boolean };
+type RiskLevel = "normal" | "sensible" | "critico";
+type PermissionDef = { key: string; name: string; description: string; category: string; risk: RiskLevel; ownerOnlyGrant?: boolean };
 
 /**
  * NOT DELEGABLE (spec B3 §4): hard rules in code. No registered permission can enable
@@ -23,14 +23,18 @@ export const NON_DELEGABLE = new Set([
 const registry = new Map<string, PermissionDef>();
 const KEY = /^[a-z][a-z0-9_.]{2,60}$/;
 
+/** Adds a permission definition to the registry (keys must be unique). */
 export function registerPermission(def: PermissionDef): void {
   if (!KEY.test(def.key) || NON_DELEGABLE.has(def.key)) throw new Error(`permiso no registrable: ${def.key}`);
   if (!["normal", "sensible", "critico"].includes(def.risk)) throw new Error("nivel de riesgo inválido");
   if (registry.has(def.key)) throw new Error(`permiso duplicado: ${def.key}`);
   registry.set(def.key, Object.freeze({ ...def }));
 }
+/** Looks up a permission definition by key. */
 export const getPermission = (key: string): PermissionDef | undefined => registry.get(key);
+/** All registered permissions (for the permissions matrix UI). */
 export const listPermissions = (): PermissionDef[] => [...registry.values()];
+/** Sensitive and critical permissions require a fresh password re-prompt to grant (unknown keys count as critical). */
 export const needsReauth = (key: string): boolean => (registry.get(key)?.risk ?? "critico") !== "normal";
 
 // ---- base permissions (spec B3 §1) ----

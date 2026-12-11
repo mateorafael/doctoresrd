@@ -10,9 +10,8 @@ const rnd = (n: number) => Array.from(randomBytes(n), (b) => String(b % 10)).joi
 
 describe("Instituciones F3 (Postgres)", { skip: !DB_URL && "TEST_DATABASE_URL not set" }, () => {
   const db = new PrismaClient({ datasources: { db: { url: DB_URL } } });
-  let docA: any, docB: any, hiddenDoc: any, tokA = "", tokB = "";
+  let docA: any, tokA = "";
   let server: Server, base = "", admin = "";
-  let audits: { rows: { action: string; after?: unknown; before?: unknown; chainKey?: string }[] };
   const PW = "Clave-Segura-2026!x";
   const call = async (path: string, o: { method?: string; body?: unknown; cookie?: string; bearer?: string; csrf?: boolean } = {}) => {
     const h: Record<string, string> = { "content-type": "application/json" };
@@ -43,14 +42,13 @@ describe("Instituciones F3 (Postgres)", { skip: !DB_URL && "TEST_DATABASE_URL no
     const { setInstDbForTests } = await import("../instituciones/db");
     setInstDbForTests(db);
     const { setAuditRepositoryForTests } = await import("../auxiliares/audit");
-    audits = setAuditRepositoryForTests() as never;
+    setAuditRepositoryForTests();
     const { signToken } = await import("../middleware/auth");
     admin = signToken({ sub: "admin-1", role: "admin" as never, email: "a@x.com" });
     const { doctors } = await import("../data/fake");
     const ok = (doctors as any[]).filter((d) => d.active !== false && !d.hidden);
-    docA = ok[0]; docB = ok[1]; hiddenDoc = (doctors as any[]).find((d) => d.hidden || d.active === false);
+    docA = ok[0];
     tokA = signToken({ sub: docA.id, role: "doctor" as never, email: "da@x.com" });
-    tokB = signToken({ sub: docB.id, role: "doctor" as never, email: "db@x.com" });
     const { createApp } = await import("../app");
     server = await new Promise((r) => { const s = createApp().listen(0, "127.0.0.1", () => r(s)); });
     base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;

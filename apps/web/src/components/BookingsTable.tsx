@@ -1,3 +1,6 @@
+/**
+ * Table of bookings for doctors and patients.
+ */
 import { Fragment } from "react";
 import { formatCedulaTyping } from "../utils/cedulaInput";
 import { useI18n } from "../i18n/context";
@@ -6,7 +9,7 @@ import { bookingStatusKey, fillTemplate, isBookingCancellable } from "../utils/b
 import { partitionBookings } from "../utils/drTime";
 import { formatDateTime } from "../utils/formatTime";
 
-export type BookingsTableProps = {
+type BookingsTableProps = {
   bookings: Booking[];
   cancelTargetId?: string | null;
   cancelReason?: string;
@@ -21,6 +24,7 @@ export type BookingsTableProps = {
   now?: Date;
 };
 
+/** No-op default handler. */
 const noop = () => {};
 
 /**

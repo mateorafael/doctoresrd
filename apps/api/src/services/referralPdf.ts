@@ -9,7 +9,7 @@ import { brandLogoJpeg } from "./brandLogo";
 import { pdfSafe } from "./prescriptionPdf";
 import { signatureFontTtf } from "./signatureFont";
 
-export type ReferralPdfData = {
+type ReferralPdfData = {
   createdAt: string;
   from: { name: string; specialty: string | null; exequatur: string | null; institution: string | null };
   to: { name: string; specialty: string | null };
@@ -25,6 +25,7 @@ export type ReferralPdfData = {
   signedAt?: string | null;
 };
 
+/** Referral PDF with the signature block. */
 export function renderReferralPdf(data: ReferralPdfData, opts: { compress?: boolean } = {}): Promise<Buffer> {
   const doc = new PDFDocument({
     size: "LETTER",

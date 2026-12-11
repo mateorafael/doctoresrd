@@ -13,12 +13,15 @@ import { bookingFieldError } from "./bookings";
 import { recordEvent } from "../observability/events";
 import { removeCalendarEventForBooking, syncBookingToCalendar } from "../services/googleCalendar";
 
+/** Doctor's own agenda routes. */
 export const doctorAgendaRouter = Router();
 
+/** Error response. */
 function fail(res: Response, status: number, code: string, error: string) {
   res.status(status).json({ error, code });
 }
 
+/** Booking of this doctor. */
 function ownBooking(doctorId: string, id: string): Booking | undefined {
   const b = bookings.find((x) => x.id === id);
   return b && b.doctorId === doctorId ? b : undefined;

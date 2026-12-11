@@ -15,6 +15,7 @@ import {
   type GeocodeResult,
 } from "./providers";
 
+/** Provider is rate limited; try later. */
 export class GeocodeBusyError extends Error {
   constructor(readonly retryAfterSeconds: number) {
     super("geocoder busy");
@@ -22,9 +23,9 @@ export class GeocodeBusyError extends Error {
   }
 }
 
-export type GeocodeOutcome = { results: GeocodeResult[]; cached: boolean };
+type GeocodeOutcome = { results: GeocodeResult[]; cached: boolean };
 
-export type GeocodeServiceOptions = {
+type GeocodeServiceOptions = {
   minIntervalMs?: number;
   maxQueueWaitMs?: number;
   cacheTtlMs?: number;
@@ -35,7 +36,7 @@ export type GeocodeServiceOptions = {
   sleep?: (ms: number) => Promise<void>;
 };
 
-export const GEOCODE_RESULT_LIMIT = 5;
+const GEOCODE_RESULT_LIMIT = 5;
 
 /** Cache key: case/spacing/punctuation-insensitive. */
 export function normalizeGeocodeQuery(q: string): string {
@@ -46,6 +47,7 @@ export function normalizeGeocodeQuery(q: string): string {
     .trim();
 }
 
+/** Geocoding with cache and one request at a time to the provider. */
 export class GeocodeService {
   readonly minIntervalMs: number;
   readonly maxQueueWaitMs: number;
@@ -132,6 +134,7 @@ export class GeocodeService {
 
 let service: GeocodeService | null = null;
 
+/** Shared geocoding service. */
 export function getGeocodeService(): GeocodeService {
   if (!service) service = new GeocodeService(createProviderFromEnv());
   return service;

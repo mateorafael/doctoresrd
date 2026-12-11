@@ -27,6 +27,7 @@ type Booted = { handler: { fetch: (r: Request, e: unknown, c: unknown) => Promis
 const lastJobs = new Map<string, number>();
 let isolateBoot: { instance: string; ready: Promise<Booted> } | null = null;
 
+/** Durable Object that hosts the Express API; state lives in Postgres, not in the DO. */
 export class ApiHost extends DurableObject<Env> {
   private ready: Promise<Booted> | null = null;
   private lastKick = 0;
@@ -166,6 +167,7 @@ function instanceName(env: Env): string {
   return String((env as { DO_INSTANCE?: string }).DO_INSTANCE || "main");
 }
 
+/** Waits until the in-memory data has loaded, up to maxMs. */
 async function waitForData(maxMs: number): Promise<void> {
   const { getDataBackend } = await import("../src/data/persistence");
   for (let t = 0; t < maxMs && !getDataBackend().ready; t += 100) await new Promise((r) => setTimeout(r, 100));

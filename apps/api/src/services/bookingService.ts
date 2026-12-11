@@ -1,10 +1,13 @@
+/**
+ * Creates bookings: validates the slot, the patient data (cédula) and conflicts.
+ */
 import type {
   Booking,
   BookingErrorCode,
   SlotRecord,
 } from "@doctoresrd/shared";
 
-export type CreateBookingInput = {
+type CreateBookingInput = {
   doctorId: string;
   slotId: string;
   patientName?: string;
@@ -19,20 +22,20 @@ export type CreateBookingInput = {
   now?: number;
 };
 
-export type BookingSuccess = {
+type BookingSuccess = {
   ok: true;
   booking: Booking;
   slot: SlotRecord;
 };
 
-export type BookingFailure = {
+type BookingFailure = {
   ok: false;
   code: BookingErrorCode;
   error: string;
   status: number;
 };
 
-export type BookingResult = BookingSuccess | BookingFailure;
+type BookingResult = BookingSuccess | BookingFailure;
 
 /**
  * Store interface so fake in-memory and Prisma can plug the same booking path.
@@ -46,6 +49,7 @@ export interface BookingStore {
   nextBookingId(): string;
 }
 
+/** Required patient fields that are missing. */
 function missingPatientFields(
   input: CreateBookingInput
 ): string[] {

@@ -39,10 +39,10 @@ function formProps(over: Partial<ReportProblemFormViewProps> = {}): ReportProble
 }
 
 describe("web problemReports mirror", () => {
-  it("is byte-identical to packages/shared/src/problemReports.ts", () => {
-    const shared = readFileSync(new URL("../../../../packages/shared/src/problemReports.ts", import.meta.url), "utf8");
+  it("has no local copy: re-exports packages/shared/src/problemReports.ts", () => {
     const web = readFileSync(new URL("../utils/problemReports.ts", import.meta.url), "utf8");
-    assert.equal(web, shared, "copy packages/shared/src/problemReports.ts over the web mirror");
+    assert.match(web, /export \* from "\.\.\/\.\.\/\.\.\/\.\.\/packages\/shared\/src\/problemReports";/);
+    assert.ok(!/export (function|const|type|interface) /.test(web), "no duplicated definitions in the web copy");
   });
 });
 

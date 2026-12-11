@@ -13,7 +13,7 @@
 import PDFDocument from "pdfkit";
 import { formatDrDate, formatDrDateTime, signedByLine, type PrescriptionData, type RecordEntry } from "@doctoresrd/shared";
 
-export type PrescriptionPdfOptions = {
+type PrescriptionPdfOptions = {
   /** Tests: uncompressed content streams so the text can be inspected. */
   compress?: boolean;
   /** Entry that corrects this one (the PDF is then marked CORREGIDA). */
@@ -32,10 +32,12 @@ export function pdfSafe(s: unknown): string {
     .replace(/[^\x20-\x7e\xa0-\xff\u2013\u2014\u2022\u2026\n]/g, "?");
 }
 
+/** Type guard for prescription data. */
 function isPrescriptionData(d: unknown): d is PrescriptionData {
   return Boolean(d && typeof d === "object" && (d as { kind?: unknown }).kind === "prescription");
 }
 
+/** Prescription PDF. */
 export function renderPrescriptionPdf(entry: RecordEntry, opts: PrescriptionPdfOptions = {}): Promise<Buffer> {
   if (entry.type !== "prescription" || !isPrescriptionData(entry.data)) {
     return Promise.reject(Object.assign(new Error("Not a prescription"), { code: "NOT_A_PRESCRIPTION" }));

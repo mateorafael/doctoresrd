@@ -5,6 +5,7 @@
  */
 import type { EmitInput } from "../provider";
 
+/** Raised when the receipt data cannot form a valid e-CF (code says which field). */
 export class DgiiDataError extends Error { constructor(readonly code: string) { super(code); } }
 
 /** Opciones de negocio configurables por entidad (enumeraciones tomadas del XSD). */
@@ -31,21 +32,30 @@ export type EcfOptions = {
   formaPago?: string | null;
 };
 
-export const TIPO_INGRESOS = ["01", "02", "03", "04", "05", "06"];
-export const TIPO_PAGO = ["1", "2", "3"];
-export const IND_FACTURACION_SOPORTADO = ["4"];
+const TIPO_INGRESOS = ["01", "02", "03", "04", "05", "06"];
+const TIPO_PAGO = ["1", "2", "3"];
+const IND_FACTURACION_SOPORTADO = ["4"];
 
+/** XML-escapes a string. */
 const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+/** Trims, cuts to n chars and XML-escapes. */
 const cut = (v: string, n: number) => esc(v.trim().slice(0, n));
+/** Cents to "0.00". */
 export const money = (c: number) => (c / 100).toFixed(2);
+/** Two-digit zero padding. */
 const pad = (n: number) => String(n).padStart(2, "0");
 /** Hora local de República Dominicana (UTC-4, sin horario de verano). */
 const rd = (d: Date) => new Date(d.getTime() - 4 * 3_600_000);
+/** DGII date format dd-MM-yyyy in Dominican time. */
 export const fecha = (d: Date) => { const x = rd(d); return `${pad(x.getUTCDate())}-${pad(x.getUTCMonth() + 1)}-${x.getUTCFullYear()}`; };
+/** DGII date-time format dd-MM-yyyy HH:mm:ss in Dominican time. */
 export const fechaHora = (d: Date) => { const x = rd(d); return `${fecha(d)} ${pad(x.getUTCHours())}:${pad(x.getUTCMinutes())}:${pad(x.getUTCSeconds())}`; };
+/** RNC (9) or cédula (11) digits, or null. */
 export const digits = (v: string | null | undefined) => { const x = (v ?? "").replace(/\D/g, ""); return /^(\d{9}|\d{11})$/.test(x) ? x : null; };
+/** XML element, omitted when the value is empty. */
 const el = (n: string, v: string | null | undefined) => (v == null || v === "" ? "" : `<${n}>${v}</${n}>`);
 
+/** Validates the e-CF options before building XML. */
 function checkOptions(o: EcfOptions) {
   if (!TIPO_INGRESOS.includes(o.tipoIngresos)) throw new DgiiDataError("TIPO_INGRESOS_SIN_CONFIGURAR");
   if (!TIPO_PAGO.includes(o.tipoPago)) throw new DgiiDataError("TIPO_PAGO_SIN_CONFIGURAR");
@@ -53,6 +63,7 @@ function checkOptions(o: EcfOptions) {
   if (!["1", "2"].includes(o.indicadorBienoServicio)) throw new DgiiDataError("INDICADOR_BIEN_SERVICIO_SIN_CONFIGURAR");
 }
 
+/** Issuer (emisor) fields of the e-CF. */
 export function issuerParts(doc: EmitInput) {
   const rnc = digits(doc.issuer.taxId);
   if (!rnc) throw new DgiiDataError("EMISOR_SIN_RNC");

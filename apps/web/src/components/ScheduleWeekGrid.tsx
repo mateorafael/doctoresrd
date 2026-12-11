@@ -1,3 +1,6 @@
+/**
+ * Weekly agenda grid (open, booked, blocked cells).
+ */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { formatCedulaTyping } from "../utils/cedulaInput";
 import { api, ApiError } from "../api/client";
@@ -31,6 +34,7 @@ export function isPastCell(startIso: string, now: number = Date.now()): boolean 
   return Number.isFinite(ms) && ms <= now;
 }
 
+/** State of a cell. */
 export type CellState = "off" | "open" | "booked" | "blocked";
 
 /** What the doctor clicked in the inline calendar (agenda mode). */
@@ -101,8 +105,9 @@ type BookProps = {
   focusLocationId?: never;
 };
 
-export type ScheduleWeekGridProps = EditProps | BookProps;
+type ScheduleWeekGridProps = EditProps | BookProps;
 
+/** Grid component. */
 export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
   const mode = props.mode ?? "edit";
   const { locations, compact } = props;
@@ -239,7 +244,8 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
     } finally {
       setLoading(false);
     }
-    // reloadKey: parent bumps it when bookings / blocks change.
+    // reloadKey: parent bumps it when bookings / blocks change, so it must re-create the loader.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, editToken, bookDoctorId, locationId, week, t, reloadKey]);
 
   useEffect(() => {

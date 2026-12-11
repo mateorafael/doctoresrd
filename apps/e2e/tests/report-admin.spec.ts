@@ -1,3 +1,6 @@
+/**
+ * E2E: problem reports reach the admin.
+ */
 import { ADMIN_PASSWORD, ADMIN_USER, DOCTORS } from "../support/env";
 import { addDays, bookSlot, expect, loginUi, nextWeekMonday, openSlots, test } from "../support/fixtures";
 

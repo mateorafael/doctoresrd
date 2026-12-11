@@ -1,20 +1,25 @@
+/**
+ * Review anti-abuse: IP hashing and checks that the reviewer isn't the doctor.
+ */
 import { createHash } from "crypto";
 import type { Request } from "express";
 
 const IP_SALT = process.env.REVIEW_IP_SALT?.trim() || "doctoresrd-review-ip-v1";
 
 /** Max recent login IPs kept per doctor (fake store). */
-export const MAX_DOCTOR_LOGIN_IPS = 10;
+const MAX_DOCTOR_LOGIN_IPS = 10;
 
 /** In-memory recent login IP hashes per doctorId. */
 export const doctorLoginIpHashes = new Map<string, string[]>();
 
+/** Salted hash of a client IP. */
 export function hashClientIp(ip: string): string {
   const normalized = normalizeIp(ip);
   return createHash("sha256").update(`${IP_SALT}:${normalized}`).digest("hex");
 }
 
-export function normalizeIp(raw: string): string {
+/** Normalizes IPv4-mapped IPv6 addresses. */
+function normalizeIp(raw: string): string {
   let ip = String(raw || "").trim().toLowerCase();
   // Strip IPv6-mapped IPv4 prefix
   if (ip.startsWith("::ffff:")) ip = ip.slice(7);
@@ -31,6 +36,7 @@ export function getClientIp(req: Request): string {
   return normalizeIp(req.ip || req.socket?.remoteAddress || "");
 }
 
+/** Optional browser fingerprint header. */
 export function getOptionalFingerprint(req: Request): string | undefined {
   const raw =
     req.headers["x-client-fingerprint"] ?? req.headers["x-fingerprint"];
@@ -39,6 +45,7 @@ export function getOptionalFingerprint(req: Request): string | undefined {
   return v || undefined;
 }
 
+/** Remembers a doctor's login IP hash. */
 export function recordDoctorLoginIp(doctorId: string, ip: string): void {
   if (!doctorId || !ip) return;
   const hash = hashClientIp(ip);
@@ -50,6 +57,7 @@ export function recordDoctorLoginIp(doctorId: string, ip: string): void {
   doctorLoginIpHashes.set(doctorId, next);
 }
 
+/** Whether an IP matches one the doctor logged in from. */
 export function doctorHasLoginIpMatch(
   doctorId: string,
   submitterIpHash: string | undefined | null
@@ -59,6 +67,7 @@ export function doctorHasLoginIpMatch(
   return recent.includes(submitterIpHash);
 }
 
+/** Compares two IP hashes. */
 export function ipHashesMatch(
   a: string | undefined | null,
   b: string | undefined | null

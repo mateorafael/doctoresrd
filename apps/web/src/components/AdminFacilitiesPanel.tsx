@@ -224,6 +224,7 @@ export function AdminFacilitiesList({ rows, busyId, onApprove, onReject, onSendR
   );
 }
 
+/** Admin review of pharmacies and laboratories. */
 export function AdminFacilitiesPanel({ token, onAuthError }: { token: string; onAuthError: () => void }) {
   const { t } = useI18n();
   const [filter, setFilter] = useState<AdminFacilityStatusFilter>("pending");

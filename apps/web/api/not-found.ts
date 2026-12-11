@@ -1,6 +1,7 @@
 /** 404 for unknown /especialidades/* slugs (real ones are rewritten to prerendered HTML first). */
 import type { Req, Res } from "./_lib.js";
 
+/** 404 page. */
 export default function handler(_req: Req, res: Res) {
   res.statusCode = 404;
   res.setHeader("Content-Type", "text/html; charset=utf-8");

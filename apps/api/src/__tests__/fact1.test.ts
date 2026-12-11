@@ -18,14 +18,21 @@ import { activePolicyAt } from "../facturacion/insurance";
 const doc = signToken({ sub: "doc-1", role: "doctor", email: "d1@x.com" });
 async function withApp(env: Record<string, string | undefined>, fn: (base: string) => Promise<void>) {
   const old: Record<string, string | undefined> = {};
-  for (const k of Object.keys(env)) (old[k] = process.env[k]), env[k] === undefined ? delete process.env[k] : (process.env[k] = env[k]);
+  for (const k of Object.keys(env)) {
+    old[k] = process.env[k];
+    if (env[k] === undefined) delete process.env[k];
+    else process.env[k] = env[k];
+  }
   const server: Server = await new Promise((r) => { const s = createApp().listen(0, "127.0.0.1", () => r(s)); });
   try {
     const a = server.address() as { port: number };
     await fn(`http://127.0.0.1:${a.port}`);
   } finally {
     server.close();
-    for (const k of Object.keys(old)) old[k] === undefined ? delete process.env[k] : (process.env[k] = old[k]);
+    for (const k of Object.keys(old)) {
+      if (old[k] === undefined) delete process.env[k];
+      else process.env[k] = old[k];
+    }
   }
 }
 

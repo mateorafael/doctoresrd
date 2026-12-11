@@ -1,3 +1,6 @@
+/**
+ * Ley 172-13 consent note on forms.
+ */
 import { Link } from "react-router-dom";
 import { useI18n } from "../i18n/context";
 

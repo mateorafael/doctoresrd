@@ -1,3 +1,6 @@
+/**
+ * Institution public profile editor.
+ */
 import { useEffect, useState } from "react";
 import { DAY_NAMES, errMsg, instApi, SERVICE_LABEL } from "./api";
 
@@ -40,6 +43,7 @@ export function InstProfileEditor() {
     </section>
   );
 }
+/** Map location of one site. */
 function SiteLoc({ s, onMsg }: { s: { id: string; name: string; lat: number | null; lng: number | null }; onMsg: (m: string) => void }) {
   const [lat, setLat] = useState(s.lat?.toString() ?? ""), [lng, setLng] = useState(s.lng?.toString() ?? "");
   return (

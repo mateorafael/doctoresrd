@@ -36,8 +36,10 @@ import {
 
 const log = moduleLogger("persistence");
 
+/** Where data lives: only in memory, or mirrored to Postgres. */
 export type DataBackendMode = "memory" | "database";
 
+/** Persistence contract: load everything at boot, then write each request's changes. */
 export interface DataBackend {
   readonly mode: DataBackendMode;
   /** Bumped every time the cache is reloaded from the database. */
@@ -54,6 +56,7 @@ export interface DataBackend {
   stats(): Record<string, unknown>;
 }
 
+/** No-op backend for fake-data mode (data lives only in memory). */
 export class MemoryDataBackend implements DataBackend {
   readonly mode = "memory" as const;
   readonly generation = 0;
@@ -77,6 +80,7 @@ type TableChanges = {
 
 const CHUNK = 500;
 
+/** Splits a list into fixed-size chunks for batched writes. */
 function chunks<T>(list: T[], size = CHUNK): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
@@ -110,6 +114,7 @@ function sameValue(a: unknown, b: unknown): boolean {
   };
   return JSON.stringify(normalize(a)) === JSON.stringify(normalize(b));
 }
+/** Optimistic concurrency check: refuses to overwrite a row another instance changed. */
 function assertUnchanged(spec: TableSpec, stored: Row, base: Row, desired?: Row, fields = Object.keys(base)): void {
   for (const field of fields) {
     const value = spec.dateOnlyFields?.includes(field) && stored[field] instanceof Date
@@ -122,6 +127,7 @@ function assertUnchanged(spec: TableSpec, stored: Row, base: Row, desired?: Row,
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyDelegate = any;
 
+/** Postgres backend: diffs the in-memory tables against the last saved state and writes only the changes. */
 export class PrismaDataBackend implements DataBackend {
   readonly mode = "database" as const;
   generation = 0;

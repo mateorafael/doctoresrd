@@ -15,6 +15,7 @@ import {
 import { hpEventStore } from "./events";
 
 type H = (req: Request, res: Response) => Promise<unknown>;
+/** Wraps an async handler so rejections reach Express' error handler. */
 const wrap = (h: H) => (req: Request, res: Response, next: NextFunction) => {
   h(req, res).catch((e) => {
     if (e instanceof HandypayError) return void res.status(e.status).json({ error: e.message, code: e.code });
@@ -42,10 +43,12 @@ export function handypayWebhookRouter(): Router {
   return r;
 }
 
+/** Validates the billing interval. */
 function interval(v: unknown): BillingInterval {
   return v === "annual" && HP_ANNUAL_ENABLED ? "annual" : "monthly";
 }
 
+/** Subscription state, payments and quote shown to the owner. */
 async function ownerState(o: Owner) {
   const st = azulStore();
   const raw = await st.getSub(o.ownerType, o.ownerId);
@@ -61,8 +64,11 @@ async function ownerState(o: Owner) {
   };
 }
 
+/** Mounts the owner billing endpoints. */
 function ownerRoutes(r: Router, owner: (req: Request) => Owner, actor: (req: Request) => { id: string; email: string | null }) {
+  /** Current subscription state. */
   r.get("/", wrap(async (req, res) => res.json(await ownerState(owner(req)))));
+  /** Starts a HandyPay checkout. */
   r.post("/checkout", wrap(async (req, res) => {
     const a = actor(req);
     res.json(await startCheckout({
@@ -70,15 +76,20 @@ function ownerRoutes(r: Router, owner: (req: Request) => Owner, actor: (req: Req
       termsVersion: req.body?.termsVersion, buyerTaxId: req.body?.buyerTaxId, ip: req.ip ?? null, userAgent: req.get("user-agent") ?? null,
     }));
   }));
+  /** Cancels at period end. */
   r.post("/cancel", wrap(async (req, res) => res.json({ subscription: hpPublicSub(await cancelSubscription(owner(req))) })));
+  /** Undoes a pending cancellation. */
   r.post("/resume", wrap(async (req, res) => res.json({ subscription: hpPublicSub(await resumeSubscription(owner(req))) })));
+  /** Opens the customer portal. */
   r.post("/portal", wrap(async (req, res) => res.json({ url: await portalUrl(owner(req)) })));
+  /** Changes the number of extra auxiliar seats. */
   r.post("/seats", wrap(async (req, res) => {
     if (isFreeMode()) throw new HandypayError("FREE_MODE", 409, "DoctoresRD es gratis por ahora; no hace falta pagar.");
     res.json(await syncSeats(owner(req)));
   }));
 }
 
+/** Doctor billing router (HandyPay). */
 export function doctorHandypayRouter(): Router {
   const r = Router();
   r.use(requireDoctorAuth);
@@ -100,11 +111,14 @@ export function institutionHandypayRouter(): Router {
 /** /admin/handypay (detrás de requireAdminAuth): estado de configuración (solo nombres), reembolsos y eventos. */
 export function adminHandypayRouter(): Router {
   const r = Router();
+  /** Admin: HandyPay subscriptions overview. */
   r.get("/", wrap(async (_req, res) => {
     const c = getHandypayConfig();
     res.json({ mode: c.mode, keyMode: c.keyMode, problems: handypayConfigProblems(c), checkoutReady: handypayCheckoutReady(c), freeMode: isFreeMode(), webhookUrl: `${c.publicApiUrl}${HANDYPAY_WEBHOOK_PATH}`, events: HANDLED_EVENTS });
   }));
+  /** Admin: one webhook event. */
   r.get("/events/:id", wrap(async (req, res) => res.json({ event: await hpEventStore().get(String(req.params.id)) })));
+  /** Admin: refunds a payment. */
   r.post("/payments/:id/refund", wrap(async (req, res) => res.json({ payment: publicPayment(await refundPayment(String(req.params.id), req.auth?.email ?? "admin")) })));
   return r;
 }

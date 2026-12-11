@@ -3,15 +3,21 @@
  * server on 3001 / 5173 is never reused by mistake; override with env vars.
  */
 export const API_PORT = Number(process.env.E2E_API_PORT || 4311);
+/** Local web port. */
 export const WEB_PORT = Number(process.env.E2E_WEB_PORT || 4312);
+/** Local API URL. */
 export const API_URL = `http://127.0.0.1:${API_PORT}`;
+/** Local web URL. */
 export const WEB_URL = `http://127.0.0.1:${WEB_PORT}`;
 
 /** Demo credentials of the in-memory (fake) data set — never production secrets. */
 export const DEMO_PASSWORD = "password123";
+/** Seeded admin user. */
 export const ADMIN_USER = "admin";
+/** Seeded admin password (local test data only). */
 export const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD || "ColegioDuarte1!";
 
+/** Seeded doctors used by the tests. */
 export const DOCTORS = {
   maria: { id: "doc-1", name: "Dra. María Fernández", email: "maria.fernandez@example.com" },
   luis: { id: "doc-2", name: "Dr. Luis Cabrera", email: "luis.cabrera@example.com" },
@@ -24,4 +30,5 @@ export const DOCTORS = {
 
 /** Public (plan active) demo doctors, and the ones that must never show in search. */
 export const ACTIVE_DEMO_DOCTORS = [DOCTORS.maria, DOCTORS.luis, DOCTORS.ana, DOCTORS.elena];
+/** Demo doctors hidden from public search. */
 export const HIDDEN_DEMO_DOCTORS = [DOCTORS.andres, DOCTORS.sofia, DOCTORS.carlos];

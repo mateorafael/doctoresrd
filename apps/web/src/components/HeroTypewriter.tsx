@@ -1,6 +1,11 @@
+/**
+ * Homepage typewriter: types each phrase, holds 1 second, erases quickly;
+ * the cycle ends with "No importa en dónde estés."
+ */
 import { useEffect, useState } from "react";
 import { useI18n } from "../i18n/context";
 
+/** Phrases per language. */
 export const TYPEWRITER_PHRASES = {
   es: [
     "Historial y récords médicos.",
@@ -22,11 +27,14 @@ export const TYPEWRITER_PHRASES = {
 
 /** Per-letter typing / erasing speed and the hold once a phrase is fully typed (ms). */
 export const TYPE_MS = 50;
+/** Delay per erased letter. */
 export const ERASE_MS = 30;
+/** How long a full phrase stays visible. */
 export const HOLD_MS = 1000;
 const PAUSE_EMPTY_MS = 250;
 const REDUCED_CYCLE_MS = 2500;
 
+/** Respects the reduced-motion setting. */
 function prefersReducedMotion(): boolean {
   if (typeof window === "undefined" || !window.matchMedia) return false;
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;

@@ -12,6 +12,7 @@ import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { verifyPhase, writePhase, type FlowState } from "../src/__tests__/support/persistenceFlow";
 
+/** Runs the persistence smoke check and exits non-zero on the first failure. */
 async function main(): Promise<void> {
   const [mode, url, file] = process.argv.slice(2);
   if (!mode || !url || !file) throw new Error("usage: persistence-check.ts write|verify <apiUrl> <stateFile>");

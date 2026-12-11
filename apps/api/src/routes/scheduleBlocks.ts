@@ -1,3 +1,6 @@
+/**
+ * Doctor time-off blocks that close slots in the agenda.
+ */
 import { Router, type Request, type Response } from "express";
 import {
   validateScheduleBlockInput,
@@ -21,21 +24,15 @@ import {
   type CancellationNotice,
 } from "./bookingCancel";
 
-let store: ScheduleBlockStore = fakeScheduleBlockStore;
-let bookingSource: () => Booking[] = () => bookings;
+const store: ScheduleBlockStore = fakeScheduleBlockStore;
+/** Bookings checked for conflicts. */
+const bookingSource: () => Booking[] = () => bookings;
 
-/** Test hooks: swap the block store / booking source. */
-export function setScheduleBlockStoreForTests(next: ScheduleBlockStore | null): void {
-  store = next ?? fakeScheduleBlockStore;
-}
-export function setBlockBookingSourceForTests(next: (() => Booking[]) | null): void {
-  bookingSource = next ?? (() => bookings);
-}
 
 /** Block + the active bookings the doctor chose to keep inside it. */
-export type ScheduleBlockView = ScheduleBlock & { bookingsInside: Booking[] };
+type ScheduleBlockView = ScheduleBlock & { bookingsInside: Booking[] };
 
-export type CreateBlockResponse = {
+type CreateBlockResponse = {
   block: ScheduleBlockView;
   cancelled: Array<{ booking: Booking } & CancellationNotice>;
   kept: Booking[];
@@ -43,10 +40,12 @@ export type CreateBlockResponse = {
   cancelFailed: Array<{ bookingId: string; code: string; error: string }>;
 };
 
+/** Block as returned by the API. */
 function toView(block: ScheduleBlock, now: Date): ScheduleBlockView {
   return { ...block, bookingsInside: findBlockConflicts(block, bookingSource(), now) };
 }
 
+/** Validates a block; responds 400 when invalid. */
 function validate(req: Request, res: Response) {
   const doctorId = req.auth!.sub;
   const doc = getDoctor(doctorId);
@@ -67,6 +66,7 @@ function validate(req: Request, res: Response) {
   return { doctorId, input: result.value };
 }
 
+/** Schedule block routes. */
 export const scheduleBlocksRouter = Router();
 
 /** GET /doctors/me/blocks — upcoming blocks (?all=1 includes past). */
@@ -162,6 +162,7 @@ async function createBlockHandler(req: Request, res: Response): Promise<void> {
   res.status(201).json(body);
 }
 
+/** Adds a block. */
 scheduleBlocksRouter.post("/me/blocks", requireDoctorAuth, (req, res) => {
   void createBlockHandler(req, res).catch(() => {
     if (!res.headersSent) {

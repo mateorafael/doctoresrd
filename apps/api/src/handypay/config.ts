@@ -4,9 +4,11 @@
  * El modo real se deriva del prefijo de la llave; si no coincide con HANDYPAY_MODE se rechaza
  * (p. ej. una llave hp_live_ con HANDYPAY_MODE=test queda "no configurado", nunca cobra en vivo por error).
  */
-export const HANDYPAY_API_BASE = "https://api.handypay.me/api/v1";
+const HANDYPAY_API_BASE = "https://api.handypay.me/api/v1";
 
+/** Test or live keys. */
 export type HandypayMode = "test" | "live";
+/** HandyPay configuration from the environment. */
 export type HandypayConfig = {
   mode: HandypayMode;
   apiKey: string;
@@ -17,14 +19,17 @@ export type HandypayConfig = {
   publicApiUrl: string;
 };
 
+/** Trimmed environment variable. */
 const s = (k: string, env: NodeJS.ProcessEnv) => (env[k] ?? "").trim();
 
-export function keyModeOf(key: string): HandypayMode | null {
+/** Mode implied by a key prefix (sk_test_/sk_live_). */
+function keyModeOf(key: string): HandypayMode | null {
   if (key.startsWith("hp_test_")) return "test";
   if (key.startsWith("hp_live_")) return "live";
   return null;
 }
 
+/** Reads and validates the HandyPay configuration (refuses mixed test/live keys). */
 export function getHandypayConfig(env: NodeJS.ProcessEnv = process.env): HandypayConfig {
   const apiKey = s("HANDYPAY_API_KEY", env);
   return {
@@ -58,6 +63,7 @@ export function handypayCheckoutReady(c: HandypayConfig = getHandypayConfig()): 
   return handypayApiReady(c) && !!c.webhookSecret;
 }
 
+/** Path of the HandyPay webhook endpoint. */
 export const HANDYPAY_WEBHOOK_PATH = "/billing/handypay/webhook";
 
 /**

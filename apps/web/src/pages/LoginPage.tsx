@@ -1,3 +1,6 @@
+/**
+ * Login and signup for every role.
+ */
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
@@ -19,9 +22,9 @@ import { InstLoginPage } from "../instituciones/InstLoginPage";
 import { StaffLoginForm } from "../auxiliares/StaffLoginForm";
 
 /** ?tipo= value for Profesionales Auxiliares (staff auth backend, not an AccountRole). */
-export const AUX_TIPO = "auxiliares";
+const AUX_TIPO = "auxiliares";
 /** ?tipo= value for Clínicas y Hospitales (institution auth backend). */
-export const INST_TIPO = "instituciones";
+const INST_TIPO = "instituciones";
 
 /** URL ?tipo= values (Spanish, shareable) ↔ account roles. */
 const TIPO_TO_ROLE: Record<string, AccountRole> = { paciente: "patient", farmacia: "pharmacy", laboratorio: "laboratory" };
@@ -43,6 +46,7 @@ export function safeReturnPath(v: string | null): string | null {
   return v;
 }
 
+/** Login page with role picker. */
 export function LoginPage() {
   const { t } = useI18n();
   const [params, setParams] = useSearchParams();
@@ -114,6 +118,7 @@ export function LoginPage() {
   );
 }
 
+/** Patient/pharmacy/laboratory login and signup form. */
 function AccountForm({ role, titles, onBack }: { role: AccountRole; titles: { login: DictKey; register: DictKey }; onBack: () => void }) {
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -373,6 +378,7 @@ function AccountForm({ role, titles, onBack }: { role: AccountRole; titles: { lo
   );
 }
 
+/** Password reset form. */
 function ResetForm({ role, token, onDone }: { role: AccountRole; token: string; onDone: () => void }) {
   const { t } = useI18n();
   const [password, setPassword] = useState("");

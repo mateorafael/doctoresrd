@@ -1,3 +1,6 @@
+/**
+ * API client: fetch wrapper (cookies, CSRF, errors) and typed endpoints.
+ */
 import { isJwt, migrateStoredJwt } from "../auth/cookieSession";
 import type { PracticeLocation,
   AdminDoctorRow,
@@ -32,8 +35,10 @@ import type {
   ProblemReportInput,
 } from "../utils/problemReports";
 
+/** Problem report as seen by the admin. */
 export type AdminProblemReport = ProblemReport & { emailSent: boolean };
 
+/** Admin system health. */
 export type SystemHealth = {
   ok: boolean;
   version: string;
@@ -52,6 +57,7 @@ export type SystemHealth = {
   geocoder: string;
 };
 
+/** Admin event log filters. */
 export type AdminEventsParams = {
   level?: string;
   type?: string;
@@ -91,6 +97,7 @@ export function withRequestId(message: string, status: number, requestId?: strin
   return `${message} (código: ${requestId})`;
 }
 
+/** API error with status and code. */
 export class ApiError extends Error {
   status: number;
   code?: string;
@@ -112,6 +119,7 @@ export class ApiError extends Error {
   }
 }
 
+/** Sends a request with credentials and CSRF header; throws ApiError on failure. */
 export async function request<T>(
   path: string,
   options: RequestInit = {},
@@ -170,6 +178,7 @@ export async function request<T>(
   return data as T;
 }
 
+/** Query string from defined params. */
 function qs(params: Record<string, string | number | undefined | null>): string {
   const sp = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) {
@@ -181,6 +190,7 @@ function qs(params: Record<string, string | number | undefined | null>): string 
   return s ? `?${s}` : "";
 }
 
+/** Typed API endpoints. */
 export const api = {
   baseUrl: API_URL,
 

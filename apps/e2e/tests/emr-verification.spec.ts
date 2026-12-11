@@ -1,3 +1,6 @@
+/**
+ * E2E: unverified doctors and doctors without exequátur can't search patients.
+ */
 import type { Page } from "@playwright/test";
 import { ADMIN_PASSWORD, ADMIN_USER } from "../support/env";
 import { expect, loginUi, test } from "../support/fixtures";
@@ -12,10 +15,12 @@ import { expect, loginUi, test } from "../support/fixtures";
 const PASSWORD = "Contraseña-Segura-2026";
 const CEDULA = "001-1234567-8";
 
+/** Unique suffix for test data. */
 function uniq(): string {
   return `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
 }
 
+/** Runs a patient search. */
 async function search(page: Page): Promise<void> {
   await page.locator("#site-nav").getByRole("link", { name: "Buscar Paciente" }).click();
   await page.getByLabel("Cédula").fill(CEDULA);

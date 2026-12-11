@@ -12,7 +12,7 @@ import { useFakeData } from "../config/dataMode";
 import { getAccessLog, toAccessLogEntry, type AccessLogInput } from "./accessLog";
 import { newEntityId } from "./ids";
 
-export type NewTagChange = {
+type NewTagChange = {
   patientId: string;
   category: PatientTagCategory;
   tag: string;
@@ -22,7 +22,7 @@ export type NewTagChange = {
   now?: Date;
 };
 
-export interface PatientTagHistoryRepository {
+interface PatientTagHistoryRepository {
   readonly storage: "memory" | "database";
   /** Writes the audit row + the history row (both or neither); throws on failure. */
   record(change: NewTagChange, audit: AccessLogInput): Promise<PatientTagChange>;
@@ -32,7 +32,8 @@ export interface PatientTagHistoryRepository {
   purge(patientIds: string[], doctorIds: string[], tx?: unknown): Promise<number>;
 }
 
-export function toTagChange(c: NewTagChange): PatientTagChange {
+/** Completes a new tag change with id and timestamp. */
+function toTagChange(c: NewTagChange): PatientTagChange {
   return {
     id: newEntityId("ptc"),
     patientId: c.patientId,
@@ -45,6 +46,7 @@ export function toTagChange(c: NewTagChange): PatientTagChange {
   };
 }
 
+/** In-memory tag history (tests and demo mode). */
 export class MemoryPatientTagHistoryRepository implements PatientTagHistoryRepository {
   readonly storage = "memory" as const;
   private rows: PatientTagChange[] = [];
@@ -78,13 +80,14 @@ export class MemoryPatientTagHistoryRepository implements PatientTagHistoryRepos
 }
 
 type Row = Record<string, unknown>;
-export type TagHistoryPrisma = {
+type TagHistoryPrisma = {
   $transaction<T>(
     fn: (tx: { accessLog: { create(a: { data: Row }): Promise<unknown> }; patientTagChange: { create(a: { data: Row }): Promise<unknown> } }) => Promise<T>
   ): Promise<T>;
   patientTagChange: { findMany(a: Row): Promise<Row[]>; deleteMany(a: Row): Promise<{ count: number }> };
 };
 
+/** Maps a database row to a tag change. */
 function rowToChange(r: Row): PatientTagChange {
   return {
     id: String(r.id),
@@ -98,6 +101,7 @@ function rowToChange(r: Row): PatientTagChange {
   };
 }
 
+/** Postgres tag history: every allergy/medication/condition tag change a doctor makes is logged. */
 export class PrismaPatientTagHistoryRepository implements PatientTagHistoryRepository {
   readonly storage = "database" as const;
   constructor(private readonly db: TagHistoryPrisma) {}
@@ -130,11 +134,12 @@ export class PrismaPatientTagHistoryRepository implements PatientTagHistoryRepos
 
 let repo: PatientTagHistoryRepository | null = null;
 
+/** Current tag history repository. */
 export function getPatientTagHistory(): PatientTagHistoryRepository {
   if (!repo) {
     if (useFakeData) repo = new MemoryPatientTagHistoryRepository();
     else {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+       
       const { prisma } = require("../db/prisma") as typeof import("../db/prisma");
       repo = new PrismaPatientTagHistoryRepository(prisma as unknown as TagHistoryPrisma);
     }

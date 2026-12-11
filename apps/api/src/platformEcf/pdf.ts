@@ -16,10 +16,14 @@ const STATUS: Record<string, string> = {
   aceptado: "Aceptado", aceptado_condicional: "Aceptado condicional", rechazado: "Rechazado",
 };
 const ENV: Record<string, string> = { testecf: "ambiente de pruebas de la DGII", certecf: "ambiente de certificación de la DGII", demo: "simulación de demostración (sin envío a la DGII)", ecf: "DGII" };
-export const statusLabel = (s: string) => STATUS[s] ?? s;
+/** Status in Spanish. */
+const statusLabel = (s: string) => STATUS[s] ?? s;
+/** Cents to US$. */
 const usd = (c: number) => `US$ ${(c / 100).toFixed(2)}`;
+/** Cents to RD$. */
 const rd = (c: number) => `RD$ ${(c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+/** Printable PDF of a platform e-CF. */
 export async function renderEcfPdf(r: EcfRow): Promise<Uint8Array> {
   const test = r.environment !== "ecf";
   // QR as vector squares (QRCode.create works in the Workers bundle; toBuffer needs Node's PNG path).

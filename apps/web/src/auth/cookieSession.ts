@@ -7,6 +7,7 @@
 export const COOKIE_SESSION = "cookie";
 const STORAGE_TOKEN_KEYS = ["doctoresrd-doctor-token", "doctoresrd-account-token", "doctoresrd_admin_token"];
 
+/** Looks like a JWT. */
 export function isJwt(token: string | null | undefined): token is string {
   return typeof token === "string" && token.split(".").length === 3;
 }
@@ -42,8 +43,9 @@ export function serverLogout(scope: "session" | "admin"): void {
 }
 
 /** Non-secret user id of the cookie session (UI only, e.g. "Corregir" on own entries). */
-export const SESSION_SUB_KEY = "doctoresrd-session-sub";
+const SESSION_SUB_KEY = "doctoresrd-session-sub";
 
+/** Subject of a JWT (no signature check; display only). */
 export function jwtSubject(token: string): string | null {
   try {
     const part = token.split(".")[1] ?? "";
@@ -54,6 +56,7 @@ export function jwtSubject(token: string): string | null {
   }
 }
 
+/** Remembers who is logged in. */
 export function rememberSubject(token: string): void {
   try {
     const sub = isJwt(token) ? jwtSubject(token) : null;
@@ -63,6 +66,7 @@ export function rememberSubject(token: string): void {
   }
 }
 
+/** Remembered subject. */
 export function storedSubject(): string | null {
   try {
     return localStorage.getItem(SESSION_SUB_KEY);
@@ -71,6 +75,7 @@ export function storedSubject(): string | null {
   }
 }
 
+/** Forgets the subject. */
 export function forgetSubject(): void {
   try {
     localStorage.removeItem(SESSION_SUB_KEY);

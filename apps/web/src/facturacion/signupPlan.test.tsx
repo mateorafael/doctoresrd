@@ -65,11 +65,11 @@ describe("casilla de términos", () => {
 });
 
 describe("pie: columna Contacto", () => {
-  it("solo email y enlace a /contacto (sin nombre, dirección ni teléfono)", () => {
+  it("solo el enlace a /contacto (sin nombre, dirección, teléfono ni email)", () => {
     const src = readFileSync(new URL("../components/Layout.tsx", import.meta.url), "utf8");
     const col = src.slice(src.indexOf('data-testid="footer-business"'), src.indexOf("site-footer__bottom"));
-    assert.ok(col.includes("BUSINESS.email") && col.includes('to="/contacto"'));
-    for (const x of ["BUSINESS.name", "BUSINESS.address", "BUSINESS.phone"]) assert.ok(!col.includes(x), x);
+    assert.ok(col.includes('to="/contacto"'));
+    for (const x of ["BUSINESS.name", "BUSINESS.address", "BUSINESS.phone", "BUSINESS.email"]) assert.ok(!col.includes(x), x);
   });
 });
 

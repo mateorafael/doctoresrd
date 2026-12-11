@@ -10,6 +10,7 @@ import {
   type ValidateProblemReportResult,
 } from "./problemReports";
 
+/** Problem report form. */
 export type ReportDraft = {
   type: ProblemReportType | "";
   description: string;
@@ -24,6 +25,7 @@ export function reportTypeOptions(freeMode: boolean): ProblemReportType[] {
   return PROBLEM_REPORT_TYPES.filter((type) => type !== "access_misuse" && !(freeMode && type === "payment"));
 }
 
+/** Empty form. */
 export function emptyReportDraft(contactEmail = ""): ReportDraft {
   return { type: "", description: "", contactEmail, website: "" };
 }

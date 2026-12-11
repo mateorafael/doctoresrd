@@ -13,10 +13,10 @@ import { MemoryRouter } from "react-router-dom";
 const wrap = (el: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(I18nProvider, null, el)));
 
 describe("whatsapp helper mirror", () => {
-  it("is byte-identical to packages/shared/src/whatsapp.ts", () => {
-    const shared = readFileSync(new URL("../../../../packages/shared/src/whatsapp.ts", import.meta.url), "utf8");
+  it("has no local copy: re-exports packages/shared/src/whatsapp.ts", () => {
     const web = readFileSync(new URL("../utils/whatsapp.ts", import.meta.url), "utf8");
-    assert.equal(web, shared, "copy packages/shared/src/whatsapp.ts over the web mirror");
+    assert.match(web, /export \* from "\.\.\/\.\.\/\.\.\/\.\.\/packages\/shared\/src\/whatsapp";/);
+    assert.ok(!/export (function|const|type|interface) /.test(web), "no duplicated definitions in the web copy");
   });
   it("normalizes DR and international numbers", () => {
     assert.deepEqual(normalizeWhatsapp("(809) 555-1234"), { ok: true, value: "18095551234" });

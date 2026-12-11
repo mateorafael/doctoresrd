@@ -23,6 +23,7 @@ import { getDataBackend } from "../data/persistence";
 import { getPrimaryFrontendUrl } from "../config/origins";
 import { DR_TIME_ZONE, type Booking } from "@doctoresrd/shared";
 
+/** Whether fake data is on (local/demo). */
 function isFakeDataEnabled(): boolean {
   return (process.env.USE_FAKE_DATA ?? "true").toLowerCase() !== "false";
 }
@@ -62,8 +63,9 @@ export function isCalendarFakeMode(): boolean {
   return isFakeDataEnabled() && !isDeployedEnvironment();
 }
 
-export type GoogleCalendarMode = "configured" | "fake" | "not_configured";
+type GoogleCalendarMode = "configured" | "fake" | "not_configured";
 
+/** Google Calendar mode: off, fake or live. */
 export function getGoogleCalendarMode(): GoogleCalendarMode {
   if (isGoogleConfigured()) return "configured";
   return isCalendarFakeMode() ? "fake" : "not_configured";
@@ -78,7 +80,7 @@ export function getMissingGoogleEnv(): string[] {
   ].filter((k) => !process.env[k]?.trim());
 }
 
-export const GOOGLE_NOT_CONFIGURED_MESSAGE =
+const GOOGLE_NOT_CONFIGURED_MESSAGE =
   "Google Calendar todavía no está disponible: el servidor no tiene configuradas las credenciales de Google. Contacta al administrador de DoctoresRD.";
 
 const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -93,7 +95,7 @@ const SCOPES = [
   "https://www.googleapis.com/auth/userinfo.email",
 ].join(" ");
 
-export type CalendarStatus = {
+type CalendarStatus = {
   connected: boolean;
   email?: string;
   connectedAt?: string;
@@ -103,7 +105,7 @@ export type CalendarStatus = {
   fake?: boolean;
 };
 
-export type GoogleHttpClient = {
+type GoogleHttpClient = {
   fetch: typeof fetch;
 };
 
@@ -114,10 +116,12 @@ export function setGoogleHttpClient(client: GoogleHttpClient): void {
   httpClient = client;
 }
 
+/** Test hook: resets the HTTP client. */
 export function resetGoogleHttpClient(): void {
   httpClient = { fetch: globalThis.fetch.bind(globalThis) };
 }
 
+/** Whether OAuth credentials are set. */
 export function isGoogleConfigured(): boolean {
   if (isDemoMode()) return false;
   const id = process.env.GOOGLE_CLIENT_ID?.trim();
@@ -126,7 +130,8 @@ export function isGoogleConfigured(): boolean {
   return Boolean(id && secret && redirect);
 }
 
-export function getGoogleConfig(): {
+/** OAuth client settings. */
+function getGoogleConfig(): {
   clientId: string;
   clientSecret: string;
   redirectUri: string;
@@ -139,6 +144,7 @@ export function getGoogleConfig(): {
   };
 }
 
+/** Doctor's calendar connection state. */
 export function getDoctorCalendarStatus(doctorId: string): CalendarStatus {
   const mode = getGoogleCalendarMode();
   const conn = getCalendarConnection(doctorId);
@@ -216,7 +222,7 @@ export function buildConnectUrl(doctorId: string): {
   return { ok: true, url: `${GOOGLE_AUTH_URL}?${params.toString()}` };
 }
 
-export type TokenExchangeResult = {
+type TokenExchangeResult = {
   accessToken: string;
   refreshToken: string;
   expiresIn?: number;
@@ -224,7 +230,7 @@ export type TokenExchangeResult = {
   scope?: string;
 };
 
-export const CALENDAR_EVENTS_SCOPE =
+const CALENDAR_EVENTS_SCOPE =
   "https://www.googleapis.com/auth/calendar.events";
 
 /** Google lets users untick the Calendar checkbox on the consent screen. */
@@ -294,6 +300,7 @@ export async function exchangeCodeForTokens(
   };
 }
 
+/** Email of the Google account. */
 export async function fetchGoogleEmail(accessToken: string): Promise<string> {
   const res = await httpClient.fetch(GOOGLE_USERINFO_URL, {
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -305,7 +312,8 @@ export async function fetchGoogleEmail(accessToken: string): Promise<string> {
   return data.email?.trim() || "unknown@google";
 }
 
-export async function refreshAccessToken(
+/** New access token from the refresh token. */
+async function refreshAccessToken(
   refreshToken: string
 ): Promise<string> {
   const cfg = getGoogleConfig();
@@ -351,7 +359,7 @@ export async function refreshAccessToken(
   return data.access_token;
 }
 
-export type CreateEventInput = {
+type CreateEventInput = {
   eventId?: string;
   bookingId?: string;
   summary: string;
@@ -368,7 +376,7 @@ export type CreateEventInput = {
  */
 export const CALENDAR_TIME_ZONE = DR_TIME_ZONE;
 
-export type CreateEventResult = {
+type CreateEventResult = {
   id: string;
   htmlLink?: string;
   fake?: boolean;
@@ -427,7 +435,7 @@ export async function createCalendarEvent(
  * Delete an event from the doctor's primary calendar. 404/410 (already gone)
  * count as success. Injectable via setGoogleHttpClient for tests.
  */
-export async function deleteCalendarEvent(
+async function deleteCalendarEvent(
   accessToken: string,
   eventId: string
 ): Promise<void> {
@@ -446,7 +454,8 @@ export async function deleteCalendarEvent(
   }
 }
 
-export async function revokeGoogleToken(token: string): Promise<void> {
+/** Revokes a token at Google (best effort). */
+async function revokeGoogleToken(token: string): Promise<void> {
   if (!token || token.startsWith("fake-")) return;
   try {
     await httpClient.fetch(
@@ -458,6 +467,7 @@ export async function revokeGoogleToken(token: string): Promise<void> {
   }
 }
 
+/** Saves the connection after OAuth. */
 export function saveConnectionFromOAuth(
   doctorId: string,
   refreshToken: string,
@@ -474,6 +484,7 @@ export function saveConnectionFromOAuth(
   return conn;
 }
 
+/** Disconnects and revokes the token. */
 export async function disconnectCalendar(doctorId: string): Promise<CalendarStatus> {
   const existing = getCalendarConnection(doctorId);
   if (existing?.refreshToken) {
@@ -487,7 +498,7 @@ export async function disconnectCalendar(doctorId: string): Promise<CalendarStat
  * After a successful patient booking: create a Google Calendar event if connected.
  * Failures are swallowed so booking always succeeds.
  */
-export async function maybeCreateEventForBooking(
+async function maybeCreateEventForBooking(
   booking: Booking
 ): Promise<CreateEventResult | null> {
   const conn = getCalendarConnection(booking.doctorId);
@@ -590,6 +601,7 @@ async function durableCalendarState() {
   return backend;
 }
 
+/** Adds or removes a booking's calendar event. */
 export async function syncBookingToCalendar(
   booking: Booking
 ): Promise<CreateEventResult | null> {
@@ -622,11 +634,12 @@ export async function syncBookingToCalendar(
   return result;
 }
 
+/** Test hook: clears the fake event log. */
 export function clearCreatedEventLog(): void {
   createdEventLog.length = 0;
 }
 
-export type CalendarRemovalResult =
+type CalendarRemovalResult =
   | "deleted"
   | "no_event"
   | "not_connected"

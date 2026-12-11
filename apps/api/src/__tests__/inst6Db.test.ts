@@ -10,7 +10,7 @@ const rnd = (n: number) => Array.from(randomBytes(n), (b) => String(b % 10)).joi
 
 describe("Instituciones F6 (Postgres)", { skip: !DB_URL && "TEST_DATABASE_URL not set" }, () => {
   const db = new PrismaClient({ datasources: { db: { url: DB_URL } } });
-  let docA: any, docB: any, hiddenDoc: any, tokA = "", tokB = "";
+  let docA: any, tokA = "";
   let server: Server, base = "", admin = "";
   let audits: { rows: { action: string; after?: unknown; before?: unknown; chainKey?: string }[] };
   const PW = "Clave-Segura-2026!x";
@@ -50,9 +50,8 @@ describe("Instituciones F6 (Postgres)", { skip: !DB_URL && "TEST_DATABASE_URL no
     admin = signToken({ sub: "admin-1", role: "admin" as never, email: "a@x.com" });
     const { doctors } = await import("../data/fake");
     const ok = (doctors as any[]).filter((d) => d.active !== false && !d.hidden);
-    docA = ok[0]; docB = ok[1]; hiddenDoc = (doctors as any[]).find((d) => d.hidden || d.active === false);
+    docA = ok[0];
     tokA = signToken({ sub: docA.id, role: "doctor" as never, email: "da@x.com" });
-    tokB = signToken({ sub: docB.id, role: "doctor" as never, email: "db@x.com" });
     process.env.RESEND_API_KEY = "test-key"; process.env.MAIL_FROM = "DoctoresRD <no-reply@doctoresrd.com>";
     const { setMailHttpClient } = await import("../services/mail");
     setMailHttpClient({ fetch: (async (_u: string, init: RequestInit) => { mails.push(JSON.parse(String(init.body))); return new Response(JSON.stringify({ id: "m" }), { status: 200 }); }) as never });
@@ -89,7 +88,6 @@ describe("Instituciones F6 (Postgres)", { skip: !DB_URL && "TEST_DATABASE_URL no
     for (const d of l.body.pending) assert.equal((await call("/instituciones/legal/aceptar", { method: "POST", cookie, body: { document: d.document, version: d.version, textHash: d.textHash } })).status, 200);
     return l.body.pending as any[];
   };
-  const reauthOwner = (cookie: string) => call("/instituciones/auth/reauth", { method: "POST", cookie, body: { password: PW } });
 
   const staff = async (cookie: string, template: string) => {
     const s = await invite(cookie, { role: "staff", template });

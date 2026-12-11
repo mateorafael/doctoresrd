@@ -21,8 +21,10 @@ export const DEMO_DOCTOR_PASSWORD = "password123";
 
 /** Defaults for v1/fake — override via ADMIN_USERNAME / ADMIN_PASSWORD in production. */
 export const DEFAULT_ADMIN_USERNAME = "admin";
+/** Fallback admin password for local/demo use only (production sets ADMIN_PASSWORD). */
 export const DEFAULT_ADMIN_PASSWORD = "ColegioDuarte1!";
 
+/** Doctor login credentials (bcrypt hash) linked to a doctor profile. */
 export type DoctorCredential = {
   doctorId: string;
   email: string;
@@ -34,21 +36,24 @@ export type DoctorCredential = {
   termsAcceptedAt?: string | null;
 };
 
-export type AdminCredential = {
+type AdminCredential = {
   id: string;
   username: string;
 };
 
+/** All doctor credentials. */
 export const doctorCredentials: DoctorCredential[] = [];
 /** Legacy in-memory admin row (env credentials are source of truth for login). */
-export const adminCredentials: AdminCredential[] = [];
+const adminCredentials: AdminCredential[] = [];
 
+/** One-time doctor password reset token (hash only). */
 export type PasswordResetToken = {
   token: string;
   doctorId: string;
   expiresAt: number;
 };
 
+/** Pending doctor password reset tokens. */
 export const passwordResetTokens: PasswordResetToken[] = [];
 
 /** doctorId → signup instant (ISO). Filled when a doctor registers and when the DB loads; absent for demo doctors. */
@@ -58,11 +63,13 @@ export const doctorUpdatedAt = new Map<string, string>();
 
 let seeded = false;
 
+/** Admin username from the environment (default "admin"). */
 export function getAdminUsername(): string {
   const v = process.env.ADMIN_USERNAME?.trim();
   return v || DEFAULT_ADMIN_USERNAME;
 }
 
+/** Admin password from the environment (falls back to the dev default). */
 export function getAdminPassword(): string {
   const v = process.env.ADMIN_PASSWORD;
   if (v === undefined) {
@@ -132,10 +139,12 @@ export function ensureAuthSeeded(): void {
 
 ensureAuthSeeded();
 
+/** bcrypt hash of a password. */
 export async function hashPassword(password: string): Promise<string> {
   return bcrypt.hash(password, BCRYPT_ROUNDS);
 }
 
+/** Checks a password against a bcrypt hash. */
 export async function verifyPassword(
   password: string,
   passwordHash: string
@@ -143,6 +152,7 @@ export async function verifyPassword(
   return bcrypt.compare(password, passwordHash);
 }
 
+/** Finds doctor credentials by login email (case-insensitive). */
 export function findDoctorCredByEmail(
   email: string
 ): DoctorCredential | undefined {
@@ -150,19 +160,6 @@ export function findDoctorCredByEmail(
   return doctorCredentials.find((c) => c.email === key);
 }
 
-export function findAdminCredByUsername(
-  username: string
-): AdminCredential | undefined {
-  const key = username.trim().toLowerCase();
-  return adminCredentials.find((c) => c.username.toLowerCase() === key);
-}
-
-/** @deprecated Prefer validateAdminLogin. */
-export function findAdminCredByEmail(
-  email: string
-): AdminCredential | undefined {
-  return findAdminCredByUsername(email);
-}
 
 /**
  * Register a new doctor user + profile row in the fake doctors list.
@@ -212,6 +209,7 @@ export async function registerDoctorUser(input: {
   return profile;
 }
 
+/** Changes a doctor's login email (rejects one already in use). */
 export function updateDoctorEmail(
   doctorId: string,
   newEmail: string
@@ -239,6 +237,7 @@ export function updateDoctorEmail(
   return doc;
 }
 
+/** Creates a password reset token for a doctor and returns the raw token (emailed, never stored). */
 export function createPasswordReset(
   doctorId: string
 ): { resetUrl: string; token: string; expiresAt: string } {

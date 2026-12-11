@@ -1,4 +1,8 @@
-import { useEffect, useState } from "react";
+/**
+ * Doctor side of an affiliation: claim authorization and operations.
+ */
+import { useCallback, useEffect, useState } from "react";
+import { LegalDoc } from "../components/LegalDoc";
 import { AGENDA_ACCESS_LABEL, errMsg, instApi, ROLE_LABEL, type DoctorClaimAuth } from "./api";
 
 /** Médico: qué puede hacer la recepción con su agenda en esta institución. */
@@ -10,6 +14,7 @@ export function DoctorAgendaAccess({ affId, value, onDone }: { affId: string; va
   );
 }
 
+/** Authorization text and grant/revoke actions. */
 export function DoctorClaimAuthView({ d, onGrant, onRevoke }: { d: DoctorClaimAuth; onGrant?: (userId: string) => void; onRevoke?: (grantId: string | "todas") => void }) {
   const granted = new Map(d.grants.map((g) => [g.instUserId, g.id]));
   const [sel, setSel] = useState("");
@@ -23,7 +28,8 @@ export function DoctorClaimAuthView({ d, onGrant, onRevoke }: { d: DoctorClaimAu
       ) : <p className="muted">Nadie de esta institución puede ver sus reclamaciones con diagnósticos.</p>}
       {d.grants.length ? <button className="btn btn-small" type="button" onClick={() => onRevoke?.("todas")}>Revocar a toda la institución</button> : null}
       <details><summary>Autorizar a una persona (versión {d.authorization.version})</summary>
-        <pre className="legal-text" style={{ whiteSpace: "pre-wrap", maxHeight: 320, overflow: "auto" }}>{d.authorization.text}</pre>
+        {/* The text arrives as Markdown (its hash is what the doctor accepts), so render it instead of showing raw "**". */}
+        <div className="legal-text" style={{ maxHeight: 320, overflow: "auto" }}><LegalDoc md={d.authorization.text} /></div>
         <label>Persona: <select value={sel} onChange={(e) => setSel(e.target.value)}><option value="">Seleccione…</option>{options.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
         <p className="muted">Solo aparece el personal de facturación que aceptó el Acuerdo de Confidencialidad.</p>
         <label><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} /> He leído y acepto esta autorización.</label>
@@ -32,11 +38,12 @@ export function DoctorClaimAuthView({ d, onGrant, onRevoke }: { d: DoctorClaimAu
     </div>
   );
 }
+/** Loads the doctor's claim authorization. */
 export function DoctorClaimAuth({ institutionId }: { institutionId: string }) {
   const [d, setD] = useState<DoctorClaimAuth | null>(null);
   const [msg, setMsg] = useState("");
-  const load = () => instApi.doctorClaimAuth(institutionId).then(setD).catch(() => setD(null));
-  useEffect(() => { load(); }, [institutionId]);
+  const load = useCallback(() => instApi.doctorClaimAuth(institutionId).then(setD).catch(() => setD(null)), [institutionId]);
+  useEffect(() => { void load(); }, [load]);
   if (!d) return null;
   const run = (p: Promise<unknown>, m: string) => p.then(() => { setMsg(m); load(); }).catch((e) => setMsg(errMsg(e)));
   return <>{msg ? <p role="status">{msg}</p> : null}<DoctorClaimAuthView d={d} onGrant={(u) => run(instApi.doctorGrant(institutionId, u, d.authorization), "Autorización registrada.")} onRevoke={(g) => window.confirm("¿Revocar? El acceso se corta de inmediato.") && run(instApi.doctorRevoke(institutionId, g), "Autorización revocada.")} /></>;

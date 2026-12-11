@@ -16,6 +16,7 @@ import {
   type DentalTooth,
 } from "../utils/dental";
 
+/** Dental note form state. */
 export type DentalDraft = {
   teeth: DentalTooth[];
   procedure: DentalProcedure;
@@ -25,10 +26,12 @@ export type DentalDraft = {
   nextVisit: string;
 };
 
+/** Empty dental note. */
 export const emptyDentalDraft = (): DentalDraft => ({ teeth: [], procedure: "obturacion", procedureOther: "", diagnosis: "", plan: "", nextVisit: "" });
 
 const SURFACE_ABBR: Record<DentalSurface, string> = { M: "M", D: "D", O: "O", V: "V", L: "L" };
 
+/** One row of teeth to select. */
 function ToothRow({ teeth, selected, onToggle, label }: { teeth: readonly string[]; selected: DentalTooth[]; onToggle: (t: string) => void; label: string }) {
   return (
     <div className="odonto-row" role="group" aria-label={label}>
@@ -52,6 +55,7 @@ function ToothRow({ teeth, selected, onToggle, label }: { teeth: readonly string
   );
 }
 
+/** Dental note fields (teeth, procedure, diagnosis). */
 export function DentalNoteFields({ value, onChange, today }: { value: DentalDraft; onChange: (v: DentalDraft) => void; today: string }) {
   const { t, lang } = useI18n();
   const set = (p: Partial<DentalDraft>) => onChange({ ...value, ...p });

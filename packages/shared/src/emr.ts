@@ -17,8 +17,10 @@ export type AccountRole = "patient" | "doctor" | "pharmacy" | "laboratory" | "ad
 
 /** Pharmacies and laboratories share one account table (`facilities`). */
 export type FacilityKind = "pharmacy" | "laboratory";
+/** Facility kinds. */
 export const FACILITY_KINDS: readonly FacilityKind[] = ["pharmacy", "laboratory"] as const;
 
+/** True for a facility kind. */
 export function isFacilityKind(v: unknown): v is FacilityKind {
   return v === "pharmacy" || v === "laboratory";
 }
@@ -26,6 +28,7 @@ export function isFacilityKind(v: unknown): v is FacilityKind {
 /** Roles that may look a patient up by cédula (and, in phase 2, open the record). */
 export const PATIENT_LOOKUP_ROLES: readonly AccountRole[] = ["doctor", "pharmacy", "laboratory"] as const;
 
+/** Roles that may look up patients by cédula. */
 export function canLookupPatients(role: string | null | undefined): boolean {
   return (PATIENT_LOOKUP_ROLES as readonly string[]).includes(String(role));
 }
@@ -90,7 +93,9 @@ export function cedulaCheckDigitOk(digits: string): boolean {
 
 /** No 0/O, 1/I/L or U: easy to read aloud and copy from paper. */
 export const RECOVERY_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
+/** Claim code length. */
 export const RECOVERY_CODE_LENGTH = 10;
+/** Claim code lifetime in days. */
 export const RECOVERY_CODE_TTL_DAYS = 30;
 
 /** "abcde-fghij" / "ABCDE FGHIJ" → "ABCDEFGHIJ", or null when it can't be a code. */
@@ -150,6 +155,7 @@ export function formatRnc(digits: string | null | undefined): string {
   return d;
 }
 
+/** RNC (9 digits, company) or cédula (11, person). */
 export function rncKind(digits: string | null | undefined): "company" | "person" | null {
   const d = String(digits ?? "").replace(/\D/g, "");
   return d.length === 9 ? "company" : d.length === 11 ? "person" : null;
@@ -193,6 +199,7 @@ export type AdminFacilityRow = {
 /* ------------------------------------------------------------------ */
 
 export const BLOOD_TYPES = ["O+", "O-", "A+", "A-", "B+", "B-", "AB+", "AB-"] as const;
+/** Blood type. */
 export type BloodType = (typeof BLOOD_TYPES)[number];
 
 /** What a patient sees about themself (GET /patients/me). Never public. */
@@ -271,8 +278,10 @@ export type PatientLookupHistoryItem = {
   views: number;
 };
 
+/** Facility subscription status. */
 export type FacilitySubscriptionStatus = "none" | "active" | "past_due" | "canceled";
 
+/** Facility's own profile. */
 export type FacilitySelf = {
   id: string;
   role: FacilityKind;
@@ -307,6 +316,7 @@ export type FacilitySelf = {
   createdAt: string;
 };
 
+/** Facility billing state. */
 export type FacilityBillingStatus = {
   mode: "fake" | "stripe" | "azul" | "handypay";
   kind: FacilityKind;
@@ -366,6 +376,7 @@ export function facilityLicenseUntilFromDay(day: unknown): string | null {
 /** Phase 4: in-app alerts for pharmacies / labs (e.g. a dispensed receta was voided). */
 export type FacilityAlertKind = "prescription_voided";
 
+/** Alert to a facility (e.g. voided prescription). */
 export type FacilityAlert = {
   id: string;
   facilityId: string;
@@ -386,6 +397,7 @@ export type FacilityAlert = {
   readAt: string | null;
 };
 
+/** Account login response. */
 export type AccountAuthResponse =
   | { token: string; role: "patient"; patient: PatientSelf }
   | { token: string; role: FacilityKind; facility: FacilitySelf };
@@ -399,6 +411,7 @@ export const PHARMACY_PLAN_MONTHLY_AMOUNT_DOP = 2000;
 /** Lab price: RD$2,000 / month per location (confirmed by Rafael; env LAB_PLAN_MONTHLY_AMOUNT_DOP overrides). */
 export const LAB_PLAN_MONTHLY_AMOUNT_DOP_DEFAULT = PHARMACY_PLAN_MONTHLY_AMOUNT_DOP;
 
+/** Stripe lookup keys of facility plans. */
 export const FACILITY_PLAN_STRIPE_LOOKUP_KEYS: Record<FacilityKind, string> = {
   pharmacy: "pharmacy_plan_monthly_dop_2000",
   laboratory: "lab_plan_monthly_dop",
@@ -482,8 +495,10 @@ export type AccessLogView = {
   patientCedula?: string | null;
 };
 
+/** Page of access-log entries. */
 export type AccessLogPage = { items: AccessLogView[]; total: number; page: number; pageSize: number };
 
+/** Stored access-log entry. */
 export type AccessLogEntry = {
   id: string;
   actorType: AccountRole;
@@ -525,6 +540,7 @@ export const RECORD_ENTRY_TYPE_ORDER: readonly RecordEntryType[] = [
   "vaccination",
 ] as const;
 
+/** True for a record entry type. */
 export function isRecordEntryType(v: unknown): v is RecordEntryType {
   return typeof v === "string" && (RECORD_ENTRY_TYPE_ORDER as readonly string[]).includes(v);
 }
@@ -547,6 +563,7 @@ export const RECORD_ENTRY_TYPES: Record<
   lab_result: { labelEs: "Resultado de laboratorio", labelEn: "Lab result", color: "#9ca3af" },
   vaccination: { labelEs: "Vacuna", labelEn: "Vaccination", color: "#fde047" },
 };
+/** Color of a dispensed prescription. */
 export const PRESCRIPTION_DISPENSED_COLOR = "#5eead4";
 
 /**
@@ -583,6 +600,7 @@ export const RECORD_PERMISSIONS: Record<
   laboratory: { view: ["lab_order", "lab_result"], add: ["lab_result"], fulfillPrescriptions: false, fulfillLabOrders: true, editMedicalBio: false },
 };
 
+/** Entry permissions of a role. */
 function permsFor(role: string | null | undefined) {
   return role && role in RECORD_PERMISSIONS ? RECORD_PERMISSIONS[role as Exclude<AccountRole, "admin">] : null;
 }
@@ -595,16 +613,19 @@ export function canViewEntryType(role: string | null | undefined, type: RecordEn
   return p.view.includes(type);
 }
 
+/** Whether a role may add an entry type. */
 export function canAddEntryType(role: string | null | undefined, type: RecordEntryType): boolean {
   const p = permsFor(role);
   return Boolean(p && p.add.includes(type));
 }
 
+/** Entry types a role may add. */
 export function addableEntryTypes(role: string | null | undefined): RecordEntryType[] {
   const p = permsFor(role);
   return p ? RECORD_ENTRY_TYPE_ORDER.filter((t) => p.add.includes(t)) : [];
 }
 
+/** Only doctors edit the medical bio. */
 export function canEditMedicalBio(role: string | null | undefined): boolean {
   return Boolean(permsFor(role)?.editMedicalBio);
 }
@@ -627,7 +648,9 @@ export const RECORD_LIMITS = {
   bioItem: 80,
 } as const;
 
+/** Allowed attachment types. */
 export const RECORD_ATTACHMENT_MIME = ["application/pdf", "image/jpeg", "image/png", "image/webp"] as const;
+/** Attachment MIME type. */
 export type RecordAttachmentMime = (typeof RECORD_ATTACHMENT_MIME)[number];
 
 /* ---- Type-specific structured data (entry.data) ---- */
@@ -652,6 +675,7 @@ export type PrescriptionMedication = {
   instructions: string;
 };
 
+/** Fields of a prescribed medication. */
 export const PRESCRIPTION_MEDICATION_FIELDS: readonly (keyof PrescriptionMedication)[] = [
   "name",
   "concentration",
@@ -700,16 +724,21 @@ export type PrescriptionData = {
   diagnosis: string | null;
 };
 
+/** Lab order urgencies. */
 export const LAB_ORDER_URGENCIES = ["routine", "urgent", "stat"] as const;
+/** Lab order urgency. */
 export type LabOrderUrgency = (typeof LAB_ORDER_URGENCIES)[number];
+/** Urgency labels. */
 export const LAB_ORDER_URGENCY_LABELS: Record<LabOrderUrgency, { es: string; en: string }> = {
   routine: { es: "Rutina", en: "Routine" },
   urgent: { es: "Urgente", en: "Urgent" },
   stat: { es: "Inmediata (STAT)", en: "Immediate (STAT)" },
 };
+/** True for a known urgency. */
 export function isLabOrderUrgency(v: unknown): v is LabOrderUrgency {
   return typeof v === "string" && (LAB_ORDER_URGENCIES as readonly string[]).includes(v);
 }
+/** Lab order limits. */
 export const LAB_ORDER_LIMITS = { tests: 30, test: 200, reason: 500 } as const;
 
 /** One requested test (e.g. "Hemograma completo"). */
@@ -758,11 +787,14 @@ export type DentalImagesData = {
   teeth: DentalTooth[];
 };
 
+/** Vaccination data. */
 export type VaccinationData = { kind: "vaccination"; doseLabel: string | null; lot: string | null };
 
 /* Clinical code suggestions (CIE-10 / LOINC / DSM-5): the doctor confirms each one; never added automatically. */
 export type CodeSystem = "CIE-10" | "LOINC" | "DSM-5";
+/** Code systems for suggestions. */
 export const CODE_SYSTEMS: readonly CodeSystem[] = ["CIE-10", "LOINC", "DSM-5"] as const;
+/** True for a code system. */
 export function isCodeSystem(v: unknown): v is CodeSystem {
   return typeof v === "string" && (CODE_SYSTEMS as readonly string[]).includes(v);
 }
@@ -773,11 +805,13 @@ export const CODED_ITEMS_MAX = 10;
 /** Codes are only attachable to the free-text clinical entries. */
 export const CODEABLE_ENTRY_TYPES: readonly RecordEntryType[] = ["note", "medical_procedure", "dental_procedure", "dental_note"] as const;
 
+/** Structured data of an entry. */
 export type RecordEntryData = (PrescriptionData | LabOrderData | DentalNoteData | DentalImagesData | VaccinationData | { kind: "basic" }) & {
   /** Codes the doctor confirmed under the comment (resolved server-side from the bundled lists). */
   codes?: CodedItem[];
 };
 
+/** Attachment metadata. */
 export type RecordAttachmentMeta = { id: string; fileName: string; mimeType: string; byteSize: number };
 
 /** Entry as returned to the SPA. */
@@ -813,8 +847,11 @@ export type RecordEntry = {
 /** Left by a laboratory when it marks a lab order "Procesada". */
 export type LabResultsLink = { url: string | null; accessCode: string | null; note: string | null };
 
+/** Max lab results URL length. */
 export const LAB_RESULTS_URL_MAX = 500;
+/** Max lab results code length. */
 export const LAB_RESULTS_CODE_MAX = 100;
+/** Max lab results note length. */
 export const LAB_RESULTS_NOTE_MAX = 500;
 
 /** Valid results-portal link: absolute https URL with a host, no credentials. Returns the normalized URL or null. */
@@ -853,6 +890,7 @@ export type PatientRecordView = {
 /* ------------------------------------------------------------------ */
 
 export type PatientTagCategory = "allergy" | "medication" | "condition";
+/** Patient tag categories. */
 export const PATIENT_TAG_CATEGORIES: readonly PatientTagCategory[] = ["allergy", "medication", "condition"];
 
 /** Patient field holding each tag category. */
@@ -862,6 +900,7 @@ export const PATIENT_TAG_FIELD: Record<PatientTagCategory, "allergies" | "contin
   condition: "medicalConditions",
 };
 
+/** True for a tag category. */
 export function isPatientTagCategory(v: unknown): v is PatientTagCategory {
   return typeof v === "string" && (PATIENT_TAG_CATEGORIES as readonly string[]).includes(v);
 }
@@ -1017,6 +1056,7 @@ export type CreateDependentInput = {
 
 /** POST …/dependents/:id/migrate: cédula + email required; answers with a claim code (shown once). */
 export type MigrateDependentInput = { cedula: string; email: string };
+/** Dependent migration result. */
 export type MigrateDependentResult = {
   code: string;
   expiresAt: string;
@@ -1043,6 +1083,7 @@ export const REFERRAL_NOTE_MAX = 4000;
 /** Signature PNG size cap (bytes). */
 export const REFERRAL_SIGNATURE_MAX_BYTES = 150_000;
 
+/** New referral. */
 export type CreateReferralInput = {
   toDoctorId: string;
   cedula: string;
@@ -1053,8 +1094,10 @@ export type CreateReferralInput = {
   signedAt: string;
 };
 
+/** Doctor in a referral. */
 export type ReferralDoctorRef = { id: string; name: string; specialty: string | null; profilePath: string };
 
+/** Referral list item. */
 export type ReferralSummary = {
   id: string;
   createdAt: string;
@@ -1070,6 +1113,7 @@ export type ReferralSummary = {
   readAt: string | null;
 };
 
+/** Referral detail with note and signature. */
 export type ReferralDetail = ReferralSummary & {
   note: string;
   /** Old drawn signature (data:image/png;base64,…); null for click-to-sign referrals. */
@@ -1081,4 +1125,5 @@ export type ReferralDetail = ReferralSummary & {
   signedAt: string | null;
 };
 
+/** Received referrals and unread count. */
 export type ReferralInbox = { items: ReferralSummary[]; unread: number };

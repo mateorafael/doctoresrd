@@ -9,20 +9,24 @@ import { FactError, invalid, notFound } from "./context";
 import { getPatient } from "../data/accountStore";
 import { fecha, money as dec } from "./fiscal/dgii/xml";
 
+/** Cents to "1,234.56". */
 const money = (c: number) => (c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+/** Supporting documents that can be attached to an ARS claim. */
 export const ATTACH_KINDS = { orden_medica: "Orden médica", receta: "Receta", resultado_laboratorio: "Resultado de laboratorio" } as const;
+/** Why an encounter is left out of a claim batch. */
 export const EXCLUDE_REASON: Record<string, string> = {
   no_es_ars: "No tiene cargos a la ARS",
   falta_autorizacion: "Falta número de autorización",
   sin_ecf_aceptado: "Sin e-CF a la ARS aceptado",
   anulado: "Encuentro anulado",
 };
+/** Default PDF title of a claim. */
 export const DEFAULT_TITLE = "Reclamación de servicios de salud";
 const ACCEPTED = ["aceptado", "aceptado_condicional"];
 
-export type ClaimLine = { code: string; description: string; quantity: number; tarifaCents: number; cubreArsCents: number; copayCents: number };
-export type ClaimData = {
+type ClaimLine = { code: string; description: string; quantity: number; tarifaCents: number; cubreArsCents: number; copayCents: number };
+type ClaimData = {
   encounterId: string; number: number; serviceDate: Date; arsId: string; arsName: string; plan: string | null; affiliate: string | null;
   authorization: string | null; dx: { code: string; description: string }[]; patientName: string; patientCedula: string | null;
   lines: ClaimLine[]; encf: string | null; totals: { tarifaCents: number; cubreArsCents: number; copayCents: number };
@@ -58,6 +62,7 @@ export async function claimData(db: Db, entityId: string, encounterId: string): 
   };
 }
 
+/** Creates a claim (reclamación) for one encounter. */
 export async function createClaim(db: Db, entityId: string, encounterId: string, by: string) {
   const d = await claimData(db, entityId, encounterId);
   if (d.reason) throw new FactError(409, d.reason.toUpperCase(), EXCLUDE_REASON[d.reason]!);
@@ -72,6 +77,7 @@ export function monthRange(period: string): { from: Date; to: Date } {
   return { from: new Date(Date.UTC(y, mo - 1, 1, 4)), to: new Date(Date.UTC(y, mo, 1, 4)) };
 }
 
+/** Creates a monthly claim batch for one ARS. */
 export async function createBatch(db: Db, entityId: string, arsId: string, period: string, by: string) {
   if (!arsId) throw invalid("Falta la ARS.");
   const { from, to } = monthRange(period);
@@ -86,7 +92,8 @@ export async function createBatch(db: Db, entityId: string, arsId: string, perio
   });
 }
 
-export async function batchData(db: Db, entityId: string, id: string) {
+/** Loads a batch with its claims. */
+async function batchData(db: Db, entityId: string, id: string) {
   const b = await db.factClaimBatch.findFirst({ where: { id, entityId }, include: { claims: { select: { encounterId: true } } } });
   if (!b) throw notFound();
   const claims = await Promise.all(b.claims.map((c) => claimData(db, entityId, c.encounterId)));
@@ -94,13 +101,16 @@ export async function batchData(db: Db, entityId: string, id: string) {
   return { batch: b, claims, excluded: b.excluded as { encounterId: string; number: number; reason: string }[] };
 }
 
+/** The ARS-specific claim template, if one was set up. */
 async function templateFor(db: Db, entityId: string, arsId: string) {
   return (await db.factClaimTemplate.findFirst({ where: { entityId, arsId } })) ?? (await db.factClaimTemplate.findFirst({ where: { entityId, arsId: "" } }));
 }
 
+/** Cents to "RD$ 1,234.56". */
 const pesos = (c: number) => `RD$ ${money(c)}`;
 type PDF = InstanceType<typeof PDFDocument>;
 
+/** Draws one claim page in the PDF. */
 function claimPage(doc: PDF, ent: { name: string; rnc: string | null; cedula: string | null; licenseNumber: string | null; address: string | null; stamp: Uint8Array | null }, provCode: string | null, t: { title: string; intro: string | null; footer: string | null }, d: ClaimData) {
   const L = 50, W = doc.page.width - 100;
   doc.font("Helvetica-Bold").fontSize(14).text(t.title, L, 50, { width: W, align: "center" });
@@ -140,6 +150,7 @@ function claimPage(doc: PDF, ent: { name: string; rnc: string | null; cedula: st
   if (t.footer) doc.fontSize(8).text(t.footer, L, doc.page.height - 75, { width: W, align: "center", lineBreak: false });
 }
 
+/** Renders claims to a PDF buffer. */
 async function render(db: Db, entityId: string, arsId: string, claims: ClaimData[], batch?: { period: string; excluded: { number: number; reason: string }[] }) {
   const ent = await db.factBillingEntity.findUniqueOrThrow({ where: { id: entityId } });
   const prov = await db.factProviderCode.findUnique({ where: { entityId_arsId: { entityId, arsId } } });
@@ -168,13 +179,17 @@ async function render(db: Db, entityId: string, arsId: string, claims: ClaimData
   return done;
 }
 
+/** PDF of a single claim. */
 export const claimPdf = (db: Db, entityId: string, d: ClaimData) => render(db, entityId, d.arsId, [d]);
+/** PDF of a whole batch. */
 export async function batchPdf(db: Db, entityId: string, id: string) {
   const { batch, claims, excluded } = await batchData(db, entityId, id);
   return render(db, entityId, batch.arsId, claims, { period: batch.period, excluded });
 }
 
+/** Escapes a CSV cell and neutralizes spreadsheet formulas. */
 const csvCell = (v: string | number) => { const s = String(v); return /^[=+\-@\t\r]/.test(s) ? `'${s}` : /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+/** CSV of a batch (for ARS portals that take spreadsheets). */
 export async function batchCsv(db: Db, entityId: string, id: string): Promise<string> {
   const { claims, excluded } = await batchData(db, entityId, id);
   const rows: (string | number)[][] = [["encuentro", "fecha", "paciente", "cedula", "afiliado", "plan", "autorizacion", "cie10", "e_ncf", "codigo", "descripcion", "cantidad", "tarifa", "cubierto_ars", "copago"]];

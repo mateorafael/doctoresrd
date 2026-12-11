@@ -14,6 +14,7 @@ type LocationLike = {
   city?: string | null;
 };
 
+/** Trimmed text or "". */
 function clean(v: string | null | undefined): string {
   return typeof v === "string" ? v.trim() : "";
 }

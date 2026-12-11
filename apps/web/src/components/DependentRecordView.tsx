@@ -1,3 +1,6 @@
+/**
+ * Medical record of a dependent, viewed by the guardian.
+ */
 import { useEffect, useState } from "react";
 import { ApiError } from "../api/client";
 import { emrApi } from "../api/emr";

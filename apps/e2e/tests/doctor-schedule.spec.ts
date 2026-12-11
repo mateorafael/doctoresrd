@@ -1,3 +1,6 @@
+/**
+ * E2E: doctor hours and schedule blocks.
+ */
 import { DOCTORS } from "../support/env";
 import {
   addDays,
@@ -23,6 +26,7 @@ function cell(page: Page, date: string, hm: string) {
     .getByRole("button", { name: new RegExp(`(^|\\s)${timeLabel(hm).source}\\s+${date}`) });
 }
 
+/** Moves the agenda grid to next week. */
 async function gridNextWeek(page: Page) {
   const grid = page.locator("#doctor-schedule");
   await grid.getByRole("button", { name: "Semana siguiente" }).click();

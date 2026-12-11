@@ -1,10 +1,12 @@
 /** RNC (9 dígitos, persona jurídica) y cédula (11 dígitos, persona física): dígito verificador DGII/JCE. */
 export type TaxIdKind = "rnc" | "cedula";
 
-export function cleanTaxId(v: unknown): string {
+/** Digits only. */
+function cleanTaxId(v: unknown): string {
   return typeof v === "string" || typeof v === "number" ? String(v).replace(/[\s-]/g, "") : "";
 }
 
+/** Validates the RNC check digit (9 digits, DGII weights 7-9-8-6-5-4-3-2). */
 export function rncCheckOk(rnc: string): boolean {
   if (!/^\d{9}$/.test(rnc)) return false;
   const w = [7, 9, 8, 6, 5, 4, 3, 2];
@@ -13,6 +15,7 @@ export function rncCheckOk(rnc: string): boolean {
   return d === Number(rnc[8]);
 }
 
+/** Validates the cédula check digit (11 digits, Luhn-style 1-2 weights). */
 export function cedulaCheckOk(ced: string): boolean {
   if (!/^\d{11}$/.test(ced)) return false;
   let t = 0;

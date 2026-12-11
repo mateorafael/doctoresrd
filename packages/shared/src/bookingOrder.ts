@@ -9,8 +9,10 @@ export type BookingOrderShape = {
   end?: string;
 };
 
+/** Upcoming or past. */
 export type BookingGroup = "upcoming" | "past";
 
+/** ISO to ms (0 when missing). */
 function ms(iso: string | undefined): number {
   const t = iso ? new Date(iso).getTime() : NaN;
   return Number.isFinite(t) ? t : NaN;
@@ -25,6 +27,7 @@ export function isUpcomingBooking(b: BookingOrderShape, now: Date = new Date()):
   return (Number.isNaN(end) ? start : end) > now.getTime();
 }
 
+/** Group of a booking. */
 export function bookingGroup(b: BookingOrderShape, now: Date = new Date()): BookingGroup {
   return isUpcomingBooking(b, now) ? "upcoming" : "past";
 }

@@ -1,3 +1,6 @@
+/**
+ * Admin system health card.
+ */
 import type { SystemHealth } from "../api/client";
 import type { DictKey } from "../i18n/dict";
 import { useI18n } from "../i18n/context";
@@ -16,9 +19,10 @@ export function formatUptime(seconds: number, lang: "es" | "en"): string {
   return `${m} min`;
 }
 
-export type HealthRow = { label: DictKey; value: string; tone: Tone };
+type HealthRow = { label: DictKey; value: string; tone: Tone };
 
-export function healthRows(h: SystemHealth, t: (k: DictKey) => string): HealthRow[] {
+/** Rows to show. */
+function healthRows(h: SystemHealth, t: (k: DictKey) => string): HealthRow[] {
   const stripe: HealthRow =
     h.billingMode === "stripe"
       ? h.stripeWebhookConfigured === false

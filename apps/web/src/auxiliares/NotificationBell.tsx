@@ -1,3 +1,6 @@
+/**
+ * Notification bell with unread count.
+ */
 import { useCallback, useEffect, useState } from "react";
 import { fetchNotifications, formatDr, isOwnerSession, markNotificationsRead, type NotificationsPage } from "./api";
 
@@ -35,7 +38,7 @@ export function NotificationBell({ sessionKey }: { sessionKey: string | null }) 
             ))}
           </ul>
           {data.unread > 0 ? (
-            <button type="button" onClick={markAll}>
+            <button className="btn btn-secondary btn-small" type="button" onClick={markAll}>
               Marcar todas como leídas
             </button>
           ) : null}

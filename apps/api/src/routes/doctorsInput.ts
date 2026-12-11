@@ -5,10 +5,14 @@ import { safeHttpUrl } from "@doctoresrd/shared";
 
 /** Input caps (security hardening: no unbounded strings/arrays from clients). */
 export const PROFILE_NAME_MAX = 120;
+/** Max bio length. */
 export const PROFILE_BIO_MAX = 4000;
+/** Max locations per doctor. */
 export const MAX_LOCATIONS_PER_DOCTOR = 20;
-export const MAX_HOURS_ROWS = 200;
+const MAX_HOURS_ROWS = 200;
+/** Max weekly start times (every 15 minutes, 7 days). */
 export const MAX_ENABLED_STARTS = 7 * 24 * 4;
+/** Max days of slots generated ahead. */
 export const MAX_GENERATE_DAYS = 120;
 const HM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -51,6 +55,7 @@ export function optionalLocationCity(raw: unknown): string | undefined {
   return v || undefined;
 }
 
+/** Spanish message for an education validation error. */
 export function educationErrorMessage(code: EducationErrorCode, index?: number): string {
   const row = index !== undefined ? ` (fila ${index + 1})` : "";
   switch (code) {
@@ -69,6 +74,7 @@ export function educationErrorMessage(code: EducationErrorCode, index?: number):
   }
 }
 
+/** Spanish message for an invalid profile link. */
 export function profileUrlErrorMessage(field: ProfileUrlField): string {
   switch (field) {
     case "instagramUrl":

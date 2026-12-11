@@ -9,15 +9,18 @@
  */
 const graceUntilByDoctor = new Map<string, string>();
 
+/** End of a doctor's payment grace period (ISO), if any. */
 export function getPaymentGraceUntil(doctorId: string): string | null {
   return graceUntilByDoctor.get(doctorId) ?? null;
 }
 
+/** Sets or clears a doctor's payment grace period. */
 export function setPaymentGraceUntil(doctorId: string, iso: string | null): void {
   if (iso) graceUntilByDoctor.set(doctorId, iso);
   else graceUntilByDoctor.delete(doctorId);
 }
 
+/** True while a failed payment is still inside its grace period (profile stays visible). */
 export function isInPaymentGrace(doctorId: string, now: Date = new Date()): boolean {
   const iso = graceUntilByDoctor.get(doctorId);
   if (!iso) return false;

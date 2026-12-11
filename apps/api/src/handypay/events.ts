@@ -2,9 +2,9 @@
 import type { PrismaClient } from "@prisma/client";
 import { useFakeData } from "../config/dataMode";
 
-export type EventRow = { id: string; type: string; status: string; eventAt: Date | null; error: string | null; receivedAt: Date; processedAt: Date | null };
+type EventRow = { id: string; type: string; status: string; eventAt: Date | null; error: string | null; receivedAt: Date; processedAt: Date | null };
 
-export interface HpEventStore {
+interface HpEventStore {
   /** Reclama el evento: "new" (primera vez), "retry" (visto pero no procesado) o "duplicate" (ya procesado / ignorado). */
   claim(id: string, type: string, eventAt: Date | null): Promise<"new" | "retry" | "duplicate">;
   finish(id: string, status: "processed" | "ignored" | "failed" | "unmatched", error?: string | null): Promise<void>;
@@ -13,6 +13,7 @@ export interface HpEventStore {
 
 const DONE = ["processed", "ignored"];
 
+/** In-memory processed-event store (tests and demo mode). */
 export class MemoryHpEventStore implements HpEventStore {
   rows = new Map<string, EventRow>();
   async claim(id: string, type: string, eventAt: Date | null) {
@@ -32,6 +33,7 @@ export class MemoryHpEventStore implements HpEventStore {
   async get(id: string) { const r = this.rows.get(id); return r ? { ...r } : null; }
 }
 
+/** Postgres processed-event store (webhook idempotency). */
 export class PrismaHpEventStore implements HpEventStore {
   constructor(private db: () => PrismaClient) {}
   async claim(id: string, type: string, eventAt: Date | null) {
@@ -52,14 +54,16 @@ export class PrismaHpEventStore implements HpEventStore {
 }
 
 let store: HpEventStore | null = null;
+/** Current event store. */
 export function hpEventStore(): HpEventStore {
   if (!store) {
     store = useFakeData
       ? new MemoryHpEventStore()
-      : new PrismaHpEventStore(() => (require("../db/prisma") as typeof import("../db/prisma")).prisma); // eslint-disable-line @typescript-eslint/no-var-requires
+      : new PrismaHpEventStore(() => (require("../db/prisma") as typeof import("../db/prisma")).prisma);  
   }
   return store;
 }
+/** Test hook: replaces the event store. */
 export function setHpEventStoreForTests(s: HpEventStore | null): void {
   store = s;
 }

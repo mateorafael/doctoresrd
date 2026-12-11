@@ -10,7 +10,6 @@ import { MemoryAuditRepository, setAuditRepositoryForTests, verifyAudit } from "
 import { setNotificationRepositoryForTests } from "../auxiliares/notifications";
 import { can } from "../auxiliares/can";
 import { setStaffRepositoryForTests, type MemoryStaffRepository } from "../auxiliares/staff/store";
-import { passwordProblem, totp, verifyTotp, base32Decode, hotp } from "../auxiliares/staff/crypto";
 import { issueOwnerReauth } from "../auxiliares/reauth";
 import { setPermissionRepositoryForTests, type MemoryPermissionRepository } from "../auxiliares/permissions/store";
 import { sweepExpiredGrants, effectiveGrants } from "../auxiliares/permissions/service";
@@ -18,7 +17,6 @@ import { listPermissions, TEMPLATES } from "../auxiliares/permissions/registry";
 
 const doc1 = signToken({ sub: "doc-1", role: "doctor", email: "d1@x.com" });
 const doc2 = signToken({ sub: "doc-2", role: "doctor", email: "d2@x.com" });
-const pharm = signToken({ sub: "fac-1", role: "pharmacy", email: "f@x.com" });
 const PW = "Caballo-Verde-Montaña-42";
 
 /** Valid cédula (existing check-digit function) from a 10-digit prefix. */
@@ -63,7 +61,6 @@ async function call(path: string, init: { method?: string; body?: unknown; beare
   const m = /drd_staff=([^;]*)/.exec(sc);
   return { status: res.status, body, cookie: m && m[1] ? `drd_staff=${m[1]}` : null };
 }
-const strip = (b: any) => JSON.stringify(b).replace(/"requestId":"[^"]*"/g, "");
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function mailTo(email: string, subjectPart: string): Promise<string> {
   for (let i = 0; i < 100; i++) {
@@ -125,7 +122,6 @@ beforeEach(() => {
   perms = setPermissionRepositoryForTests() as MemoryPermissionRepository;
   delete process.env.AUX_LEGAL_VERSION_TERMINOS;
 });
-
 
 const RE1 = issueOwnerReauth({ kind: "doctor", id: "doc-1", role: "doctor" } as never);
 async function member(email: string, cedula: string, bearer = doc1) {
@@ -259,7 +255,7 @@ describe("B3 permisos", () => {
   it("(g) solicitar acceso: motivo solo en la solicitud, aprobación audita ambos actores", async () => {
     const a = await member("a@x.com", C1);
     const secret = "motivo con texto libre 555-1234";
-    let r = await call("/auxiliares/portal/access-requests", { cookie: a.cookie, body: { permission: "ver_reportes", reason: secret } });
+    const r = await call("/auxiliares/portal/access-requests", { cookie: a.cookie, body: { permission: "ver_reportes", reason: secret } });
     assert.equal(r.status, 201);
     assert.equal((await call("/auxiliares/portal/access-requests", { cookie: a.cookie, body: { permission: "ver_reportes", reason: "otra" } })).status, 409);
     assert.equal((await call("/auxiliares/portal/access-requests", { cookie: a.cookie, body: { permission: "ver_reportes", reason: "x".repeat(301) } })).status, 400);

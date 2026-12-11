@@ -6,6 +6,7 @@ import "dotenv/config";
 import { readFileSync } from "node:fs";
 import { importIcd10 } from "../facturacion/icd10";
 
+/** CLI: imports an ICD-10 CSV into Facturación. */
 async function main(): Promise<void> {
   const file = process.argv[2];
   if (!file) throw new Error("Uso: npm run fact:cie10 -- <archivo.csv> [fuente]");

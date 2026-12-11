@@ -6,11 +6,13 @@
 import { formatDrDate } from "@doctoresrd/shared";
 import { escapeHtml, type MailMessage } from "./mail";
 
+/** Public site URL. */
 function siteUrl(): string {
   const frontend = process.env.FRONTEND_URL?.split(",")[0]?.trim() || "https://www.doctoresrd.com";
   return frontend.replace(/\/$/, "");
 }
 
+/** Email HTML from paragraphs and a button. */
 function html(paragraphs: string[], cta: { label: string; url: string }): string {
   const e = escapeHtml;
   return [
@@ -22,6 +24,7 @@ function html(paragraphs: string[], cta: { label: string; url: string }): string
   ].join("");
 }
 
+/** Approval or rejection email for a doctor (rejection lists the common reasons). */
 export function buildDoctorVerificationEmail(input: {
   to: string;
   name: string;
@@ -89,7 +92,7 @@ export function buildDoctorVerificationEmail(input: {
 }
 
 /** Common reasons a doctor's verification is not approved (listed in the rejection email). */
-export const DOCTOR_REJECTION_REASONS: readonly string[] = [
+const DOCTOR_REJECTION_REASONS: readonly string[] = [
   "Exequátur inválido o ilegible.",
   "El exequátur no coincide con el nombre del perfil.",
   "Documento vencido.",

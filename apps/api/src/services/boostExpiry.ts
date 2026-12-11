@@ -8,6 +8,7 @@ import { recordEvent } from "../observability/events";
 const PROCESS_START = Date.now();
 const recorded = new Set<string>();
 
+/** Ends boosts past their expiry; returns the doctor ids. */
 export function expireEndedBoosts(now: Date = new Date(), since: number = PROCESS_START - 2 * 60_000): string[] {
   const expired: string[] = [];
   for (const d of doctors) {
@@ -31,6 +32,7 @@ export function expireEndedBoosts(now: Date = new Date(), since: number = PROCES
   return expired;
 }
 
+/** Test hook: resets the expiry state. */
 export function resetBoostExpiryForTests(): void {
   recorded.clear();
 }

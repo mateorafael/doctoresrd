@@ -1,3 +1,6 @@
+/**
+ * Session policy for staff (Auxiliares) logins: idle and absolute timeouts.
+ */
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { createLimiter, sendRateLimited, type SlidingWindowRateLimiter } from "../services/rateLimit";
 
@@ -44,6 +47,7 @@ export function staffSessionPolicy(env: NodeJS.ProcessEnv = process.env): { idle
   };
 }
 
+/** True when a staff session passed its idle or absolute timeout. */
 export function sessionExpired(
   s: { createdAt: Date | string; lastSeenAt: Date | string },
   now: Date = new Date(),

@@ -1,3 +1,6 @@
+/**
+ * E2E: doctor search.
+ */
 import { ACTIVE_DEMO_DOCTORS, DOCTORS, HIDDEN_DEMO_DOCTORS } from "../support/env";
 import { expect, test } from "../support/fixtures";
 import type { Page } from "@playwright/test";
@@ -12,6 +15,7 @@ async function resultNames(page: Page): Promise<string[]> {
   );
 }
 
+/** Runs a search from the homepage. */
 async function search(page: Page) {
   await page.getByRole("button", { name: "Buscar", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Resultados" })).toBeVisible();

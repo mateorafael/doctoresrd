@@ -13,13 +13,18 @@ import type { Db } from "./db";
 import { normCode, normalize, parseMoneyCents, parsePercentBp, similarity } from "./text";
 import { readXlsx, type Sheet } from "./xlsx";
 
+/** Columns a tariff spreadsheet can map. */
 export const FIELDS = ["codigo", "descripcion", "tarifa", "cobertura", "copago", "autorizacion"] as const;
+/** One mappable column. */
 export type Field = (typeof FIELDS)[number];
+/** Column index of each mapped field. */
 export type Cols = Partial<Record<Field, number>>;
+/** A known header synonym for a field. */
 export type Synonym = { field: string; synonym: string };
+/** How coverage values are written: auto-detect, percent (80) or fraction (0.8). */
 export type Scale = "auto" | "percent" | "fraction";
-export const FUZZY_MIN = 0.5;
-export const MAX_FILE_BYTES = 4 * 1024 * 1024;
+const FUZZY_MIN = 0.5;
+const MAX_FILE_BYTES = 4 * 1024 * 1024;
 
 // ---------------- pure ----------------
 
@@ -35,7 +40,7 @@ function fieldOf(cell: string, syn: Synonym[]): Field | null {
   return best?.f ?? null;
 }
 
-export type Detection = { headerRow: number | null; candidates: { row: number; score: number }[]; needsManual: boolean; reasons: string[] };
+type Detection = { headerRow: number | null; candidates: { row: number; score: number }[]; needsManual: boolean; reasons: string[] };
 
 /** Scores the first 20 rows; 1-based row numbers. Asks for manual marking when unsure (never guesses). */
 export function detectHeader(rows: string[][], syn: Synonym[], merged: string[] = []): Detection {
@@ -71,8 +76,9 @@ export function proposeMapping(header: string[], syn: Synonym[], saved?: Partial
   return cols;
 }
 
-export type RawRow = { row: number; code: string | null; description: string; priceCents: number | null; coverageBp: number | null; copayCents: number | null; requiresAuth: boolean | null; error?: string };
+type RawRow = { row: number; code: string | null; description: string; priceCents: number | null; coverageBp: number | null; copayCents: number | null; requiresAuth: boolean | null; error?: string };
 
+/** Parses "sí/no/x/1/0" style cells. */
 const yesNo = (s: string): boolean | null => {
   const n = normalize(s);
   if (["si", "s", "x", "yes", "true", "1", "requiere", "requerida"].includes(n)) return true;
@@ -124,12 +130,13 @@ export function extractRows(rows: string[][], headerRow: number, endRow: number 
   };
 }
 
-export type ServiceRef = { id: string; code: string | null; normalized: string; description: string };
-export type MemoryRef = { serviceId: string | null; discarded: boolean };
-export type Status = "ok" | "revisar" | "error" | "descartada";
-export type MatchedRow = RawRow & { status: Status; serviceId: string | null; matchedBy: "codigo" | "memoria" | "descripcion" | "manual" | null; suggestion: { serviceId: string; description: string; pct: number } | null };
+type ServiceRef = { id: string; code: string | null; normalized: string; description: string };
+type MemoryRef = { serviceId: string | null; discarded: boolean };
+type Status = "ok" | "revisar" | "error" | "descartada";
+type MatchedRow = RawRow & { status: Status; serviceId: string | null; matchedBy: "codigo" | "memoria" | "descripcion" | "manual" | null; suggestion: { serviceId: string; description: string; pct: number } | null };
 
-export const memKeys = (r: { code: string | null; description: string }) => [...(r.code ? [`c:${normCode(r.code)}`] : []), ...(normalize(r.description) ? [`d:${normalize(r.description)}`] : [])];
+/** Matching keys of a row (normalized code and description). */
+const memKeys = (r: { code: string | null; description: string }) => [...(r.code ? [`c:${normCode(r.code)}`] : []), ...(normalize(r.description) ? [`d:${normalize(r.description)}`] : [])];
 
 /** (a) exact code, (b) confirmed memory for this ARS, exact normalized description; (c) fuzzy → review tray only. */
 export function matchRows(raw: RawRow[], services: ServiceRef[], memory: Map<string, MemoryRef>): MatchedRow[] {
@@ -157,8 +164,9 @@ export function matchRows(raw: RawRow[], services: ServiceRef[], memory: Map<str
   });
 }
 
-export type Change = "nuevo" | "sube" | "baja" | "igual";
-export function summarize(rows: (MatchedRow & { change?: Change })[]) {
+type Change = "nuevo" | "sube" | "baja" | "igual";
+/** Counts new, changed, unchanged and unmatched rows. */
+function summarize(rows: (MatchedRow & { change?: Change })[]) {
   const c = (f: (r: MatchedRow & { change?: Change }) => boolean) => rows.filter(f).length;
   return {
     total: rows.length, ok: c((r) => r.status === "ok"), revisar: c((r) => r.status === "revisar"), error: c((r) => r.status === "error"), descartadas: c((r) => r.status === "descartada"),
@@ -167,7 +175,7 @@ export function summarize(rows: (MatchedRow & { change?: Change })[]) {
 }
 
 /** Parses an uploaded file into sheets. CSV → one sheet. PDF / images are out of scope. */
-export function parseTariffFile(fileName: string, bytes: Buffer): Sheet[] {
+function parseTariffFile(fileName: string, bytes: Buffer): Sheet[] {
   if (bytes.length > MAX_FILE_BYTES) throw invalid("El archivo supera 4 MB.", "FILE_TOO_LARGE");
   const isZip = bytes.length > 4 && bytes.readUInt32LE(0) === 0x04034b50;
   if (/\.xlsx$/i.test(fileName) || isZip) {
@@ -188,7 +196,8 @@ export function parseTariffFile(fileName: string, bytes: Buffer): Sheet[] {
 export type ImportParams = { sheet?: string | null; headerRow?: number | null; endRow?: number | null; cols?: Cols | null; scale?: Scale };
 type MappingJson = { cols: Cols; scale: Scale };
 
-export async function loadSynonyms(db: Db): Promise<Synonym[]> {
+/** Header synonyms (global plus entity's). */
+async function loadSynonyms(db: Db): Promise<Synonym[]> {
   return db.factHeaderSynonym.findMany({ select: { field: true, synonym: true } });
 }
 
@@ -205,6 +214,7 @@ export async function versionAt(db: Db, entityId: string, arsId: string, plan: s
   return null;
 }
 
+/** Reads the spreadsheet, maps columns and matches rows to the service catalog. */
 export async function analyze(db: Db, imp: FactTariffImport, p: ImportParams = {}) {
   const sheets = parseTariffFile(imp.fileName, Buffer.from(imp.fileBytes));
   const sheetName = p.sheet !== undefined ? p.sheet : imp.sheet;
@@ -254,6 +264,7 @@ export async function analyze(db: Db, imp: FactTariffImport, p: ImportParams = {
   return { ...base, headerRow, cols, mappingError, rows, skipped: extracted.skipped, summary: summarize(rows), currentVersion: current ? { id: current.id, version: current.version, validFrom: current.validFrom } : null };
 }
 
+/** Stores an uploaded tariff file as a draft import. */
 export async function createImport(db: Db, entityId: string, by: string, input: { arsId: string; plan: string; fileName: string; bytes: Buffer }) {
   parseTariffFile(input.fileName, input.bytes); // validates before storing
   const sha = createHash("sha256").update(input.bytes).digest("hex");
@@ -266,12 +277,14 @@ export async function createImport(db: Db, entityId: string, by: string, input: 
   });
 }
 
+/** Loads a draft import of the entity. */
 export async function getDraft(db: Db, entityId: string, id: string) {
   const imp = await db.factTariffImport.findFirst({ where: { id, entityId } });
   if (!imp) throw notFound();
   return imp;
 }
 
+/** What the user decided for an unmatched row. */
 export type RowAction = { action: "emparejar"; serviceId: string } | { action: "crear"; code?: string | null; description?: string; kind?: string } | { action: "descartar" };
 
 /** Review tray: resolve one row; the decision is remembered for this ARS. */
@@ -299,7 +312,9 @@ export async function resolveRow(db: Db, imp: FactTariffImport, rowNo: number, a
   return { serviceId, keys: keys.length };
 }
 
+/** Service kinds. */
 export const KINDS = ["consulta", "procedimiento", "examen", "medicamento", "otro"] as const;
+/** Creates a catalog service. */
 export async function createService(db: Db, entityId: string, s: { code?: string | null; description: string; kind?: string; particularPriceCents?: number | null }) {
   const description = (s.description ?? "").trim().slice(0, 300);
   if (!description) throw invalid("La descripción es obligatoria.");

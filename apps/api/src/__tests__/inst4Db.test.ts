@@ -10,7 +10,6 @@ const rnd = (n: number) => Array.from(randomBytes(n), (b) => String(b % 10)).joi
 
 describe("Instituciones F4 (Postgres)", { skip: !DB_URL && "TEST_DATABASE_URL not set" }, () => {
   const db = new PrismaClient({ datasources: { db: { url: DB_URL } } });
-  let docA: any, docB: any, hiddenDoc: any, tokA = "", tokB = "";
   let server: Server, base = "", admin = "";
   let audits: { rows: { action: string; after?: unknown; before?: unknown; chainKey?: string }[] };
   const PW = "Clave-Segura-2026!x";
@@ -47,11 +46,6 @@ describe("Instituciones F4 (Postgres)", { skip: !DB_URL && "TEST_DATABASE_URL no
     audits = setAuditRepositoryForTests() as never;
     const { signToken } = await import("../middleware/auth");
     admin = signToken({ sub: "admin-1", role: "admin" as never, email: "a@x.com" });
-    const { doctors } = await import("../data/fake");
-    const ok = (doctors as any[]).filter((d) => d.active !== false && !d.hidden);
-    docA = ok[0]; docB = ok[1]; hiddenDoc = (doctors as any[]).find((d) => d.hidden || d.active === false);
-    tokA = signToken({ sub: docA.id, role: "doctor" as never, email: "da@x.com" });
-    tokB = signToken({ sub: docB.id, role: "doctor" as never, email: "db@x.com" });
     process.env.RESEND_API_KEY = "test-key"; process.env.MAIL_FROM = "DoctoresRD <no-reply@doctoresrd.com>";
     const { setMailHttpClient } = await import("../services/mail");
     setMailHttpClient({ fetch: (async (_u: string, init: RequestInit) => { mails.push(JSON.parse(String(init.body))); return new Response(JSON.stringify({ id: "m" }), { status: 200 }); }) as never });

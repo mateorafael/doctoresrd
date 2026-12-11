@@ -1,3 +1,6 @@
+/**
+ * Cancels a booking with its cancel token (link in the confirmation email).
+ */
 import { Router, type Request, type Response } from "express";
 import { getDoctor } from "../data/fake";
 import { fakeCancellationStore } from "../data/slotStore";
@@ -13,6 +16,7 @@ import { sendMail, type MailResult } from "../services/mail";
 import { recordEvent } from "../observability/events";
 import { formatDrDateTime } from "@doctoresrd/shared";
 
+/** Cancellation result. */
 export type CancelBookingResponse = {
   booking: import("@doctoresrd/shared").Booking;
   emailSent: boolean;
@@ -21,13 +25,10 @@ export type CancelBookingResponse = {
   calendar: Awaited<ReturnType<typeof removeCalendarEventForBooking>>;
 };
 
-let store: CancellationStore = fakeCancellationStore;
+const store: CancellationStore = fakeCancellationStore;
 
-/** Test hook: swap the cancellation store. */
-export function setCancellationStoreForTests(next: CancellationStore | null): void {
-  store = next ?? fakeCancellationStore;
-}
 
+/** Address of a doctor's location. */
 function locationText(doctorId: string, locationId: string): string | undefined {
   const loc = getDoctor(doctorId)?.locations.find((l) => l.id === locationId);
   if (!loc) return undefined;
@@ -39,6 +40,7 @@ export function getCancellationStore(): CancellationStore {
   return store;
 }
 
+/** Data for the cancellation emails. */
 export type CancellationNotice = Omit<CancelBookingResponse, "booking">;
 
 /**
@@ -74,7 +76,8 @@ export async function notifyBookingCancelled(
   };
 }
 
-export async function cancelBookingHandler(req: Request, res: Response): Promise<void> {
+/** Validates the token and cancels. */
+async function cancelBookingHandler(req: Request, res: Response): Promise<void> {
   const doctorId = req.auth!.sub;
   const result = cancelBooking(store, {
     bookingId: String(req.params.id),
@@ -103,6 +106,7 @@ export async function cancelBookingHandler(req: Request, res: Response): Promise
   res.json(body);
 }
 
+/** Booking cancellation routes. */
 export const bookingCancelRouter = Router();
 
 /** POST /doctors/me/bookings/:id/cancel { reason?: string } */

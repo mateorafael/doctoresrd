@@ -1,3 +1,13 @@
+/**
+ * Electronic medical record (EMR) storage: entries, attachments and pharmacy/lab
+ * alerts.
+ *
+ * Entries are immutable once signed: a correction is a new entry that points to
+ * the original (only the signer can correct their own entry), and a corrected
+ * prescription that was already dispensed is marked "Anulada" and the pharmacy
+ * that dispensed it gets an alert. Memory and Postgres implementations share
+ * the RecordRepository contract.
+ */
 import { AsyncLocalStorage } from "node:async_hooks";
 /**
  * EMR phase 2 — medical record entries (expediente) and their attachments.
@@ -33,8 +43,10 @@ import { ANON_FACILITY_NAME, type PurgeSpec, type RecordPurgeCounts } from "./us
 import { getAccessLog, toAccessLogEntry, type AccessLogInput } from "./accessLog";
 import { newEntityId } from "./ids";
 
+/** An uploaded file to attach to an entry. */
 export type NewAttachment = { fileName: string; mimeType: string; data: Buffer };
 
+/** Everything needed to create a record entry. */
 export type NewEntryInput = {
   /** Pre-generated (newRecordEntryId) so the audit row can name it. */
   id: string;
@@ -53,7 +65,7 @@ export type NewEntryInput = {
   createdAt?: string;
 };
 
-export type FulfillInput = {
+type FulfillInput = {
   facilityId: string;
   name: string;
   at: string;
@@ -63,8 +75,9 @@ export type FulfillInput = {
 };
 
 /** Why a dispense was refused (thrown as `{ code }`). */
-export type FulfillRefusal = "ENTRY_NOT_FOUND" | "NOT_A_PRESCRIPTION" | "PRESCRIPTION_CORRECTED" | "ALREADY_DISPENSED";
+type FulfillRefusal = "ENTRY_NOT_FOUND" | "NOT_A_PRESCRIPTION" | "PRESCRIPTION_CORRECTED" | "ALREADY_DISPENSED";
 
+/** Raised when a prescription/lab order can no longer be fulfilled (already dispensed, voided…). */
 export class FulfillError extends Error {
   constructor(readonly code: FulfillRefusal, readonly entry: RecordEntry | null) {
     super(code);
@@ -75,7 +88,7 @@ export class FulfillError extends Error {
  * What a correction needs in case it voids a dispensed receta: snapshots for the
  * pharmacy alert and the extra audit row (action prescription.void).
  */
-export type VoidContext = {
+type VoidContext = {
   patientName: string;
   patientCedulaMasked: string;
   doctorName: string;
@@ -83,6 +96,7 @@ export type VoidContext = {
   voidAudit: AccessLogInput;
 };
 
+/** Result of creating an entry: the entry plus any alerts it triggered. */
 export type CreateResult = {
   entry: RecordEntry;
   /** Set when the correction voided a dispensed prescription (the pharmacy was alerted). */
@@ -102,6 +116,7 @@ function voidsDispensed(orig: Pick<RecordEntry, "type" | "fulfilledAt" | "fulfil
   return Boolean(orig && orig.type === "prescription" && orig.fulfilledAt && orig.fulfilledByFacilityId);
 }
 
+/** Builds the alert sent to a pharmacy/lab when an entry they fulfilled is corrected. */
 function buildAlert(
   id: string,
   orig: Pick<RecordEntry, "id" | "title" | "fulfilledAt" | "fulfilledByFacilityId" | "patientId">,
@@ -127,6 +142,7 @@ function buildAlert(
   };
 }
 
+/** Why an entry cannot be fulfilled (null when it can). */
 function refusalFor(e: RecordEntry | null): FulfillRefusal | null {
   if (!e) return "ENTRY_NOT_FOUND";
   if (e.type !== "prescription" && e.type !== "lab_order") return "NOT_A_PRESCRIPTION";
@@ -135,9 +151,9 @@ function refusalFor(e: RecordEntry | null): FulfillRefusal | null {
   return null;
 }
 
-export type StoredAttachment = RecordAttachmentMeta & { entryId: string; data: Buffer };
+type StoredAttachment = RecordAttachmentMeta & { entryId: string; data: Buffer };
 
-export interface RecordRepository {
+interface RecordRepository {
   readonly storage: "memory" | "database";
   /** Entries of these types (or all), newest first, with amendedByEntryIds filled in. */
   listForPatient(patientId: string, types: readonly RecordEntryType[] | "all"): Promise<RecordEntry[]>;
@@ -171,10 +187,12 @@ export interface RecordRepository {
   purgeUsers(spec: PurgeSpec, tx?: unknown): Promise<RecordPurgeCounts>;
 }
 
+/** New record entry id. */
 export function newRecordEntryId(): string {
   return newEntityId("rec");
 }
 
+/** Attaches each entry's corrections so the UI can show "Corregida" chains. */
 function withAmendments(entries: RecordEntry[]): RecordEntry[] {
   const by = new Map<string, string[]>();
   const oldestFirst = [...entries].sort((a, b) => -compareEntriesNewestFirst(a, b));
@@ -195,6 +213,7 @@ function withAmendments(entries: RecordEntry[]): RecordEntry[] {
 
 type MemEntry = Omit<RecordEntry, "amendedByEntryIds">;
 
+/** In-memory EMR repository (tests and demo mode). */
 export class MemoryRecordRepository implements RecordRepository {
   /** Optional per-medication dispensed quantities (entryId → list). */
   readonly dispensed = new Map<string, { index: number; quantity: number }[]>();
@@ -388,6 +407,7 @@ export class MemoryRecordRepository implements RecordRepository {
   }
 }
 
+/** Deep copy so callers never mutate stored entries. */
 function clone<T>(v: T): T {
   return JSON.parse(JSON.stringify(v)) as T;
 }
@@ -423,6 +443,7 @@ export type RecordPrisma = {
   }) => Promise<T>): Promise<T>;
 };
 
+/** Maps a database row to a facility alert. */
 function rowToAlert(r: Row): FacilityAlert {
   return {
     id: String(r.id),
@@ -444,11 +465,13 @@ function rowToAlert(r: Row): FacilityAlert {
 
 const ATTACHMENT_META = { select: { id: true, fileName: true, mimeType: true, byteSize: true }, orderBy: { createdAt: "asc" } };
 
+/** Date value → ISO string or null. */
 function isoOf(v: unknown): string | null {
   if (v == null) return null;
   return v instanceof Date ? v.toISOString() : String(v);
 }
 
+/** Maps a database row (encrypted fields already decrypted) to a record entry. */
 function rowToEntry(r: Row): RecordEntry {
   return {
     id: String(r.id),
@@ -486,6 +509,7 @@ function rowToEntry(r: Row): RecordEntry {
   };
 }
 
+/** Postgres EMR repository (clinical text fields encrypted at rest). */
 export class PrismaRecordRepository implements RecordRepository {
   readonly storage = "database" as const;
   constructor(private readonly db: RecordPrisma) {}
@@ -675,6 +699,7 @@ export function demoPdfBytes(text = "Resultado de laboratorio (demo)"): Buffer {
   return Buffer.from(out, "latin1");
 }
 
+/** Adds demo record entries for the demo patient. */
 export function seedDemoRecords(repo: MemoryRecordRepository): void {
   const doc = {
     authorType: "doctor" as const,
@@ -775,6 +800,7 @@ type PurgeDb = {
   dispenseQuantity?: { deleteMany(a: Row): Promise<{ count: number }> };
 };
 
+/** Deletes a purged user's records in Postgres (admin full deletion). */
 async function prismaPurgeUsers(db: PurgeDb, spec: PurgeSpec): Promise<RecordPurgeCounts> {
   const facilityIds = spec.facilities.map((f) => f.id);
   const rows = await db.medicalRecordEntry.findMany({
@@ -808,6 +834,7 @@ export function withRecordRepository<T>(repository: RecordRepository, fn: () => 
 }
 let repo: RecordRepository | null = null;
 
+/** Current EMR repository. */
 export function getRecordStore(): RecordRepository {
   const scoped = recordScope.getStore();
   if (scoped) return scoped;
@@ -817,7 +844,7 @@ export function getRecordStore(): RecordRepository {
       if (seedDemoInMemory) seedDemoRecords(mem);
       repo = mem;
     } else {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+       
       const { prisma } = require("../db/prisma") as typeof import("../db/prisma");
       repo = new PrismaRecordRepository(prisma as unknown as RecordPrisma);
     }

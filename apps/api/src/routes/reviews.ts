@@ -1,3 +1,6 @@
+/**
+ * Patient reviews of doctors (logged-in patients only).
+ */
 import { Router } from "express";
 import type { Review } from "@doctoresrd/shared";
 import { sanitizeReviewTags } from "@doctoresrd/shared";
@@ -19,12 +22,12 @@ import {
 
 import { rateLimitByIp } from "../services/rateLimit";
 
+/** Review routes. */
 export const reviewsRouter = Router();
 
-export const REVIEW_COMMENT_MAX = 2000;
-export const REVIEW_NAME_MAX = 80;
+const REVIEW_COMMENT_MAX = 2000;
 /** Per IP: at most 5 reviews per hour (spam / rating manipulation). */
-export const reviewLimiter = rateLimitByIp({
+const reviewLimiter = rateLimitByIp({
   limit: 5,
   windowMs: 60 * 60 * 1000,
   message: "Enviaste demasiadas reseñas seguidas. Intenta más tarde.",
@@ -41,6 +44,7 @@ export function publicReviewerName(full: string): string {
   return `${first} ${initial}.`;
 }
 
+/** Submits a review (pending the doctor's acceptance). */
 reviewsRouter.post("/", reviewLimiter, (req, res) => {
   // Reviews require a logged-in patient account (phase 4): the review is linked
   // to the account (patientId, never public). Older anonymous reviews stay

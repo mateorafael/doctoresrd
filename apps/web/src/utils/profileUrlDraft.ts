@@ -10,7 +10,9 @@ import {
   type ProfileUrlField,
 } from "./profileUrls";
 
+/** Link form values. */
 export type ProfileUrlDrafts = Record<ProfileUrlField, string>;
+/** Link form errors. */
 export type ProfileUrlErrors = Partial<Record<ProfileUrlField, boolean>>;
 
 /** Saved profile → input texts ("https://www.miclinica.com" → "www.miclinica.com"). */
@@ -29,7 +31,7 @@ export function blurProfileUrlDraft(field: ProfileUrlField, text: string): strin
   return profileUrlInputText(r.value ?? "", profileUrlKind(field));
 }
 
-export type ProfileUrlSaveResult =
+type ProfileUrlSaveResult =
   | { ok: true; values: Record<ProfileUrlField, string> }
   | { ok: false; errors: ProfileUrlErrors; firstField: ProfileUrlField };
 
@@ -58,6 +60,7 @@ export function profileUrlErrorKey(field: ProfileUrlField): "urlErrInstagram" | 
   return field === "instagramUrl" ? "urlErrInstagram" : "urlErrWebsite";
 }
 
+/** True for a known link field. */
 export function isProfileUrlField(value: unknown): value is ProfileUrlField {
   return typeof value === "string" && (PROFILE_URL_FIELDS as readonly string[]).includes(value);
 }

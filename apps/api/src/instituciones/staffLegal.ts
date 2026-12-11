@@ -2,6 +2,7 @@
 import { currentLegalDocs, pendingLegal } from "../auxiliares/staff/legal";
 import { instDb } from "./db";
 
+/** Terms the user still has to accept. */
 export async function instPendingLegal(userId: string) {
   const acc = await instDb().instUserLegal.findMany({ where: { userId }, select: { document: true, version: true, textHash: true } });
   return pendingLegal(acc);

@@ -7,8 +7,9 @@ import sharp from "sharp";
 import { DENTAL_IMAGE_KIND_LABELS, dentalTeethLabel, formatDrDate, formatDrDateTime, signedByLine, type RecordEntry } from "@doctoresrd/shared";
 import { pdfSafe } from "./prescriptionPdf";
 
-export type PdfImageFile = { fileName: string; mimeType: string; data: Buffer };
+type PdfImageFile = { fileName: string; mimeType: string; data: Buffer };
 
+/** PDF of a dental entry's images. */
 export async function renderDentalImagesPdf(entry: RecordEntry, files: PdfImageFile[], opts: { compress?: boolean } = {}): Promise<Buffer> {
   if (entry.type !== "dental_images" || entry.data.kind !== "dental_images") {
     throw Object.assign(new Error("Not a dental images entry"), { code: "NOT_DENTAL_IMAGES" });

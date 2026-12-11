@@ -1,3 +1,6 @@
+/**
+ * CLI: removes the seeded demo doctors and admin from a production database.
+ */
 import "dotenv/config";
 /**
  * Remove demo data from a database (Step 16 cleanup before cutover).
@@ -12,6 +15,7 @@ import "dotenv/config";
  */
 import { PrismaClient } from "@prisma/client";
 
+/** Emails of the seeded demo doctors. */
 export const DEMO_DOCTOR_EMAILS = [
   "maria.fernandez@example.com",
   "luis.cabrera@example.com",
@@ -21,9 +25,12 @@ export const DEMO_DOCTOR_EMAILS = [
   "elena.vargas@example.com",
   "andres.batista@example.com",
 ];
+/** Ids of the seeded demo doctors. */
 export const DEMO_DOCTOR_IDS = ["doc-1", "doc-2", "doc-3", "doc-4", "doc-5", "doc-6", "doc-7", "seed-doc-1", "seed-doc-2"];
+/** Email of the seeded demo admin. */
 export const DEMO_ADMIN_EMAILS = ["admin@doctoresrd.com"];
 
+/** Deletes the demo records. */
 async function main(): Promise<void> {
   const apply = process.argv.includes("--apply");
   const prisma = new PrismaClient();

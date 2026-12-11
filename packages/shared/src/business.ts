@@ -8,6 +8,7 @@
  */
 import { LEGAL_OPERATOR_ADDRESS, LEGAL_OPERATOR_NAME } from "./legal";
 
+/** Business identity shown on legal pages and receipts. */
 export type BusinessInfo = {
   name: string;
   /** Vacío = no se muestra. */
@@ -18,6 +19,7 @@ export type BusinessInfo = {
   privacyEmail: string;
 };
 
+/** Business identity (legal owner "Rafael Mateo, persona física"). */
 export function businessInfo(publicRnc?: string | null): BusinessInfo {
   return {
     name: LEGAL_OPERATOR_NAME,
@@ -51,24 +53,34 @@ export function fillBusinessTokens(md: string, b: BusinessInfo): string {
 /* ------------------------------------------------------------------ Precios */
 
 export const ITBIS_RATE = 0.18;
+/** Doctor plan, US$ per month. */
 export const PRICE_DOCTOR_USD = 45;
+/** Extra auxiliar seat, US$ per month. */
 export const PRICE_AUXILIAR_USD = 10;
 /** Anual = 12 meses con 10% de descuento sobre todo (Cláusulas v1.2): médico US$486/año, auxiliar US$108/año, + ITBIS. Fijo, no configurable. */
 export const ANNUAL_MONTHS_DEFAULT = 12;
+/** Annual plan discount. */
 export const ANNUAL_DISCOUNT = 0.1;
 /** Precio anual en US$ de un concepto mensual: 12 × mensual − 10%. */
 export const annualUsd = (monthlyUsd: number) => Math.round(monthlyUsd * ANNUAL_MONTHS_DEFAULT * (1 - ANNUAL_DISCOUNT) * 100) / 100;
+/** Doctor plan, US$ per year. */
 export const PRICE_DOCTOR_ANNUAL_USD = annualUsd(PRICE_DOCTOR_USD);
+/** Auxiliar seat, US$ per year. */
 export const PRICE_AUXILIAR_ANNUAL_USD = annualUsd(PRICE_AUXILIAR_USD);
 /** Tasa de venta de referencia del BCRD publicada el 30-oct-2026 (bancentral.gov.do). Configurable. */
 export const USD_DOP_RATE_DEFAULT = 60.5689;
+/** Date of the default USD/DOP rate. */
 export const USD_DOP_RATE_DATE_DEFAULT = "2026-10-30";
 
+/** Who pays. */
 export type BillingOwnerType = "doctor" | "institution";
+/** Billing interval. */
 export type BillingInterval = "monthly" | "annual";
 
+/** Exchange rate and annual months. */
 export type PricingConfig = { rate: number; rateDate: string; annualMonths: number };
 
+/** Price quote. */
 export type Quote = {
   ownerType: BillingOwnerType;
   interval: BillingInterval;
@@ -87,6 +99,7 @@ export type Quote = {
   rateDate: string;
 };
 
+/** DOP to cents. */
 const cents = (dop: number) => Math.round(dop * 100);
 
 /** doctor: 45 + n×10 (anual: 486 + n×108); institución: n×10 (anual n×108) (n=0 → total 0, sin cobro). ITBIS 18% aparte. */
@@ -116,10 +129,15 @@ export function quote(ownerType: BillingOwnerType, auxiliares: number, interval:
  * HP_ANNUAL_ENABLED=false oculta y bloquea el plan anual en la ruta HandyPay.
  */
 export const HP_CURRENCY = "usd";
+/** HandyPay doctor plan, monthly (cents). */
 export const HP_DOCTOR_MONTHLY_CENTS = 6000;
+/** HandyPay doctor plan, annual (cents). */
 export const HP_DOCTOR_ANNUAL_CENTS = 64800;
+/** HandyPay auxiliar seat, monthly (cents). */
 export const HP_AUXILIAR_MONTHLY_CENTS = 1180;
+/** HandyPay auxiliar seat, annual (cents). */
 export const HP_AUXILIAR_ANNUAL_CENTS = 12744;
+/** Whether annual billing is offered. */
 export const HP_ANNUAL_ENABLED = true;
 
 /**
@@ -148,7 +166,9 @@ export function splitItbisIncluded(totalCents: number): { netCents: number; itbi
   return { netCents, itbisCents: totalCents - netCents };
 }
 
+/** One quote line (plan or seats). */
 export type HpQuoteLine = { line: "plan" | "seats"; quantity: number; unitCents: number; totalCents: number; netCents: number; itbisCents: number };
+/** HandyPay quote. */
 export type HpQuote = { ownerType: BillingOwnerType; interval: BillingInterval; currency: "usd"; auxiliares: number; lines: HpQuoteLine[]; totalCents: number; netCents: number; itbisCents: number };
 
 /** doctor: plan ×1 + auxiliares ×n; institución: auxiliares ×n (n=0 → sin cobro). null si el intervalo no se vende. */
@@ -177,6 +197,7 @@ export function hpQuote(ownerType: BillingOwnerType, auxiliares: number, interva
  * Sin tasa fijada (solo el valor por defecto del código) no se muestra: nunca se inventa una tasa.
  */
 export type BcrdRateRef = { rate: number; rateDate: string };
+/** Where the exchange rate came from. */
 export type RateSource = "admin" | "env" | "default";
 
 /** Toma la tasa de GET /billing/pricing solo si la API dice que está fijada (rateSet). API vieja sin el campo → null. */
@@ -214,14 +235,17 @@ export function formatDopReference(usdCents: number, ref: BcrdRateRef, lang: "es
   return lang === "en" ? `≈ RD$${pesos} (BCRD rate of ${formatDateEn(ref.rateDate)})` : `≈ RD$${pesos} (tasa BCRD del ${formatDateDdMmYyyy(ref.rateDate)})`;
 }
 
+/** Cents to US$ text. */
 export function formatUsdCents(c: number): string {
   return "US$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+/** Cents to RD$ text. */
 export function formatDop(centsValue: number): string {
   return "RD$" + (centsValue / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+/** US$ text. */
 export function formatUsd(v: number): string {
   return "US$" + v.toLocaleString("en-US", { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
 }

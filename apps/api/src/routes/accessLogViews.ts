@@ -24,7 +24,7 @@ import { moduleLogger } from "../observability/logger";
 
 const log = moduleLogger("access-log-views");
 
-export const ACCESS_LOG_ACTIONS: readonly AccessLogAction[] = [
+const ACCESS_LOG_ACTIONS: readonly AccessLogAction[] = [
   "patient.lookup",
   "patient.lookup_miss",
   "record.view",
@@ -67,7 +67,8 @@ export function drDayStart(day: unknown): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-export function resolveActor(actorType: AccountRole, actorId: string): { name: string; institution: string | null } {
+/** Display name and institution of whoever opened the record. */
+function resolveActor(actorType: AccountRole, actorId: string): { name: string; institution: string | null } {
   if (actorType === "doctor") {
     const d = getDoctor(actorId);
     const loc = d?.locations?.[0];
@@ -83,7 +84,7 @@ export function resolveActor(actorType: AccountRole, actorId: string): { name: s
 }
 
 /** "Referido por Dr. X" / "Referido a Dr. Y" for referral rows (entity referral:<id>:from|to:<doctorId>). */
-export function referralDetail(e: Pick<AccessLogEntry, "action" | "entity">): string | null {
+function referralDetail(e: Pick<AccessLogEntry, "action" | "entity">): string | null {
   if (e.action !== "referral.received" && e.action !== "referral.send") return null;
   const m = /^referral:[^:]+:(from|to):(.+)$/.exec(e.entity ?? "");
   if (!m) return null;
@@ -91,6 +92,7 @@ export function referralDetail(e: Pick<AccessLogEntry, "action" | "entity">): st
   return m[1] === "from" ? `Referido por ${name}` : `Referido a ${name}`;
 }
 
+/** Access-log entry as shown (patient name only for admins). */
 function toView(e: AccessLogEntry, withPatient: boolean): AccessLogView {
   const actor = resolveActor(e.actorType, e.actorId);
   const v: AccessLogView = {
@@ -113,18 +115,22 @@ function toView(e: AccessLogEntry, withPatient: boolean): AccessLogView {
   return v;
 }
 
+/** Page and page size from the query. */
 function pageParams(req: Request, defaultSize: number): { page: number; pageSize: number } {
   const page = Math.max(1, Math.min(10_000, Number.parseInt(String(req.query.page ?? "1"), 10) || 1));
   const pageSize = Math.max(1, Math.min(MAX_PAGE_SIZE, Number.parseInt(String(req.query.pageSize ?? defaultSize), 10) || defaultSize));
   return { page, pageSize };
 }
 
+/** 400 response. */
 function bad(res: Response, code: string, error: string) {
   res.status(400).json({ error, code });
 }
 
+/** Admin access-log routes. */
 export const adminAccessLogRouter = Router();
 
+/** Who opened which record, filterable (admin). */
 adminAccessLogRouter.get("/access-log", requireAdminAuth, (req, res, next) => {
   (async () => {
     const q = req.query;
@@ -200,8 +206,10 @@ adminAccessLogRouter.get("/access-log", requireAdminAuth, (req, res, next) => {
   })().catch(next);
 });
 
+/** Patient access-log routes (Ley 172-13: patients can see who viewed their data). */
 export const patientAccessLogRouter = Router();
 
+/** Who opened the patient's own record. */
 patientAccessLogRouter.get("/me/access-log", requirePatientAuth, (req, res, next) => {
   (async () => {
     const me = req.auth!.sub;

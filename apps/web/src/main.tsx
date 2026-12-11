@@ -1,3 +1,6 @@
+/**
+ * Browser entry: hydrates the prerendered HTML or renders the app.
+ */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/inter/index.css";

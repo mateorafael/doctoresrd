@@ -1,3 +1,6 @@
+/**
+ * "Atiende en" list of institutions on a doctor's profile.
+ */
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { instApi, instPath, scheduleText, type AtiendeEn as Row } from "./api";

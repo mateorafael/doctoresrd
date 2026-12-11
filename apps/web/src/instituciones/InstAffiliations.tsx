@@ -1,3 +1,6 @@
+/**
+ * Institution's affiliated doctors.
+ */
 import { useEffect, useState } from "react";
 import { AFF_STATUS, DAY_NAMES, errMsg, instApi, scheduleText, type Affiliation, type InstDoctorCard } from "./api";
 

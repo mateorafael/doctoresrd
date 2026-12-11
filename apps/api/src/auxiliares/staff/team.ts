@@ -18,16 +18,21 @@ import { LifecycleError, pendingFor, revokeMembership } from "./lifecycle";
 import { ownerReauthFresh } from "../reauth";
 import { getStaffRepository, type MembershipRow, type OwnerType, type StaffUserRow } from "./store";
 
+/** Owner-side team management (/auxiliares/team): invite, edit, revoke, sessions, settings. */
 export const teamRouter = Router();
 const INVITE_TTL_MS = 72 * 3_600_000;
+/** Current staff repository. */
 const repo = () => getStaffRepository();
+/** Wraps an async handler so rejections reach Express' error handler. */
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) => (req: Request, res: Response, next: NextFunction) => {
   fn(req, res).catch(next);
 };
+/** Error response with a Spanish message. */
 const bad = (res: Response, error: string, code = "VALIDATION_ERROR", status = 400) => res.status(status).json({ error, code });
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
 
 type Owner = { actor: Actor; ownerType: OwnerType; ownerId: string; chainKey: string };
+/** The logged-in professional who owns the team, or a 403 response. */
 async function ownerOf(req: Request, res: Response): Promise<Owner | null> {
   const actor = actorFromAuth(req.auth);
   const chainKey = actor ? ownChainKey(actor) : "";
@@ -46,10 +51,12 @@ async function ownMembership(o: Owner, id: string, res: Response): Promise<Membe
   }
   return m;
 }
+/** Writes an audit event on the owner's chain. */
 async function ownerAudit(req: Request, o: Owner, action: string, object: string, after?: unknown) {
   const { snapshotFor } = await import("../routes");
   await audit.log({ chainKey: o.chainKey, actor: snapshotFor(o.actor), action, object, after, req });
 }
+/** Emails an invitation link to a new team member. */
 async function sendInvite(o: Owner, m: MembershipRow): Promise<void> {
   const u = (await repo().getUser(m.staffUserId))!;
   await repo().invalidateTokens(u.id, "invite", m.id);
@@ -59,6 +66,7 @@ async function sendInvite(o: Owner, m: MembershipRow): Promise<void> {
   void sendStaffMail(u.email, `${who} te invitó como auxiliar en DoctoresRD`, [`${who} te invitó a su equipo de auxiliares en DoctoresRD.`, "Para activar tu acceso confirma tu cédula, crea tu contraseña y acepta los documentos. El enlace vence en 72 horas y solo sirve una vez."], { url: `${webBase()}/auxiliares/activar#t=${raw}`, label: "Activar mi acceso" }, "aux_staff_invite");
 }
 
+/** Options for the invite form (titles, roles, permission templates). */
 teamRouter.get(
   "/staff/options",
   wrap(async (req, res) => {
@@ -67,6 +75,7 @@ teamRouter.get(
   })
 );
 
+/** The owner's team members. */
 teamRouter.get(
   "/staff",
   wrap(async (req, res) => {
@@ -161,6 +170,7 @@ teamRouter.post(
   })
 );
 
+/** Re-sends a pending invitation. */
 teamRouter.post(
   "/staff/:id/resend",
   wrap(async (req, res) => {
@@ -215,6 +225,7 @@ teamRouter.post(
   })
 );
 
+/** A member's active sessions (the owner can see and end them). */
 teamRouter.get(
   "/staff/:id/sessions",
   wrap(async (req, res) => {
@@ -227,6 +238,7 @@ teamRouter.get(
   })
 );
 
+/** Team settings (signature required, 2FA required…). */
 teamRouter.get(
   "/settings",
   wrap(async (req, res) => {
@@ -236,6 +248,7 @@ teamRouter.get(
     res.json({ requireTotp: Boolean(s?.requireTotp), ownerIsProfessional: o.ownerType === "doctor" ? true : (s?.ownerIsProfessional ?? null), signatureRequired: s?.signatureRequired ?? true });
   })
 );
+/** Updates team settings. */
 teamRouter.put(
   "/settings",
   wrap(async (req, res) => {

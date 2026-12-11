@@ -3,12 +3,14 @@ import { useEffect, useState } from "react";
 import { dateDr, FISCAL_ERR, FISCAL_LABEL, MAIL_LABEL, money, type FactApi, type FiscalAlerts, type FiscalDoc, type FiscalMail } from "./api";
 import { errText } from "./errText";
 
+/** Alerts for receipts needing attention. */
 export function AlertBar({ a }: { a: FiscalAlerts | null }) {
   if (!a || !a.total) return null;
   const parts = [a.rechazados ? `${a.rechazados} rechazado(s) por corregir` : "", a.reintentando ? `${a.reintentando} con reintentos` : "", a.configuracionPendiente ? `${a.configuracionPendiente} esperando configuración fiscal` : ""].filter(Boolean);
   return <p role="alert" style={{ background: "#fff3cd", color: "#664d03", padding: 8, borderRadius: 4 }}>Comprobantes: {parts.join(" · ")}</p>;
 }
 
+/** Receipts table. */
 export function FiscalTable({ rows, isOwner, onAct }: { rows: FiscalDoc[]; isOwner: boolean; onAct: (a: string, d: FiscalDoc) => void }) {
   if (!rows.length) return <p>No hay comprobantes.</p>;
   return (
@@ -23,12 +25,12 @@ export function FiscalTable({ rows, isOwner, onAct }: { rows: FiscalDoc[]; isOwn
           <td>{money(d.amountCents)}</td>
           <td>{FISCAL_LABEL[d.status] ?? d.status}{d.rejectReason ? ` — ${d.rejectReason}` : ""}{d.lastError ? ` — ${FISCAL_ERR[d.lastError.replace(/_AGOTADO$/, "")] ?? d.lastError}` : ""}{d.attempts > 1 ? ` (${d.attempts} intentos)` : ""}</td>
           <td>
-            {d.status === "pendiente_envio" && !d.releasedAt && <button type="button" onClick={() => onAct("emit", d)}>Emitir</button>}
-            {(d.status === "aceptado" || d.status === "aceptado_condicional") && <><button type="button" onClick={() => onAct("pdf", d)}>PDF</button><button type="button" onClick={() => onAct("xml", d)}>XML</button>{d.recipient === "paciente" && <button type="button" onClick={() => onAct("mail", d)}>Enviar correo</button>}<button type="button" onClick={() => onAct("log", d)}>Envíos</button></>}
-            {(d.status === "pendiente_envio" || d.status === "enviado") && d.releasedAt !== null && <button type="button" onClick={() => onAct("retry", d)}>Reintentar</button>}
-            {d.status === "rechazado" && <button type="button" onClick={() => onAct("reissue", d)}>Corregir y reemitir</button>}
-            {isOwner && d.kind === "factura" && (d.status === "aceptado" || d.status === "aceptado_condicional") && <button type="button" onClick={() => onAct("credit", d)}>Nota de crédito</button>}
-            {isOwner && (d.status === "pendiente_envio" || d.status === "rechazado") && <button type="button" onClick={() => onAct("void", d)}>Anular</button>}
+            {d.status === "pendiente_envio" && !d.releasedAt && <button className="btn btn-secondary btn-small" type="button" onClick={() => onAct("emit", d)}>Emitir</button>}
+            {(d.status === "aceptado" || d.status === "aceptado_condicional") && <><button className="btn btn-secondary btn-small" type="button" onClick={() => onAct("pdf", d)}>PDF</button><button className="btn btn-secondary btn-small" type="button" onClick={() => onAct("xml", d)}>XML</button>{d.recipient === "paciente" && <button className="btn btn-secondary btn-small" type="button" onClick={() => onAct("mail", d)}>Enviar correo</button>}<button className="btn btn-secondary btn-small" type="button" onClick={() => onAct("log", d)}>Envíos</button></>}
+            {(d.status === "pendiente_envio" || d.status === "enviado") && d.releasedAt !== null && <button className="btn btn-secondary btn-small" type="button" onClick={() => onAct("retry", d)}>Reintentar</button>}
+            {d.status === "rechazado" && <button className="btn btn-secondary btn-small" type="button" onClick={() => onAct("reissue", d)}>Corregir y reemitir</button>}
+            {isOwner && d.kind === "factura" && (d.status === "aceptado" || d.status === "aceptado_condicional") && <button className="btn btn-secondary btn-small" type="button" onClick={() => onAct("credit", d)}>Nota de crédito</button>}
+            {isOwner && (d.status === "pendiente_envio" || d.status === "rechazado") && <button className="btn btn-secondary btn-small" type="button" onClick={() => onAct("void", d)}>Anular</button>}
           </td>
         </tr>
       ))}</tbody>
@@ -36,12 +38,15 @@ export function FiscalTable({ rows, isOwner, onAct }: { rows: FiscalDoc[]; isOwn
   );
 }
 
+/** Receipt email log. */
 export function MailLog({ mails }: { mails: FiscalMail[] }) {
   if (!mails.length) return <p>Sin envíos por correo.</p>;
   return <ul aria-label="Registro de envíos">{mails.map((m) => <li key={m.id}>{dateDr(m.sentAt ?? m.createdAt)} — {MAIL_LABEL[m.status] ?? m.status}{m.lastError ? ` — ${FISCAL_ERR[m.lastError] ?? m.lastError}` : ""}{m.attempts > 1 ? ` (${m.attempts} intentos)` : ""}</li>)}</ul>;
 }
 
+/** Select options with "Sin configurar" first. */
 const OPT = (o: Record<string, string>) => [["", "Sin configurar"], ...Object.entries(o)].map(([k, v]) => <option key={k} value={k}>{k ? `${k} — ${v}` : v}</option>);
+/** e-CF settings. */
 export function EcfSettings({ s, onSave }: { s: Record<string, unknown>; onSave: (b: Record<string, unknown>) => void }) {
   const v = (k: string, d = "") => String(s[k] ?? d);
   return (
@@ -52,11 +57,12 @@ export function EcfSettings({ s, onSave }: { s: Record<string, unknown>; onSave:
       <label>Tipo de pago ARS <select name="ecfTipoPagoArs" defaultValue={v("ecfTipoPagoArs", "2")}>{OPT({ "1": "Contado", "2": "Crédito", "3": "Gratuito" })}</select></label>
       <label>Indicador de facturación <select name="ecfIndicadorFacturacion" defaultValue={v("ecfIndicadorFacturacion")}>{OPT({ "4": "Exento" })}</select></label>
       <label>Bien o servicio <select name="ecfBienServicio" defaultValue={v("ecfBienServicio", "2")}>{OPT({ "1": "Bien", "2": "Servicio" })}</select></label>
-      <button type="submit">Guardar</button>
+      <button className="btn btn-primary btn-small" type="submit">Guardar</button>
     </form>
   );
 }
 
+/** Comprobantes tab. */
 export function Comprobantes({ api, isOwner }: { api: FactApi; isOwner: boolean }) {
   const [estado, setEstado] = useState("");
   const [data, setData] = useState<{ docs: FiscalDoc[]; alertas: FiscalAlerts } | null>(null);

@@ -1,5 +1,9 @@
+/**
+ * Medical specialty catalog with Spanish and English names.
+ */
 import type { Specialty, Subspecialty } from "./index";
 
+/** Builds a catalog entry. */
 function spec(
   id: string,
   name: string,

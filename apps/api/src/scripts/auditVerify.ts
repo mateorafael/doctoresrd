@@ -6,6 +6,7 @@
 import "dotenv/config";
 import { verifyAudit } from "../auxiliares/audit";
 
+/** CLI: verifies the audit-log hash chain. */
 async function main(): Promise<void> {
   const results = await verifyAudit(process.argv[2]);
   let bad = 0;

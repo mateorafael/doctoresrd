@@ -20,6 +20,7 @@ import { DENTAL_IMAGE_KIND_LABELS, DENTAL_PROCEDURE_LABELS, dentalTeethLabel } f
 import { LAB_ORDER_URGENCY_LABELS, RECORD_ENTRY_TYPES, isDispensable, isProcessable, isVoidedPrescription, signedByLine, type RecordEntry, type RecordEntryType } from "../utils/emr";
 import { Icon } from "./Icon";
 
+/** Label of an entry type. */
 export function entryTypeLabel(type: RecordEntryType, lang: Lang): string {
   const meta = RECORD_ENTRY_TYPES[type];
   return lang === "es" ? meta.labelEs : meta.labelEn;
@@ -40,6 +41,7 @@ type Props = {
   onFulfilled?: (entry: RecordEntry) => void;
 };
 
+/** List of record entries (signed entries are read-only; the signer can add a correction). */
 export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOpen = [], canFulfill = false, onFulfilled }: Props) {
   const { t, lang } = useI18n();
   const [open, setOpen] = useState<Set<string>>(() => new Set(initiallyOpen));
@@ -272,6 +274,7 @@ export function RecordEntryList({ entries, token, canAmend, onAmend, initiallyOp
   );
 }
 
+/** Lab results table. */
 function LabResultsBlock({ r }: { r: NonNullable<RecordEntry["labResults"]> }) {
   const { t } = useI18n();
   const url = r.url ? normalizeLabResultsUrl(r.url) : null;
@@ -294,6 +297,7 @@ function LabResultsBlock({ r }: { r: NonNullable<RecordEntry["labResults"]> }) {
   );
 }
 
+/** Details of one entry. */
 function EntryDetails({ entry: e }: { entry: RecordEntry }) {
   const { t, lang } = useI18n();
   const d = e.data;

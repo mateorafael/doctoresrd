@@ -30,7 +30,9 @@ export const INSURERS: ReadonlyArray<{ id: string; name: string }> = [
   { id: "sesup", name: "Seguro de Salud Particular (privado)" },
 ] as const;
 
+/** Max ARS policies per patient. */
 export const INSURANCE_MAX_POLICIES = 2;
+/** Field limits. */
 export const INSURANCE_LIMITS = { insurerName: 60, plan: 60, policyMin: 3, policyMax: 30, notes: 200 } as const;
 
 /** One policy as stored / shown. `priority` is derived from the position (1 = principal, 2 = secundario). */
@@ -47,10 +49,12 @@ export type InsurancePolicy = {
   notes: string | null;
 };
 
+/** Validation result. */
 export type InsuranceResult =
   | { ok: true; value: InsurancePolicy[] }
   | { ok: false; code: "INVALID_INSURANCE" | "TOO_MANY_INSURANCES" | "DUPLICATE_INSURANCE"; message: string; index?: number };
 
+/** Single-line text up to max, null when empty. */
 const oneLine = (v: unknown, max: number): string | null | "invalid" => {
   if (v === undefined || v === null) return null;
   if (typeof v !== "string") return "invalid";
@@ -63,12 +67,14 @@ const oneLine = (v: unknown, max: number): string | null | "invalid" => {
 
 const POLICY_RE = /^[A-Za-z0-9][A-Za-z0-9 ./-]*$/;
 
+/** Valid YYYY-MM-DD. */
 function validDay(s: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
   const d = new Date(`${s}T00:00:00.000Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s && d.getUTCFullYear() >= 1990 && d.getUTCFullYear() <= 2100;
 }
 
+/** ARS by id. */
 export function getInsurer(id: string): { id: string; name: string } | undefined {
   return INSURERS.find((i) => i.id === id);
 }
@@ -125,14 +131,17 @@ export function maskPolicyNumber(n: string | null | undefined): string {
   return s.length <= 4 ? "…" : `…${s.slice(-4)}`;
 }
 
+/** ARS and plan label. */
 export function insuranceLabel(p: Pick<InsurancePolicy, "insurerName" | "plan">): string {
   return p.plan ? `${p.insurerName} · ${p.plan}` : p.insurerName;
 }
 
+/** Whether a policy has expired. */
 export function insuranceExpired(p: Pick<InsurancePolicy, "expiresOn">, today: string): boolean {
   return Boolean(p.expiresOn && p.expiresOn < today);
 }
 
+/** "Principal" / "Secundario". */
 export function insurancePriorityLabel(index: number): string {
   return index === 0 ? "Principal" : "Secundario";
 }

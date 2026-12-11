@@ -1,3 +1,6 @@
+/**
+ * E2E: dialogs work with the keyboard (focus, Escape).
+ */
 import { expect, test } from "../support/fixtures";
 
 // QA P12-04: modal dialogs must keep keyboard focus inside while open and give it

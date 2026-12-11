@@ -3,6 +3,7 @@ import { AzulBillingPanel } from "./AzulBilling";
 import { HandypayBillingPanel } from "./HandypayBilling";
 import { useSignupPricing } from "./SignupPlanStep";
 
+/** Paid billing panel for the active provider. */
 export function PaidBillingPanel({ owner, initialInterval, focus }: { owner: "doctor" | "institution"; initialInterval?: "monthly" | "annual"; focus?: boolean }) {
   const { billingMode } = useSignupPricing();
   if (billingMode === "handypay") return <HandypayBillingPanel base={owner === "doctor" ? "/billing/handypay" : "/instituciones/pagos/handypay"} initialInterval={initialInterval} focus={focus} />;

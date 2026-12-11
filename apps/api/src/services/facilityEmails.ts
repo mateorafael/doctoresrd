@@ -14,17 +14,20 @@ import { rejectionHtml } from "./doctorVerificationEmails";
 
 const log = moduleLogger("facility-emails");
 
-export type FacilityEmailTarget = { email: string; name: string; kind: "pharmacy" | "laboratory" };
+type FacilityEmailTarget = { email: string; name: string; kind: "pharmacy" | "laboratory" };
 
+/** Public site URL. */
 function siteUrl(): string {
   const frontend = process.env.FRONTEND_URL?.split(",")[0]?.trim() || "https://www.doctoresrd.com";
   return frontend.replace(/\/$/, "");
 }
 
+/** Profile URL for a facility kind. */
 function profileUrl(kind: FacilityEmailTarget["kind"]): string {
   return `${siteUrl()}/${kind === "laboratory" ? "laboratorio" : "farmacia"}`;
 }
 
+/** Email HTML from paragraphs and an optional button. */
 function html(paragraphs: string[], cta?: { label: string; url: string }): string {
   const e = escapeHtml;
   return [
@@ -38,6 +41,7 @@ function html(paragraphs: string[], cta?: { label: string; url: string }): strin
   ].join("");
 }
 
+/** Facility approval or rejection email. */
 export function buildFacilityVerificationEmail(input: {
   facility: FacilityEmailTarget;
   action: "approve" | "reject";
@@ -103,7 +107,7 @@ export function buildFacilityVerificationEmail(input: {
 }
 
 /** Common reasons a pharmacy / lab verification is not approved (rejection email). */
-export const FACILITY_REJECTION_REASONS: readonly string[] = [
+const FACILITY_REJECTION_REASONS: readonly string[] = [
   "RNC o habilitación de Salud Pública inválidos o ilegibles.",
   "El RNC o la habilitación no coinciden con el nombre del establecimiento.",
   "Habilitación vencida.",
@@ -111,6 +115,7 @@ export const FACILITY_REJECTION_REASONS: readonly string[] = [
   "Identidad o representante no verificable.",
 ];
 
+/** Alerts the pharmacy that a prescription it dispensed was voided ("Anulada"). */
 export function buildPrescriptionVoidedEmail(input: { facility: FacilityEmailTarget }): MailMessage {
   const url = profileUrl(input.facility.kind);
   const lines = [

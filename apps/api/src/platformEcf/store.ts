@@ -2,6 +2,7 @@
 import type { D1Like } from "./bindings";
 import SCHEMA from "./schemaSql";
 
+/** Row of the ecf_docs D1 table. */
 export type EcfRow = {
   id: string; payment_id: string; owner_type: string; owner_id: string; environment: string; simulated: number;
   ecf_type: string; encf: string; emisor_rnc: string; emisor_name: string; buyer_tax_id: string | null; buyer_name: string | null; buyer_email: string | null;
@@ -12,10 +13,11 @@ export type EcfRow = {
   attempts: number; next_attempt_at: number; lease_token: string | null; lease_until: number; pdf_key: string | null; pdf_bytes: number | null;
   created_at: string; updated_at: string;
 };
-export type NewEcf = Omit<EcfRow, "encf" | "signed_at" | "security_code" | "qr_url" | "signed_xml" | "signed_rfce_xml" | "track_id" | "dgii_message" | "last_error" | "attempts" | "next_attempt_at" | "lease_token" | "lease_until" | "pdf_key" | "pdf_bytes" | "status" | "created_at" | "updated_at">;
+type NewEcf = Omit<EcfRow, "encf" | "signed_at" | "security_code" | "qr_url" | "signed_xml" | "signed_rfce_xml" | "track_id" | "dgii_message" | "last_error" | "attempts" | "next_attempt_at" | "lease_token" | "lease_until" | "pdf_key" | "pdf_bytes" | "status" | "created_at" | "updated_at">;
 
 const ready = new WeakSet<object>();
-export async function ensureSchema(db: D1Like): Promise<void> {
+/** Creates the D1 table and indexes if missing. */
+async function ensureSchema(db: D1Like): Promise<void> {
   if (ready.has(db)) return;
   for (const stmt of SCHEMA.split(";").map((s) => s.replace(/--.*$/gm, "").trim()).filter(Boolean)) await db.prepare(stmt).run();
   ready.add(db);
@@ -47,15 +49,19 @@ export async function insertWithEncf(db: D1Like, d: NewEcf, firstNumber = 1): Pr
   return { row, created: row.id === d.id };
 }
 
+/** Receipt of a payment. */
 export const byPayment = (db: D1Like, paymentId: string) => db.prepare("SELECT * FROM ecf_docs WHERE payment_id = ?").bind(paymentId).first<EcfRow>();
+/** Receipt by id. */
 export async function byId(db: D1Like, id: string): Promise<EcfRow | null> {
   await ensureSchema(db);
   return db.prepare("SELECT * FROM ecf_docs WHERE id = ?").bind(id).first<EcfRow>();
 }
+/** Latest receipts of an owner. */
 export async function listByOwner(db: D1Like, ownerType: string, ownerId: string, limit = 50): Promise<EcfRow[]> {
   await ensureSchema(db);
   return (await db.prepare("SELECT * FROM ecf_docs WHERE owner_type = ? AND owner_id = ? ORDER BY issued_at DESC LIMIT ?").bind(ownerType, ownerId, limit).all<EcfRow>()).results;
 }
+/** Receipts in a date range and environment. */
 export async function listRange(db: D1Like, f: { from?: string | null; to?: string | null; environment?: string | null; limit: number; offset: number }): Promise<EcfRow[]> {
   await ensureSchema(db);
   const where: string[] = [], args: unknown[] = [];
@@ -65,6 +71,7 @@ export async function listRange(db: D1Like, f: { from?: string | null; to?: stri
   const sql = `SELECT * FROM ecf_docs ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY issued_at ASC LIMIT ? OFFSET ?`;
   return (await db.prepare(sql).bind(...args, f.limit, f.offset).all<EcfRow>()).results;
 }
+/** Receipts due for (re)submission. */
 export async function dueIds(db: D1Like, now: number, limit = 10): Promise<string[]> {
   await ensureSchema(db);
   const r = await db.prepare("SELECT id FROM ecf_docs WHERE status IN ('en_cola', 'firmado', 'enviado') AND next_attempt_at <= ? AND lease_until < ? ORDER BY next_attempt_at LIMIT ?").bind(now, now, limit).all<{ id: string }>();
@@ -83,6 +90,7 @@ export async function takeLease(db: D1Like, id: string, token: string, now: numb
   const r = await db.prepare("UPDATE ecf_docs SET lease_token = ?, lease_until = ? WHERE id = ? AND lease_until < ?").bind(token, now + ms, id, now).run();
   return (r.meta?.changes ?? 0) === 1;
 }
+/** Updates a row only while the caller holds its lease token. */
 export async function patch(db: D1Like, id: string, token: string | null, p: Partial<EcfRow>): Promise<boolean> {
   const keys = Object.keys(p) as (keyof EcfRow)[];
   const sets = [...keys.map((k) => `${k} = ?`), "updated_at = ?"].join(", ");

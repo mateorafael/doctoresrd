@@ -1,5 +1,7 @@
+/**
+ * Doctor time-off blocks: validation, overlap checks and storage.
+ */
 import {
-  DR_TIME_ZONE,
   drTodayKey,
   scheduleBlockCovers,
   scheduleBlockEndsAt,
@@ -7,8 +9,6 @@ import {
   type ScheduleBlock,
 } from "@doctoresrd/shared";
 
-/** Dominican Republic (UTC-4, no DST) — used for "today" checks. */
-export const BLOCK_TIME_ZONE = DR_TIME_ZONE;
 
 /** Store interface so the fake in-memory store and Prisma can share the path. */
 export interface ScheduleBlockStore {
@@ -25,7 +25,7 @@ export function todayInDr(now: Date = new Date()): string {
 }
 
 /** Bookings that still hold a patient's time (can conflict with a block). */
-export function isActiveBooking(b: Pick<Booking, "status">): boolean {
+function isActiveBooking(b: Pick<Booking, "status">): boolean {
   return b.status === "confirmed" || b.status === "pending";
 }
 

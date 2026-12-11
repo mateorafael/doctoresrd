@@ -1,3 +1,6 @@
+/**
+ * Admin routes for doctors: list, detail, edit, and exequátur verification.
+ */
 import { Router, type Request, type Response } from "express";
 import { deliverAdminPasswordReset, type AdminResetDelivery } from "../services/passwordResetEmail";
 import { doctors, getDoctor, toSummary } from "../data/fake";
@@ -42,6 +45,7 @@ import { facilityLicenseUntilFromDay, isFacilityLicenseExpired } from "@doctores
 import { buildFacilityVerificationEmail, sendFacilityEmail } from "../services/facilityEmails";
 import { buildDoctorVerificationEmail } from "../services/doctorVerificationEmails";
 
+/** Records an admin action in the event log. */
 function adminAction(summary: string, doctorId: string | null, details: Record<string, unknown>): void {
   recordEvent({ type: "admin.action", summary, doctorId, details });
 }
@@ -75,10 +79,12 @@ async function auditVerification(req: Request, res: Response, action: AccessLogA
   }
 }
 
+/** Admin doctor routes. */
 export const adminRouter = Router();
 
 adminRouter.use(requireAdminAuth);
 
+/** Pending verifications first, then by name. */
 function sortDoctorsForAdmin<T extends { verificationStatus: string; name: string }>(
   list: T[]
 ): T[] {
@@ -101,6 +107,7 @@ adminRouter.get("/doctors", (_req, res) => {
   res.json(sortDoctorsForAdmin(doctors.map((d) => adminDoctorRow(d))));
 });
 
+/** One doctor. */
 adminRouter.get("/doctors/:id", (req, res) => {
   const doc = getDoctor(req.params.id);
   if (!doc) {
@@ -110,6 +117,7 @@ adminRouter.get("/doctors/:id", (req, res) => {
   res.json(adminDoctorRow(doc));
 });
 
+/** Edits a doctor. */
 adminRouter.patch("/doctors/:id", (req, res) => {
   const doc = getDoctor(req.params.id);
   if (!doc) {
@@ -263,6 +271,7 @@ adminRouter.get("/verifications", (req, res) => {
   res.json(sortDoctorsForAdmin(list));
 });
 
+/** Approves or rejects a doctor's verification (rejection emails the common reasons). */
 adminRouter.patch("/verifications/:doctorId", (req, res, next) => {
   (async () => {
   const action = req.body?.action;
@@ -448,7 +457,7 @@ adminRouter.patch("/reports/:id", (req, res) => {
 });
 
 /** Parse a date filter: "YYYY-MM-DD" is a Dominican calendar day; else an ISO instant. */
-export function parseEventDate(raw: unknown, endOfDay: boolean): Date | undefined {
+function parseEventDate(raw: unknown, endOfDay: boolean): Date | undefined {
   if (typeof raw !== "string" || !raw.trim()) return undefined;
   const v = raw.trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
@@ -461,7 +470,7 @@ export function parseEventDate(raw: unknown, endOfDay: boolean): Date | undefine
 }
 
 /** Build an EventQuery from GET /admin/events query params. */
-export function eventQueryFromParams(q: Record<string, unknown>): EventQuery {
+function eventQueryFromParams(q: Record<string, unknown>): EventQuery {
   const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
   const levels = (str(q.level) ?? "")
     .split(",")

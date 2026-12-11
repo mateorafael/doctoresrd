@@ -1,3 +1,6 @@
+/**
+ * Creates bookings (logged-in patient or guest with cédula).
+ */
 import { normalizeCedula } from "@doctoresrd/shared";
 import { Router } from "express";
 import { getDoctor, isPubliclyListed } from "../data/fake";
@@ -12,10 +15,11 @@ import { rateLimitByIp } from "../services/rateLimit";
 import { tryGetAuth } from "../middleware/auth";
 import { getPatient } from "../data/accountStore";
 
+/** Booking routes. */
 export const bookingsRouter = Router();
 
 /** Per IP: at most 10 bookings per hour (stops one client from holding every slot). */
-export const bookingLimiter = rateLimitByIp({
+const bookingLimiter = rateLimitByIp({
   limit: 10,
   windowMs: 60 * 60 * 1000,
   message: "Hiciste demasiadas reservas seguidas. Intenta más tarde o llama al consultorio.",
@@ -39,6 +43,7 @@ export function bookingFieldError(body: Record<string, unknown>): string | null 
   return null;
 }
 
+/** Books an open slot. */
 bookingsRouter.post("/", bookingLimiter, (req, res) => {
   const { doctorId, slotId, patientName, phone, email } = req.body ?? {};
   // Public booking form: cédula is required (###-#######-#, 11 digits).

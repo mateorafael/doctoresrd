@@ -1,3 +1,7 @@
+/**
+ * Projects EMR consultations into billing encounters (what was done, for whom,
+ * with which ARS), without copying clinical notes into Facturación.
+ */
 import type { FactBillingEntity, MedicalRecordEntry, Prisma } from "@prisma/client";
 import { billingBackfillFrom } from "../config/features";
 import { logger } from "../observability/logger";
@@ -11,12 +15,13 @@ import { activePolicyAt, ensurePatientInsurances } from "./insurance";
  * never knows about this. Free text (body, diagnosis text) is never copied.
  */
 
-export const DOCTOR_TYPES = ["note", "medical_procedure", "dental_procedure", "dental_note"] as const;
-export type EncounterType = "consulta" | "procedimiento" | "laboratorio" | "farmacia";
+const DOCTOR_TYPES = ["note", "medical_procedure", "dental_procedure", "dental_note"] as const;
+type EncounterType = "consulta" | "procedimiento" | "laboratorio" | "farmacia";
 
 type Line = { kind: string; description: string; quantity: number; quantityRecorded: boolean };
 type CodedItem = { system?: unknown; code?: unknown };
 
+/** Trimmed string up to max chars ("" otherwise). */
 const s = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
 /** CIE-10 codes only (first = principal). */
@@ -64,7 +69,7 @@ export function linesFor(
 }
 
 /** Next encounter number for the entity (row lock via UPDATE … RETURNING inside the tx). */
-export async function nextNumber(tx: Tx, entityId: string): Promise<number> {
+async function nextNumber(tx: Tx, entityId: string): Promise<number> {
   const r = await tx.$queryRaw<{ n: number }[]>`UPDATE fact_billing_entities SET "nextNumber" = "nextNumber" + 1, "updatedAt" = now() WHERE id = ${entityId} RETURNING "nextNumber" - 1 AS n`;
   return Number(r[0].n);
 }
@@ -92,7 +97,7 @@ async function pendingEntryIds(db: Db, e: FactBillingEntity, from: Date, limit: 
   return rows.map((r) => r.id);
 }
 
-export type ProjectResult = { created: number; skipped: number };
+type ProjectResult = { created: number; skipped: number };
 
 /** Project pending clinical entries of one entity. Safe to run concurrently / repeatedly. */
 export async function projectEntity(e: FactBillingEntity, opts: { from?: Date; limit?: number; backfilled?: boolean; db?: Db } = {}): Promise<ProjectResult> {

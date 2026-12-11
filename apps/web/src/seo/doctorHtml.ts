@@ -6,6 +6,7 @@ import { specialistLabel, type SeoDoctorProfile } from "./content.js";
 import { escapeHtml as e } from "./meta.js";
 import { SPECIALTY_BY_ID, specialtyPath } from "./specialties.js";
 
+/** Static HTML body of a doctor page (for crawlers). */
 export function renderDoctorHtml(d: SeoDoctorProfile): string {
   const s = SPECIALTY_BY_ID[d.specialtyId];
   const label = specialistLabel(d);

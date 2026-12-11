@@ -1,3 +1,6 @@
+/**
+ * Public layout: header, menu and footer.
+ */
 import { useEffect, useState } from "react";
 import { PaymentBrands } from "./PaymentBrands";
 import { PAYMENT_POLICY_LINKS } from "../legal/pagos";
@@ -15,6 +18,7 @@ import {
 } from "../auth/doctorSession";
 import { clearAccountSession, getAccountRole, getSessionRole, navItemsFor, subscribeSession } from "../auth/accountSession";
 
+/** Layout component. */
 export function Layout() {
   const { t, toggleLang } = useI18n();
   const [footOpen, setFootOpen] = useState<string | null>(null);

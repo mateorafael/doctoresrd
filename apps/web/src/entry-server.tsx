@@ -22,6 +22,7 @@ export { LEGAL_VERSION } from "./utils/legal";
 /** Instituciones (Clínicas y Hospitales) public search pages are prerendered only when the flag is on. */
 export const INSTITUCIONES_ON = institucionesEnabled();
 
+/** Server render for prerendering (HTML plus SEO state). */
 export function render(url: string, data?: unknown): { html: string; state: SeoServerState } {
   const state: SeoServerState = { data };
   const html = renderToString(

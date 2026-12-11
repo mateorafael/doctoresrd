@@ -1,3 +1,6 @@
+/**
+ * E2E: doctor billing and boost.
+ */
 import { expect, test } from "../support/fixtures";
 import type { APIRequestContext, Page } from "@playwright/test";
 
@@ -12,6 +15,7 @@ async function storedToken(page: Page): Promise<string> {
   return token!;
 }
 
+/** Doctor names returned by a search. */
 async function searchNames(api: APIRequestContext, q: string): Promise<string[]> {
   const res = await api.get("/doctors", { params: { q } });
   expect(res.ok()).toBeTruthy();

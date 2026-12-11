@@ -2,6 +2,7 @@
 import { formatDrDate, formatDrTime } from "@doctoresrd/shared";
 import { escapeHtml, type MailMessage } from "./mail";
 
+/** Email to the doctor when a patient cancels. */
 export function buildPatientCancelledEmail(input: {
   to: string;
   doctorName: string;

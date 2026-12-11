@@ -1,3 +1,7 @@
+/**
+ * Node entry point: loads config, connects the database, starts the HTTP server
+ * and the scheduled jobs. On Cloudflare the ApiHost Durable Object is used instead.
+ */
 import "dotenv/config";
 import { startNodeJobs } from "./jobs";
 import { useFakeData } from "./db/prisma";
@@ -24,7 +28,7 @@ import { startRateLimitPersistence, type RateLimitHitDelegate } from "./services
   for (const w of warnings) logger.warn({ securityConfig: w }, `security config: ${w}`);
   if (errors.length) {
     for (const e of errors) logger.fatal({ securityConfig: e }, `security config: ${e}`);
-    // eslint-disable-next-line no-console
+     
     console.error(`Refusing to start: ${errors.join("; ")}`);
     process.exit(1);
   }
@@ -35,7 +39,7 @@ import { startRateLimitPersistence, type RateLimitHitDelegate } from "./services
   const problems = demoModeProblems();
   if (problems.length) {
     for (const e of problems) logger.fatal({ demoConfig: e }, `demo config: ${e}`);
-    // eslint-disable-next-line no-console
+     
     console.error(`Refusing to start: ${problems.join("; ")}`);
     process.exit(1);
   }
@@ -68,6 +72,7 @@ startNodeJobs();
 // AZUL: tasa guardada por el admin (siempre).
 if (!useFakeData) void import("./azul/service").then((m) => m.loadPricingOverride()).catch(() => {});
 
+/** Boots the API. */
 async function main(): Promise<void> {
   const app = createApp();
   // Listen right away; in database mode every route but /health answers

@@ -1,3 +1,8 @@
+/**
+ * Single authorization entry point for the Auxiliares/Instituciones modules:
+ * can(actor, permission, resource) answers whether a doctor, facility, staff member
+ * or institution user may perform an action on a given entity chain.
+ */
 import type { AuthPayload } from "../middleware/auth";
 import { getPermission, NON_DELEGABLE } from "./permissions/registry";
 import { holds } from "./permissions/service";
@@ -17,7 +22,7 @@ async function mayApprove(p: SignerPrincipal, res: Resource): Promise<boolean> {
  * staff memberships and delegable permissions (read from Postgres per request).
  */
 export type Actor = { kind: "doctor" | "facility"; id: string; role: AuthPayload["role"] };
-export type Resource = {
+type Resource = {
   chainKey?: string;
   professionalId?: string;
   /** document.sign: the document's assigned signer ref */
@@ -27,10 +32,11 @@ export type Resource = {
   /** B6 action.approve: the staff user who requested the action (never approves it). */
   requesterStaffUserId?: string;
 };
-export type Permission = "audit.view" | "audit.export" | "notifications.own" | "staff.manage" | "document.sign" | "action.approve" | (string & {});
+type Permission = "audit.view" | "audit.export" | "notifications.own" | "staff.manage" | "document.sign" | "action.approve" | (string & {});
 /** Staff (auxiliares) can NEVER sign (Rule 1); facilities only after B4 signer verification. */
 export type StaffActor = { kind: "staff"; id: string; membershipId: string | null };
 
+/** Builds an owner Actor from a verified JWT payload (null for patients/admins). */
 export function actorFromAuth(auth: AuthPayload | undefined): Actor | null {
   if (!auth) return null;
   if (auth.role === "doctor") return { kind: "doctor", id: auth.sub, role: auth.role };
@@ -38,10 +44,12 @@ export function actorFromAuth(auth: AuthPayload | undefined): Actor | null {
   return null;
 }
 
+/** The audit/permission chain key that belongs to an owner actor. */
 export function ownChainKey(a: Actor): string {
   return `${a.kind}:${a.id}`;
 }
 
+/** Decides if the actor holds a permission on the resource (owners hold all on their own chain). */
 export async function can(actor: Actor | StaffActor | InstActor | null, permission: Permission, resource: Resource = {}): Promise<boolean> {
   if (!actor) return false;
   // Instituciones: only inst.* permissions over their own institution chain; never clinical, never sign/approve.

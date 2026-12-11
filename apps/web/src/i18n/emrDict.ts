@@ -565,6 +565,7 @@ export const emrDictEs = {
   myBookingsCancelledByDoctor: "El médico canceló esta cita",
 };
 
+/** English EMR texts (same keys as Spanish). */
 export const emrDictEn: Record<keyof typeof emrDictEs, string> = {
   navSearchDoctor: "Find a Doctor",
   navSearchPatient: "Find a Patient",

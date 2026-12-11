@@ -45,6 +45,7 @@ const FALLBACK_CIE10: ReadonlyArray<Cie10Row> = [
 
 let CIE10: ReadonlyArray<Cie10Row> = FALLBACK_CIE10;
 let cie10Loaded = false;
+/** True once the CIE-10 list is loaded. */
 export function isCie10Loaded(): boolean {
   return cie10Loaded;
 }
@@ -55,12 +56,13 @@ export function setCie10List(rows: ReadonlyArray<Cie10Row>): void {
   CIE_DOCS = null;
   DSM_DOCS = null;
 }
+/** Number of loaded CIE-10 codes. */
 export function cie10Size(): number {
   return CIE10.length;
 }
 
-export type CodeSuggestion = CodedItem & { score: number };
-export type SuggestResult = {
+type CodeSuggestion = CodedItem & { score: number };
+type SuggestResult = {
   suggestions: CodeSuggestion[];
   /** Terms of the comment that were ignored because they are negated ("sin fiebre" → "fiebre"). */
   negated: string[];
@@ -89,6 +91,7 @@ const WEAK = new Set(
   )
 );
 
+/** Very small Spanish stemmer (drops plural/gender endings) for keyword matching. */
 export function stem(w: string): string {
   let s = w;
   if (s.endsWith("ciones")) s = s.slice(0, -6) + "cion";
@@ -98,6 +101,7 @@ export function stem(w: string): string {
   return s;
 }
 
+/** True when a query stem matches a word stem of the description. */
 function stemMatch(q: string, d: string): boolean {
   if (q === d) return true;
   if (q.length >= 5 && d.startsWith(q) && d.length - q.length <= 2) return true;
@@ -221,6 +225,7 @@ const SYNONYMS: ReadonlyArray<readonly [string, string]> = [
   ["caries", "caries dental"],
 ];
 
+/** Adds common medical synonyms to the doctor's text before matching. */
 function expandSynonyms(affirmative: string): string {
   const padded = ` ${affirmative} `;
   const extra: string[] = [];
@@ -274,6 +279,7 @@ const OFF_CONTEXT_WORDS = /embaraz|parto|neonat|recien|puerper|gestac|perinat|ac
 /** Words too generic to select a diagnosis on their own when the comment says something more specific. */
 const GENERIC = new Set<string>(["dolor", "enfermedad", "trastorno", "sindrome", "infeccion", "cronic", "agud", "sintoma", "problema", "cuadro", "molestia", "leve", "intens", "fuert", "moderad", "severo", "sever"].map((w) => stem(w)));
 
+/** Builds the searchable documents (code, description, stems) for a code list. */
 function buildDocs(
   rows: ReadonlyArray<{ system: CodeSystem; code: string; display: string; extra?: string }>
 ): Doc[] {
@@ -313,6 +319,7 @@ let CIE_DOCS: Doc[] | null = null;
 let DSM_DOCS: Doc[] | null = null;
 let LOINC_DOCS: Doc[] | null = null;
 
+/** Searchable CIE-10 documents (built once). */
 function cieDocs(): Doc[] {
   return (CIE_DOCS ??= buildDocs(CIE10.map(([c, name]) => ({ system: "CIE-10" as const, code: canonicalCie(c), display: name }))));
 }
@@ -322,6 +329,7 @@ function dsmDocs(): Doc[] {
     CIE10.filter(([c]) => c.startsWith("F")).map(([c, name]) => ({ system: "DSM-5" as const, code: canonicalCie(c), display: name }))
   ));
 }
+/** Searchable LOINC documents (built once). */
 function loincDocs(): Doc[] {
   return (LOINC_DOCS ??= buildDocs(LOINC.map(([c, name, extra]) => ({ system: "LOINC" as const, code: c, display: name, extra }))));
 }
@@ -330,8 +338,10 @@ function loincDocs(): Doc[] {
 
 const _LIMITS: Record<CodeSystem, number> = { "CIE-10": 6, LOINC: 4, "DSM-5": 3 };
 const MIN_COVERAGE = 0.34;
+/** Max characters of doctor text considered for suggestions. */
 export const SUGGEST_TEXT_MAX = 4000;
 
+/** Scores documents against the query stems (no AI: plain keyword scoring). */
 function scoreDocs(docs: Doc[], qStems: string[], context: string): CodeSuggestion[] {
   const out: CodeSuggestion[] = [];
   const offOk = OFF_CONTEXT_WORDS.test(context);
@@ -367,6 +377,7 @@ function scoreDocs(docs: Doc[], qStems: string[], context: string): CodeSuggesti
   return out;
 }
 
+/** Best suggestions, without duplicates. */
 function pickTop(list: CodeSuggestion[], limit: number): CodeSuggestion[] {
   list.sort((a, b) => b.score - a.score || a.code.length - b.code.length || a.code.localeCompare(b.code));
   const perCategory = new Map<string, number>();
@@ -382,6 +393,7 @@ function pickTop(list: CodeSuggestion[], limit: number): CodeSuggestion[] {
   return res;
 }
 
+/** Stems of the meaningful words in a text segment (negated phrases are skipped). */
 function queryStems(segment: string): string[] {
   return [
     ...new Set(
@@ -393,6 +405,7 @@ function queryStems(segment: string): string[] {
   ];
 }
 
+/** CIE-10 / LOINC / DSM-5 suggestions for the doctor's comment; the doctor taps to confirm, nothing is added automatically. */
 export function suggestCodes(text: string, opts: { systems?: readonly CodeSystem[] } = {}): SuggestResult {
   const systems = opts.systems ?? (["CIE-10", "LOINC", "DSM-5"] as const);
   const { affirmative, segments, negated } = applyNegation(String(text ?? "").slice(0, SUGGEST_TEXT_MAX));

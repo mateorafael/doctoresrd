@@ -149,7 +149,7 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
     assert.equal(history[0]!.name, "Paciente DB");
 
     // The audit row is in Postgres, and Postgres refuses to change it.
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+     
     const { PrismaClient } = require("@prisma/client") as typeof import("@prisma/client");
     const prisma = new PrismaClient({ datasourceUrl: DB_URL });
     try {
@@ -170,9 +170,9 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
     const cedula = `225${stamp}`.padEnd(11, "5").slice(0, 11);
     const id = `pat-db-unc-${stamp}`;
     const code = "ABCDE23456";
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+     
     const bcrypt = require("bcryptjs") as typeof import("bcryptjs");
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+     
     const { PrismaClient } = require("@prisma/client") as typeof import("@prisma/client");
     const prisma = new PrismaClient({ datasourceUrl: DB_URL });
     try {
@@ -282,7 +282,7 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
     assert.equal(file.status, 200);
     assert.ok(Buffer.from(await file.arrayBuffer()).equals(pdf));
 
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+     
     const { PrismaClient } = require("@prisma/client") as typeof import("@prisma/client");
     const prisma = new PrismaClient({ datasourceUrl: DB_URL });
     try {
@@ -336,7 +336,7 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
     await approveFacility(api, facilityId);
     await far.ok("POST", "/patients/lookup", { cedula });
 
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+     
     const { PrismaClient } = require("@prisma/client") as typeof import("@prisma/client");
     const prisma = new PrismaClient({ datasourceUrl: DB_URL });
     const rxData = {
@@ -423,7 +423,7 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
 
       // Phase 4: correcting the dispensed receta voids it. Through the repository:
       // entry + record.add + prescription.void + pharmacy alert in ONE transaction.
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+       
       const { PrismaRecordRepository, VoidContextRequiredError } = require("../data/recordStore") as typeof import("../data/recordStore");
       const repo = new PrismaRecordRepository(prisma as never);
       const fixInput = (id: string) => ({
@@ -506,9 +506,9 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
   });
 
   it("patient tags: history + access log rows are written together and are append-only", async () => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+     
     const { PrismaClient } = require("@prisma/client") as typeof import("@prisma/client");
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+     
     const { PrismaPatientTagHistoryRepository } = require("../data/patientTagHistory") as typeof import("../data/patientTagHistory");
     const prisma = new PrismaClient({ datasourceUrl: DB_URL });
     try {
@@ -560,7 +560,7 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
     const first = await lab.ok("POST", `/patients/${patientId}/records`, { type: "lab_result", title: "Hemograma", body: "Normal", attachments: [{ fileName: "h.pdf", dataBase64: pdf.toString("base64") }] });
     await lab.ok("POST", `/patients/${patientId}/records`, { type: "lab_result", title: "Hemograma (corregido)", body: "x", amendsEntryId: first.id });
 
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+     
     const { PrismaClient } = require("@prisma/client") as typeof import("@prisma/client");
     const prisma = new PrismaClient({ datasourceUrl: DB_URL });
     try {
@@ -641,7 +641,7 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
     const doc = api.withToken(String(reg.token));
     const doctorId = String((reg.doctor as Record<string, unknown>).id);
     // Someone deletes the row behind the API's back: the next write can't be applied.
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+     
     const { PrismaClient } = require("@prisma/client") as typeof import("@prisma/client");
     const prisma = new PrismaClient({ datasourceUrl: DB_URL });
     try {

@@ -44,11 +44,13 @@ import type { AccessLogAction } from "@doctoresrd/shared";
 
 const log = moduleLogger("admin-users");
 
+/** Admin user management (patients, doctors, facilities). */
 export const adminUsersRouter = Router();
 
-export const USERS_READ_PER_MIN = 120;
-export const USERS_WRITE_PER_10MIN = 30;
-export const USERS_RESET_PER_HOUR = 10;
+const USERS_READ_PER_MIN = 120;
+const USERS_WRITE_PER_10MIN = 30;
+const USERS_RESET_PER_HOUR = 10;
+/** Admin-triggered reset emails allowed per user per hour. */
 export const USERS_RESET_PER_USER_PER_HOUR = 3;
 
 const readLimit = rateLimitByIp({ limit: USERS_READ_PER_MIN, windowMs: 60_000, message: "Demasiadas consultas. Espera un momento.", name: "adminUsers.readLimit" });
@@ -58,10 +60,12 @@ const resetUserLimiter = createLimiter(USERS_RESET_PER_USER_PER_HOUR, 60 * 60_00
 
 adminUsersRouter.use(requireAdminAuth);
 
+/** Error response. */
 function bad(res: Response, status: number, code: string, error: string): void {
   res.status(status).json({ error, code });
 }
 
+/** Writes an audit entry; responds 500 and returns false if that fails. */
 async function audit(req: Request, res: Response, action: AccessLogAction, entity: string): Promise<boolean> {
   try {
     const ua = req.headers["user-agent"];
@@ -82,10 +86,12 @@ async function audit(req: Request, res: Response, action: AccessLogAction, entit
   }
 }
 
+/** Validates the user type. */
 function parseType(v: unknown): AdminUserType | null {
   return (ADMIN_USER_TYPES as readonly string[]).includes(String(v)) ? (v as AdminUserType) : null;
 }
 
+/** Query value yes/no to a boolean. */
 function triBool(v: unknown, yes: string, no: string): boolean | undefined | "invalid" {
   if (v === undefined || v === "" || v === "all") return undefined;
   if (v === yes) return true;
@@ -93,11 +99,13 @@ function triBool(v: unknown, yes: string, no: string): boolean | undefined | "in
   return "invalid";
 }
 
+/** Users per type. */
 adminUsersRouter.get("/counts", readLimit, (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.json(countUsers());
 });
 
+/** Lists users with filters. */
 adminUsersRouter.get("/", readLimit, (req, res, next) => {
   (async () => {
     const q: AdminUserQuery = {};
@@ -162,6 +170,7 @@ adminUsersRouter.get("/dependents-18", readLimit, (req, res, next) => {
   })().catch(next);
 });
 
+/** One user. */
 adminUsersRouter.get("/:type/:id", readLimit, (req, res, next) => {
   (async () => {
     const type = parseType(req.params.type);
@@ -184,6 +193,7 @@ adminUsersRouter.get("/patient/:id/access-log", readLimit, (req, res, next) => {
   })().catch(next);
 });
 
+/** Edits a user (status, email, flags). */
 adminUsersRouter.patch("/:type/:id", writeLimit, (req, res, next) => {
   (async () => {
     const type = parseType(req.params.type);
@@ -260,6 +270,7 @@ adminUsersRouter.post("/:type/:id/password-reset", writeLimit, (req, res, next) 
   })().catch(next);
 });
 
+/** What a full deletion would remove. */
 adminUsersRouter.get("/:type/:id/purge-preview", readLimit, (req, res, next) => {
   (async () => {
     const type = parseType(req.params.type);

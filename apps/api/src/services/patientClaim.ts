@@ -6,21 +6,28 @@ import { useFakeData } from "../config/dataMode";
 import { applyDependentMigration, applyPatientClaim, getPatient, type PatientRecord, type RecoveryCodeState } from "../data/accountStore";
 import { constantTimeEqual, hashResetToken } from "../data/authStore";
 
+/** How long a claim code stays reserved during signup. */
 export const CLAIM_RESERVATION_MS = 15 * 60_000;
+/** Claim code invalid or already in use. */
 export class ClaimReservationError extends Error {
   constructor(public code: "CLAIM_RESERVED" | "INVALID_CLAIM_CODE" | "EMAIL_TAKEN") { super(code); }
 }
 type Reservation = { hash: string; codeHash: string; until: number };
 const reservations = new Map<string, Reservation>();
 let testDb: PrismaClient | null | undefined;
+/** Test hook: sets the database. */
 export function setPatientClaimDbForTests(db: PrismaClient | null | undefined): void { testDb = db; reservations.clear(); }
+/** Database, if configured. */
 function database(): PrismaClient | null {
   if (testDb !== undefined) return testDb;
   return useFakeData ? null : (require("../db/prisma") as typeof import("../db/prisma")).prisma;
 }
+/** Invalid claim error. */
 const invalid = () => new ClaimReservationError("INVALID_CLAIM_CODE");
+/** Active profile, and dependents only once migrated at 18. */
 const canClaim = (p: PatientRecord) => p.active && (!p.isDependent || Boolean(p.dependentHandoffAt && isMigratableAge(p.birthDate)));
 
+/** Reserves a doctor-created profile while the patient finishes signup. */
 export async function reservePatientClaim(p: PatientRecord, state: RecoveryCodeState, existing?: string, now = new Date()): Promise<{ token: string; expiresAt: string }> {
   if (!canClaim(p) || p.recoveryCode?.hash !== state.hash || Date.parse(state.expiresAt) <= +now) throw invalid();
   const token = existing || randomBytes(32).toString("hex"), hash = hashResetToken(token);
@@ -40,6 +47,7 @@ export async function reservePatientClaim(p: PatientRecord, state: RecoveryCodeS
   return { token, expiresAt: until.toISOString() };
 }
 
+/** Releases a reservation. */
 export async function releasePatientClaim(id: string, token: string): Promise<void> {
   const hash = hashResetToken(token), db = database();
   if (db) await db.patient.updateMany({ where: { id, claimReservationHash: hash }, data: { claimReservationHash: null, claimReservationCodeHash: null, claimReservationUntil: null } });

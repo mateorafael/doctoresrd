@@ -1,3 +1,6 @@
+/**
+ * E2E: admin list of dependents who turned 18.
+ */
 import { ADMIN_PASSWORD, ADMIN_USER, DOCTORS } from "../support/env";
 import { adminToken, doctorToken, expect, loginUi, test } from "../support/fixtures";
 

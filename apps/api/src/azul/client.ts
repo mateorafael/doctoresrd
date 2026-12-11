@@ -6,9 +6,11 @@ import { readFileSync } from "node:fs";
 import { request } from "node:https";
 import { getAzulConfig, type AzulConfig } from "./config";
 
+/** Raw AZUL web-services response (all values are strings). */
 export type AzulWsResponse = Record<string, string | null | undefined>;
-export type AzulTransport = (url: string, body: Record<string, unknown>, cfg: AzulConfig) => Promise<AzulWsResponse>;
+type AzulTransport = (url: string, body: Record<string, unknown>, cfg: AzulConfig) => Promise<AzulWsResponse>;
 
+/** Default transport: HTTPS POST with the merchant's client certificate (mTLS). */
 const httpsTransport: AzulTransport = (url, body, cfg) =>
   new Promise((resolve, reject) => {
     const payload = JSON.stringify(body);
@@ -41,10 +43,12 @@ const httpsTransport: AzulTransport = (url, body, cfg) =>
   });
 
 let transport: AzulTransport = httpsTransport;
+/** Test hook: replaces the HTTPS transport. */
 export function setAzulTransportForTests(t: AzulTransport | null): void {
   transport = t ?? httpsTransport;
 }
 
+/** Calls one AZUL web-service operation with the configured credentials. */
 async function call(op: string, body: Record<string, unknown>, cfg: AzulConfig = getAzulConfig()): Promise<AzulWsResponse> {
   let last: unknown;
   for (const base of cfg.webservicesUrls) {
@@ -58,10 +62,11 @@ async function call(op: string, body: Record<string, unknown>, cfg: AzulConfig =
 }
 
 /** AltMerchantName: máx. 25, sin comillas ni barra invertida. */
-export function altMerchantName(s: string): string {
+function altMerchantName(s: string): string {
   return s.replace(/["'\\]/g, "").slice(0, 25);
 }
 
+/** True when AZUL approved the operation (IsoCode "00"). */
 export function isApproved(r: AzulWsResponse): boolean {
   return r.IsoCode === "00" && (r.ResponseMessage ?? "").toUpperCase().startsWith("APROBAD");
 }
@@ -94,11 +99,13 @@ export function saleWithToken(a: { token: string; amountCents: number; itbisCent
   }, cfg);
 }
 
+/** Looks up a Payment Page transaction by our order id. */
 export function verifyPayment(customOrderId: string) {
   const cfg = getAzulConfig();
   return call("VerifyPayment", { Channel: "EC", Store: cfg.merchantId, CustomOrderId: customOrderId }, cfg);
 }
 
+/** Refunds (or voids) a captured AZUL payment. */
 export function refund(a: { azulOrderId: string; originalDate: string; amountCents: number; itbisCents: number; customOrderId: string }) {
   const cfg = getAzulConfig();
   return call("ProcessPost", {
@@ -115,6 +122,7 @@ export function refund(a: { azulOrderId: string; originalDate: string; amountCen
   }, cfg);
 }
 
+/** Deletes a stored card token at AZUL (DataVault). */
 export function deleteToken(token: string) {
   const cfg = getAzulConfig();
   return call("ProcessDatavault", { Channel: "EC", Store: cfg.merchantId, TrxType: "DELETE", DataVaultToken: token }, cfg);

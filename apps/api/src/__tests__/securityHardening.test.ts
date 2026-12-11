@@ -185,6 +185,13 @@ describe("security headers and CORS", () => {
     assert.match(ok.headers.get("access-control-allow-headers") ?? "", /Authorization/i);
     assert.equal(ok.headers.get("access-control-allow-credentials"), "true"); // httpOnly cookie sessions
     assert.match(ok.headers.get("access-control-allow-headers") ?? "", /X-DRD-CSRF/i);
+    // Password re-prompt flows (sign, approve, sensitive grants) send X-DRD-Reauth from the browser.
+    const reauth = await call("/auxiliares/firmas/sign", {
+      method: "OPTIONS",
+      headers: { Origin: "https://www.doctoresrd.com", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type,x-drd-csrf,x-drd-reauth" },
+    });
+    assert.equal(reauth.headers.get("access-control-allow-origin"), "https://www.doctoresrd.com");
+    assert.match(reauth.headers.get("access-control-allow-headers") ?? "", /X-DRD-Reauth/i);
     const evil = await call("/auth/doctor/login", {
       method: "OPTIONS",
       headers: { Origin: "https://evil.example", "Access-Control-Request-Method": "POST" },

@@ -16,7 +16,6 @@ import {
   isMigratableAge,
   type DependentSummary,
   isFacilityLicenseExpired,
-  isFacilityVerificationCurrent,
   formatCedula,
   formatRnc,
   normalizeRnc,
@@ -38,6 +37,7 @@ import { randomBytes } from "crypto";
 import { signMediaUrl } from "../services/mediaSigning";
 import { setPatientSessionCheck, setSessionCheck } from "../middleware/auth";
 
+/** Recovery-code state of an account (hashes only, plus which were used). */
 export type RecoveryCodeState = {
   /** bcrypt hash of the normalized code (never the code itself). */
   hash: string;
@@ -47,6 +47,7 @@ export type RecoveryCodeState = {
   createdBy: string;
 };
 
+/** A patient account (or doctor-created / dependent profile) as kept in memory and persisted. */
 export type PatientRecord = {
   id: string;
   /** Null while the profile is "no reclamado" (doctor-created; can't log in). */
@@ -91,6 +92,7 @@ export type PatientRecord = {
   guardianDoctorId?: string | null;
 };
 
+/** A pharmacy or laboratory account. */
 export type FacilityRecord = {
   id: string;
   kind: FacilityKind;
@@ -128,6 +130,7 @@ export type FacilityRecord = {
   termsAcceptedAt?: string | null;
 };
 
+/** One-time password reset token for a patient or facility (hash only). */
 export type AccountResetToken = {
   /** SHA-256 of the raw token (hashResetToken). */
   token: string;
@@ -136,8 +139,11 @@ export type AccountResetToken = {
   expiresAt: number;
 };
 
+/** All patient profiles (the persistence layer mirrors them to Postgres). */
 export const patients: PatientRecord[] = [];
+/** All pharmacy and laboratory accounts. */
 export const facilities: FacilityRecord[] = [];
+/** Pending password reset tokens. */
 export const accountResetTokens: AccountResetToken[] = [];
 
 /* ------------------------------------------------------------------ */
@@ -145,14 +151,18 @@ export const accountResetTokens: AccountResetToken[] = [];
 /* ------------------------------------------------------------------ */
 
 export const DEMO_PATIENT_EMAIL = "paciente@example.com";
+/** Cédula of the demo patient (demo/fake-data mode only). */
 export const DEMO_PATIENT_CEDULA = "00112345678";
+/** Email of the demo pharmacy. */
 export const DEMO_PHARMACY_EMAIL = "farmacia@example.com";
+/** Email of the demo laboratory. */
 export const DEMO_LAB_EMAIL = "laboratorio@example.com";
 /** Pharmacy with no plan (Buscar Paciente blocked until it subscribes). */
 export const DEMO_PHARMACY_NO_PLAN_EMAIL = "farmacia.sinplan@example.com";
 
 let seeded = false;
-export function ensureAccountsSeeded(): void {
+/** Seeds the demo patient/pharmacy/lab once (no-op outside fake-data mode). */
+function ensureAccountsSeeded(): void {
   if (seeded) return;
   seeded = true;
   if (!seedDemoInMemory) return;
@@ -292,10 +302,12 @@ export function isPatientClaimed(p: Pick<PatientRecord, "claimedAt">): boolean {
   return Boolean(p.claimedAt);
 }
 
+/** Finds an active patient by cédula (11 digits, no dashes). */
 export function findPatientByCedula(cedulaDigits: string): PatientRecord | undefined {
   return patients.find((p) => p.cedula === cedulaDigits);
 }
 
+/** Finds a patient by id. */
 export function getPatient(id: string): PatientRecord | undefined {
   return patients.find((p) => p.id === id);
 }
@@ -328,6 +340,7 @@ export function guardianError(guardianPatientId: string | null | undefined, now:
   return null;
 }
 
+/** Creates a dependent (under 18) linked to a guardian patient or the creating doctor. */
 export function createDependent(input: {
   id?: string;
   name: string;
@@ -379,11 +392,13 @@ export function applyDependentMigration(p: PatientRecord, cedula: string, email:
   p.dependentHandoffAt = new Date().toISOString();
 }
 
+/** Finds a pharmacy or laboratory by login email. */
 export function findFacilityByEmail(kind: FacilityKind, email: string): FacilityRecord | undefined {
   const key = email.trim().toLowerCase();
   return facilities.find((f) => f.kind === kind && f.email === key);
 }
 
+/** Finds a facility by id. */
 export function getFacility(id: string): FacilityRecord | undefined {
   return facilities.find((f) => f.id === id);
 }
@@ -396,6 +411,7 @@ function taken(code: "EMAIL_TAKEN" | "CEDULA_TAKEN"): Error {
   return Object.assign(new Error(code), { code });
 }
 
+/** Registers a patient (or claims a doctor-created profile with its single-use claim code). */
 export async function registerPatient(input: {
   email: string;
   cedula: string;
@@ -485,7 +501,7 @@ export function newPatientId(): string {
 /* Claim / recovery codes                                              */
 /* ------------------------------------------------------------------ */
 
-export const RECOVERY_CODE_BCRYPT_ROUNDS = 10;
+const RECOVERY_CODE_BCRYPT_ROUNDS = 10;
 
 /** 10 chars from a 30-symbol alphabet (~49 bits), uniform (rejection sampling). */
 export function generateRecoveryCode(): string {
@@ -500,6 +516,7 @@ export function generateRecoveryCode(): string {
   return out;
 }
 
+/** bcrypt hash of a normalized recovery code. */
 export async function hashRecoveryCode(code: string): Promise<string> {
   return bcrypt.hash(code, RECOVERY_CODE_BCRYPT_ROUNDS);
 }
@@ -575,6 +592,7 @@ for (const kind of ["pharmacy", "laboratory"] as const) {
   });
 }
 
+/** Session version of a facility (bumping it logs out every session). */
 export function facilitySessionVersion(f: Pick<FacilityRecord, "sessionVersion">): number {
   return f.sessionVersion ?? 0;
 }
@@ -584,6 +602,7 @@ export function patientSessionVersion(p: PatientRecord): number {
   return p.sessionVersion ?? 0;
 }
 
+/** Registers a pharmacy or laboratory (pending verification by DoctoresRD). */
 export async function registerFacility(input: {
   kind: FacilityKind;
   email: string;
@@ -658,6 +677,7 @@ export function createAccountPasswordReset(
   return { resetUrl, token, expiresAt: new Date(expiresAt).toISOString() };
 }
 
+/** Consumes a reset token and sets the new password (single use, expiring). */
 export async function consumeAccountPasswordReset(
   accountType: "patient" | "facility",
   rawToken: string,
@@ -720,8 +740,9 @@ export function toDependentSummary(p: PatientRecord, now: Date = new Date()): De
   };
 }
 
-export type LookupViewer = { role: string; id: string };
+type LookupViewer = { role: string; id: string };
 
+/** What a provider sees after a cédula lookup (fields depend on the viewer's role). */
 export function toPatientLookup(p: PatientRecord, now: Date = new Date(), viewer?: LookupViewer): PatientLookupResult {
   const out: PatientLookupResult = toPatientLookupBase(p, now);
   if (p.isDependent) {
@@ -744,6 +765,7 @@ export function toPatientLookup(p: PatientRecord, now: Date = new Date(), viewer
   return out;
 }
 
+/** Common lookup fields: identity, age, tags, dependents. */
 function toPatientLookupBase(p: PatientRecord, now: Date): PatientLookupResult {
   return {
     id: p.id,
@@ -807,10 +829,12 @@ export function applyPatientTagChange(
   return true;
 }
 
+/** Cédula masked for display ("***-*****67-8"). */
 export function patientCedulaMasked(p: PatientRecord): string {
   return p.cedula ? maskCedula(p.cedula) : "Sin cédula";
 }
 
+/** A facility's own account view. */
 export function toFacilitySelf(f: FacilityRecord): FacilitySelf {
   return {
     id: f.id,
@@ -837,10 +861,6 @@ export function toFacilitySelf(f: FacilityRecord): FacilitySelf {
   };
 }
 
-/** Approved AND not past licenseVerifiedUntil (phase 4). */
-export function isFacilityVerified(f: Pick<FacilityRecord, "verificationStatus" | "licenseVerifiedUntil">, now: Date = new Date()): boolean {
-  return isFacilityVerificationCurrent(f, now);
-}
 
 /**
  * Admin decision (logged by the caller). Reject = also revoke a verified facility.
@@ -863,6 +883,7 @@ export function setFacilityVerification(
   return f;
 }
 
+/** All facilities (admin and persistence). */
 export function listFacilities(): FacilityRecord[] {
   return facilities;
 }
@@ -881,6 +902,7 @@ export function markFacilityForReview(f: FacilityRecord): void {
   f.licenseVerifiedUntil = null;
 }
 
+/** Facility row in the admin panel. */
 export function toAdminFacilityRow(f: FacilityRecord): AdminFacilityRow {
   return {
     id: f.id,

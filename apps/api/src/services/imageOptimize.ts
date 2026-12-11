@@ -13,9 +13,10 @@
  */
 import sharp from "sharp";
 
+/** Size/quality profile of an image. */
 export type ImageProfile = "avatar" | "photo" | "xray";
 
-export const IMAGE_PROFILES: Record<ImageProfile, { maxSide: number; quality: number }> = {
+const IMAGE_PROFILES: Record<ImageProfile, { maxSide: number; quality: number }> = {
   /** Profile pictures (doctor / patient / dependent / facility). */
   avatar: { maxSide: 512, quality: 80 },
   /** Doctor cover and general attachments. */
@@ -27,8 +28,9 @@ export const IMAGE_PROFILES: Record<ImageProfile, { maxSide: number; quality: nu
 /** Files at or under this size, inside the caps and without metadata, are left alone. */
 const KEEP_AS_IS_BYTES = 150 * 1024;
 
-export type OptimizedImage = { data: Buffer; mimeType: string; changed: boolean };
+type OptimizedImage = { data: Buffer; mimeType: string; changed: boolean };
 
+/** Resizes and recompresses an image for its profile. */
 export async function optimizeImage(input: Buffer, mimeType: string, profile: ImageProfile): Promise<OptimizedImage> {
   const keep: OptimizedImage = { data: input, mimeType, changed: false };
   const { maxSide, quality } = IMAGE_PROFILES[profile];

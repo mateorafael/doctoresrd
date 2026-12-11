@@ -18,17 +18,21 @@ export const FDI_ROWS = {
 
 const ALL_TEETH: readonly string[] = [...ROW_UPPER_PERMANENT, ...ROW_LOWER_PERMANENT, ...ROW_UPPER_DECIDUOUS, ...ROW_LOWER_DECIDUOUS];
 
+/** Valid FDI tooth number. */
 export function isFdiTooth(v: unknown): v is string {
   return typeof v === "string" && ALL_TEETH.includes(v);
 }
 
+/** Baby tooth (FDI quadrants 5–8). */
 export function isDeciduousTooth(tooth: string): boolean {
   return /^[5-8]/.test(tooth);
 }
 
 /** M mesial, D distal, O oclusal / incisal, V vestibular, L lingual / palatino. */
 export const DENTAL_SURFACES = ["M", "D", "O", "V", "L"] as const;
+/** Tooth surface. */
 export type DentalSurface = (typeof DENTAL_SURFACES)[number];
+/** Surface labels. */
 export const DENTAL_SURFACE_LABELS: Record<DentalSurface, { es: string; en: string }> = {
   M: { es: "Mesial", en: "Mesial" },
   D: { es: "Distal", en: "Distal" },
@@ -37,10 +41,14 @@ export const DENTAL_SURFACE_LABELS: Record<DentalSurface, { es: string; en: stri
   L: { es: "Lingual / palatino", en: "Lingual / palatal" },
 };
 
+/** Tooth with surfaces. */
 export type DentalTooth = { tooth: string; surfaces: DentalSurface[] };
 
+/** Dental procedures. */
 export const DENTAL_PROCEDURES = ["limpieza", "obturacion", "endodoncia", "extraccion", "corona", "ortodoncia", "otro"] as const;
+/** Dental procedure. */
 export type DentalProcedure = (typeof DENTAL_PROCEDURES)[number];
+/** Procedure labels. */
 export const DENTAL_PROCEDURE_LABELS: Record<DentalProcedure, { es: string; en: string }> = {
   limpieza: { es: "Limpieza", en: "Cleaning" },
   obturacion: { es: "Obturación", en: "Filling" },
@@ -50,13 +58,16 @@ export const DENTAL_PROCEDURE_LABELS: Record<DentalProcedure, { es: string; en: 
   ortodoncia: { es: "Ortodoncia", en: "Orthodontics" },
   otro: { es: "Otro", en: "Other" },
 };
+/** True for a known procedure. */
 export function isDentalProcedure(v: unknown): v is DentalProcedure {
   return typeof v === "string" && (DENTAL_PROCEDURES as readonly string[]).includes(v);
 }
 
 /** Imágenes dentales: kind of picture (radiographs, intraoral / extraoral photos…). */
 export const DENTAL_IMAGE_KINDS = ["periapical", "panoramica", "bitewing", "oclusal", "cefalometrica", "intraoral", "extraoral", "otra"] as const;
+/** Dental image kind. */
 export type DentalImageKind = (typeof DENTAL_IMAGE_KINDS)[number];
+/** Image kind labels. */
 export const DENTAL_IMAGE_KIND_LABELS: Record<DentalImageKind, { es: string; en: string }> = {
   periapical: { es: "Radiografía periapical", en: "Periapical radiograph" },
   panoramica: { es: "Radiografía panorámica", en: "Panoramic radiograph" },
@@ -67,6 +78,7 @@ export const DENTAL_IMAGE_KIND_LABELS: Record<DentalImageKind, { es: string; en:
   extraoral: { es: "Fotos extraorales", en: "Extraoral photos" },
   otra: { es: "Otra imagen", en: "Other image" },
 };
+/** True for a known image kind. */
 export function isDentalImageKind(v: unknown): v is DentalImageKind {
   return typeof v === "string" && (DENTAL_IMAGE_KINDS as readonly string[]).includes(v);
 }
@@ -76,8 +88,10 @@ export function parseFdiList(text: string): string[] {
   return String(text ?? "").split(/[\s,;.\-/]+/).map((x) => x.trim()).filter(Boolean);
 }
 
+/** Max text lengths. */
 export const DENTAL_LIMITS = { procedureOther: 100, diagnosis: 200, plan: 500 } as const;
 
+/** Teeth validation result. */
 export type DentalTeethResult = { ok: true; value: DentalTooth[] } | { ok: false; message: string };
 
 /** Validates the tagged teeth: known FDI numbers, known surfaces, no duplicates; sorted in FDI order. */
