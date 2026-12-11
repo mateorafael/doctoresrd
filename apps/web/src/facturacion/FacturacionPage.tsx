@@ -69,7 +69,7 @@ function EntidadForm({ api, entity, onSaved }: { api: FactApi; entity: Entity; o
         {field("phone", "Teléfono")}
         <label style={{ display: "block" }}>Logo (PNG/JPEG, máx. 300 KB) <input type="file" accept="image/png,image/jpeg" onChange={async (e) => { const x = e.target.files?.[0]; if (x) { const d = await fileToDataUrl(x); setImgs((o) => ({ ...o, logo: d })); } }} /></label>
         <label style={{ display: "block" }}>Sello (PNG/JPEG, máx. 300 KB) <input type="file" accept="image/png,image/jpeg" onChange={async (e) => { const x = e.target.files?.[0]; if (x) { const d = await fileToDataUrl(x); setImgs((o) => ({ ...o, stamp: d })); } }} /></label>
-        <button type="submit">Guardar</button>
+        <button className="btn btn-primary btn-small" type="submit">Guardar</button>
       </form>
       {msg ? <p role="status">{msg}</p> : null}
       <h3>Código de prestador por ARS</h3>
@@ -109,7 +109,7 @@ export function FacturacionView({ kind }: { kind: FactKind }) {
       <section>
         <h2>Activar facturación</h2>
         <p>Se creará tu entidad de facturación con los datos de tu perfil y se migrarán tus encuentros desde la fecha de corte configurada (por defecto 1 de enero de 2026). Tus récords clínicos no cambian.</p>
-        <button onClick={() => api.activate().then((r) => setSt({ activated: true, isOwner: true, entity: r.entity }), (e) => setMsg(errText(e)))}>Activar facturación</button>
+        <button type="button" className="btn btn-secondary btn-small" onClick={() => api.activate().then((r) => setSt({ activated: true, isOwner: true, entity: r.entity }), (e) => setMsg(errText(e)))}>Activar facturación</button>
         {msg ? <p role="alert">{msg}</p> : null}
       </section>
     );
@@ -120,7 +120,7 @@ export function FacturacionView({ kind }: { kind: FactKind }) {
     <div>
       <h1>Facturación — {st.entity.name}</h1>
       <nav className="fact-tabs" role="tablist">
-        {tabs.map((t) => <button key={t.key} role="tab" aria-selected={t.key === cur.key} onClick={() => setTab(t.key)}>{t.label}</button>)}
+        {tabs.map((t) => <button type="button" className="btn btn-secondary btn-small" key={t.key} role="tab" aria-selected={t.key === cur.key} onClick={() => setTab(t.key)}>{t.label}</button>)}
       </nav>
       {cur.render(api, st.entity, st.isOwner)}
     </div>

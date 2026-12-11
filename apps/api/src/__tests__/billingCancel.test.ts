@@ -345,7 +345,8 @@ describe("403 / 409 edge cases", () => {
 });
 
 describe("Stripe webhooks: customer.subscription.updated / deleted", () => {
-  const periodEnd = Math.floor(Date.UTC(2026, 10, 25, 16, 0, 0) / 1000);
+  // Always in the future (a fixed date turned these tests into a time bomb once it passed).
+  const periodEnd = Math.floor(Date.now() / 1000) + 30 * 86400;
   const periodEndIso = new Date(periodEnd * 1000).toISOString();
 
   function subEvent(

@@ -30,7 +30,7 @@ export function CobrosView({ d, canPay, onPay, onSend, onGlosa }: {
           <input type="date" aria-label="Fecha de envío" value={s.sentAt} onChange={(e) => setS({ ...s, sentAt: e.target.value })} />{" "}
           <select aria-label="Medio de envío" value={s.channel} onChange={(e) => setS({ ...s, channel: e.target.value })}>{["portal", "correo", "fisico", "otro"].map((c) => <option key={c} value={c}>{c === "fisico" ? "Físico" : c[0].toUpperCase() + c.slice(1)}</option>)}</select>{" "}
           <input aria-label="Referencia de envío" placeholder="Referencia" value={s.reference} onChange={(e) => setS({ ...s, reference: e.target.value })} maxLength={80} />{" "}
-          <button type="button" onClick={() => onSend(s)}>Marcar como enviado</button>
+          <button className="btn btn-secondary btn-small" type="button" onClick={() => onSend(s)}>Marcar como enviado</button>
         </p>
       ) : null}
       <table className="fact-table">
@@ -46,7 +46,7 @@ export function CobrosView({ d, canPay, onPay, onSend, onGlosa }: {
           <input aria-label="Referencia" placeholder="Referencia" value={f.reference} onChange={(e) => set("reference", e.target.value)} maxLength={80} />
           {f.payer === "ars" ? <>{" "}<input aria-label="Lote" placeholder="Lote" value={f.batch} onChange={(e) => set("batch", e.target.value)} maxLength={80} />{" "}
             <input aria-label="Motivo de glosa" placeholder="Motivo de glosa (si paga menos)" value={f.glosaReason} onChange={(e) => set("glosaReason", e.target.value)} maxLength={500} /></> : null}{" "}
-          <button type="submit">Registrar pago</button>
+          <button className="btn btn-primary btn-small" type="submit">Registrar pago</button>
         </form>
       ) : null}
       {d.glosas.length ? <>
@@ -57,7 +57,7 @@ export function CobrosView({ d, canPay, onPay, onSend, onGlosa }: {
             <small> — {g.events.map((e) => `${dateDr(e.at)}: ${GLOSA_LABEL[e.toStatus] ?? e.toStatus}${e.note ? ` (${e.note})` : ""}`).join(" → ")}</small>
             {canPay && (g.status === "abierta" || g.status === "reclamada") ? <>{" "}
               <input aria-label="Nota" placeholder="Nota" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
-              {(g.status === "abierta" ? ["aceptada", "reclamada", "anulada"] : ["aceptada", "anulada"]).map((t) => <button key={t} type="button" onClick={() => onGlosa(g.id, t, note)}>{t === "aceptada" ? "Aceptar" : t === "reclamada" ? "Reclamar de nuevo" : "Anular"}</button>)}
+              {(g.status === "abierta" ? ["aceptada", "reclamada", "anulada"] : ["aceptada", "anulada"]).map((t) => <button className="btn btn-secondary btn-small" key={t} type="button" onClick={() => onGlosa(g.id, t, note)}>{t === "aceptada" ? "Aceptar" : t === "reclamada" ? "Reclamar de nuevo" : "Anular"}</button>)}
             </> : null}
           </li>))}</ul>
       </> : null}
@@ -110,7 +110,7 @@ export function Cxc({ api, isOwner }: { api: FactApi; isOwner: boolean }) {
         {isOwner ? <form onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); api.saveSettings({ recordatorioEnvioDias: Number(f.get("e")), recordatorioCobroDias: Number(f.get("c")) }).then(() => api.reminders().then(setRem), (x) => setMsg(errText(x))); }}>
           <label>Recordar envío tras <input name="e" type="number" min={1} max={365} defaultValue={rem.enviarDias} /> días</label>{" "}
           <label>Recordar cobro tras <input name="c" type="number" min={1} max={365} defaultValue={rem.cobrarDias} /> días</label>{" "}
-          <button type="submit">Guardar</button>
+          <button className="btn btn-primary btn-small" type="submit">Guardar</button>
         </form> : null}
       </> : null}
     </section>

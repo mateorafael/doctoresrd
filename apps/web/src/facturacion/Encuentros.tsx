@@ -56,23 +56,23 @@ function DetailView({ api, id, canEdit, onClose }: { api: FactApi; id: string; c
   const tot = e.status === "sin_facturar" ? c : d.resumen;
   return (
     <section className="fact-detail">
-      <button type="button" onClick={() => onClose(changed)}>← Volver a la lista</button>
+      <button className="btn btn-secondary btn-small" type="button" onClick={() => onClose(changed)}>← Volver a la lista</button>
       <h3>Encuentro #{e.number} · {dateDr(e.serviceDate)} · {TYPE_LABEL[e.type] ?? e.type} · {STATUS_LABEL[e.status] ?? e.status}</h3>
       <p>Paciente: <strong>{e.patientName ?? "—"}</strong></p>
       <p>Cobertura: {tot.mode === "particular" ? "Particular" : `${c.arsId ?? e.arsId ?? "—"}${c.plan ? ` · plan ${c.plan}` : ""}`}
-        {open && c.mode === "ars" ? <> <button type="button" onClick={() => act(api.patchEncounter(id, { billAs: "particular" }))}>Facturar como particular</button></> : null}
-        {open && e.billAs === "particular" && d.insurances.length ? <> <button type="button" onClick={() => act(api.patchEncounter(id, { billAs: null }))}>Usar seguro</button></> : null}
+        {open && c.mode === "ars" ? <> <button className="btn btn-secondary btn-small" type="button" onClick={() => act(api.patchEncounter(id, { billAs: "particular" }))}>Facturar como particular</button></> : null}
+        {open && e.billAs === "particular" && d.insurances.length ? <> <button className="btn btn-secondary btn-small" type="button" onClick={() => act(api.patchEncounter(id, { billAs: null }))}>Usar seguro</button></> : null}
       </p>
       <p>
         Autorización: {AUTH_LABEL[e.authorizationStatus] ?? e.authorizationStatus}{" "}
         {open ? (<>
           <input aria-label="Número de autorización" value={auth} onChange={(x) => setAuth(x.target.value)} placeholder="Número" maxLength={60} />{" "}
-          <button type="button" onClick={() => act(api.patchEncounter(id, { authorizationNumber: auth }), "Autorización guardada.")}>Guardar</button>{" "}
-          <button type="button" onClick={() => act(api.patchEncounter(id, { authorizationStatus: "no_requerida", authorizationNumber: null }))}>No requerida</button>
+          <button className="btn btn-secondary btn-small" type="button" onClick={() => act(api.patchEncounter(id, { authorizationNumber: auth }), "Autorización guardada.")}>Guardar</button>{" "}
+          <button className="btn btn-secondary btn-small" type="button" onClick={() => act(api.patchEncounter(id, { authorizationStatus: "no_requerida", authorizationNumber: null }))}>No requerida</button>
         </>) : e.authorizationNumber ? `(${e.authorizationNumber})` : null}
       </p>
       <p>Diagnósticos (CIE-10): {open ? (<><input aria-label="Diagnósticos" value={dx} onChange={(x) => setDx(x.target.value)} placeholder="Principal, secundarios…" />{" "}
-        <button type="button" onClick={() => { const [p, ...s] = dx.split(/[,;\s]+/).filter(Boolean); void act(api.patchEncounter(id, { dxPrimary: p ?? null, dxSecondary: s }), "Diagnósticos guardados."); }}>Guardar</button></>) : [e.dxPrimary, ...e.dxSecondary].filter(Boolean).join(", ") || "Sin CIE-10"}</p>
+        <button className="btn btn-secondary btn-small" type="button" onClick={() => { const [p, ...s] = dx.split(/[,;\s]+/).filter(Boolean); void act(api.patchEncounter(id, { dxPrimary: p ?? null, dxSecondary: s }), "Diagnósticos guardados."); }}>Guardar</button></>) : [e.dxPrimary, ...e.dxSecondary].filter(Boolean).join(", ") || "Sin CIE-10"}</p>
       <FlagList flags={tot.flags} />
       <table className="fact-table">
         <thead><tr><th>Servicio</th><th>Cant.</th><th>Tarifa</th><th>Cobertura</th><th>Cubre ARS</th><th>Paciente paga</th><th>Avisos / acciones</th></tr></thead>
@@ -98,10 +98,10 @@ function DetailView({ api, id, canEdit, onClose }: { api: FactApi; id: string; c
                       <input aria-label="Tarifa manual" placeholder="Tarifa RD$" value={m.price} onChange={(x) => setM("price", x.target.value)} size={9} />
                       {tot.mode === "ars" ? <input aria-label="Cobertura %" placeholder="% cubre" value={m.coverage} onChange={(x) => setM("coverage", x.target.value)} size={5} /> : null}
                       <input aria-label="Motivo" placeholder="Motivo (obligatorio)" value={m.reason} onChange={(x) => setM("reason", x.target.value)} />
-                      <button type="button" disabled={!m.reason.trim()} onClick={() => act(api.patchLine(id, l.id!, { manual: { price: m.price, coverage: m.coverage, copay: m.copay, reason: m.reason } }))}>Aplicar</button>
+                      <button className="btn btn-secondary btn-small" type="button" disabled={!m.reason.trim()} onClick={() => act(api.patchLine(id, l.id!, { manual: { price: m.price, coverage: m.coverage, copay: m.copay, reason: m.reason } }))}>Aplicar</button>
                     </span>
                   ) : null}
-                  {open && l.source === "manual" ? <button type="button" onClick={() => act(api.patchLine(id, l.id!, { manual: null }))}>Quitar tarifa manual</button> : null}
+                  {open && l.source === "manual" ? <button className="btn btn-secondary btn-small" type="button" onClick={() => act(api.patchLine(id, l.id!, { manual: null }))}>Quitar tarifa manual</button> : null}
                 </td>
               </tr>
             );
@@ -109,7 +109,7 @@ function DetailView({ api, id, canEdit, onClose }: { api: FactApi; id: string; c
         </tbody>
         <tfoot><tr><th colSpan={2}>Total</th><th>{money(tot.tarifaCents)}</th><th></th><th>{deduction(tot.cubreArsCents)}</th><th>{money(tot.pacientePagaCents)}</th><th></th></tr></tfoot>
       </table>
-      {open ? <p><button type="button" disabled={!c.confirmable} onClick={() => act(api.confirm(id), "Encuentro confirmado.")}>Confirmar cargos</button>{!c.confirmable ? " Resuelve los avisos marcados para confirmar." : ""}</p> : null}
+      {open ? <p><button className="btn btn-secondary btn-small" type="button" disabled={!c.confirmable} onClick={() => act(api.confirm(id), "Encuentro confirmado.")}>Confirmar cargos</button>{!c.confirmable ? " Resuelve los avisos marcados para confirmar." : ""}</p> : null}
       {msg ? <p role="status">{msg}</p> : null}
       {e.status !== "sin_facturar" && e.status !== "anulado" ? <CobrosPanel api={api} id={id} canPay={canEdit} onChanged={() => setChanged(true)} /> : null}
       {e.arsId && e.status !== "sin_facturar" && e.status !== "anulado" ? <ClaimPanel api={api} id={id} canAct={canEdit} /> : null}
@@ -151,8 +151,8 @@ export function Encuentros({ api, canEdit = true }: { api: FactApi; canEdit?: bo
       </div>
       {canEdit && ready.length ? (
         <p>
-          <button type="button" onClick={() => setSel(sel.size === ready.length ? new Set() : new Set(ready.map((e) => e.id)))}>{sel.size === ready.length ? "Quitar selección" : `Seleccionar los ${ready.length} listos`}</button>{" "}
-          <button type="button" disabled={!sel.size} onClick={() => void batch()}>Confirmar {sel.size} seleccionado(s)</button>
+          <button className="btn btn-secondary btn-small" type="button" onClick={() => setSel(sel.size === ready.length ? new Set() : new Set(ready.map((e) => e.id)))}>{sel.size === ready.length ? "Quitar selección" : `Seleccionar los ${ready.length} listos`}</button>{" "}
+          <button className="btn btn-secondary btn-small" type="button" disabled={!sel.size} onClick={() => void batch()}>Confirmar {sel.size} seleccionado(s)</button>
         </p>
       ) : null}
       {msg ? <p role="status">{msg}</p> : null}

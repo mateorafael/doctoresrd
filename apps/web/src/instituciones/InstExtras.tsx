@@ -80,7 +80,7 @@ export function AdminInstReviews() {
     <section><h2>Reseñas de instituciones</h2>
       <select value={status} onChange={(e) => setStatus(e.target.value)}><option value="publicada">Publicadas</option><option value="oculta">Ocultas</option></select>
       {err ? <p role="alert">{err}</p> : null}
-      <ul>{rows.map((r) => <li key={r.id}>{stars(r.rating)} {r.comment ?? ""} <span className="muted">({r.institutionId})</span> <button onClick={() => instApi.adminModerate(token, r.id, status === "publicada" ? "ocultar" : "publicar").then(load).catch((e) => setErr(errMsg(e)))}>{status === "publicada" ? "Ocultar" : "Publicar"}</button></li>)}</ul>
+      <ul>{rows.map((r) => <li key={r.id}>{stars(r.rating)} {r.comment ?? ""} <span className="muted">({r.institutionId})</span> <button type="button" className="btn btn-secondary btn-small" onClick={() => instApi.adminModerate(token, r.id, status === "publicada" ? "ocultar" : "publicar").then(load).catch((e) => setErr(errMsg(e)))}>{status === "publicada" ? "Ocultar" : "Publicar"}</button></li>)}</ul>
     </section>
   );
 }

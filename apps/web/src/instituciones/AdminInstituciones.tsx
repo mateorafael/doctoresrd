@@ -24,7 +24,7 @@ export function AdminInstituciones() {
         {rows.map((i) => (
           <tr key={i.id}>
             <td>{i.kind === "hospital" ? "Hospital" : "Clínica"}</td><td>{i.name}</td><td>RNC {i.rnc}</td><td>{i.healthPermit}</td><td>{i.city}</td><td>{i.responsibleName}</td><td>{i.email}</td>
-            <td><button onClick={() => decide(i.id, true)}>Aprobar</button> <button onClick={() => decide(i.id, false)}>Rechazar</button></td>
+            <td><button type="button" className="btn btn-primary btn-small" onClick={() => decide(i.id, true)}>Aprobar</button> <button type="button" className="btn btn-secondary btn-small" onClick={() => decide(i.id, false)}>Rechazar</button></td>
           </tr>
         ))}
       </tbody></table>

@@ -27,18 +27,19 @@ import {
   type StaffMe,
 } from "../staffApi";
 
-const C = { bg: "#f3f0fa", brand: "#5b3fa6", ink: "#1f1640", card: "#fff" };
+/** Portal palette: the same calm blue/slate tokens as the main site (theme.css / index.css :root). */
+const C = { bg: "var(--bg, #f8fafc)", brand: "var(--primary-hover, #1d4ed8)", ink: "var(--text, #0f172a)", card: "#fff" };
 const st: Record<string, CSSProperties> = {
   shell: { minHeight: "100vh", background: C.bg, color: C.ink, fontFamily: "system-ui, sans-serif" },
   bar: { background: C.brand, color: "#fff", padding: "10px 20px", display: "flex", alignItems: "center", gap: 12 },
   main: { maxWidth: 720, margin: "24px auto", padding: "0 16px" },
   card: { background: C.card, borderRadius: 12, padding: 20, boxShadow: "0 1px 4px rgba(0,0,0,.08)", marginBottom: 16 },
-  input: { display: "block", width: "100%", padding: 8, margin: "4px 0 12px", borderRadius: 6, border: "1px solid #c9c2de", boxSizing: "border-box" },
+  input: { display: "block", width: "100%", padding: 8, margin: "4px 0 12px", borderRadius: 6, border: "1px solid var(--border-strong, #cbd5e1)", boxSizing: "border-box" },
   btn: { background: C.brand, color: "#fff", border: 0, borderRadius: 8, padding: "10px 16px", cursor: "pointer" },
   ghost: { background: "transparent", color: C.brand, border: `1px solid ${C.brand}`, borderRadius: 8, padding: "6px 12px", cursor: "pointer" },
   err: { color: "#b3261e" },
   avatar: { width: 40, height: 40, borderRadius: "50%", objectFit: "cover", background: "#ddd" },
-  legal: { background: "#faf9fd", border: "1px solid #e4def3", borderRadius: 8, padding: 10, maxHeight: 160, overflow: "auto", fontSize: 14 },
+  legal: { background: "#f8fafc", border: "1px solid var(--border, #e2e8f0)", borderRadius: 8, padding: 10, maxHeight: 160, overflow: "auto", fontSize: 14 },
 };
 
 function Shell({ me, children }: { me?: StaffMe | null; children: ReactNode }) {
@@ -52,7 +53,7 @@ function Shell({ me, children }: { me?: StaffMe | null; children: ReactNode }) {
             {photoSrc(me.user.photoUrl) ? <img style={st.avatar} src={photoSrc(me.user.photoUrl)!} alt="" /> : null}
             <span data-testid="staff-display">{me.display}</span>
             <Link to="/auxiliares/seguridad" style={{ color: "#fff" }}>Seguridad</Link>
-            <button style={{ ...st.ghost, color: "#fff", borderColor: "#fff" }} onClick={() => void staffApi.logout().finally(() => nav("/login?tipo=auxiliares"))}>Salir</button>
+            <button type="button" className="btn btn-secondary btn-small" style={{ ...st.ghost, color: "#fff", borderColor: "#fff" }} onClick={() => void staffApi.logout().finally(() => nav("/login?tipo=auxiliares"))}>Salir</button>
           </span>
         ) : null}
       </header>
@@ -108,7 +109,7 @@ function ContextPage() {
         <p>Todo lo que hagas quedará registrado dentro del contexto que elijas.</p>
         {me?.contexts.map((c) => (
           <p key={c.membershipId}>
-            <button style={st.btn} onClick={() => staffApi.chooseContext(c.membershipId).then(() => nav("/auxiliares"), (x) => setErr(errorText(x)))}>{c.ownerName ?? "Entidad"}</button>
+            <button className="btn btn-primary" onClick={() => staffApi.chooseContext(c.membershipId).then(() => nav("/auxiliares"), (x) => setErr(errorText(x)))}>{c.ownerName ?? "Entidad"}</button>
           </p>
         ))}
         <Err m={err} />
@@ -150,7 +151,7 @@ function ActivatePage() {
       setErr(errorText(x));
     }
   }
-  if (done) return <Shell><div style={st.card}><h2>¡Listo! Tu acceso está activo.</h2><button style={st.btn} onClick={() => nav("/login?tipo=auxiliares")}>Entrar</button></div></Shell>;
+  if (done) return <Shell><div style={st.card}><h2>¡Listo! Tu acceso está activo.</h2><button className="btn btn-primary" onClick={() => nav("/login?tipo=auxiliares")}>Entrar</button></div></Shell>;
   return (
     <Shell>
       {!info ? (
@@ -158,7 +159,7 @@ function ActivatePage() {
           <h2>Activar tu acceso · Paso 1 de 4</h2>
           <label>Confirma tu cédula<input style={st.input} inputMode="numeric" autoComplete="off" value={cedula} onChange={(e) => setCedula(e.target.value)} required /></label>
           <Err m={err} />
-          <button style={st.btn} type="submit">Continuar</button>
+          <button className="btn btn-primary" type="submit">Continuar</button>
         </form>
       ) : (
         <form style={st.card} onSubmit={complete}>
@@ -179,7 +180,7 @@ function ActivatePage() {
           <label>Foto (JPG, PNG o WebP, máx. 5 MB)<input style={st.input} type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => e.target.files?.[0] && readFileAsDataUrl(e.target.files[0]).then(setPhoto, (x) => setErr(errorText(x)))} /></label>
           <label><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> Confirmo que mi perfil y mi foto son correctos</label>
           <Err m={err} />
-          <p><button style={st.btn} type="submit">Activar mi acceso</button></p>
+          <p><button className="btn btn-primary" type="submit">Activar mi acceso</button></p>
         </form>
       )}
     </Shell>
@@ -195,7 +196,7 @@ function ForgotPage() {
         <h2>Recuperar contraseña</h2>
         <label>Correo<input style={st.input} type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
         {msg ? <p role="status">{msg}</p> : null}
-        <button style={st.btn} type="submit">Enviar enlace</button>
+        <button className="btn btn-primary" type="submit">Enviar enlace</button>
       </form>
     </Shell>
   );
@@ -215,7 +216,7 @@ function ResetPage() {
             <label>Contraseña nueva<input style={st.input} type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} required /></label>
             <small>{passwordHint(pw) ?? ""}</small>
             <Err m={msg} />
-            <p><button style={st.btn} type="submit">Guardar</button></p>
+            <p><button className="btn btn-primary" type="submit">Guardar</button></p>
           </>
         )}
       </form>
@@ -257,7 +258,7 @@ function LegalGate({ me, reload }: { me: StaffMe; reload: () => void }) {
       <p>Para continuar debes aceptar la nueva versión de estos documentos.</p>
       <LegalChecks docs={me.needsLegal} value={accept} onChange={setAccept} />
       <Err m={err} />
-      <button style={st.btn} onClick={() => staffApi.acceptLegal(accept).then(reload, (x) => setErr(errorText(x)))}>Aceptar y continuar</button>
+      <button className="btn btn-primary" onClick={() => staffApi.acceptLegal(accept).then(reload, (x) => setErr(errorText(x)))}>Aceptar y continuar</button>
     </div>
   );
 }
@@ -300,7 +301,7 @@ function MyPermissions() {
           <label>Permiso <select value={perm} onChange={(e) => setPerm(e.target.value)} required><option value="">Elige…</option>{askable.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}</select></label>
           <label> Motivo <input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} required placeholder="Explica para qué lo necesitas (máx. 300)" /></label>
           <p><small>No escribas datos de pacientes en el motivo.</small></p>
-          <button type="submit">Enviar solicitud</button>
+          <button className="btn btn-primary btn-small" type="submit">Enviar solicitud</button>
         </form>
       ) : null}
       {d.requests.length ? <><h3>Mis solicitudes</h3><ul>{d.requests.map((r) => <li key={r.id}>{name(r.permission)}: {r.status} ({formatDr(r.createdAt)})</li>)}</ul></> : null}
@@ -381,7 +382,7 @@ function SecurityPage() {
         <p>Al cambiarla se cierran todas tus otras sesiones.</p>
         <input style={st.input} type="password" placeholder="Contraseña actual" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} />
         <input style={st.input} type="password" placeholder="Contraseña nueva" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
-        <button style={st.btn} onClick={() => run(staffApi.changePassword(cur, pw), "Contraseña cambiada. Cerramos tus otras sesiones.")}>Cambiar</button>
+        <button className="btn btn-primary" onClick={() => run(staffApi.changePassword(cur, pw), "Contraseña cambiada. Cerramos tus otras sesiones.")}>Cambiar</button>
       </section>
       <section style={st.card}>
         <h2>Verificación en dos pasos</h2>
@@ -392,19 +393,19 @@ function SecurityPage() {
             <p>Activa. Te quedan {me.user.recoveryCodesLeft} códigos de recuperación.</p>
             <input style={st.input} type="password" placeholder="Contraseña" value={cur} onChange={(e) => setCur(e.target.value)} />
             <input style={st.input} placeholder="Código actual" value={code} onChange={(e) => setCode(e.target.value)} />
-            <button style={st.ghost} onClick={() => run(staffApi.totpDisable(cur, code), "Verificación en dos pasos desactivada.")}>Desactivar</button>
+            <button className="btn btn-secondary btn-small" onClick={() => run(staffApi.totpDisable(cur, code), "Verificación en dos pasos desactivada.")}>Desactivar</button>
           </>
         ) : setup ? (
           <>
             <p>Agrega esta clave en tu app de autenticación (Google Authenticator, Authy, etc.):</p>
             <code style={{ wordBreak: "break-all" }}>{setup.secret}</code>
             <input style={st.input} inputMode="numeric" placeholder="Código de 6 dígitos" value={code} onChange={(e) => setCode(e.target.value)} />
-            <button style={st.btn} onClick={() => staffApi.totpEnable(code).then((r) => { setCodes(r.recoveryCodes); setSetup(null); void reload(); }, (x) => setMsg(errorText(x)))}>Activar</button>
+            <button className="btn btn-primary" onClick={() => staffApi.totpEnable(code).then((r) => { setCodes(r.recoveryCodes); setSetup(null); void reload(); }, (x) => setMsg(errorText(x)))}>Activar</button>
           </>
         ) : (
           <>
             <input style={st.input} type="password" placeholder="Contraseña" value={cur} onChange={(e) => setCur(e.target.value)} />
-            <button style={st.btn} onClick={() => staffApi.totpSetup(cur).then(setSetup, (x) => setMsg(errorText(x)))}>Configurar</button>
+            <button className="btn btn-primary" onClick={() => staffApi.totpSetup(cur).then(setSetup, (x) => setMsg(errorText(x)))}>Configurar</button>
           </>
         )}
       </section>
@@ -414,14 +415,14 @@ function SecurityPage() {
             <h2>Cambiar correo</h2>
             <input style={st.input} type="email" placeholder="Correo nuevo" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} />
             <input style={st.input} type="password" placeholder="Contraseña" value={cur} onChange={(e) => setCur(e.target.value)} />
-            <button style={st.btn} onClick={() => run(staffApi.changeEmail(cur, newEmail), "Te enviamos un enlace de confirmación al nuevo correo.")}>Enviar enlace</button>
+            <button className="btn btn-primary" onClick={() => run(staffApi.changeEmail(cur, newEmail), "Te enviamos un enlace de confirmación al nuevo correo.")}>Enviar enlace</button>
           </section>
           <section style={st.card}>
             <h2>Sesiones activas</h2>
             <ul>
               {sessions.map((s) => (
                 <li key={s.id}>
-                  {s.userAgent ?? "Navegador"} · desde {formatDr(s.createdAt)} · último uso {formatDr(s.lastSeenAt)} {s.current ? <strong>(esta)</strong> : <button style={st.ghost} onClick={() => run(staffApi.revokeSession(s.id), "Sesión cerrada.")}>Cerrar</button>}
+                  {s.userAgent ?? "Navegador"} · desde {formatDr(s.createdAt)} · último uso {formatDr(s.lastSeenAt)} {s.current ? <strong>(esta)</strong> : <button className="btn btn-secondary btn-small" onClick={() => run(staffApi.revokeSession(s.id), "Sesión cerrada.")}>Cerrar</button>}
                 </li>
               ))}
             </ul>

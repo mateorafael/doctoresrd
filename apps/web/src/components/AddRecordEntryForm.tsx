@@ -8,7 +8,6 @@ import { useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import { ApiError } from "../api/client";
 import { emrApi, fileToBase64, type NewRecordEntryBody } from "../api/emr";
 import { useI18n } from "../i18n/context";
-import type { DictKey } from "../i18n/dict";
 import type { PracticeLocation } from "../types";
 import { DENTAL_IMAGE_KINDS, DENTAL_IMAGE_KIND_LABELS, normalizeDentalTeeth, parseFdiList, type DentalImageKind } from "../utils/dental";
 import { drWallClockToIso, toDrWallClock } from "../utils/drTime";
@@ -18,8 +17,6 @@ import {
   LAB_ORDER_URGENCIES,
   LAB_ORDER_URGENCY_LABELS,
   type LabOrderUrgency,
-  PRESCRIPTION_MEDICATION_FIELDS,
-  PRESCRIPTION_MEDICATION_REQUIRED,
   RECORD_LIMITS,
   type PrescriptionMedication,
   type CodedItem,
@@ -30,41 +27,9 @@ import {
 import { entryTypeLabel } from "./MedicalRecord";
 import { CodeSuggestions } from "./CodeSuggestions";
 import { DentalNoteFields, emptyDentalDraft, type DentalDraft } from "./DentalNoteFields";
+import { EMPTY_MED, MedicationsFieldset } from "./MedicationsFieldset";
 import { StatusMessage } from "./StatusMessage";
 import { Icon } from "./Icon";
-
-const EMPTY_MED: PrescriptionMedication = {
-  name: "",
-  concentration: "",
-  form: "",
-  dose: "",
-  frequency: "",
-  duration: "",
-  quantity: "",
-  instructions: "",
-};
-
-const MED_LABEL: Record<keyof PrescriptionMedication, DictKey> = {
-  name: "medName",
-  concentration: "medConcentration",
-  form: "medForm",
-  dose: "medDose",
-  frequency: "medFrequency",
-  duration: "medDuration",
-  quantity: "medQuantity",
-  instructions: "medInstructionsOptional",
-};
-
-const MED_PLACEHOLDER: Record<keyof PrescriptionMedication, string> = {
-  name: "Amoxicilina",
-  concentration: "500 mg",
-  form: "Cápsula",
-  dose: "1 cápsula",
-  frequency: "cada 8 horas",
-  duration: "7 días",
-  quantity: "21 cápsulas",
-  instructions: "Tomar con alimentos",
-};
 
 type Props = {
   token: string;
@@ -142,10 +107,6 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
     }
     setError(null);
     setFiles(list);
-  }
-
-  function setMed(i: number, k: keyof PrescriptionMedication, v: string) {
-    setMeds((prev) => prev.map((m, j) => (j === i ? { ...m, [k]: v } : m)));
   }
 
   async function onSubmit(e: FormEvent) {
@@ -264,38 +225,7 @@ export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, loca
             {t("rxDiagnosisOptional")}
             <input maxLength={RECORD_LIMITS.diagnosis} value={diagnosis} onChange={(e) => setDiagnosis(e.target.value)} />
           </label>
-          <fieldset className="record-meds">
-            <legend>{t("rxMedications")}</legend>
-            {meds.map((m, i) => (
-              <div key={i} className="record-med" data-med-index={i}>
-                <div className="record-med__grid">
-                  {PRESCRIPTION_MEDICATION_FIELDS.map((k) => (
-                    <label key={k} className={k === "instructions" || k === "name" ? "record-med__wide" : undefined}>
-                      {t(MED_LABEL[k])}
-                      <input
-                        name={`med-${i}-${k}`}
-                        required={PRESCRIPTION_MEDICATION_REQUIRED.includes(k)}
-                        maxLength={k === "instructions" ? RECORD_LIMITS.instructions : RECORD_LIMITS.field}
-                        placeholder={MED_PLACEHOLDER[k]}
-                        value={m[k]}
-                        onChange={(e) => setMed(i, k, e.target.value)}
-                      />
-                    </label>
-                  ))}
-                </div>
-                {meds.length > 1 && (
-                  <button type="button" className="btn btn-secondary btn-small" onClick={() => setMeds((p) => p.filter((_, j) => j !== i))}>
-                    {t("rxRemoveMedication")}
-                  </button>
-                )}
-              </div>
-            ))}
-            {meds.length < RECORD_LIMITS.medications && (
-              <button type="button" className="btn btn-secondary btn-small" onClick={() => setMeds((p) => [...p, { ...EMPTY_MED }])}>
-                + {t("rxAddMedication")}
-              </button>
-            )}
-          </fieldset>
+          <MedicationsFieldset meds={meds} onChange={setMeds} />
         </>
       )}
 

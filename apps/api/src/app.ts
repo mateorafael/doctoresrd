@@ -164,7 +164,9 @@ export function createApp(): Express {
       // Let the browser read the request id (shown in error messages).
       exposedHeaders: [REQUEST_ID_HEADER, "Content-Disposition"],
       methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
-      allowedHeaders: ["Content-Type", "Authorization", "X-Client-Fingerprint", "X-Request-Id", "X-DRD-CSRF"],
+      // X-DRD-Reauth carries the short-lived re-authentication token (password re-prompt for
+      // signing, approving and sensitive permission grants); without it every reauth call fails CORS.
+      allowedHeaders: ["Content-Type", "Authorization", "X-Client-Fingerprint", "X-Request-Id", "X-DRD-CSRF", "X-DRD-Reauth"],
       credentials: true,
       maxAge: 600,
     })

@@ -67,10 +67,10 @@ export function PermisosView({ kind }: { kind: "owner" | "staff" }) {
       <p>Marca o desmarca casillas y luego pulsa «Guardar cambios». Los permisos sensibles y críticos piden confirmar tu contraseña.</p>
       <p>
         <label>Vencimiento para los permisos nuevos (opcional): <input type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} /></label>{" "}
-        <button type="button" disabled={!changes.length} onClick={() => void run(() => api.bulk(withModes), "Cambios guardados.", sensitiveBatch)}>Guardar cambios ({changes.length})</button>{" "}
+        <button className="btn btn-secondary btn-small" type="button" disabled={!changes.length} onClick={() => void run(() => api.bulk(withModes), "Cambios guardados.", sensitiveBatch)}>Guardar cambios ({changes.length})</button>{" "}
         <label><input type="checkbox" checked={withApproval} onChange={(e) => setWithApproval(e.target.checked)} /> Otorgar los permisos críticos «con aprobación del profesional»</label>{" "}
-        <button type="button" disabled={!changes.length} onClick={() => setChanges([])}>Descartar</button>{" "}
-        <button type="button" onClick={() => void downloadCsv(api.csvUrl, "matriz-de-poderes.csv", kind === "owner" ? ownerToken() : null).catch((e) => setMsg(errorText(e)))}>Descargar CSV</button>
+        <button className="btn btn-secondary btn-small" type="button" disabled={!changes.length} onClick={() => setChanges([])}>Descartar</button>{" "}
+        <button className="btn btn-secondary btn-small" type="button" onClick={() => void downloadCsv(api.csvUrl, "matriz-de-poderes.csv", kind === "owner" ? ownerToken() : null).catch((e) => setMsg(errorText(e)))}>Descargar CSV</button>
       </p>
       <div style={{ overflowX: "auto" }} role="region" aria-label="Matriz de poderes" tabIndex={0}>
         <table>
@@ -106,7 +106,7 @@ export function PermisosView({ kind }: { kind: "owner" | "staff" }) {
                     </td>
                   );
                 })}
-                <td><button type="button" onClick={() => void api.history(r.membershipId).then((h) => setHist({ id: r.membershipId, items: h.items }), (e) => setMsg(errorText(e)))}>Ver</button></td>
+                <td><button className="btn btn-secondary btn-small" type="button" onClick={() => void api.history(r.membershipId).then((h) => setHist({ id: r.membershipId, items: h.items }), (e) => setMsg(errorText(e)))}>Ver</button></td>
               </tr>
             ))}
           </tbody>
@@ -115,7 +115,7 @@ export function PermisosView({ kind }: { kind: "owner" | "staff" }) {
       {hist ? (
         <section>
           <h2>Historial de permisos</h2>
-          <button type="button" onClick={() => setHist(null)}>Cerrar</button>
+          <button className="btn btn-secondary btn-small" type="button" onClick={() => setHist(null)}>Cerrar</button>
           <ul>
             {hist.items.map((h) => (
               <li key={h.id}>{h.permissionName}: otorgado {formatDr(h.grantedAt)}{h.expiresAt ? `, vence ${formatDr(h.expiresAt)}` : ""}{h.revokedAt ? ` — ${REASON[h.revokedReason ?? "manual"] ?? "Revocado"} ${formatDr(h.revokedAt)}` : " — vigente"}</li>
@@ -130,8 +130,8 @@ export function PermisosView({ kind }: { kind: "owner" | "staff" }) {
             {reqs.map((x) => (
               <li key={x.id}>
                 <strong>{x.name}</strong> solicita «{x.permissionName}» ({formatDr(x.createdAt)}): {x.reason}{" "}
-                <button type="button" onClick={() => void run(() => api.resolve(x.id, "approve", expIso), "Solicitud aprobada.", x.risk !== "normal")}>Aprobar</button>{" "}
-                <button type="button" onClick={() => void run(() => api.resolve(x.id, "reject"), "Solicitud rechazada.")}>Rechazar</button>
+                <button className="btn btn-secondary btn-small" type="button" onClick={() => void run(() => api.resolve(x.id, "approve", expIso), "Solicitud aprobada.", x.risk !== "normal")}>Aprobar</button>{" "}
+                <button className="btn btn-secondary btn-small" type="button" onClick={() => void run(() => api.resolve(x.id, "reject"), "Solicitud rechazada.")}>Rechazar</button>
               </li>
             ))}
           </ul>
@@ -144,7 +144,7 @@ export function PermisosView({ kind }: { kind: "owner" | "staff" }) {
             <p>Este cambio incluye permisos sensibles o críticos. Escribe tu contraseña para continuar (válido por 5 minutos).</p>
             <label>Contraseña <input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} required /></label>
             {kind === "staff" ? <label> Código de verificación (si lo tienes activado) <input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} /></label> : null}
-            <p><button type="submit">Confirmar</button> <button type="button" onClick={() => setAsk(null)}>Cancelar</button></p>
+            <p><button className="btn btn-primary btn-small" type="submit">Confirmar</button> <button className="btn btn-secondary btn-small" type="button" onClick={() => setAsk(null)}>Cancelar</button></p>
           </form>
         </div>
       ) : null}

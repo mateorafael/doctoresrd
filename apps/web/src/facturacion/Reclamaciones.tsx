@@ -13,15 +13,15 @@ export function ClaimView({ c, canAct, onCreate, onPdf, onAttach, onDetach }: { 
     <section aria-label="Reclamación ARS">
       <h4>Reclamación ARS</h4>
       {c.reclamable ? <p>{`Monto a pagar por la ARS: ${money(c.cubreArsCents)}`}</p> : <p role="status">No reclamable: {c.motivo}</p>}
-      {canAct && c.reclamable && <button type="button" onClick={onCreate}>Generar reclamación</button>}
-      {c.claims.length > 0 && <ul>{c.claims.map((x) => <li key={x.id}>{dateDr(x.createdAt)} — e-NCF {x.encf} — {money(x.cubreArsCents)}{x.batchId ? " (en lote)" : ""} <button type="button" onClick={() => onPdf(x.id)}>PDF</button></li>)}</ul>}
+      {canAct && c.reclamable && <button className="btn btn-secondary btn-small" type="button" onClick={onCreate}>Generar reclamación</button>}
+      {c.claims.length > 0 && <ul>{c.claims.map((x) => <li key={x.id}>{dateDr(x.createdAt)} — e-NCF {x.encf} — {money(x.cubreArsCents)}{x.batchId ? " (en lote)" : ""} <button className="btn btn-secondary btn-small" type="button" onClick={() => onPdf(x.id)}>PDF</button></li>)}</ul>}
       <p>Adjuntos (referencias, no se guardan archivos):</p>
-      <ul>{c.attachments.map((a) => <li key={a.id}>{ATTACH_LABEL[a.kind] ?? a.kind}: {a.reference} {canAct && <button type="button" onClick={() => onDetach(a.id)}>Quitar</button>}</li>)}</ul>
+      <ul>{c.attachments.map((a) => <li key={a.id}>{ATTACH_LABEL[a.kind] ?? a.kind}: {a.reference} {canAct && <button className="btn btn-secondary btn-small" type="button" onClick={() => onDetach(a.id)}>Quitar</button>}</li>)}</ul>
       {canAct && (
         <form onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); onAttach(String(f.get("kind")), String(f.get("ref") ?? "")); e.currentTarget.reset(); }}>
           <select name="kind" aria-label="Tipo de adjunto">{Object.entries(ATTACH_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
           <input name="ref" aria-label="Referencia" placeholder="Ej.: orden del expediente del 10/03" maxLength={200} required />
-          <button type="submit">Agregar adjunto</button>
+          <button className="btn btn-primary btn-small" type="submit">Agregar adjunto</button>
         </form>
       )}
     </section>
@@ -46,7 +46,7 @@ export function BatchTable({ rows, onFile }: { rows: ClaimBatch[]; onFile: (b: C
         <tr key={b.id}>
           <td>{b.period}</td><td>{b.arsId}</td><td>{b.included}</td><td>{money(b.cubreArsCents)}</td>
           <td>{b.excluded.length ? b.excluded.map((x) => `#${x.number}: ${x.motivo}`).join("; ") : "—"}</td>
-          <td><button type="button" onClick={() => onFile(b, "pdf")}>PDF</button><button type="button" onClick={() => onFile(b, "csv")}>CSV</button></td>
+          <td><button className="btn btn-secondary btn-small" type="button" onClick={() => onFile(b, "pdf")}>PDF</button><button className="btn btn-secondary btn-small" type="button" onClick={() => onFile(b, "csv")}>CSV</button></td>
         </tr>
       ))}</tbody>
     </table>
@@ -65,7 +65,7 @@ export function Reclamaciones({ api, isOwner }: { api: FactApi; isOwner: boolean
       <form aria-label="Generar lote" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); setMsg(""); api.batchCreate({ arsId: String(f.get("ars")).trim(), periodo: String(f.get("p")) }).then((r) => { setMsg(`Lote generado: ${r.included} incluido(s), ${r.excluded.length} no incluido(s).`); void load(); }, (x) => setMsg(errText(x))); }}>
         <label>ARS (identificador) <input name="ars" required /></label>
         <label>Mes <input name="p" type="month" required defaultValue={prev.toISOString().slice(0, 7)} /></label>
-        <button type="submit">Generar lote mensual</button>
+        <button className="btn btn-primary btn-small" type="submit">Generar lote mensual</button>
       </form>
       {msg && <p role="status">{msg}</p>}
       {rows ? <BatchTable rows={rows} onFile={(b, fmt) => void save(api, `/reclamaciones/lotes/${b.id}/${fmt}`, `lote-${b.arsId}-${b.period}.${fmt}`).catch((x) => setMsg(errText(x)))} /> : <p>Cargando…</p>}
@@ -76,7 +76,7 @@ export function Reclamaciones({ api, isOwner }: { api: FactApi; isOwner: boolean
             <label>Título <input name="t" placeholder={tpl.defaultTitle} /></label>
             <label>Texto inicial <input name="i" /></label>
             <label>Pie <input name="f" /></label>
-            <button type="submit">Guardar plantilla</button>
+            <button className="btn btn-primary btn-small" type="submit">Guardar plantilla</button>
           </form>
         </details>
       )}

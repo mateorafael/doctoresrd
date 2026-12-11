@@ -35,7 +35,7 @@ export function NotificationBell({ sessionKey }: { sessionKey: string | null }) 
             ))}
           </ul>
           {data.unread > 0 ? (
-            <button type="button" onClick={markAll}>
+            <button className="btn btn-secondary btn-small" type="button" onClick={markAll}>
               Marcar todas como leídas
             </button>
           ) : null}
