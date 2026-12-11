@@ -42,7 +42,7 @@ export function serverLogout(scope: "session" | "admin"): void {
 }
 
 /** Non-secret user id of the cookie session (UI only, e.g. "Corregir" on own entries). */
-export const SESSION_SUB_KEY = "doctoresrd-session-sub";
+const SESSION_SUB_KEY = "doctoresrd-session-sub";
 
 export function jwtSubject(token: string): string | null {
   try {

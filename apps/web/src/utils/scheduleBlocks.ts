@@ -70,7 +70,7 @@ export type BlockFormState = {
   note: string;
 };
 
-export type BlockFormError = "blockErrDates" | "blockErrDateOrder" | "blockErrTimeOrder";
+type BlockFormError = "blockErrDates" | "blockErrDateOrder" | "blockErrTimeOrder";
 
 /** Client-side validation (server re-validates). */
 export function validateBlockForm(f: BlockFormState): BlockFormError | null {
@@ -98,7 +98,7 @@ export function toBlockRequest(f: BlockFormState): ScheduleBlockRequest {
 }
 
 /** "lun, 5 oct 2026" for a YYYY-MM-DD (a Dominican calendar date, no shift). */
-export function formatBlockDate(ymd: string, lang: Lang): string {
+function formatBlockDate(ymd: string, lang: Lang): string {
   return formatDrDate(ymd, lang, "weekday");
 }
 

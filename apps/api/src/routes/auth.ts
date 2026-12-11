@@ -37,11 +37,11 @@ import { createHash } from "crypto";
  *    account is temporarily locked (429) until the window passes — whatever the IP.
  * Successful logins don't count. Sign-ups and reset attempts are capped per IP.
  */
-export const LOGIN_FAILS_PER_IP = 20;
-export const LOGIN_FAILS_PER_ACCOUNT = 10;
-export const LOGIN_WINDOW_MS = 15 * 60 * 1000;
-export const loginIpFailLimiter = createLimiter(LOGIN_FAILS_PER_IP, LOGIN_WINDOW_MS, "auth.loginIpFailLimiter");
-export const loginAccountFailLimiter = createLimiter(LOGIN_FAILS_PER_ACCOUNT, LOGIN_WINDOW_MS, "auth.loginAccountFailLimiter");
+const LOGIN_FAILS_PER_IP = 20;
+const LOGIN_FAILS_PER_ACCOUNT = 10;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const loginIpFailLimiter = createLimiter(LOGIN_FAILS_PER_IP, LOGIN_WINDOW_MS, "auth.loginIpFailLimiter");
+const loginAccountFailLimiter = createLimiter(LOGIN_FAILS_PER_ACCOUNT, LOGIN_WINDOW_MS, "auth.loginAccountFailLimiter");
 export const registerLimiter = rateLimitByIp({
   limit: 5,
   windowMs: 60 * 60 * 1000,
@@ -54,7 +54,7 @@ const LOCKED_MESSAGE =
   "Demasiados intentos fallidos. Por seguridad, espera unos minutos antes de intentar de nuevo.";
 
 /** Login kinds sharing the lockout (EMR phase 1 adds patient / pharmacy / laboratory). */
-export type LoginKind = "doctor" | "admin" | "patient" | "pharmacy" | "laboratory";
+type LoginKind = "doctor" | "admin" | "patient" | "pharmacy" | "laboratory";
 
 export function accountKey(kind: LoginKind, user: string): string {
   return createHash("sha256").update(`${kind}:${user.trim().toLowerCase()}`).digest("hex");
@@ -85,7 +85,7 @@ export function noteLoginFailure(req: import("express").Request, acct: string): 
  * "more attempts suppressed" note. Never records the password.
  */
 export const LOGIN_FAIL_EVENTS_PER_IP = 5;
-export const loginFailEventLimiter = new SlidingWindowRateLimiter(LOGIN_FAIL_EVENTS_PER_IP, 15 * 60 * 1000);
+const loginFailEventLimiter = new SlidingWindowRateLimiter(LOGIN_FAIL_EVENTS_PER_IP, 15 * 60 * 1000);
 const suppressedNoted = new Set<string>();
 
 export function recordLoginFailed(

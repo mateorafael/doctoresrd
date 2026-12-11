@@ -6,7 +6,7 @@ import { bookingStatusKey, fillTemplate, isBookingCancellable } from "../utils/b
 import { partitionBookings } from "../utils/drTime";
 import { formatDateTime } from "../utils/formatTime";
 
-export type BookingsTableProps = {
+type BookingsTableProps = {
   bookings: Booking[];
   cancelTargetId?: string | null;
   cancelReason?: string;

@@ -53,7 +53,7 @@ export type NewEntryInput = {
   createdAt?: string;
 };
 
-export type FulfillInput = {
+type FulfillInput = {
   facilityId: string;
   name: string;
   at: string;
@@ -63,7 +63,7 @@ export type FulfillInput = {
 };
 
 /** Why a dispense was refused (thrown as `{ code }`). */
-export type FulfillRefusal = "ENTRY_NOT_FOUND" | "NOT_A_PRESCRIPTION" | "PRESCRIPTION_CORRECTED" | "ALREADY_DISPENSED";
+type FulfillRefusal = "ENTRY_NOT_FOUND" | "NOT_A_PRESCRIPTION" | "PRESCRIPTION_CORRECTED" | "ALREADY_DISPENSED";
 
 export class FulfillError extends Error {
   constructor(readonly code: FulfillRefusal, readonly entry: RecordEntry | null) {
@@ -75,7 +75,7 @@ export class FulfillError extends Error {
  * What a correction needs in case it voids a dispensed receta: snapshots for the
  * pharmacy alert and the extra audit row (action prescription.void).
  */
-export type VoidContext = {
+type VoidContext = {
   patientName: string;
   patientCedulaMasked: string;
   doctorName: string;
@@ -135,9 +135,9 @@ function refusalFor(e: RecordEntry | null): FulfillRefusal | null {
   return null;
 }
 
-export type StoredAttachment = RecordAttachmentMeta & { entryId: string; data: Buffer };
+type StoredAttachment = RecordAttachmentMeta & { entryId: string; data: Buffer };
 
-export interface RecordRepository {
+interface RecordRepository {
   readonly storage: "memory" | "database";
   /** Entries of these types (or all), newest first, with amendedByEntryIds filled in. */
   listForPatient(patientId: string, types: readonly RecordEntryType[] | "all"): Promise<RecordEntry[]>;
@@ -817,7 +817,7 @@ export function getRecordStore(): RecordRepository {
       if (seedDemoInMemory) seedDemoRecords(mem);
       repo = mem;
     } else {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+       
       const { prisma } = require("../db/prisma") as typeof import("../db/prisma");
       repo = new PrismaRecordRepository(prisma as unknown as RecordPrisma);
     }

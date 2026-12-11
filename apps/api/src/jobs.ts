@@ -13,7 +13,7 @@ import { expireEndedBoosts } from "./services/boostExpiry";
 import { lapseEndedSubscriptions } from "./services/subscriptionLifecycle";
 import { getDataBackend } from "./data/persistence";
 
-export type Job = { name: string; everyMs: number; enabled: () => boolean; run: () => Promise<unknown> };
+type Job = { name: string; everyMs: number; enabled: () => boolean; run: () => Promise<unknown> };
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -21,7 +21,7 @@ const quiet = (p: Promise<unknown>) => p.catch(() => {});
 let azulRunning = false;
 let hpRunning = false;
 
-export const JOBS: Job[] = [
+const JOBS: Job[] = [
   // Sweep so lapses / expired boosts are recorded even without traffic.
   { name: "lifecycle", everyMs: MIN, enabled: () => true, run: async () => { lapseEndedSubscriptions(); expireEndedBoosts(); getDataBackend().scheduleFlush(0); } },
   // Event log retention (DB mode only): prune events older than 90 days.

@@ -5,10 +5,10 @@
  */
 export type PlanInterval = "monthly" | "yearly";
 
-export const PLAN_MONTHLY_AMOUNT_DOP = 500;
-export const PLAN_YEARLY_DISCOUNT_PERCENT = 10;
-export const PLAN_YEARLY_FULL_PRICE_DOP = PLAN_MONTHLY_AMOUNT_DOP * 12;
-export const PLAN_YEARLY_AMOUNT_DOP =
+const PLAN_MONTHLY_AMOUNT_DOP = 500;
+const PLAN_YEARLY_DISCOUNT_PERCENT = 10;
+const PLAN_YEARLY_FULL_PRICE_DOP = PLAN_MONTHLY_AMOUNT_DOP * 12;
+const PLAN_YEARLY_AMOUNT_DOP =
   (PLAN_YEARLY_FULL_PRICE_DOP * (100 - PLAN_YEARLY_DISCOUNT_PERCENT)) / 100;
 
 export const PLAN_AMOUNT_DOP: Record<PlanInterval, number> = {
@@ -16,8 +16,6 @@ export const PLAN_AMOUNT_DOP: Record<PlanInterval, number> = {
   yearly: PLAN_YEARLY_AMOUNT_DOP,
 };
 
-export const BOOST_AMOUNT_DOP = 500;
-export const BOOST_DURATION_HOURS = 72;
 
 /** "RD$5,400" (comma thousands, as used across the site). */
 export function formatDop(amount: number): string {

@@ -12,10 +12,10 @@ export type EcfRow = {
   attempts: number; next_attempt_at: number; lease_token: string | null; lease_until: number; pdf_key: string | null; pdf_bytes: number | null;
   created_at: string; updated_at: string;
 };
-export type NewEcf = Omit<EcfRow, "encf" | "signed_at" | "security_code" | "qr_url" | "signed_xml" | "signed_rfce_xml" | "track_id" | "dgii_message" | "last_error" | "attempts" | "next_attempt_at" | "lease_token" | "lease_until" | "pdf_key" | "pdf_bytes" | "status" | "created_at" | "updated_at">;
+type NewEcf = Omit<EcfRow, "encf" | "signed_at" | "security_code" | "qr_url" | "signed_xml" | "signed_rfce_xml" | "track_id" | "dgii_message" | "last_error" | "attempts" | "next_attempt_at" | "lease_token" | "lease_until" | "pdf_key" | "pdf_bytes" | "status" | "created_at" | "updated_at">;
 
 const ready = new WeakSet<object>();
-export async function ensureSchema(db: D1Like): Promise<void> {
+async function ensureSchema(db: D1Like): Promise<void> {
   if (ready.has(db)) return;
   for (const stmt of SCHEMA.split(";").map((s) => s.replace(/--.*$/gm, "").trim()).filter(Boolean)) await db.prepare(stmt).run();
   ready.add(db);

@@ -1,7 +1,7 @@
 /** RNC (9 dígitos, persona jurídica) y cédula (11 dígitos, persona física): dígito verificador DGII/JCE. */
 export type TaxIdKind = "rnc" | "cedula";
 
-export function cleanTaxId(v: unknown): string {
+function cleanTaxId(v: unknown): string {
   return typeof v === "string" || typeof v === "number" ? String(v).replace(/[\s-]/g, "") : "";
 }
 

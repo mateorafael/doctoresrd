@@ -24,9 +24,9 @@ export type ReferralRow = {
   createdAt: string;
 };
 
-export type NewReferral = Omit<ReferralRow, "id" | "readAt" | "createdAt">;
+type NewReferral = Omit<ReferralRow, "id" | "readAt" | "createdAt">;
 
-export interface ReferralRepository {
+interface ReferralRepository {
   readonly storage: "memory" | "database";
   /** Writes the referral + the audit rows (all or nothing); throws on failure. */
   create(input: NewReferral, audits: (id: string) => AccessLogInput[]): Promise<ReferralRow>;
@@ -44,7 +44,7 @@ export interface ReferralRepository {
 
 const newest = (a: ReferralRow, b: ReferralRow) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : a.id < b.id ? 1 : -1);
 
-export class MemoryReferralRepository implements ReferralRepository {
+class MemoryReferralRepository implements ReferralRepository {
   readonly storage = "memory" as const;
   rows: ReferralRow[] = [];
 
@@ -103,7 +103,7 @@ function fromDb(r: any): ReferralRow {
   };
 }
 
-export class PrismaReferralRepository implements ReferralRepository {
+class PrismaReferralRepository implements ReferralRepository {
   readonly storage = "database" as const;
   constructor(private readonly db: Db) {}
 
@@ -155,7 +155,7 @@ export function getReferralStore(): ReferralRepository {
   if (!repo) {
     if (useFakeData) repo = new MemoryReferralRepository();
     else {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+       
       const { prisma } = require("../db/prisma") as typeof import("../db/prisma");
       repo = new PrismaReferralRepository(prisma);
     }

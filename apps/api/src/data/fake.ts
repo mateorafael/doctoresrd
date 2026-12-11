@@ -632,6 +632,3 @@ export function distanceKm(
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 
-export function fakeToken(prefix: string): string {
-  return `fake-${prefix}-token-${Date.now()}`;
-}

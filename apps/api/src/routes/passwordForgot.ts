@@ -28,14 +28,14 @@ import { createHash } from "crypto";
 export const passwordForgotRouter = Router();
 const log = moduleLogger("password-forgot");
 
-export const FORGOT_PER_IP = 5;
-export const FORGOT_PER_EMAIL = 3;
-export const FORGOT_WINDOW_MS = 60 * 60 * 1000;
-export const forgotIpLimiter = createLimiter(FORGOT_PER_IP, FORGOT_WINDOW_MS, "passwordForgot.forgotIpLimiter");
-export const forgotEmailLimiter = createLimiter(FORGOT_PER_EMAIL, FORGOT_WINDOW_MS, "passwordForgot.forgotEmailLimiter");
+const FORGOT_PER_IP = 5;
+const FORGOT_PER_EMAIL = 3;
+const FORGOT_WINDOW_MS = 60 * 60 * 1000;
+const forgotIpLimiter = createLimiter(FORGOT_PER_IP, FORGOT_WINDOW_MS, "passwordForgot.forgotIpLimiter");
+const forgotEmailLimiter = createLimiter(FORGOT_PER_EMAIL, FORGOT_WINDOW_MS, "passwordForgot.forgotEmailLimiter");
 
-export const FORGOT_ACCOUNT_TYPES = ["patient", "doctor", "pharmacy", "laboratory"] as const;
-export type ForgotAccountType = (typeof FORGOT_ACCOUNT_TYPES)[number];
+const FORGOT_ACCOUNT_TYPES = ["patient", "doctor", "pharmacy", "laboratory"] as const;
+type ForgotAccountType = (typeof FORGOT_ACCOUNT_TYPES)[number];
 
 export const FORGOT_GENERIC_MESSAGE =
   "Si existe una cuenta con ese correo, te enviamos un enlace para restablecer la contraseña. Revisa tu bandeja de entrada (y la carpeta de spam). El enlace vence en 1 hora.";

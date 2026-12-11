@@ -116,7 +116,7 @@ export function EquipoPage() {
 const DOC_STATUS: Record<string, string> = { borrador: "Borrador", pendiente_firma: "Esperando firma" };
 
 /** B5: revocation with hand-over of unsigned documents, optional email and password confirmation. */
-export function RevokeDialog({ member, others, onClose }: { member: TeamMember; others: TeamMember[]; onClose: (done?: string) => void }) {
+function RevokeDialog({ member, others, onClose }: { member: TeamMember; others: TeamMember[]; onClose: (done?: string) => void }) {
   const [pending, setPending] = useState<PendingItem[] | null>(null);
   const [to, setTo] = useState("owner");
   const [notifyStaff, setNotifyStaff] = useState(true);

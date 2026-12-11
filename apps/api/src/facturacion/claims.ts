@@ -21,8 +21,8 @@ export const EXCLUDE_REASON: Record<string, string> = {
 export const DEFAULT_TITLE = "Reclamación de servicios de salud";
 const ACCEPTED = ["aceptado", "aceptado_condicional"];
 
-export type ClaimLine = { code: string; description: string; quantity: number; tarifaCents: number; cubreArsCents: number; copayCents: number };
-export type ClaimData = {
+type ClaimLine = { code: string; description: string; quantity: number; tarifaCents: number; cubreArsCents: number; copayCents: number };
+type ClaimData = {
   encounterId: string; number: number; serviceDate: Date; arsId: string; arsName: string; plan: string | null; affiliate: string | null;
   authorization: string | null; dx: { code: string; description: string }[]; patientName: string; patientCedula: string | null;
   lines: ClaimLine[]; encf: string | null; totals: { tarifaCents: number; cubreArsCents: number; copayCents: number };
@@ -86,7 +86,7 @@ export async function createBatch(db: Db, entityId: string, arsId: string, perio
   });
 }
 
-export async function batchData(db: Db, entityId: string, id: string) {
+async function batchData(db: Db, entityId: string, id: string) {
   const b = await db.factClaimBatch.findFirst({ where: { id, entityId }, include: { claims: { select: { encounterId: true } } } });
   if (!b) throw notFound();
   const claims = await Promise.all(b.claims.map((c) => claimData(db, entityId, c.encounterId)));

@@ -8,7 +8,7 @@ import { ClaimPanel } from "./Reclamaciones";
 /** "Cubre ARS" se muestra como deducción. */
 export const deduction = (c: number) => (c ? `−${money(c)}` : money(0));
 
-export function FlagList({ flags }: { flags: string[] }) {
+function FlagList({ flags }: { flags: string[] }) {
   if (!flags.length) return null;
   return <span>{flags.map((f) => <span key={f} className={BLOCKING_FLAGS.has(f) ? "fact-flag fact-flag-block" : "fact-flag"}>⚠ {FLAG_LABEL[f] ?? f} </span>)}</span>;
 }
@@ -156,7 +156,7 @@ export function Encuentros({ api, canEdit = true }: { api: FactApi; canEdit?: bo
         </p>
       ) : null}
       {msg ? <p role="status">{msg}</p> : null}
-      {data ? <><p>{data.total} encuentro(s){data.total > 50 ? " (mostrando 50)" : ""}</p><BillingTable rows={rows} selected={sel} onToggle={canEdit ? (id) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; }) : undefined} onOpen={(e) => setOpen(e.id)} /></> : <p aria-busy="true">Cargando…</p>}
+      {data ? <><p>{data.total} encuentro(s){data.total > 50 ? " (mostrando 50)" : ""}</p><BillingTable rows={rows} selected={sel} onToggle={canEdit ? (id) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; }) : undefined} onOpen={(e) => setOpen(e.id)} /></> : <p aria-busy="true">Cargando…</p>}
     </section>
   );
 }

@@ -9,11 +9,11 @@ export type Encounter = {
   dxPrimary: string | null; dxSecondary: string[]; arsId: string | null; plan: string | null; authorizationStatus: string; authorizationNumber: string | null; notes: string[]; backfilled: boolean; lines: Line[]; billAs?: string | null; calculo?: Summary; cobro?: Cobro | null;
 };
 export type Summary = { mode: string | null; tarifaCents: number; cubreArsCents: number; pacientePagaCents: number; flags: string[]; confirmable: boolean; claimable: boolean; snapshot?: boolean };
-export type CalcLine = { id?: string; description: string; quantity: number; source: string | null; unitCents: number | null; tarifaCents: number; cubreArsCents: number; pacientePagaCents: number; coverageBp: number | null; copayCents: number; requiresAuth: boolean; flags: string[] };
+type CalcLine = { id?: string; description: string; quantity: number; source: string | null; unitCents: number | null; tarifaCents: number; cubreArsCents: number; pacientePagaCents: number; coverageBp: number | null; copayCents: number; requiresAuth: boolean; flags: string[] };
 export type Calculo = Summary & { lines: CalcLine[]; arsId: string | null; plan: string | null; serviceIds: (string | null)[] };
 export type Charge = { id: string; lineId: string; description: string; quantity: number; unitCents: number; tarifaCents: number; cubreArsCents: number; pacientePagaCents: number; coverageBp: number; copayCents: number; source: string; manualReason: string | null };
 export type Detail = { encounter: Encounter; insurances: { id: string; arsName: string; plan: string | null; validTo: string | null; active: boolean }[]; calculo: Calculo; resumen: Summary; charges: Charge[] };
-export type ConfirmResult = { id: string; ok: boolean; code?: string; flags?: string[] };
+type ConfirmResult = { id: string; ok: boolean; code?: string; flags?: string[] };
 export const FLAG_LABEL: Record<string, string> = {
   sin_tarifa: "Sin tarifa", cobertura_pendiente: "Cobertura pendiente de configurar", falta_autorizacion: "Falta número de autorización", seguro_vencido: "Seguro vencido",
 };

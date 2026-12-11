@@ -18,15 +18,15 @@ import {
 } from "../utils/emr";
 import { StatusMessage } from "./StatusMessage";
 
-export const TAG_CATEGORY_LABEL: Record<PatientTagCategory, DictKey> = {
+const TAG_CATEGORY_LABEL: Record<PatientTagCategory, DictKey> = {
   allergy: "tagAllergy",
   medication: "tagMedication",
   condition: "tagCondition",
 };
 
 type Tags = Pick<PatientLookupResult, "allergies" | "continuousMedications" | "medicalConditions">;
-export type TagDraft = Record<PatientTagCategory, string[]>;
-export type TagOp = { action: "add" | "remove"; category: PatientTagCategory; tag: string };
+type TagDraft = Record<PatientTagCategory, string[]>;
+type TagOp = { action: "add" | "remove"; category: PatientTagCategory; tag: string };
 
 export function draftFrom(p: Tags): TagDraft {
   return {

@@ -2,7 +2,7 @@
 
 const GEO_STORAGE_KEY = "doctoresrd-geo";
 
-export type CachedGeo = {
+type CachedGeo = {
   lat: number;
   lng: number;
   /** ISO timestamp when coords were captured. */
@@ -15,7 +15,7 @@ export type GeoResult =
   | { status: "unavailable" }
   | { status: "unsupported" };
 
-export function loadCachedGeo(): CachedGeo | null {
+function loadCachedGeo(): CachedGeo | null {
   try {
     const raw = localStorage.getItem(GEO_STORAGE_KEY);
     if (!raw) return null;
@@ -34,7 +34,7 @@ export function loadCachedGeo(): CachedGeo | null {
   return null;
 }
 
-export function saveCachedGeo(lat: number, lng: number): void {
+function saveCachedGeo(lat: number, lng: number): void {
   try {
     const payload: CachedGeo = { lat, lng, at: new Date().toISOString() };
     localStorage.setItem(GEO_STORAGE_KEY, JSON.stringify(payload));
@@ -43,13 +43,6 @@ export function saveCachedGeo(lat: number, lng: number): void {
   }
 }
 
-export function clearCachedGeo(): void {
-  try {
-    localStorage.removeItem(GEO_STORAGE_KEY);
-  } catch {
-    /* ignore */
-  }
-}
 
 /**
  * Resolve the user's location: prefer a stored consent/coords cache, else

@@ -21,12 +21,8 @@ export type CancelBookingResponse = {
   calendar: Awaited<ReturnType<typeof removeCalendarEventForBooking>>;
 };
 
-let store: CancellationStore = fakeCancellationStore;
+const store: CancellationStore = fakeCancellationStore;
 
-/** Test hook: swap the cancellation store. */
-export function setCancellationStoreForTests(next: CancellationStore | null): void {
-  store = next ?? fakeCancellationStore;
-}
 
 function locationText(doctorId: string, locationId: string): string | undefined {
   const loc = getDoctor(doctorId)?.locations.find((l) => l.id === locationId);
@@ -74,7 +70,7 @@ export async function notifyBookingCancelled(
   };
 }
 
-export async function cancelBookingHandler(req: Request, res: Response): Promise<void> {
+async function cancelBookingHandler(req: Request, res: Response): Promise<void> {
   const doctorId = req.auth!.sub;
   const result = cancelBooking(store, {
     bookingId: String(req.params.id),

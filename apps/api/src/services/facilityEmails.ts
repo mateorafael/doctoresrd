@@ -14,7 +14,7 @@ import { rejectionHtml } from "./doctorVerificationEmails";
 
 const log = moduleLogger("facility-emails");
 
-export type FacilityEmailTarget = { email: string; name: string; kind: "pharmacy" | "laboratory" };
+type FacilityEmailTarget = { email: string; name: string; kind: "pharmacy" | "laboratory" };
 
 function siteUrl(): string {
   const frontend = process.env.FRONTEND_URL?.split(",")[0]?.trim() || "https://www.doctoresrd.com";
@@ -103,7 +103,7 @@ export function buildFacilityVerificationEmail(input: {
 }
 
 /** Common reasons a pharmacy / lab verification is not approved (rejection email). */
-export const FACILITY_REJECTION_REASONS: readonly string[] = [
+const FACILITY_REJECTION_REASONS: readonly string[] = [
   "RNC o habilitación de Salud Pública inválidos o ilegibles.",
   "El RNC o la habilitación no coinciden con el nombre del establecimiento.",
   "Habilitación vencida.",

@@ -38,10 +38,10 @@ export function facilityPlanAmountDop(kind: FacilityKind): number {
     : amountFromEnv("PHARMACY_PLAN_MONTHLY_AMOUNT_DOP", PHARMACY_PLAN_MONTHLY_AMOUNT_DOP);
 }
 
-export const FACILITY_LABEL_ES: Record<FacilityKind, string> = { pharmacy: "farmacia", laboratory: "laboratorio" };
+const FACILITY_LABEL_ES: Record<FacilityKind, string> = { pharmacy: "farmacia", laboratory: "laboratorio" };
 
 /** Lapse a cancel-pending plan whose paid period ended, and an expired grace. */
-export function refreshFacilitySubscription(f: FacilityRecord, now: Date = new Date()): void {
+function refreshFacilitySubscription(f: FacilityRecord, now: Date = new Date()): void {
   if (
     f.subscriptionStatus === "active" &&
     f.subscriptionCancelAtPeriodEnd &&
@@ -87,7 +87,7 @@ function conflict(message: string, code: string): Error {
   return Object.assign(new Error(message), { code, status: 409 });
 }
 
-export function assertFacilityCanSubscribe(f: FacilityRecord, now: Date = new Date()): void {
+function assertFacilityCanSubscribe(f: FacilityRecord, now: Date = new Date()): void {
   if (isFreeMode()) throw freeModeConflict();
   refreshFacilitySubscription(f, now);
   if (f.subscriptionStatus === "active" && !f.subscriptionCancelAtPeriodEnd) {
@@ -126,7 +126,7 @@ export function fakeFacilityCancel(facilityId: string): FacilityBillingStatus {
 /* Stripe                                                              */
 /* ------------------------------------------------------------------ */
 
-export function facilityPlanCheckoutMessage(kind: FacilityKind): string {
+function facilityPlanCheckoutMessage(kind: FacilityKind): string {
   const amount = facilityPlanAmountDop(kind).toLocaleString("en-US");
   return (
     `Plan de ${FACILITY_LABEL_ES[kind]} de RD$${amount} al mes por sucursal: se renueva automáticamente cada mes hasta que lo canceles. / ` +
@@ -154,7 +154,7 @@ export function buildFacilityCheckoutParams(input: {
   };
 }
 
-export type FacilityCheckoutResult =
+type FacilityCheckoutResult =
   | { mode: "fake"; status: FacilityBillingStatus; message: string }
   | { mode: "stripe"; checkoutUrl: string; sessionId: string };
 

@@ -1,7 +1,7 @@
 /** AuthHash de AZUL Payment Page: HMAC-SHA512 (clave = AuthKey en UTF-8, como el ejemplo PHP de AZUL) sobre la cadena en UTF-16LE (Unicode), hex minúsculas. */
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-export function azulHmac(parts: Array<string | number | undefined | null>, authKey: string): string {
+function azulHmac(parts: Array<string | number | undefined | null>, authKey: string): string {
   const data = parts.map((p) => (p === undefined || p === null ? "" : String(p))).join("") + authKey;
   return createHmac("sha512", Buffer.from(authKey, "utf8")).update(Buffer.from(data, "utf16le")).digest("hex");
 }

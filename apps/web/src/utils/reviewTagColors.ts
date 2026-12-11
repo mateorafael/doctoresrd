@@ -7,7 +7,7 @@
  * so no tag uses it.
  */
 
-export type TagSwatch = {
+type TagSwatch = {
   /** Palette name (stable; used in tests and as a data attribute). */
   name: string;
   /** Soft background. */
@@ -66,7 +66,7 @@ export function canonicalTagKey(tagId: string): string {
 }
 
 /** FNV-1a 32-bit: small, stable across runtimes/builds. */
-export function hashTagKey(key: string): number {
+function hashTagKey(key: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < key.length; i++) {
     h ^= key.charCodeAt(i);

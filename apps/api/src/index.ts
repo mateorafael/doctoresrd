@@ -24,7 +24,7 @@ import { startRateLimitPersistence, type RateLimitHitDelegate } from "./services
   for (const w of warnings) logger.warn({ securityConfig: w }, `security config: ${w}`);
   if (errors.length) {
     for (const e of errors) logger.fatal({ securityConfig: e }, `security config: ${e}`);
-    // eslint-disable-next-line no-console
+     
     console.error(`Refusing to start: ${errors.join("; ")}`);
     process.exit(1);
   }
@@ -35,7 +35,7 @@ import { startRateLimitPersistence, type RateLimitHitDelegate } from "./services
   const problems = demoModeProblems();
   if (problems.length) {
     for (const e of problems) logger.fatal({ demoConfig: e }, `demo config: ${e}`);
-    // eslint-disable-next-line no-console
+     
     console.error(`Refusing to start: ${problems.join("; ")}`);
     process.exit(1);
   }

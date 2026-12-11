@@ -147,10 +147,9 @@ export const CITY_BY_SLUG: Record<string, CitySeo> = Object.fromEntries(
   CITIES_SEO.map((c) => [c.slug, c])
 );
 
-export const KM_PER_MILE = 1.609344;
 
 /** Great-circle distance in km. */
-export function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   const R = 6371;
   const toRad = (d: number) => (d * Math.PI) / 180;
   const dLat = toRad(b.lat - a.lat);

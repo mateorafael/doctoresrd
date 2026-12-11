@@ -160,7 +160,7 @@ ownerSigningRouter.post("/signers/:id/deactivate", wrap(async (req, res) => {
 }));
 
 // =================== staff (cookie) ===================
-export const staffSigningRouter = Router();
+const staffSigningRouter = Router();
 const sActor = (req: Request) => ({ kind: "staff" as const, id: req.staff!.user.id, membershipId: req.staff!.membership!.id });
 const sOwner = (req: Request): Owner => ({ ownerType: req.staff!.membership!.ownerType, ownerId: req.staff!.membership!.ownerId });
 const sChain = (req: Request) => chainKeyOf(req.staff!.membership!.ownerType, req.staff!.membership!.ownerId);

@@ -7,7 +7,7 @@ import { request } from "node:https";
 import { getAzulConfig, type AzulConfig } from "./config";
 
 export type AzulWsResponse = Record<string, string | null | undefined>;
-export type AzulTransport = (url: string, body: Record<string, unknown>, cfg: AzulConfig) => Promise<AzulWsResponse>;
+type AzulTransport = (url: string, body: Record<string, unknown>, cfg: AzulConfig) => Promise<AzulWsResponse>;
 
 const httpsTransport: AzulTransport = (url, body, cfg) =>
   new Promise((resolve, reject) => {
@@ -58,7 +58,7 @@ async function call(op: string, body: Record<string, unknown>, cfg: AzulConfig =
 }
 
 /** AltMerchantName: máx. 25, sin comillas ni barra invertida. */
-export function altMerchantName(s: string): string {
+function altMerchantName(s: string): string {
   return s.replace(/["'\\]/g, "").slice(0, 25);
 }
 

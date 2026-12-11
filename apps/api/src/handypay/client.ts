@@ -7,7 +7,7 @@ import { isDemoMode } from "../config/demoMode";
 import { getHandypayConfig, handypayApiReady, type HandypayConfig } from "./config";
 import { sessionFromResponse, subscriptionFromResponse, type HpSession, type HpSubscription } from "./adapter";
 
-export type HpRequest = { method: "GET" | "POST" | "PATCH" | "DELETE"; path: string; body?: Record<string, unknown> };
+type HpRequest = { method: "GET" | "POST" | "PATCH" | "DELETE"; path: string; body?: Record<string, unknown> };
 export type HpResponse = { status: number; json: unknown };
 export type HpTransport = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<HpResponse>;
 
@@ -54,7 +54,7 @@ export async function hpCall<T = unknown>(req: HpRequest, cfg: HandypayConfig = 
 }
 
 /** Metadatos que viajan con la suscripción y vuelven en los webhooks (docs: "echoed on webhooks"). */
-export type HpMetadata = { drdSubscriptionId: string; ownerType: string; ownerId: string; line: "plan" | "seats"; plan: string; interval: string; quantity: string };
+type HpMetadata = { drdSubscriptionId: string; ownerType: string; ownerId: string; line: "plan" | "seats"; plan: string; interval: string; quantity: string };
 
 /** POST /subscription-sessions, forma inline (amount_cents + currency + interval). */
 export async function createSubscriptionSession(a: {

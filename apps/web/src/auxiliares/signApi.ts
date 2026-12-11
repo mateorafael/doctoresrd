@@ -11,7 +11,7 @@ export type SignDoc = {
   verification?: { valid: boolean } | null;
 };
 export type Signer = { id: string; ref: string; membershipId: string | null; isOwner: boolean; displayName: string; credentialLabel: string; credentialNumber: string; status: string; ownerName?: string | null };
-export type SignResult = { batchId: string | null; results: { id: string; ok: boolean; error?: string; code?: string }[] };
+type SignResult = { batchId: string | null; results: { id: string; ok: boolean; error?: string; code?: string }[] };
 export type SignContext = { types: { key: string; name: string }[]; canPrepare: boolean; isSigner: boolean; mySignerRef: string | null; signatureRequired: boolean; signers: { ref: string; name: string }[] };
 
 export const STATUS_LABEL: Record<SignDoc["status"], string> = { borrador: "Borrador", pendiente_firma: "Por firmar", firmado: "Firmado", descartado: "Descartado" };

@@ -38,15 +38,14 @@ export class SignError extends Error {
   }
 }
 const err = (f: Fail) => new SignError(f.status, f.code, f.error);
-const notFound = () => new SignError(404, "NOT_FOUND", "No encontrado.");
 const MAX_CONTENT = 20_000;
-export const MAX_BATCH = 50;
+const MAX_BATCH = 50;
 
 export type Owner = { ownerType: string; ownerId: string };
 export const docChain = (d: Owner) => chainKeyOf(d.ownerType, d.ownerId);
 
 /** SHA-256 over the canonical form of everything that is signed. */
-export function contentDigest(d: Pick<DocRow, "docType" | "schemaVersion" | "ownerType" | "ownerId" | "patientId" | "content">): string {
+function contentDigest(d: Pick<DocRow, "docType" | "schemaVersion" | "ownerType" | "ownerId" | "patientId" | "content">): string {
   return sha256Hex(canonicalJson({ docType: d.docType, schemaVersion: d.schemaVersion, owner: docChain(d), patientId: d.patientId, content: d.content }));
 }
 
@@ -202,7 +201,7 @@ async function materialize(d: DocRow, req: Request): Promise<Captured> {
   return out;
 }
 
-export type SignOutcome = { id: string; ok: boolean; code?: string; error?: string; sha256?: string; entryId?: string };
+type SignOutcome = { id: string; ok: boolean; code?: string; error?: string; sha256?: string; entryId?: string };
 
 export async function signDocuments(ctx: SignerCtx, ids: unknown): Promise<{ batchId: string | null; results: SignOutcome[] }> {
   if (!Array.isArray(ids) || !ids.length || ids.length > MAX_BATCH || ids.some((x) => typeof x !== "string")) throw new SignError(400, "VALIDATION_ERROR", `Elige entre 1 y ${MAX_BATCH} documentos.`);
@@ -253,7 +252,7 @@ async function signOneAtomic(ctx: SignerCtx, me: NonNullable<Awaited<ReturnType<
   const entryId = out.body.id as string;
   const s = me.signer;
   let name = s?.displayName ?? ctx.snapshot.name ?? "Profesional";
-  let label = s?.credentialLabel ?? "Exequátur";
+  const label = s?.credentialLabel ?? "Exequátur";
   let number = s?.credentialNumber ?? "";
   if (!s) {
     const { getDoctor } = await import("../../data/fake");

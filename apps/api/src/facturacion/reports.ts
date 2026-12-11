@@ -11,11 +11,11 @@ import { ledgerFor, receivables } from "./payments";
 import { monthRange } from "./claims";
 import { writeXlsx } from "./xlsx";
 
-export const VIEWS = ["todos", "seguro", "particular"] as const;
-export type View = (typeof VIEWS)[number];
-export const ACCEPTED = ["aceptado", "aceptado_condicional"];
+const VIEWS = ["todos", "seguro", "particular"] as const;
+type View = (typeof VIEWS)[number];
+const ACCEPTED = ["aceptado", "aceptado_condicional"];
 const RD_MS = 4 * 3_600_000;
-export const rdDate = (d: Date) => new Date(d.getTime() - RD_MS).toISOString().slice(0, 10);
+const rdDate = (d: Date) => new Date(d.getTime() - RD_MS).toISOString().slice(0, 10);
 
 /** Rango por fechas RD (AAAA-MM-DD, ambos inclusive). */
 export function dayRange(desde: string, hasta: string): { from: Date; to: Date } {
@@ -76,7 +76,10 @@ export async function dashboard(db: Db, entityId: string, from: Date, to: Date, 
     s.arsCents += cubre + copago; s.particularCents += part; serie.set(f, s);
     for (const c of [e.dxPrimary, ...e.dxSecondary]) if (c) dx.set(c, (dx.get(c) ?? 0) + 1);
   }
-  for (const p of payments) p.payer === "ars" ? (t.cobradoArsCents += p.amountCents) : (t.cobradoPacientesCents += p.amountCents);
+  for (const p of payments) {
+    if (p.payer === "ars") t.cobradoArsCents += p.amountCents;
+    else t.cobradoPacientesCents += p.amountCents;
+  }
   for (const d of docs.filter((x) => ACCEPTED.includes(x.status))) {
     t.comprobantesAceptadosCents += signed(d); t.itbisCents += d.kind === "nota_credito" ? -d.itbisCents : d.itbisCents;
     if (d.kind === "nota_credito") t.notasCreditoCents += d.amountCents;
@@ -121,7 +124,7 @@ export async function monthlyXlsx(db: Db, entityId: string, period: string, view
   return writeXlsx([{ name: "Resumen", rows: resumen }, { name: "Detalle", rows: detalle }, { name: "ARS", rows: ars }, { name: "Particulares", rows: part }, { name: "CxC", rows: cxc }, { name: "Glosas", rows: glo }, { name: "Notas de crédito", rows: nc }]);
 }
 
-export const prevPeriod = (now: Date) => { const d = new Date(now.getTime() - RD_MS); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); };
+const prevPeriod = (now: Date) => { const d = new Date(now.getTime() - RD_MS); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); };
 
 /** Job: el día 1 (o al arrancar si faltó) genera el Excel del mes anterior por entidad activa. Idempotente. */
 export async function monthlyReportTick(db: Db, now = new Date(), only?: string[]): Promise<number> {

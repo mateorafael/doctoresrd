@@ -46,9 +46,9 @@ const log = moduleLogger("admin-users");
 
 export const adminUsersRouter = Router();
 
-export const USERS_READ_PER_MIN = 120;
-export const USERS_WRITE_PER_10MIN = 30;
-export const USERS_RESET_PER_HOUR = 10;
+const USERS_READ_PER_MIN = 120;
+const USERS_WRITE_PER_10MIN = 30;
+const USERS_RESET_PER_HOUR = 10;
 export const USERS_RESET_PER_USER_PER_HOUR = 3;
 
 const readLimit = rateLimitByIp({ limit: USERS_READ_PER_MIN, windowMs: 60_000, message: "Demasiadas consultas. Espera un momento.", name: "adminUsers.readLimit" });

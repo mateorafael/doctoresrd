@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { appendAuditEvent, type ActorSnapshot } from "../auxiliares/audit";
 import { can } from "../auxiliares/can";
+import { cleanText } from "../services/sanitize";
 import { instAvailable } from "./db";
 import { instPendingLegal } from "./staffLegal";
 
@@ -32,9 +33,6 @@ export async function requireInstPerm(req: Request, permission: string): Promise
 export async function instAudit(req: Request | undefined, chainKey: string, actor: ActorSnapshot, action: string, extra: { object?: string; after?: Record<string, unknown>; before?: Record<string, unknown> } = {}) {
   await appendAuditEvent({ chainKey, actor, action, object: extra.object ?? null, after: extra.after, before: extra.before, req });
 }
-export const text = (v: unknown, max: number): string | null => {
-  if (typeof v !== "string") return null;
-  const s = v.replace(/[\u0000-\u001f\u007f<>]/g, "").replace(/\s+/g, " ").trim();
-  return s && s.length <= max ? s : null;
-};
+/** Short free-text field cleaner (same rules as the Auxiliares module). */
+export const text = cleanText;
 export const digits = (v: unknown) => (typeof v === "string" ? v.replace(/\D/g, "") : "");

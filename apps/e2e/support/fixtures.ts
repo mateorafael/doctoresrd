@@ -54,7 +54,7 @@ function pad(n: number): string {
 }
 
 /** Today's Dominican calendar date as YYYY-MM-DD. */
-export function drToday(now = new Date()): string {
+function drToday(now = new Date()): string {
   return new Date(now.getTime() - DR_OFFSET_MS).toISOString().slice(0, 10);
 }
 
@@ -77,7 +77,7 @@ export function drIso(dateKey: string, hm: string): string {
 }
 
 /** Deterministic slot id used by the fake store. */
-export function slotId(locationId: string, dateKey: string, hm: string): string {
+function slotId(locationId: string, dateKey: string, hm: string): string {
   return `slot-${locationId}-${drIso(dateKey, hm)}`;
 }
 

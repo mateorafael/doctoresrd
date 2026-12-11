@@ -16,7 +16,6 @@ import {
   isMigratableAge,
   type DependentSummary,
   isFacilityLicenseExpired,
-  isFacilityVerificationCurrent,
   formatCedula,
   formatRnc,
   normalizeRnc,
@@ -152,7 +151,7 @@ export const DEMO_LAB_EMAIL = "laboratorio@example.com";
 export const DEMO_PHARMACY_NO_PLAN_EMAIL = "farmacia.sinplan@example.com";
 
 let seeded = false;
-export function ensureAccountsSeeded(): void {
+function ensureAccountsSeeded(): void {
   if (seeded) return;
   seeded = true;
   if (!seedDemoInMemory) return;
@@ -485,7 +484,7 @@ export function newPatientId(): string {
 /* Claim / recovery codes                                              */
 /* ------------------------------------------------------------------ */
 
-export const RECOVERY_CODE_BCRYPT_ROUNDS = 10;
+const RECOVERY_CODE_BCRYPT_ROUNDS = 10;
 
 /** 10 chars from a 30-symbol alphabet (~49 bits), uniform (rejection sampling). */
 export function generateRecoveryCode(): string {
@@ -720,7 +719,7 @@ export function toDependentSummary(p: PatientRecord, now: Date = new Date()): De
   };
 }
 
-export type LookupViewer = { role: string; id: string };
+type LookupViewer = { role: string; id: string };
 
 export function toPatientLookup(p: PatientRecord, now: Date = new Date(), viewer?: LookupViewer): PatientLookupResult {
   const out: PatientLookupResult = toPatientLookupBase(p, now);
@@ -837,10 +836,6 @@ export function toFacilitySelf(f: FacilityRecord): FacilitySelf {
   };
 }
 
-/** Approved AND not past licenseVerifiedUntil (phase 4). */
-export function isFacilityVerified(f: Pick<FacilityRecord, "verificationStatus" | "licenseVerifiedUntil">, now: Date = new Date()): boolean {
-  return isFacilityVerificationCurrent(f, now);
-}
 
 /**
  * Admin decision (logged by the caller). Reject = also revoke a verified facility.

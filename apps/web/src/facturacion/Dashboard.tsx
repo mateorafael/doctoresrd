@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { money, type DashView, type Dashboard as D, type FactApi } from "./api";
 import { errText } from "./errText";
 
-export const VIEW_LABEL: Record<DashView, string> = { todos: "Consolidado", seguro: "Con seguro", particular: "Particulares" };
+const VIEW_LABEL: Record<DashView, string> = { todos: "Consolidado", seguro: "Con seguro", particular: "Particulares" };
 const KPIS: [keyof D["totales"], string, DashView[]][] = [
   ["ingresosBrutosCents", "Ingresos brutos", ["todos", "seguro", "particular"]],
   ["facturadoArsCents", "Facturado ARS", ["todos", "seguro"]],

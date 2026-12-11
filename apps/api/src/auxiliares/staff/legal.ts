@@ -8,15 +8,15 @@ import { sha256 } from "./crypto";
 import { LEGAL_TEXTS } from "./legalTexts";
 
 export const LEGAL_DOCS = ["privacidad", "terminos", "confidencialidad"] as const;
-export type LegalDoc = (typeof LEGAL_DOCS)[number];
-export const LEGAL_TITLES: Record<LegalDoc, string> = {
+type LegalDoc = (typeof LEGAL_DOCS)[number];
+const LEGAL_TITLES: Record<LegalDoc, string> = {
   privacidad: "Política de Privacidad para Auxiliares",
   terminos: "Términos de Uso de la Plataforma para Auxiliares",
   confidencialidad: "Acuerdo de Confidencialidad para Auxiliares",
 };
-export const LEGAL_DEFAULT_VERSION = "1.0";
+const LEGAL_DEFAULT_VERSION = "1.0";
 
-export type LegalDocument = { document: LegalDoc; title: string; version: string; text: string; textHash: string };
+type LegalDocument = { document: LegalDoc; title: string; version: string; text: string; textHash: string };
 
 export function currentLegalDocs(env: NodeJS.ProcessEnv = process.env): LegalDocument[] {
   return LEGAL_DOCS.map((d) => {

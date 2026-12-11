@@ -24,7 +24,7 @@ import { SeoDoctorCard } from "./SeoDoctorCard";
 import { SPECIALTIES_SEO, SPECIALTY_BY_SLUG, specialtyPath, type SpecialtySeo } from "./specialties";
 import { useInitialSeoData, useSeo } from "./useSeo";
 
-export type SpecialtyPageData = { doctors: SeoDoctor[] };
+type SpecialtyPageData = { doctors: SeoDoctor[] };
 
 /** Keep only the public fields the SEO pages render (smaller embedded JSON). */
 export function toSeoDoctor(d: SeoDoctor): SeoDoctor {

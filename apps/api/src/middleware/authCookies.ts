@@ -18,9 +18,9 @@ import { Router } from "express";
 import { isProduction } from "../config/security";
 import { tokenTtl, verifyToken, type TokenRole } from "./auth";
 
-export const SESSION_COOKIE = "drd_session";
-export const ADMIN_COOKIE = "drd_admin";
-export const CSRF_HEADER = "x-drd-csrf";
+const SESSION_COOKIE = "drd_session";
+const ADMIN_COOKIE = "drd_admin";
+const CSRF_HEADER = "x-drd-csrf";
 
 export function parseCookies(header: string | undefined): Record<string, string> {
   const out: Record<string, string> = {};
@@ -72,11 +72,11 @@ function baseCookie() {
   };
 }
 
-export function setAuthCookie(res: Response, token: string, role: TokenRole): void {
+function setAuthCookie(res: Response, token: string, role: TokenRole): void {
   res.cookie(role === "admin" ? ADMIN_COOKIE : SESSION_COOKIE, token, { ...baseCookie(), maxAge: ttlMs(tokenTtl(role)) });
 }
 
-export function clearAuthCookies(res: Response, which: "all" | "session" | "admin" = "all"): void {
+function clearAuthCookies(res: Response, which: "all" | "session" | "admin" = "all"): void {
   if (which !== "admin") res.clearCookie(SESSION_COOKIE, baseCookie());
   if (which !== "session") res.clearCookie(ADMIN_COOKIE, baseCookie());
 }

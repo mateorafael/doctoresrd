@@ -55,7 +55,7 @@ export function buildBoostCheckoutParams(
 }
 
 /** What each Stripe Price must be (see README "Stripe live mode"). */
-export type PriceKind = PlanInterval | "boost" | "pharmacy_monthly" | "lab_monthly";
+type PriceKind = PlanInterval | "boost" | "pharmacy_monthly" | "lab_monthly";
 
 /** EMR phase 1: facility plan prices (env-overridable; read at startup). */
 function facilityAmountAtStartup(name: string, fallback: number): number {
@@ -163,7 +163,7 @@ export async function resolveStripePriceId(
   return id;
 }
 
-export type CheckoutResult =
+type CheckoutResult =
   | { mode: "fake"; status: BillingStatus; message: string }
   | { mode: "stripe"; checkoutUrl: string; sessionId: string };
 

@@ -2,7 +2,7 @@
 import { escapeHtml } from "./meta.js";
 import { absoluteUrl } from "./site.js";
 
-export type SitemapUrl = { path: string; changefreq?: string; priority?: number; lastmod?: string };
+type SitemapUrl = { path: string; changefreq?: string; priority?: number; lastmod?: string };
 
 export function sitemapXml(urls: SitemapUrl[]): string {
   const body = urls

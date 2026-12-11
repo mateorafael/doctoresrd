@@ -19,8 +19,8 @@ export type GrantRow = {
   /** "manual" | "expired" | "replaced" */
   revokedReason: string | null;
 };
-export type RequestStatus = "pendiente" | "aprobada" | "rechazada";
-export type AccessRequestRow = {
+type RequestStatus = "pendiente" | "aprobada" | "rechazada";
+type AccessRequestRow = {
   id: string;
   membershipId: string;
   permission: string;
@@ -34,7 +34,7 @@ export type AccessRequestRow = {
   grantId: string | null;
 };
 
-export interface PermissionRepository {
+interface PermissionRepository {
   listGrants(membershipIds: string[]): Promise<GrantRow[]>;
   createGrant(g: GrantRow): Promise<void>;
   revokeGrants(membershipId: string, permission: string, by: Pick<GrantRow, "revokedAt" | "revokedByType" | "revokedById" | "revokedReason">): Promise<void>;
@@ -103,7 +103,7 @@ export function getPermissionRepository(): PermissionRepository {
   if (!repo) {
     if (useFakeData) repo = new MemoryPermissionRepository();
     else {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+       
       const { prisma } = require("../../db/prisma") as typeof import("../../db/prisma");
       repo = new PrismaPermissionRepository(prisma as unknown as Client);
     }

@@ -448,7 +448,7 @@ adminRouter.patch("/reports/:id", (req, res) => {
 });
 
 /** Parse a date filter: "YYYY-MM-DD" is a Dominican calendar day; else an ISO instant. */
-export function parseEventDate(raw: unknown, endOfDay: boolean): Date | undefined {
+function parseEventDate(raw: unknown, endOfDay: boolean): Date | undefined {
   if (typeof raw !== "string" || !raw.trim()) return undefined;
   const v = raw.trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
@@ -461,7 +461,7 @@ export function parseEventDate(raw: unknown, endOfDay: boolean): Date | undefine
 }
 
 /** Build an EventQuery from GET /admin/events query params. */
-export function eventQueryFromParams(q: Record<string, unknown>): EventQuery {
+function eventQueryFromParams(q: Record<string, unknown>): EventQuery {
   const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
   const levels = (str(q.level) ?? "")
     .split(",")

@@ -9,10 +9,7 @@
  */
 export {
   DR_TIME_ZONE,
-  DR_UTC_OFFSET_MINUTES,
   isValidInstant,
-  parseDateKey,
-  parseHm,
   toDrWallClock,
   fromDrWallClock,
   drWallClockToIso,

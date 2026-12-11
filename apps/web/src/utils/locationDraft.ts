@@ -28,12 +28,12 @@ export type LocationPayload = {
   lng: number | null;
 };
 
-export type LocationDraftErrorKey =
+type LocationDraftErrorKey =
   | "locationErrRequired"
   | "locationErrCoordsIncomplete"
   | "locationErrCoordsInvalid";
 
-export type LocationDraftResult =
+type LocationDraftResult =
   | { ok: true; payload: LocationPayload; hasCoords: boolean }
   | { ok: false; errorKey: LocationDraftErrorKey; field: keyof LocationDraft };
 

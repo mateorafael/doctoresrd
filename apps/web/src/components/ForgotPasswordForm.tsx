@@ -4,7 +4,7 @@ import { ApiError } from "../api/client";
 import { useI18n } from "../i18n/context";
 import { StatusMessage } from "./StatusMessage";
 
-export type ForgotAccountType = "patient" | "doctor" | "pharmacy" | "laboratory";
+type ForgotAccountType = "patient" | "doctor" | "pharmacy" | "laboratory";
 
 /**
  * "Olvidé mi contraseña": asks for the account email and requests a reset link.

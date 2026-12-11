@@ -21,10 +21,9 @@ import { rateLimitByIp } from "../services/rateLimit";
 
 export const reviewsRouter = Router();
 
-export const REVIEW_COMMENT_MAX = 2000;
-export const REVIEW_NAME_MAX = 80;
+const REVIEW_COMMENT_MAX = 2000;
 /** Per IP: at most 5 reviews per hour (spam / rating manipulation). */
-export const reviewLimiter = rateLimitByIp({
+const reviewLimiter = rateLimitByIp({
   limit: 5,
   windowMs: 60 * 60 * 1000,
   message: "Enviaste demasiadas reseñas seguidas. Intenta más tarde.",

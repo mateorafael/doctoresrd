@@ -30,7 +30,6 @@ export function signingKeyFromEnv(): SigningKey {
   cached = loadP12(path ? readFileSync(path) : Buffer.from(b64!, "base64"), pass);
   return cached;
 }
-export function resetSigningKeyForTests() { cached = null; }
 
 /** Firma el documento completo (elemento raíz). Devuelve el XML firmado y el SignatureValue. */
 export function signXml(xml: string, k: SigningKey): { xml: string; signatureValue: string } {

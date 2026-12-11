@@ -47,8 +47,8 @@ export interface MediaStore {
 }
 
 /** The only image types accepted and served (no SVG: it can carry scripts). */
-export const ALLOWED_IMAGE_MIME = ["image/jpeg", "image/png", "image/webp"] as const;
-export type AllowedImageMime = (typeof ALLOWED_IMAGE_MIME)[number];
+const ALLOWED_IMAGE_MIME = ["image/jpeg", "image/png", "image/webp"] as const;
+type AllowedImageMime = (typeof ALLOWED_IMAGE_MIME)[number];
 
 /**
  * Detect the real image type from its first bytes (magic numbers). The
@@ -89,12 +89,12 @@ export function setMediaSecurityHeaders(res: Response): void {
   res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
 }
 
-export function mediaExtension(mimeType: string): "png" | "webp" | "jpg" {
+function mediaExtension(mimeType: string): "png" | "webp" | "jpg" {
   const m = String(mimeType || "");
   return m.includes("png") ? "png" : m.includes("webp") ? "webp" : "jpg";
 }
 
-export function normalizedImageMime(mimeType: string): string {
+function normalizedImageMime(mimeType: string): string {
   const ext = mediaExtension(mimeType);
   return ext === "jpg" ? "image/jpeg" : `image/${ext}`;
 }
@@ -114,7 +114,7 @@ async function optimizedInput(input: MediaSaveInput): Promise<MediaSaveInput> {
   return o.changed ? { ...input, data: o.data, mimeType: o.mimeType } : input;
 }
 
-export class DiskMediaStore implements MediaStore {
+class DiskMediaStore implements MediaStore {
   readonly storage = "disk" as const;
   async save(raw: MediaSaveInput): Promise<SavedMedia> {
     const input = await optimizedInput(raw);
@@ -162,7 +162,7 @@ type MediaDelegate = {
   findUnique(args: unknown): Promise<{ mimeType: string; data: Uint8Array; ownerType?: string | null } | null>;
 };
 
-export class PrismaMediaStore implements MediaStore {
+class PrismaMediaStore implements MediaStore {
   readonly storage = "database" as const;
   constructor(private readonly table: MediaDelegate) {}
   async save(raw: MediaSaveInput): Promise<SavedMedia> {
@@ -209,7 +209,7 @@ export function getMediaStore(): MediaStore {
   if (!store) {
     if (useFakeData) store = new DiskMediaStore();
     else {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+       
       const { prisma } = require("../db/prisma") as typeof import("../db/prisma");
       store = new PrismaMediaStore(prisma.mediaAsset as unknown as MediaDelegate);
     }

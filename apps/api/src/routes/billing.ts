@@ -9,7 +9,6 @@ import {
 } from "@doctoresrd/shared";
 import {
   cancelSubscription,
-  getBillingMode,
   getDoctorBillingStatus,
   handleStripeWebhook,
   reactivateSubscription,
@@ -285,8 +284,4 @@ export async function billingWebhookHandler(
   }
 }
 
-/** Public helper for health/docs */
-export function billingModeInfo() {
-  return { mode: getBillingMode() };
-}
 

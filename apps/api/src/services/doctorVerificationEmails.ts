@@ -89,7 +89,7 @@ export function buildDoctorVerificationEmail(input: {
 }
 
 /** Common reasons a doctor's verification is not approved (listed in the rejection email). */
-export const DOCTOR_REJECTION_REASONS: readonly string[] = [
+const DOCTOR_REJECTION_REASONS: readonly string[] = [
   "Exequátur inválido o ilegible.",
   "El exequátur no coincide con el nombre del perfil.",
   "Documento vencido.",

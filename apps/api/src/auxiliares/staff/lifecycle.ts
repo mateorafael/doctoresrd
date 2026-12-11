@@ -20,13 +20,13 @@ registerNotificationType("staff.revoked", () => ({ title: "Se revocó el acceso 
 registerNotificationType("owner.recovery", () => ({ title: "Recuperación manual de la cuenta", subject: "DoctoresRD: recuperación manual de tu cuenta", text: "El equipo de soporte de DoctoresRD inició la recuperación manual de tu cuenta. Todas las sesiones se cerraron y debes crear una contraseña nueva con el enlace enviado a tu correo. Si no lo solicitaste, contacta a soporte de inmediato.\n\nEste es un mensaje automático de DoctoresRD. No respondas a este correo." }));
 
 /** Retention after the last revocation before photo + email are anonymized. Default 12 months. */
-export function retentionMonths(env: NodeJS.ProcessEnv = process.env): number {
+function retentionMonths(env: NodeJS.ProcessEnv = process.env): number {
   const n = Number(env.AUX_RETENTION_MONTHS);
   return Number.isInteger(n) && n >= 1 && n <= 12 ? n : 12;
 }
 const cutoff = (now: Date, months: number) => new Date(now.getTime() - months * 30 * DAY);
 
-export type PendingItem = { id: string; docType: string; status: string; reason: "preparado" | "asignado" };
+type PendingItem = { id: string; docType: string; status: string; reason: "preparado" | "asignado" };
 /** Unsigned documents prepared by this membership, or waiting for its signature. */
 export async function pendingFor(m: MembershipRow): Promise<PendingItem[]> {
   const own = { ownerType: m.ownerType, ownerId: m.ownerId };
@@ -83,7 +83,10 @@ export async function revokeMembership(m: MembershipRow, opts: { reassignTo?: st
     const patch: Partial<DocRow> = { updatedAt: now };
     if (p.reason === "preparado" && target) Object.assign(patch, { preparedByType: target.type, preparedById: target.id, preparedMembershipId: target.membershipId });
     if (p.reason === "asignado") Object.assign(patch, { status: "borrador", assignedSigner: null, submittedAt: null });
-    if (await sign().updateDoc(d.id, d.status, patch)) p.reason === "asignado" ? returned++ : reassigned++;
+    if (await sign().updateDoc(d.id, d.status, patch)) {
+      if (p.reason === "asignado") returned++;
+      else reassigned++;
+    }
   }
   for (const s of await sign().listSigners({ ownerType: m.ownerType, ownerId: m.ownerId, membershipId: m.id })) {
     if (s.status !== "inactivo") await sign().updateSigner(s.id, { status: "inactivo", deactivatedAt: now });
@@ -106,7 +109,7 @@ export async function revokeMembership(m: MembershipRow, opts: { reassignTo?: st
 
 const anonEmail = (id: string) => `anon-${id.toLowerCase()}@anonimizado.invalid`;
 /** Anonymize photo + email of one user. Names and the encrypted/masked cédula are kept (audit). */
-export async function anonymizeUser(u: StaffUserRow, now = new Date()): Promise<boolean> {
+async function anonymizeUser(u: StaffUserRow, now = new Date()): Promise<boolean> {
   if (u.anonymizedAt) return false;
   const ms = await repo().listMemberships({ staffUserId: u.id });
   if (ms.some((m) => m.status !== "revocado")) return false;

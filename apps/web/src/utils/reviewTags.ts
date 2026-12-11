@@ -12,7 +12,6 @@ export const REVIEW_TAG_OPTIONS = [
   "trato_cercano",
 ] as const;
 
-export type WebReviewTagId = (typeof REVIEW_TAG_OPTIONS)[number];
 
 const TAG_I18N: Record<string, DictKey> = {
   puntualidad: "tagPunctuality",

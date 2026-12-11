@@ -1,7 +1,7 @@
 import { COOKIE_SESSION, serverLogout } from "./cookieSession";
 
 /** Admin JWT session helpers (separate from doctor portal session). */
-export const ADMIN_TOKEN_KEY = "doctoresrd_admin_token";
+const ADMIN_TOKEN_KEY = "doctoresrd_admin_token";
 
 export function getAdminToken(): string | null {
   try {

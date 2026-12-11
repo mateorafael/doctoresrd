@@ -24,7 +24,7 @@ export type ActionRequestRow = {
   resultCode: string | null;
 };
 
-export interface ApprovalRepository {
+interface ApprovalRepository {
   create(r: ActionRequestRow): Promise<void>;
   get(id: string): Promise<ActionRequestRow | null>;
   list(where: { ownerType?: string; ownerId?: string; membershipId?: string; status?: ActionStatus }): Promise<ActionRequestRow[]>;
@@ -55,7 +55,7 @@ export class MemoryApprovalRepository implements ApprovalRepository {
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Delegate = { findUnique(a: any): Promise<any>; findMany(a: any): Promise<any[]>; create(a: any): Promise<any>; updateMany(a: any): Promise<{ count: number }> };
 type Client = { staffActionRequest: Delegate };
-export class PrismaApprovalRepository implements ApprovalRepository {
+class PrismaApprovalRepository implements ApprovalRepository {
   constructor(private db: Client) {}
   async create(r: ActionRequestRow) { await this.db.staffActionRequest.create({ data: r }); }
   get(id: string) { return this.db.staffActionRequest.findUnique({ where: { id } }); }
@@ -75,7 +75,7 @@ export function getApprovalRepository(): ApprovalRepository {
   if (!repo) {
     if (useFakeData) repo = new MemoryApprovalRepository();
     else {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+       
       const { prisma } = require("../../db/prisma") as typeof import("../../db/prisma");
       repo = new PrismaApprovalRepository(prisma as unknown as Client);
     }

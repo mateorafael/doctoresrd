@@ -13,7 +13,7 @@
 import PDFDocument from "pdfkit";
 import { formatDrDate, formatDrDateTime, signedByLine, type PrescriptionData, type RecordEntry } from "@doctoresrd/shared";
 
-export type PrescriptionPdfOptions = {
+type PrescriptionPdfOptions = {
   /** Tests: uncompressed content streams so the text can be inspected. */
   compress?: boolean;
   /** Entry that corrects this one (the PDF is then marked CORREGIDA). */

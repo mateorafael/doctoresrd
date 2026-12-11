@@ -31,9 +31,9 @@ export type EcfOptions = {
   formaPago?: string | null;
 };
 
-export const TIPO_INGRESOS = ["01", "02", "03", "04", "05", "06"];
-export const TIPO_PAGO = ["1", "2", "3"];
-export const IND_FACTURACION_SOPORTADO = ["4"];
+const TIPO_INGRESOS = ["01", "02", "03", "04", "05", "06"];
+const TIPO_PAGO = ["1", "2", "3"];
+const IND_FACTURACION_SOPORTADO = ["4"];
 
 const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 const cut = (v: string, n: number) => esc(v.trim().slice(0, n));

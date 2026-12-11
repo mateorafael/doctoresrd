@@ -70,7 +70,7 @@ export type SessionRow = {
   revokedAt: Date | null;
   revokedReason: string | null;
 };
-export type AcceptanceRow = {
+type AcceptanceRow = {
   id: string;
   staffUserId: string;
   document: string;
@@ -80,9 +80,9 @@ export type AcceptanceRow = {
   userAgent: string | null;
   acceptedAt: Date;
 };
-export type SettingsRow = { ownerKey: string; ownerIsProfessional: boolean | null; requireTotp: boolean; signatureRequired?: boolean };
+type SettingsRow = { ownerKey: string; ownerIsProfessional: boolean | null; requireTotp: boolean; signatureRequired?: boolean };
 
-export interface StaffRepository {
+interface StaffRepository {
   getUser(id: string): Promise<StaffUserRow | null>;
   getUserByBidx(bidx: string): Promise<StaffUserRow | null>;
   getUserByEmail(email: string): Promise<StaffUserRow | null>;
@@ -247,7 +247,7 @@ export function getStaffRepository(): StaffRepository {
   if (!repo) {
     if (useFakeData) repo = new MemoryStaffRepository();
     else {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+       
       const { prisma } = require("../../db/prisma") as typeof import("../../db/prisma");
       repo = new PrismaStaffRepository(prisma as unknown as Client);
     }

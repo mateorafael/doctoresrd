@@ -110,7 +110,7 @@ export function pagosRoutes(r: Router): void {
 }
 
 /** Registry of entity settings; later phases add keys. */
-export const SETTINGS: Record<string, (v: unknown) => unknown> = {
+const SETTINGS: Record<string, (v: unknown) => unknown> = {
   recordatorioEnvioDias: (v) => intIn(v, 1, 365),
   recordatorioCobroDias: (v) => intIn(v, 1, 365),
   // Tipos de e-CF: los define la entidad con su contador (no se asumen). Dos dígitos.
@@ -149,7 +149,7 @@ function intIn(v: unknown, lo: number, hi: number) {
   if (!Number.isInteger(n) || n < lo || n > hi) throw invalid(`Valor fuera de rango (${lo}–${hi}).`);
   return n;
 }
-export function parseSettings(b: Record<string, unknown>) {
+function parseSettings(b: Record<string, unknown>) {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(b)) if (k in SETTINGS) out[k] = SETTINGS[k](v);
   return out;

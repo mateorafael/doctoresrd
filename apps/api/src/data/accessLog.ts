@@ -17,7 +17,7 @@ import { newEntityId } from "./ids";
  * (knowing the cédula is the patient's consent) or receiving a referral of that
  * patient from a doctor who already had access.
  */
-export const GRANTS_ACCESS: ReadonlySet<string> = new Set(["patient.lookup", "referral.received"]);
+const GRANTS_ACCESS: ReadonlySet<string> = new Set(["patient.lookup", "referral.received"]);
 
 export type AccessLogInput = {
   actorType: AccountRole;
@@ -42,7 +42,7 @@ export type AccessLogFilters = {
   to?: Date;
 };
 
-export function matchesAccessFilters(r: AccessLogEntry, f: AccessLogFilters): boolean {
+function matchesAccessFilters(r: AccessLogEntry, f: AccessLogFilters): boolean {
   if (f.patientId !== undefined && r.patientId !== f.patientId) return false;
   if (f.excludeActor && r.actorType === f.excludeActor.actorType && r.actorId === f.excludeActor.actorId) return false;
   if (f.actorType && r.actorType !== f.actorType) return false;
@@ -154,7 +154,7 @@ export class MemoryAccessLogRepository implements AccessLogRepository {
 }
 
 /** Minimal prisma.accessLog surface (tests don't need a generated client). */
-export type AccessLogDelegate = {
+type AccessLogDelegate = {
   create(args: { data: Record<string, unknown> }): Promise<unknown>;
   findMany(args: Record<string, unknown>): Promise<Array<Record<string, unknown>>>;
   groupBy(args: Record<string, unknown>): Promise<Array<Record<string, unknown>>>;
@@ -188,7 +188,7 @@ function rowToEntry(r: Record<string, unknown>): AccessLogEntry {
   };
 }
 
-export class PrismaAccessLogRepository implements AccessLogRepository {
+class PrismaAccessLogRepository implements AccessLogRepository {
   readonly storage = "database" as const;
   constructor(private readonly table: AccessLogDelegate) {}
 
@@ -262,7 +262,7 @@ export function getAccessLog(): AccessLogRepository {
   if (!repo) {
     if (useFakeData) repo = new MemoryAccessLogRepository();
     else {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+       
       const { prisma } = require("../db/prisma") as typeof import("../db/prisma");
       repo = new PrismaAccessLogRepository(prisma.accessLog as unknown as AccessLogDelegate);
     }

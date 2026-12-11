@@ -22,7 +22,7 @@ export function getPrimaryFrontendUrl(): string {
 }
 
 /** True for http://localhost / 127.0.0.1 style dev origins. */
-export function isLocalDevOrigin(origin: string): boolean {
+function isLocalDevOrigin(origin: string): boolean {
   try {
     const u = new URL(origin);
     return ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);

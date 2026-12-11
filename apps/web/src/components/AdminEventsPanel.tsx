@@ -24,7 +24,7 @@ export type LogFilters = {
 
 export const EMPTY_LOG_FILTERS: LogFilters = { level: "", type: "", doctorId: "", q: "", from: "", to: "" };
 
-export const LOG_PAGE_SIZE = 50;
+const LOG_PAGE_SIZE = 50;
 
 const LEVEL_KEY: Record<EventLevel, DictKey> = {
   info: "logLevelInfo",
@@ -203,7 +203,7 @@ type FiltersProps = {
   doctors: Array<{ id: string; name: string }>;
 };
 
-export function AdminEventsFilters({ collapsed, value, onChange, onSubmit, onClear, doctors }: FiltersProps) {
+function AdminEventsFilters({ collapsed, value, onChange, onSubmit, onClear, doctors }: FiltersProps) {
   const { t, lang } = useI18n();
   const labels = EVENT_TYPE_LABELS[lang];
   const set = (k: keyof LogFilters) => (v: string) => onChange({ ...value, [k]: v } as LogFilters);

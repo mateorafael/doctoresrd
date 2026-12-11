@@ -21,7 +21,6 @@ import { verifyDocument } from "../auxiliares/signing/service";
 const DPW = DEMO_DOCTOR_PASSWORD;
 const doc1 = signToken({ sub: "doc-1", role: "doctor", email: "d1@x.com" });
 const doc2 = signToken({ sub: "doc-2", role: "doctor", email: "d2@x.com" });
-const pharm = signToken({ sub: "fac-1", role: "pharmacy", email: "f@x.com" });
 const PW = "Caballo-Verde-Montaña-42";
 
 /** Valid cédula (existing check-digit function) from a 10-digit prefix. */
@@ -67,7 +66,6 @@ async function call(path: string, init: { method?: string; body?: unknown; beare
   const m = /drd_staff=([^;]*)/.exec(sc);
   return { status: res.status, body, cookie: m && m[1] ? `drd_staff=${m[1]}` : null };
 }
-const strip = (b: any) => JSON.stringify(b).replace(/"requestId":"[^"]*"/g, "");
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function mailTo(email: string, subjectPart: string): Promise<string> {
   for (let i = 0; i < 100; i++) {

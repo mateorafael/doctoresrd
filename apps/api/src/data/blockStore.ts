@@ -5,7 +5,7 @@ import { nextId } from "./fake";
 /** In-memory schedule blocks for the fake layer (USE_FAKE_DATA=true). */
 export const scheduleBlocks: ScheduleBlock[] = [];
 
-export function blocksForDoctor(doctorId: string): ScheduleBlock[] {
+function blocksForDoctor(doctorId: string): ScheduleBlock[] {
   return scheduleBlocks.filter((b) => b.doctorId === doctorId);
 }
 

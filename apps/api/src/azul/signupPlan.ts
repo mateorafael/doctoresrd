@@ -3,10 +3,10 @@ import type { BillingInterval } from "@doctoresrd/shared";
 import { recordEvent } from "../observability/events";
 import { azulStore } from "./store";
 
-export type SignupPlan = { interval: BillingInterval; chosenAt: string };
+type SignupPlan = { interval: BillingInterval; chosenAt: string };
 const key = (ownerType: string, ownerId: string) => `signup-plan:${ownerType}:${ownerId}`;
 
-export function parsePlan(v: unknown): BillingInterval | null {
+function parsePlan(v: unknown): BillingInterval | null {
   return v === "annual" || v === "monthly" ? v : null;
 }
 

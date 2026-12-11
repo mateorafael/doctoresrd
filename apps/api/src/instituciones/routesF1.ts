@@ -25,7 +25,7 @@ const BCRYPT_ROUNDS = 10;
 const DUMMY = bcrypt.hashSync("dummy-password-for-timing-only", BCRYPT_ROUNDS);
 const ipHash = (req: Request) => hashClientIp(getClientIp(req));
 
-export function publicView(i: { id: string; kind: string; name: string; status: string; city: string }) {
+function publicView(i: { id: string; kind: string; name: string; status: string; city: string }) {
   return { id: i.id, kind: i.kind, name: i.name, status: i.status, city: i.city };
 }
 function parseRegistration(b: Record<string, unknown>) {

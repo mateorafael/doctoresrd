@@ -11,7 +11,7 @@
  */
 import { createCipheriv, createDecipheriv, randomBytes } from "crypto";
 
-export const ENC_PREFIX = "enc:v1:";
+const ENC_PREFIX = "enc:v1:";
 
 export function parseEncryptionKey(raw: string | undefined): Buffer | null {
   const v = raw?.trim();

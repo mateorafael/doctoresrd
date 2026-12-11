@@ -6,7 +6,7 @@ import { lapseEndedSubscriptions } from "./subscriptionLifecycle";
 import { addOneMonth, getBillingMode, getDoctorBillingStatus, getStripe, requireDoctor, type BillingMode, type BillingStatus } from "./billing";
 import { unixToIso } from "./billingWebhooks";
 
-export type SubscriptionChangeResult = {
+type SubscriptionChangeResult = {
   mode: BillingMode;
   status: BillingStatus;
   message: string;

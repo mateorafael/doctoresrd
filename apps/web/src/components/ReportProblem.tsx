@@ -36,7 +36,7 @@ import { useDialogFocus } from "./useDialogFocus";
 import { Icon } from "./Icon";
 
 /** Optional prefill (e.g. from the error screen: type page_error + request id). */
-export type ReportPrefill = Partial<Pick<ReportDraft, "type" | "description">>;
+type ReportPrefill = Partial<Pick<ReportDraft, "type" | "description">>;
 
 type ReportProblemContextValue = { openReportProblem: (prefill?: ReportPrefill) => void };
 
@@ -241,7 +241,7 @@ function safeLocalStorage(): Storage | null {
 }
 
 /** Stateful dialog: captures page URL + user agent, submits to POST /reports. */
-export function ReportProblemDialog({
+function ReportProblemDialog({
   onClose,
   prefill,
 }: {

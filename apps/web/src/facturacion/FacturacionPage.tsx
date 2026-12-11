@@ -83,9 +83,9 @@ function EntidadForm({ api, entity, onSaved }: { api: FactApi; entity: Entity; o
   );
 }
 
-export type Tab = { key: string; label: string; ownerOnly?: boolean; render: (api: FactApi, entity: Entity, isOwner: boolean) => ReactNode };
+type Tab = { key: string; label: string; ownerOnly?: boolean; render: (api: FactApi, entity: Entity, isOwner: boolean) => ReactNode };
 /** Phases add tabs here. */
-export const TABS: Tab[] = [
+const TABS: Tab[] = [
   { key: "encuentros", label: "Encuentros", render: (api) => <Encuentros api={api} /> },
   { key: "cxc", label: "Cuentas por cobrar", render: (api, _e, o) => <Cxc api={api} isOwner={o} /> },
   { key: "comprobantes", label: "Comprobantes", render: (api, _e, o) => <Comprobantes api={api} isOwner={o} /> },

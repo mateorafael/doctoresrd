@@ -3,7 +3,7 @@
  * vercel.json stays the single source of routing truth: headers, redirects, then static
  * files, then rewrites (Vercel's order). Static asset requests are free and unmetered.
  */
-import { compile, match } from "path-to-regexp";
+import { match } from "path-to-regexp";
 import vercel from "../vercel.json";
 import doctor from "../api/doctor";
 import gone from "../api/gone";

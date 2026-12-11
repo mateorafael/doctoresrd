@@ -17,7 +17,7 @@ import { maskCedula3 } from "./mask";
  * goes to the technical log + an "audit.write_failed" alert in the admin Registro.
  */
 const log = moduleLogger("audit");
-export const GENESIS = "0".repeat(64);
+const GENESIS = "0".repeat(64);
 
 /** Actor snapshot frozen at the time of the event (masked cédula only). */
 export type ActorSnapshot = {
@@ -34,7 +34,7 @@ export type ActorSnapshot = {
   display: string;
 };
 
-export type ActorInput = {
+type ActorInput = {
   userId?: string | null;
   membershipId?: string | null;
   role: string;
@@ -90,7 +90,7 @@ export type AuditEventRow = {
   createdAt: string;
 };
 
-export type AuditInput = {
+type AuditInput = {
   chainKey: string;
   actor: ActorSnapshot;
   action: string;
@@ -115,11 +115,11 @@ const SENSITIVE =
  * and is not a bare 7+ digit number (cédula / phone). Anything else → "[omitido]".
  */
 const SAFE_STRING = /^[A-Za-z0-9_:.+-]{1,80}$/;
-export function safeAuditString(s: string): boolean {
+function safeAuditString(s: string): boolean {
   return SAFE_STRING.test(s) && !/^[+]?\d[\d-]{6,}$/.test(s);
 }
 
-export function sanitizeValues(v: unknown, depth = 0): unknown {
+function sanitizeValues(v: unknown, depth = 0): unknown {
   if (v === null || v === undefined) return null;
   if (depth > 4) return "[…]";
   if (Array.isArray(v)) return v.slice(0, 50).map((x) => sanitizeValues(x, depth + 1));
@@ -136,7 +136,7 @@ export function sanitizeValues(v: unknown, depth = 0): unknown {
 }
 
 /** The exact object that is hashed (everything but id-independent chain fields). */
-export function hashableEvent(e: Omit<AuditEventRow, "hash" | "prevHash">): Record<string, unknown> {
+function hashableEvent(e: Omit<AuditEventRow, "hash" | "prevHash">): Record<string, unknown> {
   return {
     id: e.id,
     chainKey: e.chainKey,
@@ -156,7 +156,7 @@ export function hashableEvent(e: Omit<AuditEventRow, "hash" | "prevHash">): Reco
   };
 }
 
-export function computeHash(prevHash: string, e: Omit<AuditEventRow, "hash" | "prevHash">): string {
+function computeHash(prevHash: string, e: Omit<AuditEventRow, "hash" | "prevHash">): string {
   return sha256Hex(prevHash + canonicalJson(hashableEvent(e)));
 }
 
@@ -281,7 +281,7 @@ export function getAuditRepository(): AuditRepository {
   if (!repo) {
     if (useFakeData) repo = new MemoryAuditRepository();
     else {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+       
       const { prisma } = require("../db/prisma") as typeof import("../db/prisma");
       repo = new PrismaAuditRepository(prisma as unknown as Client);
     }
@@ -349,14 +349,14 @@ export const audit = {
   },
 };
 
-export type VerifyResult = {
+type VerifyResult = {
   chainKey: string;
   events: number;
   ok: boolean;
   problems: Array<{ seq: number; id: string; reason: "hash_mismatch" | "prev_mismatch" | "seq_gap" }>;
 };
 
-export function verifyRows(chainKey: string, rows: AuditEventRow[]): VerifyResult {
+function verifyRows(chainKey: string, rows: AuditEventRow[]): VerifyResult {
   const problems: VerifyResult["problems"] = [];
   let prevHash = GENESIS;
   let expectSeq = 1;

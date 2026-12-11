@@ -2,10 +2,9 @@
  * Patient-facing booking emails (Spanish). Times always in Dominican Republic
  * time zone, 12-hour clock.
  */
-import { DR_TIME_ZONE, formatDrDate, formatDrTime } from "@doctoresrd/shared";
+import { formatDrDate, formatDrTime } from "@doctoresrd/shared";
 import { escapeHtml, type MailMessage } from "./mail";
 
-export const APPOINTMENT_TIME_ZONE = DR_TIME_ZONE;
 
 /** "martes, 22 de septiembre de 2026" (DR time zone, plain spaces). */
 export function formatAppointmentDateEs(iso: string): string {
@@ -17,7 +16,7 @@ export function formatAppointmentTimeEs(iso: string): string {
   return formatDrTime(iso, "es");
 }
 
-export type CancellationEmailInput = {
+type CancellationEmailInput = {
   to: string;
   patientName: string;
   doctorName: string;
@@ -89,7 +88,7 @@ ${reason ? `<p style="background:#eff6ff;border-left:4px solid #2563eb;padding:1
 /* New booking: confirmation to the patient + notice to the doctor     */
 /* ------------------------------------------------------------------ */
 
-export type BookingCreatedEmailInput = {
+type BookingCreatedEmailInput = {
   patientName: string;
   doctorName: string;
   start: string;

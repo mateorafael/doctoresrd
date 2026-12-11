@@ -50,7 +50,7 @@ export function isEducationRowEmpty(row: EducationDraftRow): boolean {
   return !row.institution.trim() && !row.title.trim() && !row.startYear.trim() && !row.endYear.trim();
 }
 
-export type EducationDraftResult =
+type EducationDraftResult =
   | { ok: true; entries: EducationEntry[] }
   | { ok: false; code: EducationErrorCode; rowIndex?: number };
 
@@ -69,10 +69,6 @@ export function draftRowsToEducation(rows: EducationDraftRow[], now: Date = new 
   return { ok: false, code: parsed.code, rowIndex: parsed.index };
 }
 
-/** Count rows that will actually be saved. */
-export function filledEducationRows(rows: EducationDraftRow[]): number {
-  return rows.filter((r) => !isEducationRowEmpty(r)).length;
-}
 
 export function canAddEducationRow(rows: EducationDraftRow[]): boolean {
   return rows.length < EDUCATION_MAX_ENTRIES;

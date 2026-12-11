@@ -53,16 +53,16 @@ export const patientLookupRouter = Router();
 
 /** Per account: 30 lookups / 10 min. Per IP: 60 / 10 min (several staff behind one NAT). */
 export const LOOKUPS_PER_ACCOUNT = 30;
-export const LOOKUPS_PER_IP = 60;
-export const LOOKUP_WINDOW_MS = 10 * 60 * 1000;
-export const lookupAccountLimiter = createLimiter(LOOKUPS_PER_ACCOUNT, LOOKUP_WINDOW_MS, "patientLookup.lookupAccountLimiter");
-export const lookupIpLimiter = createLimiter(LOOKUPS_PER_IP, LOOKUP_WINDOW_MS, "patientLookup.lookupIpLimiter");
-export const HISTORY_LIMIT = 50;
+const LOOKUPS_PER_IP = 60;
+const LOOKUP_WINDOW_MS = 10 * 60 * 1000;
+const lookupAccountLimiter = createLimiter(LOOKUPS_PER_ACCOUNT, LOOKUP_WINDOW_MS, "patientLookup.lookupAccountLimiter");
+const lookupIpLimiter = createLimiter(LOOKUPS_PER_IP, LOOKUP_WINDOW_MS, "patientLookup.lookupIpLimiter");
+const HISTORY_LIMIT = 50;
 
 const requireLookupRole = requireRoles("doctor", "pharmacy", "laboratory");
 
-export const EXEQUATUR_REQUIRED = "EXEQUATUR_REQUIRED";
-export const EXEQUATUR_REQUIRED_MESSAGE = "Agrega tu número de exequátur en tu Perfil para buscar o crear pacientes.";
+const EXEQUATUR_REQUIRED = "EXEQUATUR_REQUIRED";
+const EXEQUATUR_REQUIRED_MESSAGE = "Agrega tu número de exequátur en tu Perfil para buscar o crear pacientes.";
 
 type Gate = { ok: true } | { ok: false; status: number; code: string; error: string };
 
@@ -234,8 +234,8 @@ patientLookupRouter.post("/lookup", requireLookupRole, (req, res, next) => {
 
 const PHONE_RE = /^[+\d][\d\s().-]{6,24}$/;
 /** Per doctor: 20 new profiles / day (typos / abuse brake). */
-export const CREATES_PER_DOCTOR = 20;
-export const createPatientLimiter = createLimiter(CREATES_PER_DOCTOR, 24 * 60 * 60 * 1000, "patientLookup.createPatientLimiter");
+const CREATES_PER_DOCTOR = 20;
+const createPatientLimiter = createLimiter(CREATES_PER_DOCTOR, 24 * 60 * 60 * 1000, "patientLookup.createPatientLimiter");
 
 /**
  * POST /patients/unclaimed { cedula, name, birthDate, phone, photoBase64?, confirmed: true }

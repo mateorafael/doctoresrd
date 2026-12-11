@@ -4,7 +4,7 @@ import type { Request } from "express";
 const IP_SALT = process.env.REVIEW_IP_SALT?.trim() || "doctoresrd-review-ip-v1";
 
 /** Max recent login IPs kept per doctor (fake store). */
-export const MAX_DOCTOR_LOGIN_IPS = 10;
+const MAX_DOCTOR_LOGIN_IPS = 10;
 
 /** In-memory recent login IP hashes per doctorId. */
 export const doctorLoginIpHashes = new Map<string, string[]>();
@@ -14,7 +14,7 @@ export function hashClientIp(ip: string): string {
   return createHash("sha256").update(`${IP_SALT}:${normalized}`).digest("hex");
 }
 
-export function normalizeIp(raw: string): string {
+function normalizeIp(raw: string): string {
   let ip = String(raw || "").trim().toLowerCase();
   // Strip IPv6-mapped IPv4 prefix
   if (ip.startsWith("::ffff:")) ip = ip.slice(7);

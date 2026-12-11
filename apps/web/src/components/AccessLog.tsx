@@ -46,7 +46,7 @@ export const ACCESS_ACTION_LABELS: Record<AccessLogAction, { es: string; en: str
   "admin.user_delete": { es: "Eliminó un usuario completamente", en: "Deleted a user completely" },
 };
 
-export const ACTOR_TYPE_LABELS: Record<AccountRole, { es: string; en: string }> = {
+const ACTOR_TYPE_LABELS: Record<AccountRole, { es: string; en: string }> = {
   doctor: { es: "Médico", en: "Doctor" },
   pharmacy: { es: "Farmacia", en: "Pharmacy" },
   laboratory: { es: "Laboratorio", en: "Laboratory" },

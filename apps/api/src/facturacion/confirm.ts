@@ -3,7 +3,7 @@ import type { Db } from "./db";
 import { priceEncounter } from "./pricing";
 import { createInitialDocs } from "./fiscal/service";
 
-export type ConfirmResult = { id: string; ok: true; charges: number; cubreArsCents: number; pacientePagaCents: number } | { id: string; ok: false; code: string; flags?: string[] };
+type ConfirmResult = { id: string; ok: true; charges: number; cubreArsCents: number; pacientePagaCents: number } | { id: string; ok: false; code: string; flags?: string[] };
 
 export async function confirmEncounter(db: Db, entityId: string, id: string, by: string): Promise<ConfirmResult> {
   const enc = await db.factEncounter.findFirst({ where: { id, entityId }, include: { lines: true } });

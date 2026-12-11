@@ -16,7 +16,7 @@ const STATUS: Record<string, string> = {
   aceptado: "Aceptado", aceptado_condicional: "Aceptado condicional", rechazado: "Rechazado",
 };
 const ENV: Record<string, string> = { testecf: "ambiente de pruebas de la DGII", certecf: "ambiente de certificación de la DGII", demo: "simulación de demostración (sin envío a la DGII)", ecf: "DGII" };
-export const statusLabel = (s: string) => STATUS[s] ?? s;
+const statusLabel = (s: string) => STATUS[s] ?? s;
 const usd = (c: number) => `US$ ${(c / 100).toFixed(2)}`;
 const rd = (c: number) => `RD$ ${(c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 

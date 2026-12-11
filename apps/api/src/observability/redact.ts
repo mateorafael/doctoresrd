@@ -52,7 +52,7 @@ export function maskEmail(value: string): string {
 }
 
 /** "809-555-1234" → "***34". */
-export function maskPhone(value: string): string {
+function maskPhone(value: string): string {
   const digits = value.replace(/\D/g, "");
   return digits.length ? `***${digits.slice(-2)}` : "";
 }

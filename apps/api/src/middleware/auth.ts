@@ -3,9 +3,9 @@ import jwt from "jsonwebtoken";
 
 /** EMR phase 1: patients, pharmacies and laboratories log in too (doctor auth unchanged). */
 export type TokenRole = "doctor" | "admin" | "patient" | "pharmacy" | "laboratory";
-export const TOKEN_ROLES: readonly TokenRole[] = ["doctor", "admin", "patient", "pharmacy", "laboratory"] as const;
+const TOKEN_ROLES: readonly TokenRole[] = ["doctor", "admin", "patient", "pharmacy", "laboratory"] as const;
 
-export function isTokenRole(v: unknown): v is TokenRole {
+function isTokenRole(v: unknown): v is TokenRole {
   return typeof v === "string" && (TOKEN_ROLES as readonly string[]).includes(v);
 }
 
@@ -50,12 +50,12 @@ import { DEV_JWT_SECRET, isProduction, jwtSecretProblems } from "../config/secur
 export const JWT_ALGORITHM = "HS256" as const;
 export const JWT_ISSUER = "doctoresrd-api";
 /** Default lifetimes (override with JWT_DOCTOR_TTL / JWT_ADMIN_TTL, e.g. "12h"). */
-export const DEFAULT_DOCTOR_TOKEN_TTL = "3d";
-export const DEFAULT_ADMIN_TOKEN_TTL = "8h";
+const DEFAULT_DOCTOR_TOKEN_TTL = "3d";
+const DEFAULT_ADMIN_TOKEN_TTL = "8h";
 /** Patients (override with JWT_PATIENT_TTL). */
-export const DEFAULT_PATIENT_TOKEN_TTL = "3d";
+const DEFAULT_PATIENT_TOKEN_TTL = "3d";
 /** Pharmacies / labs see clinical data: shorter sessions (override with JWT_FACILITY_TTL). */
-export const DEFAULT_FACILITY_TOKEN_TTL = "12h";
+const DEFAULT_FACILITY_TOKEN_TTL = "12h";
 
 export function getJwtSecret(): string {
   const configured = process.env.JWT_SECRET?.trim();
@@ -171,18 +171,6 @@ export function requireAdminAuth(
   }
 }
 
-/** Returns doctor auth payload if Bearer is a valid doctor token; otherwise null. */
-export function tryGetDoctorAuth(req: Request): AuthPayload | null {
-  const token = extractBearer(req);
-  if (!token) return null;
-  try {
-    const payload = verifyToken(token);
-    if (payload.role !== "doctor") return null;
-    return payload;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Role-based authorization (EMR phase 1): valid Bearer token whose role is one of

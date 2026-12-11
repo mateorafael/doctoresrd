@@ -7,10 +7,10 @@ import { legacyPlan, syncLegacyCache } from "./legacy";
 export type Sub = AzulSubscription;
 export type Pay = AzulPayment;
 export type SubPatch = Partial<Omit<Sub, "id" | "createdAt" | "updatedAt">>;
-export type PayPatch = Partial<Omit<Pay, "id" | "createdAt" | "updatedAt">>;
-export type NewPay = Omit<Pay, "createdAt" | "updatedAt" | "status" | "attempt" | "isoCode" | "responseMessage" | "authorizationCode" | "rrn" | "azulOrderId" | "reference" | "receiptNumber" | "invoiceKind" | "refundOfId" | "paidAt" | "buyerTaxId" | "itbisRetainedCents" | "currency" | "provider" | "providerRef" | "providerLine"> & Partial<Pay>;
+type PayPatch = Partial<Omit<Pay, "id" | "createdAt" | "updatedAt">>;
+type NewPay = Omit<Pay, "createdAt" | "updatedAt" | "status" | "attempt" | "isoCode" | "responseMessage" | "authorizationCode" | "rrn" | "azulOrderId" | "reference" | "receiptNumber" | "invoiceKind" | "refundOfId" | "paidAt" | "buyerTaxId" | "itbisRetainedCents" | "currency" | "provider" | "providerRef" | "providerLine"> & Partial<Pay>;
 
-export interface AzulStore {
+interface AzulStore {
   getSub(ownerType: string, ownerId: string): Promise<Sub | null>;
   getSubById(id: string): Promise<Sub | null>;
   upsertSub(ownerType: string, ownerId: string, create: Omit<Sub, "createdAt" | "updatedAt">, patch: SubPatch): Promise<Sub>;
@@ -194,7 +194,7 @@ export function azulStore(): AzulStore {
   if (!store) {
     store = useFakeData
       ? new MemoryAzulStore()
-      : new PrismaAzulStore(() => (require("../db/prisma") as typeof import("../db/prisma")).prisma); // eslint-disable-line @typescript-eslint/no-var-requires
+      : new PrismaAzulStore(() => (require("../db/prisma") as typeof import("../db/prisma")).prisma);  
   }
   return store;
 }

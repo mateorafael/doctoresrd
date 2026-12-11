@@ -7,7 +7,7 @@ export const sha256 = (s: string): string => createHash("sha256").update(s, "utf
 export const newToken = (): string => randomBytes(32).toString("base64url");
 export const newId = (prefix: string): string => `${prefix}-${randomBytes(12).toString("base64url")}`;
 
-export function safeEqual(a: string, b: string): boolean {
+function safeEqual(a: string, b: string): boolean {
   const x = Buffer.from(a);
   const y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);
@@ -19,8 +19,8 @@ function commonSet(): Set<string> {
   if (!common) common = new Set(COMMON_PASSWORDS_RAW.split("\n").map((s) => s.trim()).filter(Boolean));
   return common;
 }
-export const PASSWORD_MIN = 12;
-export const PASSWORD_MAX = 128;
+const PASSWORD_MIN = 12;
+const PASSWORD_MAX = 128;
 /** null = OK, else a Spanish message. `personal` = name/email/cédula parts that must not be the password. */
 export function passwordProblem(pw: unknown, personal: string[] = []): string | null {
   if (typeof pw !== "string" || pw.length < PASSWORD_MIN) return `La contraseña debe tener al menos ${PASSWORD_MIN} caracteres.`;
@@ -39,7 +39,7 @@ export function passwordProblem(pw: unknown, personal: string[] = []): string | 
 
 // ---------- TOTP (RFC 6238: SHA-1, 6 digits, 30 s, ±1 step) ----------
 const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-export function base32Encode(buf: Buffer): string {
+function base32Encode(buf: Buffer): string {
   let bits = 0, value = 0, out = "";
   for (const b of buf) {
     value = (value << 8) | b;

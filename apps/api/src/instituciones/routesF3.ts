@@ -12,11 +12,11 @@ import { instAudit, invalid, notFound, requireInstPerm, text, wrap } from "./com
 import { doctorCard, findDoctor, isListedDoctor } from "./doctors";
 import { instChainKey } from "./permissions";
 
-export const INST_SERVICES = ["emergencia", "laboratorio", "imagenes", "farmacia"] as const;
+const INST_SERVICES = ["emergencia", "laboratorio", "imagenes", "farmacia"] as const;
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MAX_PHOTOS = 8, MAX_INSURERS = 60;
 
-export function parseHours(v: unknown): Record<string, unknown> | null {
+function parseHours(v: unknown): Record<string, unknown> | null {
   if (v === null) return null;
   if (typeof v !== "object" || Array.isArray(v)) throw invalid("Horario inválido.");
   const o = v as Record<string, unknown>;
@@ -30,7 +30,7 @@ export function parseHours(v: unknown): Record<string, unknown> | null {
   }
   return out;
 }
-export function parsePhotos(v: unknown): string[] {
+function parsePhotos(v: unknown): string[] {
   if (!Array.isArray(v) || v.length > MAX_PHOTOS) throw invalid(`Máximo ${MAX_PHOTOS} fotos.`);
   return v.map((u) => {
     if (typeof u !== "string" || u.length > 500) throw invalid("URL de foto inválida.");

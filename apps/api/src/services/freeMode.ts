@@ -20,7 +20,7 @@ export function isFreeMode(env: NodeJS.ProcessEnv = process.env): boolean {
   return true;
 }
 
-export const FREE_MODE_MESSAGE =
+const FREE_MODE_MESSAGE =
   "DoctoresRD es gratis para doctores, laboratorios y farmacias hasta previo aviso: no hay nada que pagar. / DoctoresRD is free for doctors, laboratories and pharmacies until further notice: nothing to pay.";
 
 export function freeModeConflict(): Error {

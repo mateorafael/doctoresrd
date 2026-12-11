@@ -4,7 +4,7 @@
  * El modo real se deriva del prefijo de la llave; si no coincide con HANDYPAY_MODE se rechaza
  * (p. ej. una llave hp_live_ con HANDYPAY_MODE=test queda "no configurado", nunca cobra en vivo por error).
  */
-export const HANDYPAY_API_BASE = "https://api.handypay.me/api/v1";
+const HANDYPAY_API_BASE = "https://api.handypay.me/api/v1";
 
 export type HandypayMode = "test" | "live";
 export type HandypayConfig = {
@@ -19,7 +19,7 @@ export type HandypayConfig = {
 
 const s = (k: string, env: NodeJS.ProcessEnv) => (env[k] ?? "").trim();
 
-export function keyModeOf(key: string): HandypayMode | null {
+function keyModeOf(key: string): HandypayMode | null {
   if (key.startsWith("hp_test_")) return "test";
   if (key.startsWith("hp_live_")) return "live";
   return null;

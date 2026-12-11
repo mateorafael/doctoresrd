@@ -12,8 +12,8 @@ import { recordEvent } from "../observability/events";
  */
 export const geocodeRouter = Router();
 
-export const GEOCODE_QUERY_MIN = 4;
-export const GEOCODE_QUERY_MAX = 200;
+const GEOCODE_QUERY_MIN = 4;
+const GEOCODE_QUERY_MAX = 200;
 export const GEOCODE_PER_USER_PER_MINUTE = 20;
 
 /** Per-doctor limit (cache hits count too: it's about request volume). */

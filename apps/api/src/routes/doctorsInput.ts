@@ -7,7 +7,7 @@ import { safeHttpUrl } from "@doctoresrd/shared";
 export const PROFILE_NAME_MAX = 120;
 export const PROFILE_BIO_MAX = 4000;
 export const MAX_LOCATIONS_PER_DOCTOR = 20;
-export const MAX_HOURS_ROWS = 200;
+const MAX_HOURS_ROWS = 200;
 export const MAX_ENABLED_STARTS = 7 * 24 * 4;
 export const MAX_GENERATE_DAYS = 120;
 const HM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;

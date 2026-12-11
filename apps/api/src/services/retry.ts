@@ -5,7 +5,7 @@
  * Usage:
  *   await withRetry(() => generateSlotsForDoctor(...), { retries: 1, delayMs: 50 });
  */
-export type RetryOptions = {
+type RetryOptions = {
   /** Extra attempts after the first call (default 1 → try twice total). */
   retries?: number;
   /** Delay between attempts in ms (default 0). */

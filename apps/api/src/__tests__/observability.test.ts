@@ -647,7 +647,7 @@ describe("build commit (truthful /health)", () => {
     } catch {
       return; // not a git checkout (e.g. Docker build context)
     }
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+     
     const mod = require(join(root, "apps/api/source-hash.cjs")) as {
       sourceHash: (r?: string) => string;
       sourceHashAtCommit: (c: string, r?: string) => string;
@@ -671,7 +671,7 @@ describe("build commit (truthful /health)", () => {
       assert.match(d, /node apps\/api\/source-hash\.cjs > apps\/api\/dist\/BUILD_SOURCE_HASH/, f);
       assert.match(d, /apps\/api\/dist\/BUILD_COMMIT/, f);
     }
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+     
     const { sourceHash } = require(join(root, "apps/api/source-hash.cjs")) as { sourceHash: (r?: string) => string };
     const tmp = mkdtempSync(join(tmpdir(), "srchash-"));
     mkdirSync(join(tmp, "apps/api/src/__tests__"), { recursive: true });

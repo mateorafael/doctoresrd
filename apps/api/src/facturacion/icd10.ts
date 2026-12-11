@@ -6,7 +6,7 @@ import { factDb, type Db } from "./db";
  * imports an official file (e.g. the OPS/OMS Spanish CIE-10 table). Header row is
  * auto-detected; source label is stored per code.
  */
-export const ICD10_RE = /^[A-Z][0-9]{2}(\.?[0-9A-Z]{1,4})?$/;
+const ICD10_RE = /^[A-Z][0-9]{2}(\.?[0-9A-Z]{1,4})?$/;
 
 export function parseIcd10Csv(text: string): { rows: { code: string; description: string }[]; rejected: number } {
   const all = parseCsv(text);

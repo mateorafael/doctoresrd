@@ -24,7 +24,7 @@ import { moduleLogger } from "../observability/logger";
 
 const log = moduleLogger("access-log-views");
 
-export const ACCESS_LOG_ACTIONS: readonly AccessLogAction[] = [
+const ACCESS_LOG_ACTIONS: readonly AccessLogAction[] = [
   "patient.lookup",
   "patient.lookup_miss",
   "record.view",
@@ -67,7 +67,7 @@ export function drDayStart(day: unknown): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-export function resolveActor(actorType: AccountRole, actorId: string): { name: string; institution: string | null } {
+function resolveActor(actorType: AccountRole, actorId: string): { name: string; institution: string | null } {
   if (actorType === "doctor") {
     const d = getDoctor(actorId);
     const loc = d?.locations?.[0];
@@ -83,7 +83,7 @@ export function resolveActor(actorType: AccountRole, actorId: string): { name: s
 }
 
 /** "Referido por Dr. X" / "Referido a Dr. Y" for referral rows (entity referral:<id>:from|to:<doctorId>). */
-export function referralDetail(e: Pick<AccessLogEntry, "action" | "entity">): string | null {
+function referralDetail(e: Pick<AccessLogEntry, "action" | "entity">): string | null {
   if (e.action !== "referral.received" && e.action !== "referral.send") return null;
   const m = /^referral:[^:]+:(from|to):(.+)$/.exec(e.entity ?? "");
   if (!m) return null;

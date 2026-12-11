@@ -9,13 +9,12 @@ import { arsName } from "../insurance";
 import { DgiiDataError, type EcfOptions } from "./dgii/xml";
 import { fiscalProvider, ProviderTimeout, type EmitInput, type EmitResult } from "./provider";
 
-export const CONFIG_CODES = ["TIPO_ECF_SIN_CONFIGURAR", "SECUENCIA_SIN_CONFIGURAR", "TIPO_INGRESOS_SIN_CONFIGURAR", "TIPO_PAGO_SIN_CONFIGURAR",
+const CONFIG_CODES = ["TIPO_ECF_SIN_CONFIGURAR", "SECUENCIA_SIN_CONFIGURAR", "TIPO_INGRESOS_SIN_CONFIGURAR", "TIPO_PAGO_SIN_CONFIGURAR",
   "INDICADOR_FACTURACION_SIN_CONFIGURAR", "INDICADOR_BIEN_SERVICIO_SIN_CONFIGURAR", "EMISOR_SIN_RNC", "EMISOR_SIN_DIRECCION", "COMPRADOR_SIN_RNC",
   "SECUENCIA_SIN_VENCIMIENTO", "RFCE_FIRMA_NO_GUARDADA", "ENVIO_SIN_TRACK_REQUIERE_CONCILIACION", "TIPO_ECF_NO_SOPORTADO", "ITBIS_GRAVADO_NO_SOPORTADO", "OPCIONES_DGII_SIN_CONFIGURAR", "ENCF_INVALIDO", "NOTA_SIN_REFERENCIA", "TOTALES_INCONSISTENTES"];
-export const FINAL = ["aceptado", "aceptado_condicional", "rechazado", "anulado"];
 /** Backoff tras el intento n: 1, 5, 15, 60, 240 min; luego cada 6 h (alerta visible desde el 3.º intento). */
 const BACKOFF_MIN = [1, 5, 15, 60, 240, 360];
-export const ALERT_ATTEMPTS = 3;
+const ALERT_ATTEMPTS = 3;
 const MAX_ATTEMPTS = 12;
 const LOCK_MS = 120_000;
 const log = moduleLogger("fiscal-queue");
@@ -25,7 +24,7 @@ const s = (v: unknown) => (typeof v === "string" && v ? v : null);
 export const ecfTypeFor = (st: Settings, kind: string, recipient: string) =>
   kind === "nota_credito" ? s(st.ecfTipoNotaCredito) : recipient === "ars" ? s(st.ecfTipoArs) : s(st.ecfTipoPaciente);
 /** 5B: "emitir y enviar automáticamente al confirmar" (por entidad; defecto sí = comportamiento 5A). */
-export const autoEmit = (st: Settings) => st.emitirAutomatico !== false;
+const autoEmit = (st: Settings) => st.emitirAutomatico !== false;
 export function retentionUntil(st: Settings, from = new Date()): Date {
   const y = Number.isInteger(st.retencionAnios) && (st.retencionAnios as number) >= 10 ? (st.retencionAnios as number) : 10;
   const d = new Date(from); d.setUTCFullYear(d.getUTCFullYear() + y); return d;

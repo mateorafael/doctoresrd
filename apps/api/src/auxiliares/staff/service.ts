@@ -22,8 +22,8 @@ import { getStaffRepository, type MembershipRow, type OwnerType, type SessionRow
 
 const log = moduleLogger("auxiliares.staff");
 
-export const STAFF_COOKIE = "drd_staff";
-export const STAFF_AUDIENCE = "drd-staff";
+const STAFF_COOKIE = "drd_staff";
+const STAFF_AUDIENCE = "drd-staff";
 export const TITLES = ["Lic.", "Lcda.", "Dr.", "Dra.", "Téc.", "Sr.", "Sra.", "otro"] as const;
 /** Configurable list (AUX_PROFESSIONS, comma separated) plus "otro" (free text, max 60). */
 export function professions(env = process.env): string[] {
@@ -77,7 +77,7 @@ export async function auditStaff(req: Request | undefined, u: StaffUserRow, m: M
 }
 
 // ---------- validation ----------
-export type CedulaCheck = { ok: true; digits: string } | { ok: false; error: string };
+type CedulaCheck = { ok: true; digits: string } | { ok: false; error: string };
 /** 11 digits + the existing check-digit function (decision 13; official algorithm not confirmed). */
 export function checkCedula(raw: unknown): CedulaCheck {
   const d = normalizeCedula(raw);
@@ -91,14 +91,11 @@ export function normEmail(v: unknown): string | null {
   const e = v.trim().toLowerCase();
   return e.length <= 254 && EMAIL.test(e) ? e : null;
 }
-export function cleanText(v: unknown, max: number): string | null {
-  if (typeof v !== "string") return null;
-  const s = v.replace(/[\u0000-\u001f\u007f<>]/g, "").replace(/\s+/g, " ").trim();
-  return s && s.length <= max ? s : null;
-}
+/** Re-exported so existing Auxiliares imports keep working; the implementation lives in services/sanitize. */
+export { cleanText } from "../../services/sanitize";
 
 // ---------- staff JWT + cookie (decision 7: own cookie, no Bearer) ----------
-export function signStaffToken(s: Pick<SessionRow, "id" | "staffUserId">): string {
+function signStaffToken(s: Pick<SessionRow, "id" | "staffUserId">): string {
   return jwt.sign({ sub: s.staffUserId, sid: s.id, typ: "staff" }, getJwtSecret(), {
     algorithm: JWT_ALGORITHM,
     issuer: JWT_ISSUER,
@@ -110,7 +107,7 @@ function cookieOpts() {
   const d = process.env.AUTH_COOKIE_DOMAIN?.trim();
   return { httpOnly: true, secure: isProduction(), sameSite: "lax" as const, path: "/", ...(d ? { domain: d } : {}) };
 }
-export function setStaffCookie(res: Response, token: string): void {
+function setStaffCookie(res: Response, token: string): void {
   res.cookie(STAFF_COOKIE, token, { ...cookieOpts(), maxAge: staffSessionPolicy().absoluteMs });
 }
 export function clearStaffCookie(res: Response): void {
@@ -137,7 +134,7 @@ export async function createStaffSession(req: Request, res: Response, u: StaffUs
   return s;
 }
 
-export type StaffContext = { user: StaffUserRow; session: SessionRow; membership: MembershipRow | null };
+type StaffContext = { user: StaffUserRow; session: SessionRow; membership: MembershipRow | null };
 declare global {
   namespace Express {
     interface Request {
@@ -208,7 +205,7 @@ export function requireStaff() {
 }
 
 // ---------- photo (decision 11: encrypted in Postgres; jpg/png/webp ≤ 5 MB, EXIF stripped, ≤ 512 px) ----------
-export const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 export async function processPhoto(dataUrl: unknown): Promise<{ ok: true; webpBase64: string } | { ok: false; error: string }> {
   if (typeof dataUrl !== "string") return { ok: false, error: "Foto inválida." };
   const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);

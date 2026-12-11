@@ -9,8 +9,7 @@
  */
 import type { Pay } from "./store";
 
-export const ACQUIRER_ITBIS_RETENTION_RATE = 0.02;
-export const PERCEPTION_THRESHOLD_CENTS = 300_000_00;
+const ACQUIRER_ITBIS_RETENTION_RATE = 0.02;
 
 /** Retención del adquirente para un cobro con tarjeta (centavos, sobre el monto facturado). */
 export function acquirerRetentionCents(totalCents: number): number {
@@ -24,7 +23,7 @@ export function normalizeTaxId(v: unknown): string | null {
 
 const approvedOrRefunded = (p: Pay) => p.status === "approved" || p.status === "refunded";
 
-export type AzulTotals = { count: number; subtotalCents: number; itbisCents: number; totalCents: number; itbisRetainedCents: number; itbisNetCents: number };
+type AzulTotals = { count: number; subtotalCents: number; itbisCents: number; totalCents: number; itbisRetainedCents: number; itbisNetCents: number };
 
 /** Totales de cobros y reembolsos (aprobados o reembolsados) — el reembolso suma en negativo. */
 export function azulTotals(pays: Pay[]): AzulTotals {

@@ -4,7 +4,7 @@ import { ApiError } from "../api/client";
 import { useI18n } from "../i18n/context";
 import { StatusMessage } from "./StatusMessage";
 
-export type ResettableAccountType = "patient" | "doctor" | "pharmacy" | "laboratory";
+type ResettableAccountType = "patient" | "doctor" | "pharmacy" | "laboratory";
 
 export type AdminResetOutcome = { kind: "emailed"; emailTo: string } | { kind: "not_sent"; reason: string } | { kind: "error"; message: string };
 

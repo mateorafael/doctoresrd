@@ -266,14 +266,14 @@ async function handleAccountReset(req: Request, res: Response, accountType: "pat
 /* Claim (doctor-created profile) / recovery (claimed) with a code      */
 /* ------------------------------------------------------------------ */
 
-export const CEDULA_HAS_PROFILE = "Esta cédula ya tiene un perfil.";
+const CEDULA_HAS_PROFILE = "Esta cédula ya tiene un perfil.";
 const INVALID_CODE = "El código no es válido o ya venció. Pide uno nuevo a tu médico.";
 /** Failed code attempts: 5 per cédula and 20 per IP in 15 min, then locked until the window passes. */
 export const CLAIM_FAILS_PER_CEDULA = 5;
-export const CLAIM_FAILS_PER_IP = 20;
-export const CLAIM_WINDOW_MS = 15 * 60 * 1000;
-export const claimCedulaLimiter = createLimiter(CLAIM_FAILS_PER_CEDULA, CLAIM_WINDOW_MS, "accounts.claimCedulaLimiter");
-export const claimIpLimiter = createLimiter(CLAIM_FAILS_PER_IP, CLAIM_WINDOW_MS, "accounts.claimIpLimiter");
+const CLAIM_FAILS_PER_IP = 20;
+const CLAIM_WINDOW_MS = 15 * 60 * 1000;
+const claimCedulaLimiter = createLimiter(CLAIM_FAILS_PER_CEDULA, CLAIM_WINDOW_MS, "accounts.claimCedulaLimiter");
+const claimIpLimiter = createLimiter(CLAIM_FAILS_PER_IP, CLAIM_WINDOW_MS, "accounts.claimIpLimiter");
 
 type ClaimInput = { cedula: string; code: string; p: PatientRecord | undefined; cedulaKey: string; ip: string };
 
@@ -795,6 +795,3 @@ facilitiesRouter.post("/me/alerts/:alertId/read", requireFacilityAuth, (req, res
   })().catch(next);
 });
 
-export function maskedAccountEmail(email: string): string {
-  return maskEmail(email);
-}

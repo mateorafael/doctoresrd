@@ -28,10 +28,10 @@ async function main(): Promise<void> {
   // Must be set before any store module is loaded (they read it at import time).
   if (demo) process.env.USE_FAKE_DATA = "true";
 
-  /* eslint-disable @typescript-eslint/no-var-requires */
+   
   const { PrismaClient } = require("@prisma/client") as typeof import("@prisma/client");
   const { syncSpecialtyCatalog, PrismaDataBackend } = require("../data/persistence/backend") as typeof import("../data/persistence/backend");
-  /* eslint-enable @typescript-eslint/no-var-requires */
+   
 
   const prisma = new PrismaClient();
   try {

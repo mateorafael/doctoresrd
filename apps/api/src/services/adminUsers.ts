@@ -23,7 +23,7 @@ import { facilities, findPatientByCedula, isPatientClaimed, patients } from "../
 export type AdminUserType = "patient" | "doctor" | "laboratory" | "pharmacy";
 export const ADMIN_USER_TYPES: readonly AdminUserType[] = ["patient", "doctor", "laboratory", "pharmacy"];
 
-export type AdminUserRow = {
+type AdminUserRow = {
   type: AdminUserType;
   id: string;
   name: string;
@@ -49,13 +49,13 @@ type Internal = AdminUserRow & { cedulaDigits: string | null; birthIso: string |
 
 const EPOCH = "1970-01-01T00:00:00.000Z";
 
-export function isoToDmy(iso: string | null | undefined): string | null {
+function isoToDmy(iso: string | null | undefined): string | null {
   if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return null;
   return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 }
 
 /** "DD/MM/AAAA" (also D/M/AAAA, - or . separators) → "YYYY-MM-DD" or null. */
-export function dmyToIso(raw: string): string | null {
+function dmyToIso(raw: string): string | null {
   const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(raw.trim());
   if (!m) return null;
   return `${m[3]}-${m[2]!.padStart(2, "0")}-${m[1]!.padStart(2, "0")}`;
@@ -130,7 +130,7 @@ function collect(): Internal[] {
   return out;
 }
 
-export type AdminUserCounts = {
+type AdminUserCounts = {
   total: number;
   patients: number;
   /** Subset of patients still "no reclamado". */
@@ -171,8 +171,8 @@ export type AdminUserQuery = {
   pageSize?: number;
 };
 
-export const MAX_USERS_PAGE_SIZE = 100;
-export const DEFAULT_USERS_PAGE_SIZE = 25;
+const MAX_USERS_PAGE_SIZE = 100;
+const DEFAULT_USERS_PAGE_SIZE = 25;
 
 function fold(s: string): string {
   return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -224,7 +224,7 @@ function toRow(u: Internal): AdminUserRow {
   return row;
 }
 
-export type AdminUserDetail = AdminUserRow & {
+type AdminUserDetail = AdminUserRow & {
   /** Full formatted cédula (###-#######-#), patients only; every view is audited. */
   cedula: string | null;
   /** YYYY-MM-DD, for the edit form. */
@@ -324,7 +324,7 @@ function maskPhoneDigits(d: string): string {
   return `…${d.slice(-4)}`;
 }
 
-export type PlannedEdit = {
+type PlannedEdit = {
   field: "cedula" | "birthDate" | "phone" | "email" | "whatsapp" | "whatsappPublic";
   /** For the audit row: cédula masked, the rest as stored. */
   oldAudit: string;
@@ -454,7 +454,7 @@ export function planUserEdits(type: AdminUserType, id: string, body: Record<stri
 /* Dependientes que ya cumplieron 18 y siguen sin migrar               */
 /* ------------------------------------------------------------------ */
 
-export type OverdueDependentRow = {
+type OverdueDependentRow = {
   id: string;
   name: string;
   /** DD/MM/AAAA */
@@ -471,14 +471,14 @@ export type OverdueDependentRow = {
   daysOverdue: number;
 };
 
-export type OverdueDependentsQuery = { q?: string; sort?: "overdue_desc" | "overdue_asc" | "name"; page?: number; pageSize?: number; now?: Date };
+type OverdueDependentsQuery = { q?: string; sort?: "overdue_desc" | "overdue_asc" | "name"; page?: number; pageSize?: number; now?: Date };
 
 function isLeap(y: number): boolean {
   return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
 }
 
 /** ISO day (YYYY-MM-DD) of the 18th birthday; a 29 Feb birthday counts from 1 March (same rule as the age check). */
-export function eighteenthBirthdayIso(birthIso: string): string {
+function eighteenthBirthdayIso(birthIso: string): string {
   const y = Number(birthIso.slice(0, 4)) + 18;
   let mo = birthIso.slice(5, 7);
   let d = birthIso.slice(8, 10);

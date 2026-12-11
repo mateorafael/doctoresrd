@@ -113,7 +113,7 @@ function dateKey(v: string): string {
   return String(v).slice(0, 10);
 }
 
-export function weeklyHoursId(h: WeeklyHours): string {
+function weeklyHoursId(h: WeeklyHours): string {
   return `wh_${h.locationId}_${h.dayOfWeek}_${h.openTime}_${h.closeTime}`;
 }
 

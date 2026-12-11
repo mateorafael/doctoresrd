@@ -35,16 +35,16 @@ export class GeocodeProviderError extends Error {
 
 type FetchLike = typeof fetch;
 
-export const NOMINATIM_URL = "https://nominatim.openstreetmap.org/search";
-export const GOOGLE_GEOCODE_URL = "https://maps.googleapis.com/maps/api/geocode/json";
+const NOMINATIM_URL = "https://nominatim.openstreetmap.org/search";
+const GOOGLE_GEOCODE_URL = "https://maps.googleapis.com/maps/api/geocode/json";
 const UPSTREAM_TIMEOUT_MS = 6000;
 
 /** Contact for the Nominatim User-Agent (policy: identify the app + a way to reach us). */
-export function geocoderContactEmail(env: NodeJS.ProcessEnv = process.env): string {
+function geocoderContactEmail(env: NodeJS.ProcessEnv = process.env): string {
   return env.GEOCODER_CONTACT_EMAIL?.trim() || env.REPORTS_TO?.trim() || DEFAULT_REPORTS_TO;
 }
 
-export function nominatimUserAgent(env: NodeJS.ProcessEnv = process.env): string {
+function nominatimUserAgent(env: NodeJS.ProcessEnv = process.env): string {
   return `DoctoresRD/1.0 (+https://www.doctoresrd.com; ${geocoderContactEmail(env)})`;
 }
 
@@ -58,7 +58,7 @@ function finite(n: unknown): number | null {
 }
 
 /** Drop duplicates (same label, or the same spot to ~10 m). */
-export function dedupeResults(results: GeocodeResult[]): GeocodeResult[] {
+function dedupeResults(results: GeocodeResult[]): GeocodeResult[] {
   const out: GeocodeResult[] = [];
   for (const r of results) {
     const dup = out.some(
@@ -126,7 +126,7 @@ export function createNominatimProvider(opts: {
   };
 }
 
-export function createGoogleProvider(opts: { apiKey: string; fetchImpl?: FetchLike; baseUrl?: string }): GeocodeProvider {
+function createGoogleProvider(opts: { apiKey: string; fetchImpl?: FetchLike; baseUrl?: string }): GeocodeProvider {
   const fetchImpl = opts.fetchImpl ?? fetch;
   const baseUrl = opts.baseUrl ?? GOOGLE_GEOCODE_URL;
   return {

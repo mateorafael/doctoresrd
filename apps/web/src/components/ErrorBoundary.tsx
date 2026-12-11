@@ -22,7 +22,7 @@ export function errorReportDescription(opts: { ref: string; message: string; pat
   ].join("\n");
 }
 
-export type ErrorFallbackProps = {
+type ErrorFallbackProps = {
   message: string;
   errorRef: string;
   path: string;

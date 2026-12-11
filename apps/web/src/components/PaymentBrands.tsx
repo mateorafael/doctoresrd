@@ -1,5 +1,5 @@
 /** Logos simples dibujados en SVG (sin hotlinking) + leyenda de la pasarela (HandyPay vigente; AZUL latente). */
-export function VisaLogo({ height = 22 }: { height?: number }) {
+function VisaLogo({ height = 22 }: { height?: number }) {
   return (
     <svg role="img" aria-label="Visa" height={height} viewBox="0 0 60 20" xmlns="http://www.w3.org/2000/svg">
       <rect width="60" height="20" rx="3" fill="#1a1f71" />
@@ -8,7 +8,7 @@ export function VisaLogo({ height = 22 }: { height?: number }) {
   );
 }
 
-export function MastercardLogo({ height = 22 }: { height?: number }) {
+function MastercardLogo({ height = 22 }: { height?: number }) {
   return (
     <svg role="img" aria-label="Mastercard" height={height} viewBox="0 0 34 20" xmlns="http://www.w3.org/2000/svg">
       <rect width="34" height="20" rx="3" fill="#ffffff" stroke="#d0d4da" />

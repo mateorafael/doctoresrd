@@ -192,7 +192,7 @@ export function getSigningRepository(): SigningRepository {
   if (!repo) {
     if (useFakeData) repo = new MemorySigningRepository();
     else {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+       
       const { prisma } = require("../../db/prisma") as typeof import("../../db/prisma");
       repo = new PrismaSigningRepository(prisma as unknown as Client);
     }

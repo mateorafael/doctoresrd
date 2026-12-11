@@ -44,9 +44,9 @@ export type MailResult =
   | { sent: true; id?: string }
   | { sent: false; reason: "not_configured" | "invalid_recipient" | "send_failed" };
 
-export type MailMode = "configured" | "not_configured";
+type MailMode = "configured" | "not_configured";
 
-export type MailHttpClient = { fetch: typeof fetch };
+type MailHttpClient = { fetch: typeof fetch };
 
 let httpClient: MailHttpClient = { fetch: globalThis.fetch.bind(globalThis) };
 

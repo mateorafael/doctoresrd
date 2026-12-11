@@ -18,7 +18,7 @@ function catalogSpecialty(
 }
 
 /** Localized specialty label; prefers API *Es fields, then catalog, then English. */
-export function doctorSpecialtyLabel(
+function doctorSpecialtyLabel(
   doctor: DoctorSpecialtyFields,
   lang: string,
   specialties?: Specialty[]
@@ -32,7 +32,7 @@ export function doctorSpecialtyLabel(
 }
 
 /** Localized subspecialty label, or undefined when none. */
-export function doctorSubspecialtyLabel(
+function doctorSubspecialtyLabel(
   doctor: DoctorSpecialtyFields,
   lang: string,
   specialties?: Specialty[]

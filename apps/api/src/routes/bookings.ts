@@ -15,7 +15,7 @@ import { getPatient } from "../data/accountStore";
 export const bookingsRouter = Router();
 
 /** Per IP: at most 10 bookings per hour (stops one client from holding every slot). */
-export const bookingLimiter = rateLimitByIp({
+const bookingLimiter = rateLimitByIp({
   limit: 10,
   windowMs: 60 * 60 * 1000,
   message: "Hiciste demasiadas reservas seguidas. Intenta más tarde o llama al consultorio.",

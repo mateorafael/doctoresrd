@@ -42,7 +42,7 @@ export function ownerReauthFresh(req: Request, a: Actor): boolean {
  * and audited (no PII, never the password). Returns false after sending the error response.
  */
 const confirmLimiter = createLimiter(5, 15 * 60_000, "aux_confirm_pw");
-export type ConfirmWho = { kind: "owner"; actor: Actor } | { kind: "staff"; userId: string; passwordHash: string | null };
+type ConfirmWho = { kind: "owner"; actor: Actor } | { kind: "staff"; userId: string; passwordHash: string | null };
 export async function confirmPasswordNow(req: Request, res: Response, who: ConfirmWho, purpose: "sign" | "approve", log: { chainKey: string; actor: ActorSnapshot }): Promise<boolean> {
   const key = who.kind === "owner" ? `${who.actor.role}:${who.actor.id}` : `staff:${who.userId}`;
   if (confirmLimiter.isLimited(key)) {

@@ -17,7 +17,7 @@ export const FOCUSABLE_SELECTOR = [
 ].join(",");
 
 /** Tabbable elements inside `root`, in DOM order (skips tabindex=-1 and aria-hidden parts such as honeypots). */
-export function focusableIn(root: ParentNode): HTMLElement[] {
+function focusableIn(root: ParentNode): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
     (el) => el.tabIndex >= 0 && !el.closest('[aria-hidden="true"]')
   );

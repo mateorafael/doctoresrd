@@ -255,7 +255,7 @@ function applyInvoicePaid(invoice: InvoiceLike): void {
  * retries; after that it is inactive until a payment succeeds (invoice.paid) or the
  * subscription ends (customer.subscription.deleted).
  */
-export function applyInvoicePaymentFailed(invoice: InvoiceLike, now: Date = new Date()): void {
+function applyInvoicePaymentFailed(invoice: InvoiceLike, now: Date = new Date()): void {
   const details = invoice.parent?.subscription_details ?? null;
   const subscriptionId = refId(invoice.subscription) ?? refId(details?.subscription);
   if (!subscriptionId) return; // one-time payment (boost): nothing to change
@@ -300,7 +300,7 @@ export function applyInvoicePaymentFailed(invoice: InvoiceLike, now: Date = new 
 }
 
 /** Mark past_due and start the grace window (kept if one is already running). */
-export function startPaymentGrace(doctorId: string, now: Date = new Date()): void {
+function startPaymentGrace(doctorId: string, now: Date = new Date()): void {
   const doc = getDoctor(doctorId);
   if (!doc) return;
   doc.subscriptionStatus = "past_due";

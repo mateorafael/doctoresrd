@@ -31,12 +31,12 @@ import { renderEcfPdf } from "./pdf";
 
 const log = moduleLogger("platform-ecf");
 
-export const EMISOR = { rnc: "40226274773", name: "Rafael Mateo", address: LEGAL_OPERATOR_ADDRESS, commercial: "DoctoresRD.com" } as const;
-export const FINAL = ["aceptado", "aceptado_condicional", "rechazado"];
+const EMISOR = { rnc: "40226274773", name: "Rafael Mateo", address: LEGAL_OPERATOR_ADDRESS, commercial: "DoctoresRD.com" } as const;
+const FINAL = ["aceptado", "aceptado_condicional", "rechazado"];
 const BACKOFF_MIN = [1, 5, 15, 60, 240, 360];
 const LEASE_MS = 120_000;
 
-export type PlatformEnv = DgiiAmbiente | "demo";
+type PlatformEnv = DgiiAmbiente | "demo";
 /** Where this API's own e-CFs go. Never production unless every production flag is set. */
 export function platformEnvironment(env: NodeJS.ProcessEnv = process.env): PlatformEnv {
   if (isDemoMode(env)) return "demo";
@@ -44,10 +44,7 @@ export function platformEnvironment(env: NodeJS.ProcessEnv = process.env): Platf
   if (v === "prod" && platformProductionAllowed(env)) return "ecf";
   return v === "cert" ? "certecf" : "testecf";
 }
-export const isTestCopy = (environment: string) => environment !== "ecf";
-export function platformEcfEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.PLATFORM_ECF_ENABLED !== "0" && !!ecfBindings();
-}
+const isTestCopy = (environment: string) => environment !== "ecf";
 
 /** DGII options for a subscription sale: income from operations, paid (contado), card, taxed ITBIS 18%, service. */
 function options(row: Pick<EcfRow, "ecf_type" | "rate" | "orig_net_cents" | "orig_itbis_cents" | "orig_total_cents">): EcfOptions {
@@ -174,7 +171,7 @@ export async function processOne(id: string, b: EcfBindings | null = ecfBindings
   return byId(b.db, id);
 }
 
-export async function storePdf(b: EcfBindings, row: EcfRow): Promise<void> {
+async function storePdf(b: EcfBindings, row: EcfRow): Promise<void> {
   const pdf = await renderEcfPdf(row);
   const key = `pdf/${row.id}`;
   await b.kv.put(key, pdf, { metadata: { encf: row.encf, status: row.status } });

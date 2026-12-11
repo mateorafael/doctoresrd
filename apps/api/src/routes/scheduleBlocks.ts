@@ -21,21 +21,14 @@ import {
   type CancellationNotice,
 } from "./bookingCancel";
 
-let store: ScheduleBlockStore = fakeScheduleBlockStore;
-let bookingSource: () => Booking[] = () => bookings;
+const store: ScheduleBlockStore = fakeScheduleBlockStore;
+const bookingSource: () => Booking[] = () => bookings;
 
-/** Test hooks: swap the block store / booking source. */
-export function setScheduleBlockStoreForTests(next: ScheduleBlockStore | null): void {
-  store = next ?? fakeScheduleBlockStore;
-}
-export function setBlockBookingSourceForTests(next: (() => Booking[]) | null): void {
-  bookingSource = next ?? (() => bookings);
-}
 
 /** Block + the active bookings the doctor chose to keep inside it. */
-export type ScheduleBlockView = ScheduleBlock & { bookingsInside: Booking[] };
+type ScheduleBlockView = ScheduleBlock & { bookingsInside: Booking[] };
 
-export type CreateBlockResponse = {
+type CreateBlockResponse = {
   block: ScheduleBlockView;
   cancelled: Array<{ booking: Booking } & CancellationNotice>;
   kept: Booking[];

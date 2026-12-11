@@ -132,7 +132,7 @@ export function instF2Router(): Router {
   return r;
 }
 
-export async function publicAffiliations(doctorId: string) {
+async function publicAffiliations(doctorId: string) {
   const rows = await instDb().instAffiliation.findMany({ where: { doctorId, status: "activa", institution: { status: "aprobada" } }, include: { institution: { include: { sites: true, departments: true } } }, take: 50 });
   return rows.filter(() => isListedDoctor(findDoctor(doctorId))).map((a) => {
     const site = a.institution.sites.find((s) => s.id === a.siteId && s.active);

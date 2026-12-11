@@ -52,6 +52,17 @@ export default tseslint.config(
     rules: { "@typescript-eslint/no-require-imports": "off" },
   },
   {
+    // Tests use "any" for test doubles and read fixtures / build regexes from variables on purpose.
+    files: ["**/__tests__/**/*.ts", "**/*.test.{ts,tsx}", "apps/e2e/**/*.ts"],
+    rules: {
+      "@typescript-eslint/no-explicit-any": "off",
+      "security/detect-non-literal-fs-filename": "off",
+      "security/detect-non-literal-regexp": "off",
+      "security/detect-non-literal-require": "off",
+      "security/detect-unsafe-regex": "off",
+    },
+  },
+  {
     files: ["apps/web/**/*.{ts,tsx}"],
     plugins: { "react-hooks": reactHooks },
     rules: {

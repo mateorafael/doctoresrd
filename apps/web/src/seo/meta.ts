@@ -62,7 +62,7 @@ export function clip(s: string, max = 158): string {
 }
 
 /** Ordered list of head tags as [tag, attributes, text?] triples. */
-export type HeadTag =
+type HeadTag =
   | { tag: "title"; text: string }
   | { tag: "meta"; attrs: Record<string, string> }
   | { tag: "link"; attrs: Record<string, string> }

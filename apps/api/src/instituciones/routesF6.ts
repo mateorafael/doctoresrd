@@ -20,7 +20,7 @@ const reviewLimiter = createLimiter(10, 60 * 60_000, "inst-review");
 const approved = (id: string) => instDb().instInstitution.findFirst({ where: { id, status: "aprobada" }, select: { id: true } });
 const activeAnn = (institutionId: string) => ({ institutionId, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] });
 
-export async function canReviewInstitution(patientId: string, institutionId: string): Promise<boolean> {
+async function canReviewInstitution(patientId: string, institutionId: string): Promise<boolean> {
   const affs = await instDb().instAffiliation.findMany({ where: { institutionId, status: "activa" }, select: { doctorId: true } });
   const docs = new Set(affs.map((a) => a.doctorId));
   const now = Date.now();

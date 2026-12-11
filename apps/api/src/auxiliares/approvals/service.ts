@@ -21,7 +21,7 @@ import { moduleLogger } from "../../observability/logger";
 import { getApprovalRepository, type ActionRequestRow, type ActionStatus } from "./store";
 
 const log = moduleLogger("aux-approvals");
-export const APPROVAL_TTL_MS = 72 * 3_600_000;
+const APPROVAL_TTL_MS = 72 * 3_600_000;
 
 for (const [type, title] of [["staff.action_requested", "Acción pendiente de tu aprobación"], ["staff.action_resolved", "Respuesta a una acción que solicitaste"]] as const)
   registerNotificationType(type, (p) => {
@@ -31,7 +31,7 @@ for (const [type, title] of [["staff.action_requested", "Acción pendiente de tu
 
 /** Requester context: the staff member, inside one membership of one entity. */
 export type RequesterCtx = { ownerType: OwnerType; ownerId: string; membership: MembershipRow; user: StaffUserRow; /** request: the staff session; approval: the approver re-authenticated */ reauthFresh: boolean };
-export type ActionDef = {
+type ActionDef = {
   type: string;
   /** The critical permission whose "con_aprobacion" grant allows requesting it. */
   permission: string;
@@ -56,7 +56,7 @@ export const getApprovableAction = (t: string) => actions.get(t);
 
 const hashOf = (v: unknown) => sha256Hex(canonicalJson(v));
 const repo = () => getApprovalRepository();
-export class ApprovalError extends PermError {}
+class ApprovalError extends PermError {}
 const err = (status: number, code: string, msg: string) => new ApprovalError(status, code, msg);
 
 export function requesterFromSupervisor(s: Extract<Supervisor, { type: "staff" }>, user: StaffUserRow): RequesterCtx {
@@ -193,7 +193,7 @@ export async function sweepExpiredActions(now = new Date()): Promise<number> {
 }
 
 /** Views (no patient data; staff display names and permission names only). */
-export async function viewOf(row: ActionRequestRow, now = new Date()) {
+async function viewOf(row: ActionRequestRow, now = new Date()) {
   const ctx = await requesterOf(row);
   const def = actions.get(row.actionType);
   const expired = row.status === "pendiente" && row.expiresAt <= now;

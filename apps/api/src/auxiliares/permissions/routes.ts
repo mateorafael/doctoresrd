@@ -73,7 +73,7 @@ async function teamMemberships(s: Supervisor): Promise<MembershipRow[]> {
   return (await sRepo().listMemberships({ ownerType: s.ownerType, ownerId: s.ownerId })).filter((m) => m.kind === "auxiliar");
 }
 type Cell = { state: "concedido" | "con_vencimiento" | "pendiente"; expiresAt?: Date | null; professionalIds?: string[]; mode?: string };
-export async function buildMatrix(s: Supervisor, now = new Date()) {
+async function buildMatrix(s: Supervisor, now = new Date()) {
   const ms = await teamMemberships(s);
   const ids = ms.map((m) => m.id);
   const grants = ids.length ? await pRepo().listGrants(ids) : [];
@@ -211,7 +211,7 @@ ownerPermissionsRouter.get("/permissions/registry", wrap(async (req, res) => {
 mountSupervisor(ownerPermissionsRouter, "", ownerSupervisor);
 
 // ---------- staff router (inside the portal "ready" router) ----------
-export const staffPermissionsRouter = Router();
+const staffPermissionsRouter = Router();
 const staffActor = (req: Request) => ({ kind: "staff" as const, id: req.staff!.user.id, membershipId: req.staff!.membership!.id });
 const staffChain = (req: Request) => chainKeyOf(req.staff!.membership!.ownerType, req.staff!.membership!.ownerId);
 

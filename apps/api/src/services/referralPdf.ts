@@ -9,7 +9,7 @@ import { brandLogoJpeg } from "./brandLogo";
 import { pdfSafe } from "./prescriptionPdf";
 import { signatureFontTtf } from "./signatureFont";
 
-export type ReferralPdfData = {
+type ReferralPdfData = {
   createdAt: string;
   from: { name: string; specialty: string | null; exequatur: string | null; institution: string | null };
   to: { name: string; specialty: string | null };

@@ -20,7 +20,7 @@ import { getRequestActor, getRequestId } from "./requestContext";
 const log = moduleLogger("events");
 
 export const EVENT_RING_CAPACITY = 5000;
-export const EVENT_RETENTION_DAYS = 90;
+const EVENT_RETENTION_DAYS = 90;
 const SUMMARY_MAX = 300;
 
 /** Default level per type (callers may override). */
@@ -36,7 +36,7 @@ const DEFAULT_LEVEL: Partial<Record<EventType, EventLevel>> = {
   "client.error": "error",
 };
 
-export type RecordEventInput = {
+type RecordEventInput = {
   type: EventType;
   summary: string;
   level?: EventLevel;
@@ -63,7 +63,7 @@ export type EventQuery = {
   pageSize?: number;
 };
 
-export interface EventRepository {
+interface EventRepository {
   readonly storage: "memory" | "database";
   insert(event: AppEvent): Promise<void>;
   query(filter: EventQuery): Promise<AdminEventsPage>;
@@ -74,16 +74,16 @@ export interface EventRepository {
   purgeSubjects(ids: string[], tx?: unknown): Promise<number>;
 }
 
-export function eventTouchesSubjects(e: AppEvent, ids: ReadonlySet<string>): boolean {
+function eventTouchesSubjects(e: AppEvent, ids: ReadonlySet<string>): boolean {
   if ((e.doctorId && ids.has(e.doctorId)) || (e.actorId && ids.has(e.actorId))) return true;
   const d = e.details as Record<string, unknown> | null | undefined;
   return Boolean(d && ["userId", "patientId", "facilityId", "doctorId"].some((k) => typeof d[k] === "string" && ids.has(d[k] as string)));
 }
 
-export const DEFAULT_PAGE_SIZE = 50;
-export const MAX_PAGE_SIZE = 200;
+const DEFAULT_PAGE_SIZE = 50;
+const MAX_PAGE_SIZE = 200;
 
-export function normalizePaging(filter: EventQuery): { page: number; pageSize: number } {
+function normalizePaging(filter: EventQuery): { page: number; pageSize: number } {
   const page = Math.max(1, Math.floor(Number(filter.page) || 1));
   const pageSize = Math.min(
     MAX_PAGE_SIZE,
@@ -92,7 +92,7 @@ export function normalizePaging(filter: EventQuery): { page: number; pageSize: n
   return { page, pageSize };
 }
 
-export function matchesEvent(e: AppEvent, f: EventQuery): boolean {
+function matchesEvent(e: AppEvent, f: EventQuery): boolean {
   if (f.levels?.length && !f.levels.includes(e.level)) return false;
   if (f.type) {
     if (f.type.endsWith(".") ? !e.type.startsWith(f.type) : e.type !== f.type) return false;
@@ -318,7 +318,7 @@ function createDefaultRepository(): EventRepository {
   const useFake = (process.env.USE_FAKE_DATA ?? "true").toLowerCase() !== "false";
   if (useFake) return new MemoryEventRepository();
   // Lazy: only DB mode needs the generated Prisma client.
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+   
   const { prisma } = require("../db/prisma") as typeof import("../db/prisma");
   return new PrismaEventRepository(prisma.eventLog as unknown as EventLogDelegate, async (q) => {
     // Same as the memory search: also match inside the details JSON (booking ids…).
@@ -384,7 +384,7 @@ export function recordEvent(input: RecordEventInput): AppEvent | null {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Does this event count toward the Registro badge (error in the last 24 h)? */
-export function isBadgeEvent(e: AppEvent, now: Date = new Date()): boolean {
+function isBadgeEvent(e: AppEvent, now: Date = new Date()): boolean {
   return e.level === "error" && Date.parse(e.createdAt) >= now.getTime() - DAY_MS;
 }
 

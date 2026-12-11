@@ -24,10 +24,8 @@ import { isCancelPending, lapseEndedSubscriptions } from "./subscriptionLifecycl
 import { moduleLogger } from "../observability/logger";
 import { freeModeConflict, isFreeMode } from "./freeMode";
 export { STRIPE_PRICE_SPECS, buildBoostCheckoutParams, buildSubscribeCheckoutParams, resetPriceCacheForTests, resolveStripePriceId, startBoostCheckout, startSubscribeCheckout } from "./billingCheckout";
-export type { CheckoutResult, PriceKind } from "./billingCheckout";
-export { allowUnsignedWebhooks, applyInvoicePaymentFailed, handleStripeWebhook, startPaymentGrace } from "./billingWebhooks";
+export { allowUnsignedWebhooks, handleStripeWebhook } from "./billingWebhooks";
 export { cancelSubscription, reactivateSubscription } from "./billingSubscription";
-export type { SubscriptionChangeResult } from "./billingSubscription";
 export { adminResolveVerification, resubmitVerification } from "./billingVerification";
 
 export const log = moduleLogger("billing");
@@ -83,7 +81,7 @@ export function computeBoostExpiry(from: Date = new Date()): Date {
 }
 
 /** Plan on file for a doctor. Active doctors without a recorded plan count as monthly. */
-export function getDoctorPlan(doctorId: string): PlanInterval | null {
+function getDoctorPlan(doctorId: string): PlanInterval | null {
   const doc = getDoctor(doctorId);
   if (!doc) return null;
   const rec = getSubscriptionRecord(doctorId);
@@ -126,7 +124,7 @@ export function getDoctorBillingStatus(
 }
 
 /** Admin view of a doctor's plan (item 20): plan, status, renewal date, verification. */
-export type AdminPlanInfo = {
+type AdminPlanInfo = {
   plan: PlanInterval | null;
   planAmountDop: number | null;
   subscriptionRenewsAt: string | null;
@@ -163,7 +161,7 @@ export function addOneMonth(from: Date): Date {
 }
 
 /** Same day next year (Feb 29 → Feb 28), for fake yearly renewals. */
-export function addOneYear(from: Date): Date {
+function addOneYear(from: Date): Date {
   const d = new Date(from.getTime());
   const day = d.getUTCDate();
   const month = d.getUTCMonth();
@@ -174,7 +172,7 @@ export function addOneYear(from: Date): Date {
   return d;
 }
 
-export function addPlanPeriod(from: Date, plan: PlanInterval): Date {
+function addPlanPeriod(from: Date, plan: PlanInterval): Date {
   return plan === "yearly" ? addOneYear(from) : addOneMonth(from);
 }
 
@@ -214,7 +212,7 @@ export function assertCanBoost(doctorId: string, now: Date = new Date()) {
 export type ExequaturInput = { exequaturNumber?: unknown; specialtyId?: unknown };
 
 /** True when paying the plan (or resubmitting) should send the exequátur for review. */
-export function verificationNeedsSubmission(
+function verificationNeedsSubmission(
   doc: Pick<DoctorProfile, "verificationStatus" | "licenseVerifiedUntil">,
   now: Date = new Date()
 ): boolean {

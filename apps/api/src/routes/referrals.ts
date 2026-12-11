@@ -39,10 +39,10 @@ const log = moduleLogger("referrals");
 export const referralsRouter = Router();
 
 export const REFERRALS_PER_DOCTOR_PER_DAY = 20;
-export const REFERRALS_PER_IP = 40;
-export const referralDoctorLimiter = createLimiter(REFERRALS_PER_DOCTOR_PER_DAY, 24 * 60 * 60 * 1000, "referrals.referralDoctorLimiter");
-export const referralIpLimiter = createLimiter(REFERRALS_PER_IP, 60 * 60 * 1000, "referrals.referralIpLimiter");
-export const referralReadLimiter = createLimiter(300, 10 * 60 * 1000, "referrals.referralReadLimiter");
+const REFERRALS_PER_IP = 40;
+const referralDoctorLimiter = createLimiter(REFERRALS_PER_DOCTOR_PER_DAY, 24 * 60 * 60 * 1000, "referrals.referralDoctorLimiter");
+const referralIpLimiter = createLimiter(REFERRALS_PER_IP, 60 * 60 * 1000, "referrals.referralIpLimiter");
+const referralReadLimiter = createLimiter(300, 10 * 60 * 1000, "referrals.referralReadLimiter");
 const LIST_LIMIT = 100;
 
 const requireDoctor = requireRoles("doctor");
@@ -73,7 +73,7 @@ export function decodeSignaturePng(v: unknown): Buffer | null {
   return buf;
 }
 
-export function doctorRef(id: string): ReferralDoctorRef {
+function doctorRef(id: string): ReferralDoctorRef {
   const d = getDoctor(id);
   return { id, name: d?.name ?? "Médico", specialty: d?.specialtyNameEs ?? d?.specialtyName ?? null, profilePath: `/doctores/${encodeURIComponent(id)}` };
 }
@@ -120,7 +120,7 @@ referralsRouter.get("/can-refer/:doctorId", requireDoctor, (req, res) => {
 });
 
 /** Who signs (click-to-sign preview): the doctor's own profile. No saved image is reused. */
-export function signerSnapshot(doctorId: string): { signerName: string; signerExequatur: string; signerSpecialty: string | null } {
+function signerSnapshot(doctorId: string): { signerName: string; signerExequatur: string; signerSpecialty: string | null } {
   const me = getDoctor(doctorId);
   return {
     signerName: cleanText(me?.name ?? "", 120),
@@ -134,7 +134,7 @@ referralsRouter.get("/signature", requireDoctor, (req, res) => {
 });
 
 /** The click time must be a real, recent instant (not future, at most 12 h old). */
-export function validSignedAt(v: unknown, now = new Date()): string | null {
+function validSignedAt(v: unknown, now = new Date()): string | null {
   if (typeof v !== "string" || v.length > 40) return null;
   const t = Date.parse(v);
   if (!Number.isFinite(t)) return null;

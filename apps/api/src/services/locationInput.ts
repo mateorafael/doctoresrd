@@ -8,7 +8,7 @@
  * we never silently drop a bad value.
  */
 
-export type LocationInputErrorCode =
+type LocationInputErrorCode =
   | "LOCATION_FIELDS_REQUIRED"
   | "LOCATION_COORDS_INCOMPLETE"
   | "LOCATION_INVALID_COORDS"
@@ -32,7 +32,7 @@ export const LOCATION_ERROR_MESSAGES: Record<LocationInputErrorCode, string> = {
     "Un campo del consultorio es demasiado largo: nombre (máx. 120), dirección (300), ciudad (100), teléfono (40).",
 };
 
-export type LocationFields = {
+type LocationFields = {
   name?: string;
   address?: string;
   /** undefined = clear / not set. Only meaningful when `hasCity`. */
@@ -46,7 +46,7 @@ export type LocationFields = {
   hasCoords: boolean;
 };
 
-export type LocationInputResult =
+type LocationInputResult =
   | { ok: true; value: LocationFields }
   | { ok: false; code: LocationInputErrorCode; error: string };
 

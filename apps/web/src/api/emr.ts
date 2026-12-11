@@ -157,14 +157,14 @@ export type NewRecordEntryBody = {
 };
 
 /** PATCH /patients/:id/bio — blood type only (tags go through add/removePatientTag). */
-export type MedicalBioPatch = {
+type MedicalBioPatch = {
   bloodType?: string | null;
 };
 
-export type PatientTagResult = { patient: PatientLookupResult; change: PatientTagChange };
+type PatientTagResult = { patient: PatientLookupResult; change: PatientTagChange };
 
 /** PATCH /facilities/me — changing rnc / registroMercantil / licenseNumber sends the account back to review. */
-export type FacilityPatch = {
+type FacilityPatch = {
   name?: string;
   address?: string;
   phone?: string;
@@ -208,13 +208,13 @@ export type AccessLogQuery = {
 };
 
 /** Sent with every sign-up: the explicit checkbox was ticked for this version. */
-export type TermsConsent = { acceptTerms: true; termsVersion: string };
+type TermsConsent = { acceptTerms: true; termsVersion: string };
 export const termsConsent = (): TermsConsent => ({ acceptTerms: true, termsVersion: LEGAL_VERSION });
 
 const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 
 export type FacilityMe = FacilitySelf & { billing: FacilityBillingStatus };
-export type FacilityCheckoutResult =
+type FacilityCheckoutResult =
   | { mode: "fake"; status: FacilityBillingStatus; message: string }
   | { mode: "stripe"; checkoutUrl: string; sessionId: string };
 

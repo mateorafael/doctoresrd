@@ -1,7 +1,7 @@
 import type { PracticeLocation } from "../types";
 
 /** Full query: clinic name, street, city, country. */
-export function locationQuery(loc: PracticeLocation): string {
+function locationQuery(loc: PracticeLocation): string {
   return [loc.name, loc.address, loc.city, "República Dominicana"]
     .filter((p) => p && String(p).trim())
     .join(", ");

@@ -21,7 +21,7 @@ import { recordEvent } from "../observability/events";
 
 export const patientBookingsRouter = Router();
 
-export type PatientBookingView = {
+type PatientBookingView = {
   id: string;
   doctorId: string;
   doctorName: string;
@@ -66,7 +66,7 @@ function toView(b: Booking, now: number): PatientBookingView {
 }
 
 /** Upcoming (soonest first) and past (most recent first). Cancelled future ones are listed under upcoming. */
-export function patientBookings(patientId: string, now = Date.now()): { upcoming: PatientBookingView[]; past: PatientBookingView[] } {
+function patientBookings(patientId: string, now = Date.now()): { upcoming: PatientBookingView[]; past: PatientBookingView[] } {
   const mine = bookings.filter((b) => b.patientId === patientId).map((b) => toView(b, now));
   const upcoming = mine.filter((b) => Date.parse(b.start) > now).sort((a, b) => a.start.localeCompare(b.start));
   const past = mine.filter((b) => Date.parse(b.start) <= now).sort((a, b) => b.start.localeCompare(a.start));

@@ -22,7 +22,7 @@ export async function ledgerFor(db: Db, encounterId: string): Promise<LedgerOut 
 }
 
 /** Recompute and persist the encounter status (never touches sin_facturar / anulado). */
-export async function syncStatus(db: Db, encounterId: string): Promise<LedgerOut> {
+async function syncStatus(db: Db, encounterId: string): Promise<LedgerOut> {
   const l = await ledgerFor(db, encounterId);
   await db.factEncounter.updateMany({ where: { id: encounterId, status: { notIn: ["sin_facturar", "anulado"] } }, data: { status: l.status } });
   return l;
@@ -30,7 +30,7 @@ export async function syncStatus(db: Db, encounterId: string): Promise<LedgerOut
 
 const PATIENT_METHODS = ["efectivo", "tarjeta", "transferencia"];
 const ARS_METHODS = ["transferencia", "cheque", "otro"];
-export type PayIn = { payer: "paciente" | "ars"; method: string; amountCents: number; paidAt: Date; reference: string | null; batch: string | null; glosaReason: string | null };
+type PayIn = { payer: "paciente" | "ars"; method: string; amountCents: number; paidAt: Date; reference: string | null; batch: string | null; glosaReason: string | null };
 
 export async function registerPayment(db: Db, entityId: string, encounterId: string, p: PayIn, by: string) {
   if (!(p.payer === "paciente" ? PATIENT_METHODS : ARS_METHODS).includes(p.method)) throw invalid("Medio de pago inválido.");

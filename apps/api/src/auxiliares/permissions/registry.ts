@@ -2,8 +2,8 @@
  * Auxiliares B3 — central permission registry. Other modules call registerPermission()
  * from their own files; this code never needs to change for them.
  */
-export type RiskLevel = "normal" | "sensible" | "critico";
-export type PermissionDef = { key: string; name: string; description: string; category: string; risk: RiskLevel; ownerOnlyGrant?: boolean };
+type RiskLevel = "normal" | "sensible" | "critico";
+type PermissionDef = { key: string; name: string; description: string; category: string; risk: RiskLevel; ownerOnlyGrant?: boolean };
 
 /**
  * NOT DELEGABLE (spec B3 §4): hard rules in code. No registered permission can enable

@@ -20,7 +20,7 @@ const RESULT: Record<string, [string, string]> = {
 };
 
 /** Envía el formulario firmado al Payment Page de AZUL (los datos de tarjeta nunca pasan por nuestros servidores). */
-export function submitToAzul(action: string, fields: Record<string, string>) {
+function submitToAzul(action: string, fields: Record<string, string>) {
   const f = document.createElement("form");
   f.method = "POST";
   f.action = action;

@@ -76,7 +76,7 @@ export function customerIdOf(o: J): string | null {
 }
 
 /** A4: referencia para POST /refunds (payment_intent) y para casar charge.refunded. */
-export function paymentRefOf(o: J): string | null {
+function paymentRefOf(o: J): string | null {
   const payments = (obj(o.payments)?.data as unknown[] | undefined)?.map(obj) ?? [];
   return first(
     idOf(o.payment_intent),
@@ -84,7 +84,7 @@ export function paymentRefOf(o: J): string | null {
   );
 }
 
-export type HpInvoice = {
+type HpInvoice = {
   id: string | null; subscriptionId: string | null; amountPaidCents: number | null; currency: string | null;
   periodStart: Date | null; periodEnd: Date | null; paymentRef: string | null; customerId: string | null; quantity: number | null; meta: HpMeta;
 };
@@ -133,7 +133,7 @@ export function subscriptionFromResponse(data: unknown): HpSubscription {
   return subscriptionOf(obj(o.subscription) ?? o);
 }
 
-export type HpCheckout = { sessionId: string | null; paid: boolean; amountTotalCents: number | null; currency: string | null };
+type HpCheckout = { sessionId: string | null; paid: boolean; amountTotalCents: number | null; currency: string | null };
 
 /** A5/A6: checkout.session.completed. payment_status "paid" | "no_payment_required" = cobrado (comprobado en GET /payment-sessions/:id). */
 export function checkoutOf(o: J): HpCheckout {

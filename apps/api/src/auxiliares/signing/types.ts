@@ -7,7 +7,7 @@ import { getRecordStore } from "../../data/recordStore";
 import { parseLabTests, parseMedications } from "../../routes/records";
 
 export type Fail = { status: number; code: string; error: string };
-export type SignableType = {
+type SignableType = {
   key: string;
   name: string;
   ownerTypes: readonly string[];
@@ -21,7 +21,7 @@ export type SignableType = {
 };
 
 const types = new Map<string, SignableType>();
-export function registerSignable(t: SignableType): void {
+function registerSignable(t: SignableType): void {
   if (!/^[a-z_]{3,40}$/.test(t.key) || types.has(t.key)) throw new Error(`tipo firmable inválido: ${t.key}`);
   types.set(t.key, Object.freeze({ ...t }));
 }

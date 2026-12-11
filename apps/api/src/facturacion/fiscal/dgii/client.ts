@@ -28,7 +28,7 @@ export function ambienteFromEnv(v = process.env.DGII_AMBIENTE): DgiiAmbiente {
   return v === "prod" ? "ecf" : v === "cert" ? "certecf" : "testecf";
 }
 /** Umbral RFCE en centavos (RD$250,000 según norma; configurable por env DGII_RFCE_UMBRAL en pesos). */
-export const rfceUmbralCents = () => Math.round(Number(process.env.DGII_RFCE_UMBRAL ?? 250000) * 100);
+const rfceUmbralCents = () => Math.round(Number(process.env.DGII_RFCE_UMBRAL ?? 250000) * 100);
 
 export function urls(amb: DgiiAmbiente) {
   const base = `https://ecf.dgii.gov.do/${amb}`;
@@ -44,7 +44,7 @@ export function urls(amb: DgiiAmbiente) {
 }
 
 /** URL del código QR (Representación Impresa). */
-export function qrUrl(doc: EmitInput, firma: Date, code: string, rfce: boolean, amb: DgiiAmbiente = ambienteFromEnv()): string {
+function qrUrl(doc: EmitInput, firma: Date, code: string, rfce: boolean, amb: DgiiAmbiente = ambienteFromEnv()): string {
   const rnc = issuerParts(doc).rnc;
   const q = (o: Record<string, string>) => new URLSearchParams(o).toString();
   if (rfce) return `https://fc.dgii.gov.do/eCF/ConsultaTimbreFC?${q({ RncEmisor: rnc, ENCF: doc.encf, MontoTotal: money(doc.amountCents), CodigoSeguridad: code })}`;

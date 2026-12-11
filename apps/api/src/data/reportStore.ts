@@ -13,7 +13,7 @@ export type StoredProblemReport = ProblemReport & {
 };
 
 /** Oldest reports are dropped past this cap so the fake store can't grow unbounded. */
-export const MAX_STORED_REPORTS = 1000;
+const MAX_STORED_REPORTS = 1000;
 
 export const problemReports: StoredProblemReport[] = [];
 
@@ -43,7 +43,7 @@ export function addProblemReport(
   return report;
 }
 
-export function getProblemReport(id: string): StoredProblemReport | undefined {
+function getProblemReport(id: string): StoredProblemReport | undefined {
   return problemReports.find((r) => r.id === id);
 }
 

@@ -28,7 +28,7 @@ const dateParam = (v: unknown, end = false): Date | undefined => {
 const patientLabel = (id: string) => getPatient(id)?.name ?? null;
 
 /** All facturación endpoints; mounted twice (owner bearer / staff portal) with a different context loader. */
-export function buildFactRouter(): Router {
+function buildFactRouter(): Router {
   const r = Router();
 
   // ---- entidad ----

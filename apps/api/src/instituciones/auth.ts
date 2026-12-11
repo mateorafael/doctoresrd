@@ -16,9 +16,9 @@ import { buildActorSnapshot, type ActorSnapshot } from "../auxiliares/audit";
 import { instDb } from "./db";
 import { instChainKey, type InstActor } from "./permissions";
 
-export const INST_COOKIE = "drd_inst";
+const INST_COOKIE = "drd_inst";
 const AUD = "drd-inst";
-export type InstContext = { user: InstUser; institution: InstInstitution; sessionId: string; reauthAt: Date | null; actor: InstActor; snapshot: ActorSnapshot; chainKey: string };
+type InstContext = { user: InstUser; institution: InstInstitution; sessionId: string; reauthAt: Date | null; actor: InstActor; snapshot: ActorSnapshot; chainKey: string };
 declare global {
   namespace Express {
     interface Request {
@@ -43,7 +43,7 @@ export function snapshotOf(u: InstUser): ActorSnapshot {
   // Solo IDs/rol en la bitácora (regla de Compliance para este módulo).
   return buildActorSnapshot({ userId: u.id, role: `institution_${u.role}`, name: u.id, ownerType: "institution", ownerId: u.institutionId });
 }
-export async function loadInst(req: Request): Promise<InstContext | null> {
+async function loadInst(req: Request): Promise<InstContext | null> {
   const raw = parseCookies(req.headers.cookie)[INST_COOKIE];
   if (!raw) return null;
   let sid: string, sub: string;

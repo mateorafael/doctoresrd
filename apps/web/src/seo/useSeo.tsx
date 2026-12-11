@@ -19,7 +19,7 @@ export function SeoServerProvider({ state, children }: { state: SeoServerState; 
   return <SeoServerContext.Provider value={state}>{children}</SeoServerContext.Provider>;
 }
 
-export function applyHead(meta: SeoMeta, doc: Document = document): void {
+function applyHead(meta: SeoMeta, doc: Document = document): void {
   doc.querySelectorAll("[data-seo]").forEach((el) => el.remove());
   for (const t of headTags(meta)) {
     if (t.tag === "title") {

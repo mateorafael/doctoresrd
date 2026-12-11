@@ -147,7 +147,7 @@ export function resetBillingStoreForTests(): void {
  * Doctor Area and admin show the plan and renewal date. Dra. María Fernández (the
  * demo login) is on the yearly plan; the other active doctors are monthly.
  */
-export function seedFakePlanRecords(now: Date = new Date()): void {
+function seedFakePlanRecords(now: Date = new Date()): void {
   for (const d of doctors) {
     if (d.subscriptionStatus !== "active" || subscriptionRecords.has(d.id)) continue;
     const plan: PlanInterval = d.id === "doc-1" ? "yearly" : "monthly";

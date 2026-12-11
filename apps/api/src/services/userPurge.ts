@@ -59,9 +59,9 @@ export class PurgeError extends Error {
   }
 }
 
-export type PurgeDependent = { id: string; name: string };
+type PurgeDependent = { id: string; name: string };
 
-export type PurgePlan = {
+type PurgePlan = {
   type: AdminUserType;
   id: string;
   name: string;
@@ -158,7 +158,7 @@ export function auditEntity(plan: PurgePlan, phase: "start" | "done" | "failed",
   return `${parts.join(" ")}${extra ? ` ${extra}` : ""}`.slice(0, 480);
 }
 
-export type PurgeResult = {
+type PurgeResult = {
   deleted: { type: AdminUserType; id: string; patientIds: string[] };
   counts: Record<string, number>;
 };
@@ -233,7 +233,7 @@ export async function executePurge(plan: PurgePlan): Promise<PurgeResult> {
   };
 
   if (dbMode()) {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+     
     const { prisma } = require("../db/prisma") as typeof import("../db/prisma");
     await prisma.$transaction(
       async (rawTx) => {

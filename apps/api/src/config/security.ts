@@ -18,7 +18,7 @@ const KNOWN_WEAK_SECRETS = new Set([
   "change-me",
   "jwt-secret",
 ]);
-export const MIN_JWT_SECRET_LENGTH = 32;
+const MIN_JWT_SECRET_LENGTH = 32;
 
 export function isProduction(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.NODE_ENV === "production";
@@ -35,7 +35,7 @@ export function jwtSecretProblems(secret: string | undefined): string[] {
   return problems;
 }
 
-export type ConfigCheck = { errors: string[]; warnings: string[] };
+type ConfigCheck = { errors: string[]; warnings: string[] };
 
 /**
  * Validate security-relevant env. `errors` block startup in production;

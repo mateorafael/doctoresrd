@@ -10,7 +10,7 @@ import { fiscalPdf, ECF_NAME } from "./pdf";
 
 const log = moduleLogger("facturacion.mail");
 const BACKOFF_MIN = [1, 5, 30, 120, 360, 720];
-export const MAIL_MAX_ATTEMPTS = 8;
+const MAIL_MAX_ATTEMPTS = 8;
 const LOCK_MS = 120_000;
 
 export async function processMail(db: Db, id: string, now = new Date()): Promise<string> {

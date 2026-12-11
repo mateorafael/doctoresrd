@@ -7,7 +7,7 @@ import { normalize } from "./text";
 import { versionAt } from "./tariffs";
 
 type Enc = FactEncounter & { lines: FactEncounterLine[] };
-export type Priced = CalcOut & { mode: CalcIn["mode"]; arsId: string | null; plan: string | null; tariffVersionId: string | null; serviceIds: (string | null)[] };
+type Priced = CalcOut & { mode: CalcIn["mode"]; arsId: string | null; plan: string | null; tariffVersionId: string | null; serviceIds: (string | null)[] };
 
 export async function priceEncounter(db: Db, enc: Enc): Promise<Priced> {
   const policies = await ensurePatientInsurances(db, enc.patientId);
@@ -42,7 +42,7 @@ export async function priceEncounter(db: Db, enc: Enc): Promise<Priced> {
   return { ...out, mode, arsId: policy?.arsId ?? null, plan: policy?.plan ?? null, tariffVersionId: version?.id ?? null, serviceIds };
 }
 
-export type Summary = { mode: string | null; tarifaCents: number; cubreArsCents: number; pacientePagaCents: number; flags: string[]; confirmable: boolean; claimable: boolean; snapshot: boolean };
+type Summary = { mode: string | null; tarifaCents: number; cubreArsCents: number; pacientePagaCents: number; flags: string[]; confirmable: boolean; claimable: boolean; snapshot: boolean };
 /** List row: confirmed encounters read their immutable charges; others are priced live. */
 export async function summaryFor(db: Db, enc: Enc): Promise<Summary> {
   if (enc.status !== "sin_facturar") {

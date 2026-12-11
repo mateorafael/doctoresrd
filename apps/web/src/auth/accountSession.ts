@@ -7,12 +7,12 @@ import { COOKIE_SESSION, forgetSubject, rememberSubject, serverLogout } from "./
 import { DOCTOR_AUTH_EVENT, clearDoctorSession, isDoctorLoggedIn } from "./doctorSession";
 
 export type AccountRole = "patient" | "pharmacy" | "laboratory";
-export type SessionRole = AccountRole | "doctor";
+type SessionRole = AccountRole | "doctor";
 
-export const ACCOUNT_TOKEN_KEY = "doctoresrd-account-token";
-export const ACCOUNT_ROLE_KEY = "doctoresrd-account-role";
-export const ACCOUNT_NAME_KEY = "doctoresrd-account-name";
-export const ACCOUNT_AUTH_EVENT = "doctoresrd-account-auth";
+const ACCOUNT_TOKEN_KEY = "doctoresrd-account-token";
+const ACCOUNT_ROLE_KEY = "doctoresrd-account-role";
+const ACCOUNT_NAME_KEY = "doctoresrd-account-name";
+const ACCOUNT_AUTH_EVENT = "doctoresrd-account-auth";
 
 function isAccountRole(v: unknown): v is AccountRole {
   return v === "patient" || v === "pharmacy" || v === "laboratory";
@@ -39,7 +39,7 @@ export function getAccountToken(role?: AccountRole | AccountRole[]): string | nu
   }
 }
 
-export function notifyAccountAuthChanged(): void {
+function notifyAccountAuthChanged(): void {
   try {
     window.dispatchEvent(new Event(ACCOUNT_AUTH_EVENT));
   } catch {
@@ -98,7 +98,7 @@ export function subscribeSession(cb: () => void): () => void {
   };
 }
 
-export type NavItem = { to: string; labelKey: "navSearchDoctor" | "navSearchPatient" | "navProfile" | "navDoctor"; end?: boolean };
+type NavItem = { to: string; labelKey: "navSearchDoctor" | "navSearchPatient" | "navProfile" | "navDoctor"; end?: boolean };
 
 /**
  * Menus per role (spec): Doctor / Farmacia / Laboratorio: Buscar Médico · Buscar

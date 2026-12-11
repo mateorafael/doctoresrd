@@ -13,7 +13,7 @@ const log = moduleLogger("eventReads");
 /** Max ids accepted per mark-read call / looked up per query. */
 export const MAX_READ_IDS = 200;
 
-export interface EventReadStore {
+interface EventReadStore {
   markRead(viewerId: string, eventIds: string[], now?: Date): Promise<void>;
   /** Subset of `eventIds` the viewer has read. */
   readIds(viewerId: string, eventIds: string[]): Promise<Set<string>>;
@@ -47,7 +47,7 @@ export class MemoryEventReadStore implements EventReadStore {
 }
 
 /** Minimal shape of prisma.eventRead used here. */
-export type EventReadDelegate = {
+type EventReadDelegate = {
   createMany(args: { data: Array<Record<string, unknown>>; skipDuplicates?: boolean }): Promise<{ count: number }>;
   findMany(args: Record<string, unknown>): Promise<Array<Record<string, unknown>>>;
   deleteMany(args: Record<string, unknown>): Promise<{ count: number }>;
@@ -91,7 +91,7 @@ export function getEventReadStore(): EventReadStore {
     const useFake = (process.env.USE_FAKE_DATA ?? "true").toLowerCase() !== "false";
     if (useFake) store = new MemoryEventReadStore();
     else {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+       
       const { prisma } = require("../db/prisma") as typeof import("../db/prisma");
       store = new PrismaEventReadStore(prisma.eventRead as unknown as EventReadDelegate);
     }

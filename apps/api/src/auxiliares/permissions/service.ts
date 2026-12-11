@@ -30,8 +30,8 @@ export async function effectiveGrants(membershipId: string, now = new Date()): P
 }
 
 /** B6 grant modes: "directo" acts at once; "con_aprobacion" (critical only) only lets staff REQUEST the action. */
-export const MODES = ["directo", "con_aprobacion"] as const;
-export type GrantMode = (typeof MODES)[number];
+const MODES = ["directo", "con_aprobacion"] as const;
+type GrantMode = (typeof MODES)[number];
 export const modeOf = (g: Pick<GrantRow, "mode">): GrantMode => (g.mode === "con_aprobacion" ? "con_aprobacion" : "directo");
 
 /** Direct hold only: a "con_aprobacion" grant never lets the action run without a professional's approval. */
@@ -143,7 +143,7 @@ async function logChange(s: Supervisor, p: Prepared, action: string, req: import
 }
 
 /** In-app notification + email to the affected staff member (no patient data). */
-export async function tellStaff(m: MembershipRow, text: string): Promise<void> {
+async function tellStaff(m: MembershipRow, text: string): Promise<void> {
   await notify({ recipientType: "staff", recipientId: m.id, type: "staff.permissions_changed", payload: { text } });
   const u = await getStaffRepository().getUser(m.staffUserId);
   if (u) void sendStaffMail(u.email, "Cambio en tus permisos de DoctoresRD (Auxiliares)", [text, "El cambio ya está vigente."], undefined, "aux_permission_changed");

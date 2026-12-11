@@ -3,7 +3,7 @@
  * approvable action. Same rules as the direct path: prepareChange() with the requester as
  * supervisor (ceiling rule included); executed with applyChange() as the requester.
  */
-import { applyChange, effectiveGrants, isLive, modeOf, PermError, prepareChange, type GrantChange, type Supervisor } from "../permissions/service";
+import { applyChange, isLive, modeOf, PermError, prepareChange, type GrantChange, type Supervisor } from "../permissions/service";
 import { getPermission } from "../permissions/registry";
 import { getPermissionRepository } from "../permissions/store";
 import { fullName, staffSnapshot } from "../staff/service";
@@ -75,4 +75,3 @@ registerApprovableAction({
   },
 });
 
-export { effectiveGrants };

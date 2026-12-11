@@ -22,9 +22,9 @@ export class GeocodeBusyError extends Error {
   }
 }
 
-export type GeocodeOutcome = { results: GeocodeResult[]; cached: boolean };
+type GeocodeOutcome = { results: GeocodeResult[]; cached: boolean };
 
-export type GeocodeServiceOptions = {
+type GeocodeServiceOptions = {
   minIntervalMs?: number;
   maxQueueWaitMs?: number;
   cacheTtlMs?: number;
@@ -35,7 +35,7 @@ export type GeocodeServiceOptions = {
   sleep?: (ms: number) => Promise<void>;
 };
 
-export const GEOCODE_RESULT_LIMIT = 5;
+const GEOCODE_RESULT_LIMIT = 5;
 
 /** Cache key: case/spacing/punctuation-insensitive. */
 export function normalizeGeocodeQuery(q: string): string {

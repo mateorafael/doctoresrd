@@ -16,9 +16,9 @@ export function formatUptime(seconds: number, lang: "es" | "en"): string {
   return `${m} min`;
 }
 
-export type HealthRow = { label: DictKey; value: string; tone: Tone };
+type HealthRow = { label: DictKey; value: string; tone: Tone };
 
-export function healthRows(h: SystemHealth, t: (k: DictKey) => string): HealthRow[] {
+function healthRows(h: SystemHealth, t: (k: DictKey) => string): HealthRow[] {
   const stripe: HealthRow =
     h.billingMode === "stripe"
       ? h.stripeWebhookConfigured === false

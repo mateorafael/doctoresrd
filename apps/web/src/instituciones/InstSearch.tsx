@@ -5,7 +5,7 @@ import { useSeo } from "../seo/useSeo";
 import { instApi, instPath, KIND_LABEL, SERVICE_LABEL, type InstHit } from "./api";
 import { institucionesEnabled } from "./flag";
 
-export function InstHitList({ hits }: { hits: InstHit[] }) {
+function InstHitList({ hits }: { hits: InstHit[] }) {
   return (
     <ul className="doctor-list" data-testid="inst-hits">
       {hits.map((i) => (

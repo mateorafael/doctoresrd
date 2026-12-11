@@ -9,7 +9,7 @@ function siteUrl(): string {
   return frontend.replace(/\/$/, "");
 }
 
-export const REFERRAL_EMAIL_SUBJECT = "Te refirieron un paciente";
+const REFERRAL_EMAIL_SUBJECT = "Te refirieron un paciente";
 
 export function buildReferralEmail(input: { to: string; toName: string; fromName: string; toDoctorId: string }): MailMessage {
   const e = escapeHtml;

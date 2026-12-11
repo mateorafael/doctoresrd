@@ -19,7 +19,7 @@
  */
 import { isBoostActive } from "./boostFairness";
 
-export type BillingConflictCode =
+type BillingConflictCode =
   | "SUBSCRIPTION_ALREADY_ACTIVE"
   | "BOOST_ALREADY_ACTIVE"
   | "VERIFICATION_ALREADY_PENDING"
@@ -30,7 +30,7 @@ export type BillingConflictCode =
   | "NO_STRIPE_SUBSCRIPTION"
   | "PLAN_REQUIRED";
 
-export type BillingConflict = {
+type BillingConflict = {
   code: BillingConflictCode;
   message: string;
   /** Extra state the client can use to refresh its UI. */

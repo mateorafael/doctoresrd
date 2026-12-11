@@ -5,13 +5,15 @@ import { publicIdentity } from "../utils/business";
 
 function inline(s: string): ReactNode[] {
   const out: ReactNode[] = [];
-  const re = /\*\*(.+?)\*\*|\[([^\]]+)\]\(([^)]+)\)|(https:\/\/[^\s)<>]*[^\s).,;:<>])/g;
+  // Groups: 1 = **bold**, 2/3 = [text](href), 4 = bare https URL, 5 = bare "/terminos" mention.
+  const re = /\*\*(.+?)\*\*|\[([^\]]+)\]\(([^)]+)\)|(https:\/\/[^\s)<>]*[^\s).,;:<>])|(?<![\w/])(\/terminos)\b/g;
   let last = 0;
   let m: RegExpExecArray | null;
   while ((m = re.exec(s))) {
     if (m.index > last) out.push(s.slice(last, m.index));
     if (m[1]) out.push(<strong key={m.index}>{m[1]}</strong>);
     else if (m[4]) out.push(<a key={m.index} href={m[4]} target="_blank" rel="noopener noreferrer">{m[4]}</a>);
+    else if (m[5]) out.push(<Link key={m.index} to={m[5]} target="_blank" rel="noopener">{m[5]}</Link>);
     else if (m[3].startsWith("/")) out.push(<Link key={m.index} to={m[3]} target="_blank" rel="noopener">{m[2]}</Link>);
     else out.push(<a key={m.index} href={m[3]}>{m[2]}</a>);
     last = re.lastIndex;
@@ -20,7 +22,7 @@ function inline(s: string): ReactNode[] {
   return out;
 }
 
-export type LegalCheckbox = { checked: boolean; onChange: (v: boolean) => void };
+type LegalCheckbox = { checked: boolean; onChange: (v: boolean) => void };
 
 /** `checkbox` binds the "[ ] ..." line to a real, required, unchecked-by-default checkbox; without it the box is shown disabled. */
 export function LegalDoc({ md, checkbox, skipTitle }: { md: string; checkbox?: LegalCheckbox; skipTitle?: boolean }) {

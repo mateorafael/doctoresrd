@@ -11,7 +11,7 @@
  *    (when coords given). Star average is NOT used for ranking.
  */
 
-export type RankableDoctor = {
+type RankableDoctor = {
   id: string;
   isBoosted: boolean;
   /** 0–1 fraction of near-term slots already booked. */
@@ -27,7 +27,7 @@ export type RankableDoctor = {
   exequaturVerified?: boolean;
 };
 
-export type SortDoctorsOptions = {
+type SortDoctorsOptions = {
   /** Prefer closer doctors among non-boosted when true and distanceKm set. */
   useDistance?: boolean;
 };

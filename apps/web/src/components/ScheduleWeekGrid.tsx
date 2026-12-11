@@ -101,7 +101,7 @@ type BookProps = {
   focusLocationId?: never;
 };
 
-export type ScheduleWeekGridProps = EditProps | BookProps;
+type ScheduleWeekGridProps = EditProps | BookProps;
 
 export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
   const mode = props.mode ?? "edit";

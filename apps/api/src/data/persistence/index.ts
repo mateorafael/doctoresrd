@@ -9,7 +9,6 @@ import { moduleLogger } from "../../observability/logger";
 import { getRequestId } from "../../observability/requestContext";
 import { MemoryDataBackend, PrismaDataBackend, type DataBackend } from "./backend";
 
-export { MemoryDataBackend, PrismaDataBackend, syncSpecialtyCatalog, type DataBackend } from "./backend";
 
 const log = moduleLogger("persistence");
 
@@ -18,7 +17,7 @@ let backend: DataBackend | null = null;
 function createBackend(): DataBackend {
   if (useFakeData) return new MemoryDataBackend();
   // Lazy: only DB mode needs the generated Prisma client.
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+   
   const { prisma } = require("../../db/prisma") as typeof import("../../db/prisma");
   return new PrismaDataBackend(prisma);
 }
@@ -33,12 +32,6 @@ export function setDataBackend(next: DataBackend | null): void {
   backend = next;
 }
 
-/** Load stores from the database (DB mode). */
-export async function initDataBackend(): Promise<DataBackend> {
-  const b = getDataBackend();
-  await b.init();
-  return b;
-}
 
 /**
  * Keep trying to load the stores until it works (database down at boot, or the

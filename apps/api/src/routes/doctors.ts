@@ -13,7 +13,6 @@ import { scheduleBlocksRouter } from "./scheduleBlocks";
 import { withLocationLabel } from "./doctorsInput";
 import { doctorMeRouter } from "./doctorsMe";
 import { doctorProfileRouter } from "./doctorsProfile";
-export { MAX_ENABLED_STARTS, MAX_GENERATE_DAYS, MAX_HOURS_ROWS, MAX_LOCATIONS_PER_DOCTOR, PROFILE_BIO_MAX, PROFILE_NAME_MAX } from "./doctorsInput";
 
 export const doctorsRouter = Router();
 // Google Calendar connect/disconnect (Bearer doctor JWT)

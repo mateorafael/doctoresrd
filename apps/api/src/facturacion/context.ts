@@ -7,7 +7,7 @@ import { chainKeyOf, staffSnapshot } from "../auxiliares/staff/service";
 import { factAvailable, factDb } from "./db";
 
 /** Who is acting on which billing entity. Built per request, never cached. */
-export type FactCtx = {
+type FactCtx = {
   chainKey: string;
   ownerType: "doctor" | "pharmacy" | "laboratory";
   ownerId: string;
@@ -29,11 +29,11 @@ export class FactError extends Error {
     super(msg);
   }
 }
-export const forbidden = () => new FactError(403, "FORBIDDEN", "No tienes permiso para esta acción.");
+const forbidden = () => new FactError(403, "FORBIDDEN", "No tienes permiso para esta acción.");
 export const notFound = () => new FactError(404, "NOT_FOUND", "No encontrado.");
 export const invalid = (msg: string, code = "VALIDATION_ERROR") => new FactError(400, code, msg);
 
-export function sendError(res: Response, err: unknown): void {
+function sendError(res: Response, err: unknown): void {
   if (err instanceof FactError) {
     res.status(err.status).json({ error: err.message, code: err.code });
     return;

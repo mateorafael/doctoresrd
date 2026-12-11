@@ -27,9 +27,9 @@ import { enqueuePlatformEcf } from "../platformEcf/service";
 
 const log = moduleLogger("handypay");
 const DAY = 86_400_000;
-export const OPEN_SESSION_TTL_MS = 20 * 60_000;
+const OPEN_SESSION_TTL_MS = 20 * 60_000;
 
-export type Line = "plan" | "seats";
+type Line = "plan" | "seats";
 export type Owner = { ownerType: BillingOwnerType; ownerId: string };
 
 export class HandypayError extends Error {
@@ -107,12 +107,12 @@ async function mail(to: string | null, subject: string, text: string, tag: strin
 
 // ---------- checkout ----------
 
-export type CheckoutInput = Owner & {
+type CheckoutInput = Owner & {
   actorId: string; interval: BillingInterval; acceptTerms: unknown; termsVersion?: unknown; email?: string | null; ip?: string | null; userAgent?: string | null;
   /** RNC/cédula for a crédito fiscal e-CF (E31). Optional; without it the e-CF is E32. */
   buyerTaxId?: unknown;
 };
-export type CheckoutResult = { url: string; sessionId: string | null; line: Line; quantity: number; amountCents: number; currency: "usd"; reused: boolean };
+type CheckoutResult = { url: string; sessionId: string | null; line: Line; quantity: number; amountCents: number; currency: "usd"; reused: boolean };
 
 /** Elige qué línea falta pagar. Atrasos → portal (nunca una segunda suscripción). */
 function nextLine(s: Sub | null, ownerType: BillingOwnerType, aux: number): Line | "portal" | "resume" | null {
@@ -185,7 +185,7 @@ export async function startCheckout(i: CheckoutInput): Promise<CheckoutResult> {
 
 // ---------- webhooks ----------
 
-export type WebhookOutcome = { status: number; body: Record<string, unknown> };
+type WebhookOutcome = { status: number; body: Record<string, unknown> };
 
 /** Resuelve nuestra suscripción y la línea del objeto del evento. */
 async function resolve(o: Record<string, unknown>): Promise<{ sub: Sub; line: Line; hpSubId: string | null } | null> {
@@ -533,7 +533,7 @@ export async function processEvent(raw: unknown, now = new Date()): Promise<Webh
 const UNMATCHED_TTL_MS = 7 * DAY;
 let replaying = false;
 /** Reprocesa eventos que llegaron antes de poder enlazarlos (orden de entrega no garantizado). */
-export async function replayUnmatched(now = new Date()): Promise<number> {
+async function replayUnmatched(now = new Date()): Promise<number> {
   if (replaying) return 0;
   replaying = true;
   let done = 0;
@@ -654,7 +654,7 @@ export async function refundPayment(id: string, by: string): Promise<Pay> {
 
 // ---------- cron (solo conciliación) ----------
 
-export type ReconcileReport = { checked: number; updated: number; suspended: number; seatChanges: number; errors: number };
+type ReconcileReport = { checked: number; updated: number; suspended: number; seatChanges: number; errors: number };
 
 /** Hora a hora: GET de cada suscripción, gracia → suspensión, asientos. NUNCA crea cobros. */
 export async function reconcile(now = new Date()): Promise<ReconcileReport> {

@@ -17,7 +17,7 @@ function bookingErrorKey(code?: string): DictKey | null {
   return code ? (`err${code}` as DictKey) : null;
 }
 
-export type InlineBookingFormProps = {
+type InlineBookingFormProps = {
   doctorId: string;
   doctorName: string;
   slot: Slot;

@@ -150,7 +150,7 @@ const EN: Copy = {
   openRecord: "Find record",
 };
 
-export type AgendaPanelProps = {
+type AgendaPanelProps = {
   token: string;
   cell: AgendaCell;
   locations: PracticeLocation[];

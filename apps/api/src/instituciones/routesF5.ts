@@ -15,7 +15,7 @@ import { instCsrf, requireInst } from "./auth";
 import { InstError, instAudit, invalid, notFound, requireInstPerm, text, wrap } from "./common";
 import { instChainKey } from "./permissions";
 
-export const AGENDA_ACCESS = ["none", "view", "manage"] as const;
+const AGENDA_ACCESS = ["none", "view", "manage"] as const;
 const DAY = 86_400_000;
 
 async function sharedDoctors(institutionId: string) {

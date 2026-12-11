@@ -5,10 +5,10 @@
  */
 import type { Pay } from "./store";
 
-export type InvoiceLine = { description: string; quantity: number; unitCents: number; totalCents: number; itbisCents: number };
-export type InvoiceDraft = { kind: "receipt"; number: string; lines: InvoiceLine[]; subtotalCents: number; itbisCents: number; totalCents: number };
+type InvoiceLine = { description: string; quantity: number; unitCents: number; totalCents: number; itbisCents: number };
+type InvoiceDraft = { kind: "receipt"; number: string; lines: InvoiceLine[]; subtotalCents: number; itbisCents: number; totalCents: number };
 
-export function invoiceLines(p: Pick<Pay, "planCents" | "auxCents" | "auxCount" | "interval">): InvoiceLine[] {
+function invoiceLines(p: Pick<Pay, "planCents" | "auxCents" | "auxCount" | "interval">): InvoiceLine[] {
   const per = p.interval === "annual" ? "anual" : "mensual";
   const lines: InvoiceLine[] = [];
   const itbis = (c: number) => Math.round(c * 0.18);

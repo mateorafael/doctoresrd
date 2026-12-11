@@ -2,9 +2,9 @@
 import type { PrismaClient } from "@prisma/client";
 import { useFakeData } from "../config/dataMode";
 
-export type EventRow = { id: string; type: string; status: string; eventAt: Date | null; error: string | null; receivedAt: Date; processedAt: Date | null };
+type EventRow = { id: string; type: string; status: string; eventAt: Date | null; error: string | null; receivedAt: Date; processedAt: Date | null };
 
-export interface HpEventStore {
+interface HpEventStore {
   /** Reclama el evento: "new" (primera vez), "retry" (visto pero no procesado) o "duplicate" (ya procesado / ignorado). */
   claim(id: string, type: string, eventAt: Date | null): Promise<"new" | "retry" | "duplicate">;
   finish(id: string, status: "processed" | "ignored" | "failed" | "unmatched", error?: string | null): Promise<void>;
@@ -56,7 +56,7 @@ export function hpEventStore(): HpEventStore {
   if (!store) {
     store = useFakeData
       ? new MemoryHpEventStore()
-      : new PrismaHpEventStore(() => (require("../db/prisma") as typeof import("../db/prisma")).prisma); // eslint-disable-line @typescript-eslint/no-var-requires
+      : new PrismaHpEventStore(() => (require("../db/prisma") as typeof import("../db/prisma")).prisma);  
   }
   return store;
 }

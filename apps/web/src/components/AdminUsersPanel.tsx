@@ -25,7 +25,7 @@ import { formatDrDateTime } from "../utils/drTime";
 import { StatusMessage } from "./StatusMessage";
 import { AdminPurgeUser } from "./AdminPurgeUser";
 
-export const USER_TYPE_LABEL: Record<AdminUserType, DictKey> = {
+const USER_TYPE_LABEL: Record<AdminUserType, DictKey> = {
   patient: "adminUsersCountPatients",
   doctor: "adminUsersCountDoctors",
   laboratory: "adminUsersCountLabs",

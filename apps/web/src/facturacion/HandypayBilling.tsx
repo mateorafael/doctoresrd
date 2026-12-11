@@ -21,7 +21,7 @@ type State = {
   termsVersion: string; subscription: Sub; payments: AzulPayment[]; quotes: { monthly: Quote; annual: Quote };
 };
 
-export const usd = (c: number) => `US$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const usd = (c: number) => `US$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /** Monto según la moneda del pago (HandyPay: USD; AZUL: RD$). */
 export const money = (c: number, currency?: string) => (currency === "USD" ? usd(c) : rd(c));
 

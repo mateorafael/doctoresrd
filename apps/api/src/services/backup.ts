@@ -15,7 +15,7 @@ import { parseEncryptionKey } from "./tokenCrypto";
 const MAGIC = Buffer.from("DRDB1");
 const env = process.env;
 
-export function backupKey(): Buffer {
+function backupKey(): Buffer {
   const k = parseEncryptionKey(env.BACKUP_ENCRYPTION_KEY);
   if (!k) throw new Error("BACKUP_ENCRYPTION_KEY missing or not 32 bytes (hex/base64)");
   return k;
@@ -51,12 +51,12 @@ function run(cmd: string, args: string[], input?: Buffer): Promise<Buffer> {
     p.stdin.end(input);
   });
 }
-export const pgDump = (dbUrl: string) => run(env.PG_DUMP_BIN || "pg_dump", ["-Fc", "--no-owner", "--no-acl", "-d", libpqUrl(dbUrl)]);
+const pgDump = (dbUrl: string) => run(env.PG_DUMP_BIN || "pg_dump", ["-Fc", "--no-owner", "--no-acl", "-d", libpqUrl(dbUrl)]);
 export const pgRestore = (dbUrl: string, dump: Buffer) =>
   run(env.PG_RESTORE_BIN || "pg_restore", ["--no-owner", "--no-acl", "--clean", "--if-exists", "-d", libpqUrl(dbUrl)], dump);
 
 // ---- storage: Google Drive (or a local dir) ----
-export interface BackupFile { id: string; name: string; createdTime: string }
+interface BackupFile { id: string; name: string; createdTime: string }
 async function driveToken(): Promise<string> {
   const r = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -130,7 +130,7 @@ export async function runBackup(opts: { force?: boolean } = {}): Promise<{ name:
  * stored (field-encrypted columns stay encrypted; bytea as "\\x…" hex). Raw SQL, so the
  * field-crypto extension does not touch it.
  */
-export async function logicalDump(): Promise<Buffer> {
+async function logicalDump(): Promise<Buffer> {
   const { prisma } = await import("../db/prisma");
   const { gzipSync } = await import("node:zlib");
   const tables = await prisma.$queryRawUnsafe<{ t: string }[]>(

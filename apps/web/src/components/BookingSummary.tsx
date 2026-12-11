@@ -19,7 +19,7 @@ export function BookingWhenLine({ start }: { start: string }) {
   );
 }
 
-export type BookingConfirmationProps = {
+type BookingConfirmationProps = {
   doctorId: string;
   doctorName: string;
   booking: Pick<Booking, "id" | "start" | "end" | "patientName">;

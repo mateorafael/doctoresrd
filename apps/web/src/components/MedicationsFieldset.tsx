@@ -46,10 +46,6 @@ const MED_PLACEHOLDER: Record<keyof PrescriptionMedication, string> = {
   instructions: "Tomar con alimentos",
 };
 
-/** True when every required field of every line is filled in. */
-export function medicationsComplete(meds: readonly PrescriptionMedication[]): boolean {
-  return meds.length > 0 && meds.every((m) => PRESCRIPTION_MEDICATION_REQUIRED.every((k) => m[k].trim() !== ""));
-}
 
 /**
  * Controlled editor for the medication lines: one grid of inputs per line, plus

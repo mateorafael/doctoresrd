@@ -19,11 +19,11 @@ import { getClientIp, hashClientIp } from "../services/reviewSecurity";
 import { extractBearer, verifyToken } from "../middleware/auth";
 
 export const CLIENT_ERRORS_PER_IP = 10;
-export const CLIENT_ERRORS_WINDOW_MS = 10 * 60 * 1000;
-export const CLIENT_ERRORS_GLOBAL_PER_HOUR = 300;
+const CLIENT_ERRORS_WINDOW_MS = 10 * 60 * 1000;
+const CLIENT_ERRORS_GLOBAL_PER_HOUR = 300;
 
-export const clientErrorIpLimiter = new SlidingWindowRateLimiter(CLIENT_ERRORS_PER_IP, CLIENT_ERRORS_WINDOW_MS);
-export const clientErrorGlobalLimiter = new SlidingWindowRateLimiter(
+const clientErrorIpLimiter = new SlidingWindowRateLimiter(CLIENT_ERRORS_PER_IP, CLIENT_ERRORS_WINDOW_MS);
+const clientErrorGlobalLimiter = new SlidingWindowRateLimiter(
   CLIENT_ERRORS_GLOBAL_PER_HOUR,
   60 * 60 * 1000
 );
@@ -40,7 +40,7 @@ function str(v: unknown, max: number): string | undefined {
 }
 
 /** Validate + scrub a report. Returns null when unusable. */
-export function sanitizeClientError(raw: unknown): ClientErrorReport | null {
+function sanitizeClientError(raw: unknown): ClientErrorReport | null {
   if (!raw || typeof raw !== "object") return null;
   const b = raw as Record<string, unknown>;
   const kind = (CLIENT_ERROR_KINDS as readonly string[]).includes(String(b.kind))

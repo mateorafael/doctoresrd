@@ -8,7 +8,7 @@ import { useFakeData } from "../config/dataMode";
 let client: PrismaClient | null = null;
 export function factDb(): PrismaClient {
   if (!client) {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+     
     client = (require("../db/prisma") as typeof import("../db/prisma")).prisma;
   }
   return client;

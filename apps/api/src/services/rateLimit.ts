@@ -229,7 +229,7 @@ export function rateLimitTick(): Promise<void> {
  * RATE_LIMIT_MULTIPLIER scales every limit below (e.g. "20" in the e2e stack,
  * where one browser on 127.0.0.1 plays every user). Default 1.
  */
-export function rateLimitMultiplier(env: NodeJS.ProcessEnv = process.env): number {
+function rateLimitMultiplier(env: NodeJS.ProcessEnv = process.env): number {
   const n = Number(env.RATE_LIMIT_MULTIPLIER);
   return Number.isFinite(n) && n >= 1 ? n : 1;
 }

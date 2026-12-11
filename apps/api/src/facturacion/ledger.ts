@@ -1,5 +1,5 @@
 /** Fase 4 — estado de cobro derivado (puro) y antigüedad de CxC. Montos en centavos. */
-export type Ledger = {
+type Ledger = {
   confirmed: boolean; sent: boolean;
   cubreArsCents: number; pacientePagaCents: number;
   arsPaidCents: number; patientPaidCents: number;

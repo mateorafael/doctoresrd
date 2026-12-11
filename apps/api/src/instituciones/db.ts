@@ -5,7 +5,7 @@ import { useFakeData } from "../config/dataMode";
 let client: PrismaClient | null = null;
 let override = false;
 export function instDb(): PrismaClient {
-  if (!client) client = (require("../db/prisma") as typeof import("../db/prisma")).prisma; // eslint-disable-line @typescript-eslint/no-var-requires
+  if (!client) client = (require("../db/prisma") as typeof import("../db/prisma")).prisma;  
   return client;
 }
 export function setInstDbForTests(c: PrismaClient | null): void {

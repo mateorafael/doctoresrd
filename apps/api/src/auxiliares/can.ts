@@ -17,7 +17,7 @@ async function mayApprove(p: SignerPrincipal, res: Resource): Promise<boolean> {
  * staff memberships and delegable permissions (read from Postgres per request).
  */
 export type Actor = { kind: "doctor" | "facility"; id: string; role: AuthPayload["role"] };
-export type Resource = {
+type Resource = {
   chainKey?: string;
   professionalId?: string;
   /** document.sign: the document's assigned signer ref */
@@ -27,7 +27,7 @@ export type Resource = {
   /** B6 action.approve: the staff user who requested the action (never approves it). */
   requesterStaffUserId?: string;
 };
-export type Permission = "audit.view" | "audit.export" | "notifications.own" | "staff.manage" | "document.sign" | "action.approve" | (string & {});
+type Permission = "audit.view" | "audit.export" | "notifications.own" | "staff.manage" | "document.sign" | "action.approve" | (string & {});
 /** Staff (auxiliares) can NEVER sign (Rule 1); facilities only after B4 signer verification. */
 export type StaffActor = { kind: "staff"; id: string; membershipId: string | null };
 

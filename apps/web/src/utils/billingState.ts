@@ -11,10 +11,8 @@
  */
 import type { DictKey, Lang } from "../i18n/dict";
 import type { PlanInterval } from "./planPricing";
-import { DR_TIME_ZONE, formatDrDate, formatDrDateTime } from "./drTime";
+import { formatDrDate, formatDrDateTime } from "./drTime";
 
-/** República Dominicana: UTC-4 all year (no DST). */
-export const RD_TIME_ZONE = DR_TIME_ZONE;
 
 function parseTime(iso: string | null | undefined): number | null {
   if (!iso) return null;
@@ -27,7 +25,7 @@ export type SubscriptionUiState =
   | { kind: "canceling"; canPay: false; endsAt: string | null }
   | { kind: "none" | "past_due" | "canceled"; canPay: true };
 
-export type SubscriptionCancelInfo = {
+type SubscriptionCancelInfo = {
   cancelAtPeriodEnd?: boolean | null;
   endsAt?: string | null;
 };

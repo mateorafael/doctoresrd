@@ -59,8 +59,8 @@ export function cie10Size(): number {
   return CIE10.length;
 }
 
-export type CodeSuggestion = CodedItem & { score: number };
-export type SuggestResult = {
+type CodeSuggestion = CodedItem & { score: number };
+type SuggestResult = {
   suggestions: CodeSuggestion[];
   /** Terms of the comment that were ignored because they are negated ("sin fiebre" → "fiebre"). */
   negated: string[];

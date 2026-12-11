@@ -6,7 +6,7 @@ import PDFDocument from "pdfkit";
 import { formatDrDate, formatDrDateTime, LAB_ORDER_URGENCY_LABELS, signedByLine, type RecordEntry } from "@doctoresrd/shared";
 import { pdfSafe } from "./prescriptionPdf";
 
-export type LabOrderPdfOptions = { compress?: boolean };
+type LabOrderPdfOptions = { compress?: boolean };
 
 export function renderLabOrderPdf(entry: RecordEntry, opts: LabOrderPdfOptions = {}): Promise<Buffer> {
   if (entry.type !== "lab_order" || entry.data.kind !== "lab_order") {

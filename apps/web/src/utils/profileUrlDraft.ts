@@ -29,7 +29,7 @@ export function blurProfileUrlDraft(field: ProfileUrlField, text: string): strin
   return profileUrlInputText(r.value ?? "", profileUrlKind(field));
 }
 
-export type ProfileUrlSaveResult =
+type ProfileUrlSaveResult =
   | { ok: true; values: Record<ProfileUrlField, string> }
   | { ok: false; errors: ProfileUrlErrors; firstField: ProfileUrlField };
 

@@ -16,7 +16,7 @@ import { SLOT_LENGTH_MINUTES } from "./constants";
  * server's own TZ.
  */
 
-export type GenerateSlotsInput = {
+type GenerateSlotsInput = {
   doctorId: string;
   locationIds: string[];
   weeklyHours: WeeklyHours[];
@@ -29,7 +29,7 @@ export type GenerateSlotsInput = {
   slotLengthMinutes?: number;
 };
 
-export type GenerateSlotsResult = {
+type GenerateSlotsResult = {
   /** All open slots in range after merge (existing booked/blocked preserved). */
   slots: SlotRecord[];
   created: number;

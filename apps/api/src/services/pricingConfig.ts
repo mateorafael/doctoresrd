@@ -7,8 +7,6 @@ import {
   ANNUAL_MONTHS_DEFAULT,
   USD_DOP_RATE_DATE_DEFAULT,
   USD_DOP_RATE_DEFAULT,
-  businessInfo,
-  type BusinessInfo,
   type PricingConfig,
   type RateSource,
 } from "@doctoresrd/shared";
@@ -44,7 +42,3 @@ export function getRateSource(): RateSource {
   return "default";
 }
 
-/** RNC visible solo si PUBLIC_RNC tiene valor (vacío/sin definir = se omite). */
-export function getBusinessInfo(): BusinessInfo {
-  return businessInfo(process.env.PUBLIC_RNC);
-}

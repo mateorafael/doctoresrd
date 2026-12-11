@@ -95,7 +95,7 @@ export function publicPayment(p: Pay) {
 
 // ---------- Checkout (Payment Page) ----------
 
-export type CheckoutInput = Owner & {
+type CheckoutInput = Owner & {
   actorId: string;
   interval: BillingInterval;
   acceptTerms: unknown;
@@ -107,7 +107,7 @@ export type CheckoutInput = Owner & {
   userAgent?: string | null;
 };
 
-export type CheckoutResult = { action: string; method: "POST"; fields: Record<string, string>; orderNumber: string; quote: Quote };
+type CheckoutResult = { action: string; method: "POST"; fields: Record<string, string>; orderNumber: string; quote: Quote };
 
 export async function startCheckout(i: CheckoutInput): Promise<CheckoutResult> {
   if (isFreeMode()) throw new AzulError("FREE_MODE", 409, "DoctoresRD es gratis por ahora; no hace falta pagar.");
@@ -244,7 +244,7 @@ export async function retryTokenDeletions(subscriptionId?: string): Promise<void
 
 // ---------- Renovaciones (cron) ----------
 
-export type CycleReport = { charged: number; failed: number; suspended: number; canceled: number; rolledFree: number; skipped: number };
+type CycleReport = { charged: number; failed: number; suspended: number; canceled: number; rolledFree: number; skipped: number };
 
 function updateCardUrl(s: Sub): string {
   const base = getAzulConfig().frontendUrl;
@@ -486,7 +486,3 @@ export async function savePricingOverride(input: { rate?: unknown; rateDate?: un
   return getPricingConfig();
 }
 
-export async function ownerAccess(o: Owner): Promise<"none" | "pending" | "active" | "past_due" | "suspended" | "canceled"> {
-  const s = await azulStore().getSub(o.ownerType, o.ownerId);
-  return (s?.status as "active") ?? "none";
-}

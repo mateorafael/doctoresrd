@@ -25,11 +25,3 @@ export const ANON_FACILITY_NAME: Record<FacilityKind, string> = {
   laboratory: "Laboratorio eliminado",
 };
 
-/** Minimal Prisma client surface used inside the purge transaction. */
-export type PurgeTx = {
-  [model: string]: {
-    findMany?(args: Record<string, unknown>): Promise<Array<Record<string, unknown>>>;
-    updateMany?(args: Record<string, unknown>): Promise<{ count: number }>;
-    deleteMany(args: Record<string, unknown>): Promise<{ count: number }>;
-  };
-} & { $executeRaw?: unknown };

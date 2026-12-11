@@ -160,7 +160,7 @@ export function PrepararView() {
 }
 
 /** Pharmacy / laboratory owner: register the professionals who sign (verified by DoctoresRD). */
-export function FirmantesView({ team }: { team: { id: string; name: string }[] }) {
+function FirmantesView({ team }: { team: { id: string; name: string }[] }) {
   const api = useMemo(() => signApi("owner"), []);
   const [items, setItems] = useState<Signer[]>([]);
   const [f, setF] = useState({ who: "", displayName: "", credentialLabel: "Exequátur", credentialNumber: "" });

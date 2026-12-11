@@ -19,9 +19,9 @@ import { InstLoginPage } from "../instituciones/InstLoginPage";
 import { StaffLoginForm } from "../auxiliares/StaffLoginForm";
 
 /** ?tipo= value for Profesionales Auxiliares (staff auth backend, not an AccountRole). */
-export const AUX_TIPO = "auxiliares";
+const AUX_TIPO = "auxiliares";
 /** ?tipo= value for Clínicas y Hospitales (institution auth backend). */
-export const INST_TIPO = "instituciones";
+const INST_TIPO = "instituciones";
 
 /** URL ?tipo= values (Spanish, shareable) ↔ account roles. */
 const TIPO_TO_ROLE: Record<string, AccountRole> = { paciente: "patient", farmacia: "pharmacy", laboratorio: "laboratory" };

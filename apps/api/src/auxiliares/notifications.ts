@@ -13,14 +13,14 @@ import { escapeHtml, sendMail } from "../services/mail";
  * rendered from Spanish templates by type and never include the payload as-is.
  */
 const log = moduleLogger("notifications");
-export const MAX_EMAIL_ATTEMPTS = 5;
+const MAX_EMAIL_ATTEMPTS = 5;
 /** Backoff after attempt n (1-based): 1, 5, 30, 120 min. */
 const BACKOFF_MIN = [1, 5, 30, 120];
 
 export type RecipientType = "doctor" | "pharmacy" | "laboratory" | "staff";
-export type EmailStatus = "none" | "pending" | "sent" | "failed" | "skipped";
+type EmailStatus = "none" | "pending" | "sent" | "failed" | "skipped";
 
-export type NotificationRow = {
+type NotificationRow = {
   id: string;
   recipientType: RecipientType;
   recipientId: string;
@@ -33,7 +33,7 @@ export type NotificationRow = {
   createdAt: string;
 };
 
-export type Template = (payload: Record<string, unknown>) => { title: string; subject: string; text: string };
+type Template = (payload: Record<string, unknown>) => { title: string; subject: string; text: string };
 const templates = new Map<string, Template>();
 const S = (v: unknown) => (typeof v === "string" ? v.slice(0, 200) : "");
 
@@ -58,12 +58,8 @@ const resolvers: Partial<Record<RecipientType, EmailResolver>> = {
   pharmacy: (id) => getFacility(id)?.email,
   laboratory: (id) => getFacility(id)?.email,
 };
-/** B2 registers "staff". */
-export function registerEmailResolver(t: RecipientType, fn: EmailResolver): void {
-  resolvers[t] = fn;
-}
 
-export interface NotificationRepository {
+interface NotificationRepository {
   insert(n: NotificationRow): Promise<void>;
   list(rt: RecipientType, rid: string, offset: number, limit: number): Promise<{ items: NotificationRow[]; total: number; unread: number }>;
   markRead(rt: RecipientType, rid: string, ids: string[] | "all", at: Date): Promise<number>;
@@ -149,7 +145,7 @@ export function getNotificationRepository(): NotificationRepository {
   if (!repo) {
     if (useFakeData) repo = new MemoryNotificationRepository();
     else {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+       
       const { prisma } = require("../db/prisma") as typeof import("../db/prisma");
       repo = new PrismaNotificationRepository((prisma as unknown as { notification: D }).notification);
     }

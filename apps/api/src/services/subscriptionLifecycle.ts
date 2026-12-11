@@ -130,7 +130,7 @@ export type StripeSubscriptionLike = {
 };
 
 /** Plan interval from the subscription's price (year → yearly), else its metadata. */
-export function planFromStripeSubscription(sub: StripeSubscriptionLike): PlanInterval | null {
+function planFromStripeSubscription(sub: StripeSubscriptionLike): PlanInterval | null {
   const interval = sub.items?.data?.[0]?.price?.recurring?.interval;
   if (interval === "year") return "yearly";
   if (interval === "month") return "monthly";
@@ -189,7 +189,7 @@ function isStale(doctorId: string, eventCreated: number | null | undefined): boo
   return typeof last === "number" && eventCreated < last;
 }
 
-export type SubscriptionEventResult = { applied: boolean; reason?: string };
+type SubscriptionEventResult = { applied: boolean; reason?: string };
 
 /**
  * customer.subscription.updated: sync status, cancel-at-period-end and period end.

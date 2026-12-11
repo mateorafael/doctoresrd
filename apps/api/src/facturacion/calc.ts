@@ -6,13 +6,7 @@ import { divHalfUp } from "./text";
 
 export type Flag = "sin_tarifa" | "cobertura_pendiente" | "falta_autorizacion" | "seguro_vencido";
 /** Flags that block confirmation (falta_autorizacion only blocks claim batches). */
-export const BLOCKING: ReadonlySet<Flag> = new Set(["sin_tarifa", "cobertura_pendiente", "seguro_vencido"]);
-export const FLAG_LABEL: Record<Flag, string> = {
-  sin_tarifa: "Sin tarifa",
-  cobertura_pendiente: "Cobertura pendiente de configurar",
-  falta_autorizacion: "Falta número de autorización",
-  seguro_vencido: "Seguro vencido",
-};
+const BLOCKING: ReadonlySet<Flag> = new Set(["sin_tarifa", "cobertura_pendiente", "seguro_vencido"]);
 
 export type TariffRef = { priceCents: number; coverageBp: number | null; copayCents: number | null; requiresAuth: boolean | null };
 export type ManualRef = { priceCents: number | null; coverageBp: number | null; copayCents: number | null; reason: string };
@@ -34,7 +28,7 @@ export type CalcLine = {
 export type CalcOut = { lines: CalcLine[]; tarifaCents: number; cubreArsCents: number; pacientePagaCents: number; flags: Flag[]; confirmable: boolean; claimable: boolean };
 
 /** One line: price × quantity, then coverage, then fixed copay (per line, never negative coverage). */
-export function calcLine(l: CalcLineIn, mode: CalcIn["mode"]): CalcLine {
+function calcLine(l: CalcLineIn, mode: CalcIn["mode"]): CalcLine {
   const flags: Flag[] = [];
   const qty = Number.isSafeInteger(l.quantity) && l.quantity > 0 ? l.quantity : 1;
   let unit: number | null, bp: number | null, copay = 0, source: CalcLine["source"];

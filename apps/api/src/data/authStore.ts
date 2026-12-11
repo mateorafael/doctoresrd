@@ -34,14 +34,14 @@ export type DoctorCredential = {
   termsAcceptedAt?: string | null;
 };
 
-export type AdminCredential = {
+type AdminCredential = {
   id: string;
   username: string;
 };
 
 export const doctorCredentials: DoctorCredential[] = [];
 /** Legacy in-memory admin row (env credentials are source of truth for login). */
-export const adminCredentials: AdminCredential[] = [];
+const adminCredentials: AdminCredential[] = [];
 
 export type PasswordResetToken = {
   token: string;
@@ -150,19 +150,6 @@ export function findDoctorCredByEmail(
   return doctorCredentials.find((c) => c.email === key);
 }
 
-export function findAdminCredByUsername(
-  username: string
-): AdminCredential | undefined {
-  const key = username.trim().toLowerCase();
-  return adminCredentials.find((c) => c.username.toLowerCase() === key);
-}
-
-/** @deprecated Prefer validateAdminLogin. */
-export function findAdminCredByEmail(
-  email: string
-): AdminCredential | undefined {
-  return findAdminCredByUsername(email);
-}
 
 /**
  * Register a new doctor user + profile row in the fake doctors list.
