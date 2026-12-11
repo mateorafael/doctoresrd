@@ -19,10 +19,10 @@ const NOW = new Date("2026-09-25T12:00:00Z");
 const tEs = (key: DictKey) => dict.es[key];
 
 describe("web education mirror", () => {
-  it("is byte-identical to packages/shared/src/education.ts", () => {
-    const shared = readFileSync(new URL("../../../../packages/shared/src/education.ts", import.meta.url), "utf8");
+  it("has no local copy: re-exports packages/shared/src/education.ts", () => {
     const web = readFileSync(new URL("./education.ts", import.meta.url), "utf8");
-    assert.equal(web, shared, "copy packages/shared/src/education.ts over the web mirror");
+    assert.match(web, /export \* from "\.\.\/\.\.\/\.\.\/\.\.\/packages\/shared\/src\/education";/);
+    assert.ok(!/export (function|const|type|interface) /.test(web), "no duplicated definitions in the web copy");
   });
 });
 

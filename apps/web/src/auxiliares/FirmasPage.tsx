@@ -105,6 +105,7 @@ export function PrepararView() {
     void api.context().then(setCtx, (e) => setMsg(errorText(e)));
     void api.list().then((r) => setDocs(r.items.filter((d) => d.status === "borrador" || d.status === "pendiente_firma")), () => null);
   };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- "load" only uses "api" (already a dependency) and state setters
   useEffect(() => { load(); void api.patients().then((r) => setPatients(r.items), () => null); }, [api]);
   const fulfil = f.docType === "dispensacion" || f.docType === "cumplimiento_laboratorio";
   useEffect(() => { if (fulfil && f.patientId) void api.openEntries(f.patientId).then((r) => setEntries(r.items), () => setEntries([])); }, [fulfil, f.patientId, api]);

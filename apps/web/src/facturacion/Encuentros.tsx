@@ -1,5 +1,5 @@
 /** Fase 3B — pantalla de facturación: lista precalculada, detalle, avisos accionables, confirmar uno o en lote. */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AUTH_LABEL, BLOCKING_FLAGS, dateDr, FLAG_LABEL, money, pct, STATUS_LABEL, TYPE_LABEL, type Detail, type Encounter, type FactApi, type Service, type Summary } from "./api";
 import { errText } from "./errText";
 import { CobroBadge, CobrosPanel } from "./Cobros";
@@ -47,8 +47,8 @@ function DetailView({ api, id, canEdit, onClose }: { api: FactApi; id: string; c
   const [dx, setDx] = useState("");
   const [msg, setMsg] = useState("");
   const [changed, setChanged] = useState(false);
-  const load = () => api.encounter(id).then((r) => { setD(r); setAuth(r.encounter.authorizationNumber ?? ""); setDx([r.encounter.dxPrimary, ...r.encounter.dxSecondary].filter(Boolean).join(", ")); }, (e) => setMsg(errText(e)));
-  useEffect(() => { void load(); api.services().then((r) => setServices(r.services), () => {}); }, [id]);
+  const load = useCallback(() => api.encounter(id).then((r) => { setD(r); setAuth(r.encounter.authorizationNumber ?? ""); setDx([r.encounter.dxPrimary, ...r.encounter.dxSecondary].filter(Boolean).join(", ")); }, (e) => setMsg(errText(e))), [api, id]);
+  useEffect(() => { void load(); api.services().then((r) => setServices(r.services), () => {}); }, [api, load]);
   if (!d) return <p aria-busy="true">{msg || "Cargando…"}</p>;
   const e = d.encounter, c = d.calculo, open = e.status === "sin_facturar" && canEdit;
   const act = (p: Promise<unknown>, ok?: string) => p.then(() => { setChanged(true); setMsg(ok ?? ""); return load(); }, (x) => setMsg(errText(x)));
@@ -125,7 +125,9 @@ export function Encuentros({ api, canEdit = true }: { api: FactApi; canEdit?: bo
   const [open, setOpen] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
   const [tick, setTick] = useState(0);
-  useEffect(() => { setData(null); api.encounters(q).then((r) => { setData(r); setSel(new Set()); }, (e) => setMsg(errText(e))); }, [JSON.stringify(q), tick]);
+  // "q" is a fresh object on every filter change; its JSON is the stable dependency.
+  const qKey = JSON.stringify(q);
+  useEffect(() => { setData(null); api.encounters(JSON.parse(qKey) as Record<string, string>).then((r) => { setData(r); setSel(new Set()); }, (e) => setMsg(errText(e))); }, [api, qKey, tick]);
   const set = (k: string, v: string) => setQ((o) => { const n = { ...o, [k]: v }; if (!v) delete n[k]; return n; });
   if (open) return <DetailView api={api} id={open} canEdit={canEdit} onClose={(ch) => { setOpen(null); if (ch) setTick((t) => t + 1); }} />;
   const needle = text.trim().toLocaleLowerCase("es");

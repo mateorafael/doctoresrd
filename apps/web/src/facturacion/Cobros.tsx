@@ -1,5 +1,5 @@
 /** Fase 4 — cobros: pagos del paciente y de la ARS, envío manual asistido, glosas con historial y CxC. */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { COLOR_LABEL, dateDr, GLOSA_LABEL, METHOD_LABEL, money, type Cobro, type Cobros, type CxcRow, type FactApi } from "./api";
 import { errText } from "./errText";
 
@@ -68,8 +68,8 @@ export function CobrosView({ d, canPay, onPay, onSend, onGlosa }: {
 export function CobrosPanel({ api, id, canPay, onChanged }: { api: FactApi; id: string; canPay: boolean; onChanged: () => void }) {
   const [d, setD] = useState<Cobros | null>(null);
   const [msg, setMsg] = useState("");
-  const load = () => api.cobros(id).then(setD, (e) => setMsg(errText(e)));
-  useEffect(() => { void load(); }, [id]);
+  const load = useCallback(() => api.cobros(id).then(setD, (e) => setMsg(errText(e))), [api, id]);
+  useEffect(() => { void load(); }, [load]);
   const run = (p: Promise<unknown>, ok: string) => p.then(() => { setMsg(ok); onChanged(); return load(); }, (e) => setMsg(errText(e)));
   if (!d) return msg ? <p role="alert">{msg}</p> : null;
   return <>
@@ -96,8 +96,8 @@ export function Cxc({ api, isOwner }: { api: FactApi; isOwner: boolean }) {
   const [rows, setRows] = useState<CxcRow[] | null>(null);
   const [rem, setRem] = useState<Awaited<ReturnType<FactApi["reminders"]>> | null>(null);
   const [msg, setMsg] = useState("");
-  useEffect(() => { setRows(null); api.cxc(corte || undefined).then((r) => setRows(r.rows), (e) => setMsg(errText(e))); }, [corte]);
-  useEffect(() => { api.reminders().then(setRem, () => {}); }, []);
+  useEffect(() => { setRows(null); api.cxc(corte || undefined).then((r) => setRows(r.rows), (e) => setMsg(errText(e))); }, [api, corte]);
+  useEffect(() => { api.reminders().then(setRem, () => {}); }, [api]);
   return (
     <section>
       <h2>Cuentas por cobrar</h2>

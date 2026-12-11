@@ -7,7 +7,7 @@ export const instApi = {
   login: (email: string, password: string) => post<InstMe>("/instituciones/auth/login", { email, password }),
   logout: () => post<{ ok: true }>("/instituciones/auth/logout"),
   me: () => request<InstMe>("/instituciones/auth/me"),
-  profile: () => request<{ institution: any }>("/instituciones/perfil"),
+  profile: () => request<{ institution: InstOwnProfile }>("/instituciones/perfil"),
   addSite: (b: Record<string, unknown>) => post("/instituciones/sedes", b),
   removeSite: (id: string) => request(`/instituciones/sedes/${encodeURIComponent(id)}`, { method: "DELETE" }),
   addDepartment: (b: Record<string, unknown>) => post("/instituciones/departamentos", b),
@@ -59,7 +59,7 @@ export const instApi = {
   saveReview: (id: string, token: string, rating: number, comment: string) => request(`/instituciones/publico/institucion/${encodeURIComponent(id)}/resenas`, { method: "PUT", body: JSON.stringify({ rating, comment }) }, token),
   adminReviews: (token: string, status = "publicada") => request<{ reviews: { id: string; institutionId: string; rating: number; comment: string | null; status: string; createdAt: string }[] }>(`/admin/instituciones/resenas?status=${status}`, {}, token),
   adminModerate: (token: string, id: string, act: "ocultar" | "publicar") => request(`/admin/instituciones/resenas/${encodeURIComponent(id)}/${act}`, { method: "POST" }, token),
-  adminList: (token: string, status = "pendiente") => request<{ institutions: any[] }>(`/admin/instituciones?status=${status}`, {}, token),
+  adminList: (token: string, status = "pendiente") => request<{ institutions: AdminInstitutionRow[] }>(`/admin/instituciones?status=${status}`, {}, token),
   adminDecide: (token: string, id: string, approve: boolean, reason?: string) =>
     request(`/admin/instituciones/${encodeURIComponent(id)}/${approve ? "aprobar" : "rechazar"}`, { method: "POST", body: JSON.stringify({ reason }) }, token),
 };
@@ -69,6 +69,12 @@ export type Affiliation = { id: string; institutionId: string; doctorId: string;
 export type AtiendeEn = { institutionId: string; name: string; kind: string; city: string; site: { name: string; address: string; city: string } | null; department: string | null; days: number[]; startTime: string | null; endTime: string | null; office: string | null };
 export type InstHours = { "24h"?: true } & Record<string, { open: string; close: string } | true | undefined>;
 export type PublicInstitution = { id: string; name: string; kind: string; city: string; address: string; phone: string; description: string | null; hours: InstHours | null; photos: string[]; services: string[]; insurers: string[]; sites: { id: string; name: string; address: string; city: string; phone: string | null; lat: number | null; lng: number | null }[]; departments: { id: string; name: string }[]; doctors: (InstDoctorCard & { departmentId: string | null; departmentName: string | null })[] };
+/** The institution's own profile, as its administrators edit it (sites include inactive ones). */
+export type InstOwnProfile = Pick<PublicInstitution, "description" | "hours" | "photos" | "services" | "insurers" | "departments"> & {
+  sites: (PublicInstitution["sites"][number] & { active?: boolean })[];
+};
+/** A row of the admin verification queue (RNC, health permit, responsible person). */
+export type AdminInstitutionRow = { id: string; kind: string; name: string; rnc: string; healthPermit: string; city: string; responsibleName: string; email: string };
 export type InstHit = { id: string; name: string; kind: string; city: string; services: string[]; insurers: string[]; photo: string | null };
 export const SERVICE_LABEL: Record<string, string> = { emergencia: "Emergencia", laboratorio: "Laboratorio", imagenes: "Imágenes", farmacia: "Farmacia" };
 export const KIND_LABEL: Record<string, string> = { hospital: "Hospital", clinica: "Clínica" };

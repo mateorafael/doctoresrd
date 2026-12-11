@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { getAccountToken } from "../auth/accountSession";
 import { getAdminToken } from "../auth/adminSession";
 import { errMsg, instApi, stars, type InstAnnouncement, type InstReviews } from "./api";
@@ -45,12 +45,12 @@ export function InstPublicExtras({ id }: { id: string }) {
   const [can, setCan] = useState(false);
   const [rating, setRating] = useState(5); const [comment, setComment] = useState(""); const [msg, setMsg] = useState("");
   const token = getAccountToken("patient");
-  const load = () => instApi.publicReviews(id).then(setRev).catch(() => undefined);
+  const load = useCallback(() => instApi.publicReviews(id).then(setRev).catch(() => undefined), [id]);
   useEffect(() => {
     instApi.publicAnnouncements(id).then((r) => setAnn(r.announcements)).catch(() => undefined);
     load();
     if (token) instApi.canReview(id, token).then((r) => { setCan(r.eligible); if (r.mine) { setRating(r.mine.rating); setComment(r.mine.comment ?? ""); } }).catch(() => undefined);
-  }, [id]);
+  }, [id, load, token]);
   return (
     <section className="card">
       {ann.length ? <><h2>Anuncios</h2><InstAnnouncementsView rows={ann} /></> : null}

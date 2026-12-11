@@ -1,5 +1,5 @@
 /** Fase 2 UI: catálogo de servicios + tarifarios (importador asistido, sin IA). Solo propietario/administrador edita. */
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { CHANGE_LABEL, dateDr, FIELD_LABEL, money, pct, ROW_STATUS_LABEL, type Analysis, type Ars, type FactApi, type ImportInfo, type ImportRow, type Service, type TariffVersion } from "./api";
 import { errText } from "./errText";
 
@@ -9,8 +9,8 @@ export function Catalogo({ api, isOwner }: { api: FactApi; isOwner: boolean }) {
   const [list, setList] = useState<Service[] | null>(null);
   const [f, setF] = useState({ code: "", description: "", kind: "consulta", particularPrice: "" });
   const [msg, setMsg] = useState("");
-  const load = () => api.services().then((r) => setList(r.services), (e) => setMsg(errText(e)));
-  useEffect(() => { void load(); }, []);
+  const load = useCallback(() => api.services().then((r) => setList(r.services), (e) => setMsg(errText(e))), [api]);
+  useEffect(() => { void load(); }, [load]);
   async function add(e: FormEvent) {
     e.preventDefault();
     try { await api.createService(f); setF({ ...f, code: "", description: "", particularPrice: "" }); setMsg("Servicio creado."); await load(); } catch (x) { setMsg(errText(x)); }
@@ -87,7 +87,7 @@ function Wizard({ api, id, initial, onDone }: { api: FactApi; id: string; initia
   const [services, setServices] = useState<Service[]>([]);
   const [validFrom, setValidFrom] = useState(new Date().toISOString().slice(0, 10));
   const [msg, setMsg] = useState("");
-  useEffect(() => { api.services().then((r) => setServices(r.services), () => {}); }, []);
+  useEffect(() => { api.services().then((r) => setServices(r.services), () => {}); }, [api]);
   const run = (p: Promise<{ analysis: Analysis }>) => p.then((r) => { setA(r.analysis); setMsg(""); return api.services().then((s) => setServices(s.services)); }, (e) => setMsg(errText(e)));
   const header = a.headerRow ? a.preview[a.headerRow - 1] ?? [] : [];
   const setCol = (f: string, v: string) => { const m = { ...a.cols }; if (v === "") delete m[f]; else m[f] = Number(v); void run(api.patchImport(id, { mapping: m })); };
@@ -141,8 +141,8 @@ export function Tarifarios({ api, isOwner }: { api: FactApi; isOwner: boolean })
   const [up, setUp] = useState({ arsId: "", plan: "" });
   const [wiz, setWiz] = useState<{ id: string; analysis: Analysis } | null>(null);
   const [msg, setMsg] = useState("");
-  const load = () => api.tariffs().then(setData, (e) => setMsg(errText(e)));
-  useEffect(() => { void load(); api.ars().then((r) => setArs(r.ars), () => {}); }, []);
+  const load = useCallback(() => api.tariffs().then(setData, (e) => setMsg(errText(e))), [api]);
+  useEffect(() => { void load(); api.ars().then((r) => setArs(r.ars), () => {}); }, [api, load]);
   const arsName = (id: string) => ars.find((x) => x.id === id)?.name ?? id;
   async function upload(f: File | undefined) {
     if (!f || !up.arsId) return setMsg("Elige la ARS antes de subir el archivo.");

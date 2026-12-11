@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { getAdminToken } from "../auth/adminSession";
-import { errMsg, instApi } from "./api";
+import { errMsg, instApi, type AdminInstitutionRow } from "./api";
 import { AdminInstReviews } from "./InstExtras";
 
 /** /admin/instituciones — cola de verificación (RNC, permiso sanitario, responsable). */
 export function AdminInstituciones() {
   const token = getAdminToken();
-  const [rows, setRows] = useState<any[]>([]);
+  const [rows, setRows] = useState<AdminInstitutionRow[]>([]);
   const [err, setErr] = useState("");
   const load = useCallback(() => { if (token) instApi.adminList(token).then((r) => setRows(r.institutions)).catch((e) => setErr(errMsg(e))); }, [token]);
   useEffect(load, [load]);

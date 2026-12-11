@@ -20,10 +20,10 @@ function render(el: ReturnType<typeof createElement>): string {
 const noop = () => {};
 
 describe("web profileUrls mirror", () => {
-  it("is byte-identical to packages/shared/src/profileUrls.ts", () => {
-    const shared = readFileSync(new URL("../../../../packages/shared/src/profileUrls.ts", import.meta.url), "utf8");
+  it("has no local copy: re-exports packages/shared/src/profileUrls.ts", () => {
     const web = readFileSync(new URL("../utils/profileUrls.ts", import.meta.url), "utf8");
-    assert.equal(web, shared, "copy packages/shared/src/profileUrls.ts over the web mirror");
+    assert.match(web, /export \* from "\.\.\/\.\.\/\.\.\/\.\.\/packages\/shared\/src\/profileUrls";/);
+    assert.ok(!/export (function|const|type|interface) /.test(web), "no duplicated definitions in the web copy");
   });
 });
 

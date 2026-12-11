@@ -239,7 +239,8 @@ export function ScheduleWeekGrid(props: ScheduleWeekGridProps) {
     } finally {
       setLoading(false);
     }
-    // reloadKey: parent bumps it when bookings / blocks change.
+    // reloadKey: parent bumps it when bookings / blocks change, so it must re-create the loader.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, editToken, bookDoctorId, locationId, week, t, reloadKey]);
 
   useEffect(() => {

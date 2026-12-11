@@ -191,6 +191,8 @@ export function AgendaPanel({ token, cell, locations, onClose, onChanged }: Agen
     setReason("");
     setNote("");
     setNewSlot("");
+    // Reset only when a different cell/booking opens, not when the same booking object re-renders.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cell.start, cell.booking?.id]);
 
   useEffect(() => {

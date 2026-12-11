@@ -90,9 +90,9 @@ describe("Nota dental", () => {
     assert.ok(html.includes("Firmado por"));
   });
 
-  it("web utils/dental.ts is byte-identical to packages/shared", () => {
-    const a = readFileSync(new URL("../utils/dental.ts", import.meta.url));
-    const b = readFileSync(new URL("../../../../packages/shared/src/dental.ts", import.meta.url));
-    assert.ok(a.equals(b));
+  it("has no local copy: re-exports packages/shared/src/dental.ts", () => {
+    const web = readFileSync(new URL("../utils/dental.ts", import.meta.url), "utf8");
+    assert.match(web, /export \* from "\.\.\/\.\.\/\.\.\/\.\.\/packages\/shared\/src\/dental";/);
+    assert.ok(!/export (function|const|type|interface) /.test(web), "no duplicated definitions in the web copy");
   });
 });

@@ -1,6 +1,6 @@
 import { Dashboard } from "./Dashboard";
 import { Reclamaciones } from "./Reclamaciones";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { isOwnerSession } from "../auxiliares/api";
 import { AUTH_LABEL, dateDr, factApi, STATUS_LABEL, TYPE_LABEL, type Ars, type Encounter, type Entity, type FactApi, type FactKind } from "./api";
 
@@ -45,7 +45,7 @@ function EntidadForm({ api, entity, onSaved }: { api: FactApi; entity: Entity; o
   const [imgs, setImgs] = useState<{ logo?: string; stamp?: string }>({});
   const [ars, setArs] = useState<Ars[]>([]);
   const [msg, setMsg] = useState("");
-  useEffect(() => { api.ars().then((r) => setArs(r.ars), () => {}); }, []);
+  useEffect(() => { api.ars().then((r) => setArs(r.ars), () => {}); }, [api]);
   async function save(e: FormEvent) {
     e.preventDefault();
     try {
@@ -96,11 +96,12 @@ const TABS: Tab[] = [
 ];
 
 export function FacturacionView({ kind }: { kind: FactKind }) {
-  const api = factApi(kind);
+  // One API client per portal kind, so child effects can depend on "api" without re-running every render.
+  const api = useMemo(() => factApi(kind), [kind]);
   const [st, setSt] = useState<{ activated: boolean; isOwner: boolean; entity?: Entity } | null>(null);
   const [tab, setTab] = useState("encuentros");
   const [msg, setMsg] = useState("");
-  useEffect(() => { api.entity().then(setSt, (e) => setMsg(errText(e))); }, []);
+  useEffect(() => { api.entity().then(setSt, (e) => setMsg(errText(e))); }, [api]);
   if (msg && !st) return <p role="alert">{msg}</p>;
   if (!st) return <p aria-busy="true">Cargando…</p>;
   if (!st.activated || !st.entity) {

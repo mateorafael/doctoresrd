@@ -8,10 +8,10 @@ import { AdminReportsList } from "../components/AdminReportsPanel";
 import { checkPasswordPolicy, safeHttpUrl } from "./security";
 
 describe("web security helpers", () => {
-  it("is byte-identical to packages/shared/src/security.ts", () => {
-    const shared = readFileSync(new URL("../../../../packages/shared/src/security.ts", import.meta.url), "utf8");
+  it("has no local copy: re-exports packages/shared/src/security.ts", () => {
     const web = readFileSync(new URL("./security.ts", import.meta.url), "utf8");
-    assert.equal(web, shared);
+    assert.match(web, /export \* from "\.\.\/\.\.\/\.\.\/\.\.\/packages\/shared\/src\/security";/);
+    assert.ok(!/export (function|const|type|interface) /.test(web), "no duplicated definitions in the web copy");
   });
 
   it("safeHttpUrl only allows absolute http(s) URLs", () => {

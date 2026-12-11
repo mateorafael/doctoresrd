@@ -5,6 +5,7 @@
  *  GET   /instituciones/publico/buscar?q=&ciudad=&ars=&servicio=&tipo=
  *  GET   /instituciones/publico/institucion/:id   (perfil completo; reemplaza al de F2)
  */
+import type { Prisma } from "@prisma/client";
 import { Router } from "express";
 import { instDb } from "./db";
 import { instCsrf, requireInst } from "./auth";
@@ -42,17 +43,21 @@ function parsePhotos(v: unknown): string[] {
 }
 const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 
-function publicFull(i: any) {
-  const deps = new Map<string, string>(i.departments.map((d: any) => [d.id, d.name]));
+/** An approved institution with its active sites, departments and active affiliations (as loaded below). */
+type PublicInstitution = Prisma.InstInstitutionGetPayload<{ include: { sites: true; departments: true; affiliations: true } }>;
+
+/** Public profile payload: only public fields, plus the listed doctors grouped by department (specialty folder). */
+function publicFull(i: PublicInstitution) {
+  const deps = new Map<string, string>(i.departments.map((d) => [d.id, d.name]));
   const doctors = i.affiliations
-    .map((a: any) => ({ a, d: findDoctor(a.doctorId) }))
-    .filter((x: any) => isListedDoctor(x.d))
-    .map(({ a, d }: any) => ({ ...doctorCard(d), departmentId: a.departmentId ?? null, departmentName: a.departmentId ? deps.get(a.departmentId) ?? null : null }));
+    .map((a) => ({ a, d: findDoctor(a.doctorId) }))
+    .filter((x): x is { a: typeof x.a; d: NonNullable<typeof x.d> } => isListedDoctor(x.d))
+    .map(({ a, d }) => ({ ...doctorCard(d), departmentId: a.departmentId ?? null, departmentName: a.departmentId ? deps.get(a.departmentId) ?? null : null }));
   return {
     id: i.id, name: i.name, kind: i.kind, city: i.city, address: i.address, phone: i.phone,
     description: i.description ?? null, hours: i.hours ?? null, photos: i.photos ?? [], services: i.services ?? [], insurers: i.insurers ?? [],
-    sites: i.sites.map((s: any) => ({ id: s.id, name: s.name, address: s.address, city: s.city, phone: s.phone ?? null, lat: s.lat ?? null, lng: s.lng ?? null })),
-    departments: i.departments.map((d: any) => ({ id: d.id, name: d.name })),
+    sites: i.sites.map((s) => ({ id: s.id, name: s.name, address: s.address, city: s.city, phone: s.phone ?? null, lat: s.lat ?? null, lng: s.lng ?? null })),
+    departments: i.departments.map((d) => ({ id: d.id, name: d.name })),
     doctors,
   };
 }
