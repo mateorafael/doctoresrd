@@ -6,10 +6,12 @@
 import { billingEnabled } from "../facturacion/flag";
 import { institucionesEnabled } from "../instituciones/flag";
 
+/** Bullets of the v1.2 addendum. */
 export const ADENDA_V12_BULLETS = [
   "- **Clínicas y hospitales.** Si usted reserva una cita con un médico afiliado a una clínica u hospital, esa institución verá los datos de la cita y de la facturación (su nombre, contacto, fecha, médico y montos). Nunca verá su historial clínico.",
   "- **Su ARS.** Para cobrar a su seguro de salud (ARS), su médico o la institución le enviarán una reclamación con los datos que la ARS exige, que pueden incluir el diagnóstico codificado (CIE-10) y los servicios prestados. Si usted prefiere pagar sin usar su seguro, no se envía ninguna reclamación.",
 ];
+/** The addendum applies once institutions or billing are enabled. */
 const adendaActive = (): boolean => institucionesEnabled() || billingEnabled();
 const block = "\n" + ADENDA_V12_BULLETS.join("\n") + "\n";
 

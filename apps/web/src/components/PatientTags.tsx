@@ -9,6 +9,7 @@ import { Icon } from "./Icon";
 
 type Tags = Partial<Pick<PatientLookupResult, "allergies" | "continuousMedications" | "medicalConditions">>;
 
+/** Tags in the patient header. */
 export function PatientTags({ patient }: { patient: Tags }) {
   const { t } = useI18n();
   const allergies = patient.allergies ?? [];

@@ -1,3 +1,6 @@
+/**
+ * Doctor's social and web links.
+ */
 import { useI18n } from "../i18n/context";
 import { profileLinkHref } from "../utils/profileUrls";
 

@@ -27,6 +27,7 @@ const CARD_RE = /\b(?:\d[ -]?){12,18}\d\b/g;
 const PHONE_RE = /\+?\d[\d\s().-]{5,}\d/g;
 const DATE_LIKE = /^\d{4}-\d{2}-\d{2}/;
 
+/** Luhn check, to spot card numbers. */
 export function passesLuhn(digits: string): boolean {
   let sum = 0;
   let double = false;

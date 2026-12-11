@@ -1,3 +1,6 @@
+/**
+ * Map links for doctor locations.
+ */
 import type { PracticeLocation } from "../types";
 
 /** Full query: clinic name, street, city, country. */
@@ -7,6 +10,7 @@ function locationQuery(loc: PracticeLocation): string {
     .join(", ");
 }
 
+/** Whether a location has coordinates. */
 function hasCoords(loc: PracticeLocation): boolean {
   return (
     loc.lat != null &&

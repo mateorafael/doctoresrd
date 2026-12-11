@@ -17,9 +17,11 @@ for (const [type, title] of [["staff.permissions_changed", "Cambio en tus permis
     return { title: text, subject: `DoctoresRD: ${title.toLowerCase()}`, text: `${text}\n\nEste es un mensaje automático de DoctoresRD. No respondas a este correo.` };
   });
 
+/** How long a password re-prompt stays valid (5 minutes). */
 export const REAUTH_MS = 5 * 60_000;
 const MAX_EXPIRY_MS = 366 * 86_400_000;
 
+/** A grant is live until it is revoked or its expiry passes. */
 export const isLive = (g: GrantRow, now = new Date()) => !g.revokedAt && (!g.expiresAt || new Date(g.expiresAt) > now);
 
 /** Live grants of an ACTIVE membership (anything else holds nothing). */
@@ -32,6 +34,7 @@ export async function effectiveGrants(membershipId: string, now = new Date()): P
 /** B6 grant modes: "directo" acts at once; "con_aprobacion" (critical only) only lets staff REQUEST the action. */
 const MODES = ["directo", "con_aprobacion"] as const;
 type GrantMode = (typeof MODES)[number];
+/** Grant mode: direct, or "con_aprobacion" (each use waits for the professional's approval). */
 export const modeOf = (g: Pick<GrantRow, "mode">): GrantMode => (g.mode === "con_aprobacion" ? "con_aprobacion" : "directo");
 
 /** Direct hold only: a "con_aprobacion" grant never lets the action run without a professional's approval. */
@@ -49,19 +52,23 @@ export type Supervisor =
   | { type: "owner"; ownerType: OwnerType; ownerId: string; snapshot: ActorSnapshot; reauthFresh: boolean }
   | { type: "staff"; ownerType: OwnerType; ownerId: string; membership: MembershipRow; snapshot: ActorSnapshot; reauthFresh: boolean; /** B6: holds gestionar_auxiliares only "con_aprobacion" */ approval?: boolean };
 
+/** Permission error carrying an HTTP status and machine-readable code. */
 export class PermError extends Error {
   constructor(public status: number, public code: string, msg: string) {
     super(msg);
   }
 }
+/** 403 PermError. */
 const deny = (msg: string, code = "FORBIDDEN") => new PermError(403, code, msg);
 
+/** One requested change to a team member's permissions. */
 export type GrantChange = { membershipId: string; permission: string; op: "grant" | "revoke"; expiresAt?: string | null; professionalIds?: string[]; mode?: string };
 type Prepared = { mode: GrantMode; m: MembershipRow; permission: string; op: "grant" | "revoke"; expiresAt: Date | null; professionalIds: string[] };
 
 /** Scope ⊆ ceiling scope (empty = whole entity). */
 const scopeWithin = (inner: string[], outer: string[]) => !outer.length || (inner.length > 0 && inner.every((p) => outer.includes(p)));
 
+/** Loads the target membership and checks it belongs to the supervisor's entity. */
 async function targetOf(s: Supervisor, membershipId: string): Promise<MembershipRow> {
   const m = typeof membershipId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(membershipId) ? await getStaffRepository().getMembership(membershipId) : null;
   if (!m || m.ownerType !== s.ownerType || m.ownerId !== s.ownerId) throw new PermError(404, "NOT_FOUND", "No encontrado.");
@@ -113,6 +120,7 @@ export async function prepareChange(s: Supervisor, c: GrantChange, now = new Dat
   return { m, permission: def.key, op: c.op, expiresAt, professionalIds: pids, mode: c.op === "grant" ? mode : "directo" };
 }
 
+/** Human name of a permission key (falls back to the key). */
 const PERM_NAME = (k: string) => getPermission(k)?.name ?? k;
 
 /** Applies a validated change; returns true when something changed. */
@@ -138,6 +146,7 @@ export async function applyChange(s: Supervisor, p: Prepared, req: import("expre
   return g;
 }
 
+/** Writes the audit event and notifies the affected auxiliar. */
 async function logChange(s: Supervisor, p: Prepared, action: string, req: import("express").Request | undefined, after: Record<string, unknown>) {
   await audit.log({ chainKey: chainKeyOf(s.ownerType, s.ownerId), actor: s.snapshot, action, object: `membership:${p.m.id}`, after: { permission: p.permission, targetStaffUserId: p.m.staffUserId, ...after }, req });
 }

@@ -25,6 +25,7 @@ export type SpokenLanguage = {
   aliases?: string[];
 };
 
+/** UI language. */
 export type LanguageUiLang = "es" | "en";
 
 /** [code, English name, Spanish name, aliases?] */
@@ -349,6 +350,7 @@ export function doctorSpeaksLanguage(
   return list.some((lang) => normalizeLanguageCode(String(lang)) === needle);
 }
 
+/** Language option. */
 export type LanguageOption = {
   code: string;
   /** Name in the current UI language */

@@ -16,11 +16,13 @@ export function acquirerRetentionCents(totalCents: number): number {
   return Math.round(Math.abs(totalCents) * ACQUIRER_ITBIS_RETENTION_RATE);
 }
 
+/** Normalizes an RNC (9 digits) or cédula (11 digits); null otherwise. */
 export function normalizeTaxId(v: unknown): string | null {
   const d = String(v ?? "").replace(/\D/g, "");
   return d.length === 9 || d.length === 11 ? d : null;
 }
 
+/** Payments that count for fiscal reports (approved or later refunded). */
 const approvedOrRefunded = (p: Pay) => p.status === "approved" || p.status === "refunded";
 
 type AzulTotals = { count: number; subtotalCents: number; itbisCents: number; totalCents: number; itbisRetainedCents: number; itbisNetCents: number };
@@ -45,9 +47,12 @@ export function periodOf(d: Date): string {
   const x = new Date(d.getTime() - 4 * 3600_000);
   return `${x.getUTCFullYear()}${String(x.getUTCMonth() + 1).padStart(2, "0")}`;
 }
+/** Dominican calendar date (UTC-4) as YYYY-MM-DD. */
 const ymd = (d: Date) => { const x = new Date(d.getTime() - 4 * 3600_000); return x.toISOString().slice(0, 10).replace(/-/g, ""); };
+/** Cents to a "0.00" amount string. */
 const money = (c: number) => (c / 100).toFixed(2);
 
+/** Column headers of the DGII 607 (sales) report. */
 export const F607_HEADER = [
   "RNC/Cédula", "Tipo Identificación", "Número Comprobante Fiscal", "Número Comprobante Fiscal Modificado", "Tipo de Ingreso",
   "Fecha Comprobante", "Fecha de Retención", "Monto Facturado", "ITBIS Facturado", "ITBIS Retenido por Terceros", "ITBIS Percibido",
@@ -80,6 +85,7 @@ export function build607(pays: Pay[], period: string): { rows: string[][]; total
   return { rows, totals: azulTotals(sel) };
 }
 
+/** Rows to CSV (quoted cells). */
 export function toCsv(rows: string[][]): string {
   const esc = (v: string) => (/[",\n;]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
   return "\uFEFF" + rows.map((r) => r.map(esc).join(",")).join("\r\n") + "\r\n";

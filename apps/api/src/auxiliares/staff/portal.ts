@@ -45,6 +45,7 @@ import {
 import { getStaffRepository, type MembershipRow, type StaffUserRow, type TokenRow } from "./store";
 import { blindIndex } from "../blindIndex";
 
+/** Staff portal API (/auxiliares/portal): activation, login, password, sessions, 2FA, profile. */
 export const staffPortalRouter = Router();
 staffPortalRouter.use(staffCsrf);
 
@@ -63,26 +64,36 @@ export const loginFailures = createLimiter(5, 15 * 60_000, "aux-staff-login-fail
 const forgotLimiter = createLimiter(3, 60 * 60_000, "aux-staff-forgot");
 const tokenIpLimiter = createLimiter(30, 15 * 60_000, "aux-staff-token-ip");
 
+/** Current staff repository. */
 const repo = () => getStaffRepository();
+/** Wraps an async handler so rejections reach Express' error handler. */
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) => (req: Request, res: Response, next: NextFunction) => {
   fn(req, res).catch(next);
 };
+/** Pads a response to a minimum duration so timing doesn't reveal whether an account exists. */
 async function padTime(start: number): Promise<void> {
   const left = MIN_MS - (Date.now() - start);
   if (left > 0) await new Promise((r) => setTimeout(r, left + Math.floor(Math.random() * 40)));
 }
+/** Error response with a Spanish message. */
 const bad = (res: Response, error: string, code = "VALIDATION_ERROR", status = 400) => res.status(status).json({ error, code });
+/** Hashed client IP (raw IPs are never stored). */
 const reqIpHash = (req: Request) => hashClientIp(getClientIp(req));
+/** User agent, trimmed to 300 chars. */
 const reqUa = (req: Request) => String(req.headers["user-agent"] ?? "").slice(0, 300) || null;
 
+/** The staff user's active memberships (entities they work for). */
 async function activeMemberships(u: StaffUserRow): Promise<MembershipRow[]> {
   return (await repo().listMemberships({ staffUserId: u.id })).filter((m) => m.status === "activo" && ownerExists(m.ownerType, m.ownerId));
 }
+/** Entity choice shown after login when the auxiliar works for several professionals. */
 const contextOf = (m: MembershipRow) => ({ membershipId: m.id, ownerType: m.ownerType, ownerName: ownerName(m.ownerType, m.ownerId) });
+/** Whether the chosen entity requires two-factor authentication. */
 async function requireTotpFor(m: MembershipRow | null): Promise<boolean> {
   if (!m) return false;
   return Boolean((await repo().getSettings(ownerKeyOf(m.ownerType, m.ownerId)))?.requireTotp);
 }
+/** Display name with title (e.g. "Lcda. Ana Pérez"). */
 function display(u: StaffUserRow, m: MembershipRow | null): string {
   const base = `${u.title === "otro" ? "" : `${u.title} `}${fullName(u)}`;
   const on = m ? ownerName(m.ownerType, m.ownerId) : null;
@@ -96,6 +107,7 @@ async function liveToken(raw: unknown, purpose: TokenRow["purpose"]): Promise<To
   if (!t || t.purpose !== purpose || t.usedAt || t.invalidatedAt || new Date(t.expiresAt).getTime() <= Date.now()) return null;
   return t;
 }
+/** Per-IP rate limit for login and recovery endpoints; answers 429 when exceeded. */
 function ipLimited(req: Request, res: Response): boolean {
   const k = reqIpHash(req) ?? "ip";
   if (tokenIpLimiter.isLimited(k)) {
@@ -143,6 +155,7 @@ staffPortalRouter.post(
   })
 );
 
+/** Completes an invitation: sets the password and activates the account. */
 staffPortalRouter.post(
   "/activate/complete",
   wrap(async (req, res) => {
@@ -291,6 +304,7 @@ staffPortalRouter.post(
   })
 );
 
+/** Ends the current staff session. */
 staffPortalRouter.post(
   "/logout",
   wrap(async (req, res) => {
@@ -326,6 +340,7 @@ staffPortalRouter.post(
   })
 );
 
+/** Sets a new password with a reset token (all other sessions are closed). */
 staffPortalRouter.post(
   "/password/reset",
   wrap(async (req, res) => {
@@ -417,6 +432,7 @@ authed.get(
   })
 );
 
+/** Records acceptance of the current legal documents (version, hash, time, IP hash). */
 authed.post(
   "/legal/accept",
   wrap(async (req, res) => {
@@ -445,6 +461,7 @@ async function reauth(req: Request, res: Response): Promise<boolean> {
   return true;
 }
 
+/** Changes the password (requires the current one; closes other sessions). */
 authed.post(
   "/password/change",
   wrap(async (req, res) => {
@@ -476,6 +493,7 @@ authed.use(
   })
 );
 
+/** Lists the staff user's active sessions. */
 ready.get(
   "/sessions",
   wrap(async (req, res) => {
@@ -484,6 +502,7 @@ ready.get(
     res.json({ items: rows.map((s) => ({ id: s.id, current: s.id === session.id, createdAt: s.createdAt, lastSeenAt: s.lastSeenAt, userAgent: s.userAgent, context: s.membershipId })) });
   })
 );
+/** Revokes one session. */
 ready.post(
   "/sessions/:id/revoke",
   wrap(async (req, res) => {
@@ -496,6 +515,7 @@ ready.post(
   })
 );
 
+/** Starts TOTP setup (requires the password); returns the secret and QR URI. */
 ready.post(
   "/totp/setup",
   wrap(async (req, res) => {
@@ -508,6 +528,7 @@ ready.post(
     res.json({ secret, otpauthUri: otpauthUri(secret, user.email) });
   })
 );
+/** Confirms TOTP with a code and returns one-time recovery codes. */
 ready.post(
   "/totp/enable",
   wrap(async (req, res) => {
@@ -521,6 +542,7 @@ ready.post(
     res.json({ ok: true, recoveryCodes: codes });
   })
 );
+/** Disables TOTP (password and a valid code required). */
 ready.post(
   "/totp/disable",
   wrap(async (req, res) => {
@@ -534,6 +556,7 @@ ready.post(
   })
 );
 
+/** Starts an email change: a confirmation link goes to the new address. */
 ready.post(
   "/email/change",
   wrap(async (req, res) => {
@@ -555,6 +578,7 @@ ready.post(
   })
 );
 
+/** Uploads the profile photo (re-encoded to WebP, metadata stripped). */
 ready.put(
   "/photo",
   wrap(async (req, res) => {

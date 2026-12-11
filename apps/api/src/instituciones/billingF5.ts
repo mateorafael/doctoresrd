@@ -1,3 +1,6 @@
+/**
+ * Institution ARS claims for doctors who authorized the institution to bill for them.
+ */
 import { grantAffiliationConsent } from "./lifecycle";
 /**
  * Instituciones F5 — facturación a nivel institución (módulo de facturación existente, tipo "clinic").
@@ -21,9 +24,13 @@ import { INST_CLAIM_AUTH_HASH, INST_CLAIM_AUTH_MD, INST_CLAIM_AUTH_VERSION } fro
 import { instChainKey } from "./permissions";
 import { instAcceptedConfidentiality } from "./staffLegal";
 
+/** Billing is not available. */
 const off = () => new InstError(404, "BILLING_OFF", "La facturación no está disponible.");
+/** Throws unless institution billing and Facturación are enabled. */
 const guard = () => { if (!billingEnabled() || !factAvailable()) throw off(); };
+/** The doctor's billing entity. */
 const doctorEntity = (doctorId: string) => factDb().factBillingEntity.findUnique({ where: { chainKey: `doctor:${doctorId}` } });
+/** Audit snapshot for a doctor. */
 const docSnap = (id: string) => buildActorSnapshot({ userId: id, role: "doctor", name: id, ownerType: "doctor", ownerId: id });
 
 /** ¿Este usuario puede ver reclamaciones con diagnósticos de este médico en esta institución? Sin caché. */
@@ -48,9 +55,11 @@ async function authorizedEncounter(req: Request, encounterId: string) {
   if (!ent) throw notFound();
   return { link, entityId: ent.id };
 }
+/** Totals of charges: tariff, ARS coverage and patient share. */
 const sumCharges = (cs: { tarifaCents: number; cubreArsCents: number; pacientePagaCents: number }[]) =>
   cs.reduce((a, x) => ({ tarifaCents: a.tarifaCents + x.tarifaCents, cubreArsCents: a.cubreArsCents + x.cubreArsCents, pacientePagaCents: a.pacientePagaCents + x.pacientePagaCents }), { tarifaCents: 0, cubreArsCents: 0, pacientePagaCents: 0 });
 
+/** Institution billing routes. */
 export function instBillingRouter(): Router {
   const r = Router();
   r.use(instCsrf);
@@ -106,6 +115,7 @@ export function instBillingRouter(): Router {
     res.setHeader("Cache-Control", "private, no-store");
     res.json({ claim: { ...d, motivo: d.reason ? EXCLUDE_REASON[d.reason] : null }, claims });
   }));
+  /** Institution creates the ARS claim for an encounter. */
   r.post("/facturacion/encuentros/:id/reclamacion", requireInst(), wrap(async (req, res) => {
     guard();
     const { entityId } = await authorizedEncounter(req, String(req.params.id));
@@ -114,6 +124,7 @@ export function instBillingRouter(): Router {
     await instAudit(req, c.chainKey, c.snapshot, "inst.claim.generated", { object: cl.id, after: { encounterId: String(req.params.id) } });
     res.status(201).json({ claim: { id: cl.id, cubreArsCents: cl.cubreArsCents } });
   }));
+  /** Claim PDF. */
   r.get("/facturacion/reclamaciones/:id/pdf", requireInst(), wrap(async (req: Request, res: Response) => {
     guard();
     const cl = await factDb().factClaim.findUnique({ where: { id: String(req.params.id) } });
@@ -141,6 +152,7 @@ export function doctorBillingRouter(): Router {
     return a;
   };
 
+  /** Doctor assigns an encounter to an institution. */
   r.put("/encuentros/:encounterId/institucion", wrap(async (req, res) => {
     guard();
     const doctorId = req.auth!.sub;
@@ -161,6 +173,7 @@ export function doctorBillingRouter(): Router {
     res.json({ ok: true, institutionId });
   }));
 
+  /** Institution's claims. */
   r.get("/:institutionId/reclamaciones", wrap(async (req, res) => {
     guard();
     const doctorId = req.auth!.sub;
@@ -176,6 +189,7 @@ export function doctorBillingRouter(): Router {
     res.json({ authorization: { version: INST_CLAIM_AUTH_VERSION, text: INST_CLAIM_AUTH_MD, textHash: INST_CLAIM_AUTH_HASH }, staff: staff.map((s) => ({ ...s, selectable: s.billing && s.confidentialityAccepted })), grants });
   }));
 
+  /** Institution records ARS authorization numbers. */
   r.post("/:institutionId/reclamaciones/autorizaciones", wrap(async (req, res) => {
     guard();
     const doctorId = req.auth!.sub;

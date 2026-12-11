@@ -1,3 +1,6 @@
+/**
+ * Address-to-coordinates lookup for doctor locations (logged-in, rate limited).
+ */
 import { Router } from "express";
 import { requireDoctorAuth } from "../middleware/auth";
 import { GeocodeProviderError } from "../services/geocoding/providers";
@@ -14,11 +17,13 @@ export const geocodeRouter = Router();
 
 const GEOCODE_QUERY_MIN = 4;
 const GEOCODE_QUERY_MAX = 200;
+/** Lookups allowed per user per minute. */
 export const GEOCODE_PER_USER_PER_MINUTE = 20;
 
 /** Per-doctor limit (cache hits count too: it's about request volume). */
 export const geocodeUserLimiter = new SlidingWindowRateLimiter(GEOCODE_PER_USER_PER_MINUTE, 60_000);
 
+/** Geocodes an address. */
 geocodeRouter.get("/", requireDoctorAuth, async (req, res) => {
   const userKey = req.auth!.sub;
   const q = typeof req.query.q === "string" ? req.query.q.replace(/\s+/g, " ").trim() : "";

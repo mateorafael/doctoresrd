@@ -1,3 +1,8 @@
+/**
+ * Facturación HTTP routes for owners and auxiliares: entity activation, ARS,
+ * encounters, and the sub-routers for calculation, payments, claims, receipts,
+ * tariffs and reports.
+ */
 import { Router, type Request } from "express";
 import { INSURERS } from "@doctoresrd/shared";
 import { requireRoles } from "../middleware/auth";
@@ -20,6 +25,7 @@ import { priceEncounter, summaryFor } from "./pricing";
 import { getPatient } from "../data/accountStore";
 
 const P = FACT_PERMS;
+/** Parses a YYYY-MM-DD query date (end = end of that day). */
 const dateParam = (v: unknown, end = false): Date | undefined => {
   if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return undefined;
   return new Date(`${v}T${end ? "23:59:59.999" : "00:00:00.000"}-04:00`);
@@ -38,6 +44,7 @@ function buildFactRouter(): Router {
     res.json({ activated: c.entity.active, isOwner: c.isOwner, entity: entityView(c.entity) });
   }));
 
+  /** Activates Facturación for the owner (creates the billing entity). */
   r.post("/entidad/activar", wrap(async (req, res) => {
     requireOwner(req);
     const c = ctx(req);
@@ -48,6 +55,7 @@ function buildFactRouter(): Router {
     res.status(created ? 201 : 200).json({ entity: entityView(entity) });
   }));
 
+  /** Updates the billing entity. */
   r.patch("/entidad", wrap(async (req, res) => {
     requireOwner(req);
     const e = entityOf(req);
@@ -57,6 +65,7 @@ function buildFactRouter(): Router {
     res.json({ entity: entityView(u) });
   }));
 
+  /** Serves the entity's logo or stamp image. */
   r.get("/entidad/:kind(logo|sello)", wrap(async (req, res) => {
     const e = entityOf(req);
     const [b, m] = req.params.kind === "logo" ? [e.logo, e.logoMime] : [e.stamp, e.stampMime];
@@ -66,6 +75,7 @@ function buildFactRouter(): Router {
     res.send(Buffer.from(b));
   }));
 
+  /** Accepted ARS and provider codes. */
   r.get("/ars", wrap(async (req, res) => {
     const e = entityOf(req);
     await requirePerm(req, P.ver);
@@ -73,6 +83,7 @@ function buildFactRouter(): Router {
     res.json({ ars: INSURERS.map((i) => ({ ...i, providerCode: codes.find((c) => c.arsId === i.id)?.code ?? null })) });
   }));
 
+  /** Sets the provider code (código de prestador) for an ARS. */
   r.put("/ars/:arsId/codigo-prestador", wrap(async (req, res) => {
     requireOwner(req);
     const e = entityOf(req);
@@ -115,6 +126,7 @@ function buildFactRouter(): Router {
     res.json({ total, page, pageSize: 50, encounters: rows.map((x, i) => ({ ...x, patientName: patientLabel(x.patientId), calculo: sums[i], cobro: cobros[i] })) });
   }));
 
+  /** One encounter with lines and totals. */
   r.get("/encuentros/:id", wrap(async (req, res) => {
     const e = entityOf(req);
     const x = await factDb().factEncounter.findFirst({ where: { id: req.params.id, entityId: e.id }, include: { lines: { orderBy: { position: "asc" } } } });
@@ -141,6 +153,7 @@ function buildFactRouter(): Router {
   return r;
 }
 
+/** Whether the user may see a given professional's encounters. */
 async function canSee(req: Request, professionalId: string): Promise<boolean> {
   try {
     await requirePerm(req, FACT_PERMS.ver, professionalId);

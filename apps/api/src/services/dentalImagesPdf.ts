@@ -9,6 +9,7 @@ import { pdfSafe } from "./prescriptionPdf";
 
 type PdfImageFile = { fileName: string; mimeType: string; data: Buffer };
 
+/** PDF of a dental entry's images. */
 export async function renderDentalImagesPdf(entry: RecordEntry, files: PdfImageFile[], opts: { compress?: boolean } = {}): Promise<Buffer> {
   if (entry.type !== "dental_images" || entry.data.kind !== "dental_images") {
     throw Object.assign(new Error("Not a dental images entry"), { code: "NOT_DENTAL_IMAGES" });

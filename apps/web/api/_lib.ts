@@ -5,30 +5,36 @@
 // Minimal Node shapes so this compiles without @types/node in the web workspace.
 declare const process: { env: Record<string, string | undefined>; cwd(): string };
 
+/** Minimal request type for the web worker handlers. */
 export type Req = { url?: string; method?: string; headers: Record<string, string | string[] | undefined> };
+/** Minimal response type. */
 export type Res = {
   statusCode: number;
   setHeader(name: string, value: string): void;
   end(body?: string): void;
 };
 
+/** API base URL. */
 export const API_URL = (
   process.env.SEO_API_URL ||
   process.env.VITE_API_URL ||
   "https://api.doctoresrd.com"
 ).replace(/\/+$/, "");
 
+/** First value of a header. */
 export function header(req: Req, name: string): string | undefined {
   const v = req.headers[name.toLowerCase()];
   return Array.isArray(v) ? v[0] : v;
 }
 
+/** Query parameters. */
 export function query(req: Req): URLSearchParams {
   const u = req.url ?? "/";
   const i = u.indexOf("?");
   return new URLSearchParams(i >= 0 ? u.slice(i + 1) : "");
 }
 
+/** GET JSON with a timeout. */
 export async function fetchJson<T>(
   url: string,
   timeoutMs = 6000

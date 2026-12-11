@@ -15,6 +15,7 @@ const PATHS: Record<string, string> = {
 };
 type IconName = keyof typeof PATHS;
 
+/** Inline SVG icon. */
 export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
   return (
     <svg

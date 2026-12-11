@@ -1,3 +1,6 @@
+/**
+ * Facturación permissions registered in the Auxiliares permission registry.
+ */
 import { registerPermission, getPermission, TEMPLATES } from "../auxiliares/permissions/registry";
 
 /**
@@ -16,6 +19,7 @@ export const FACT_PERMS = {
 } as const;
 
 let done = false;
+/** Registers the billing permissions (run once at boot). */
 export function registerFactPermissions(): void {
   if (done || getPermission(FACT_PERMS.ver)) return void (done = true);
   done = true;

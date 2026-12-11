@@ -1,3 +1,6 @@
+/**
+ * E2E: patient ARS data.
+ */
 import type { Page } from "@playwright/test";
 import { DEMO_PASSWORD, DOCTORS } from "../support/env";
 import { expect, loginDoctorUi, test } from "../support/fixtures";
@@ -6,6 +9,7 @@ import { expect, loginDoctorUi, test } from "../support/fixtures";
 const PATIENT = { email: "paciente@example.com", name: "Juan Pérez", cedula: "001-1234567-8" };
 const LAB = "laboratorio@example.com";
 
+/** Logs in a patient, pharmacy or laboratory. */
 async function loginAccount(page: Page, cls: "patient" | "pharmacy" | "lab", email: string): Promise<void> {
   await page.goto("/login");
   await page.locator(`.role-card--${cls}`).click();

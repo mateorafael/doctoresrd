@@ -9,6 +9,7 @@ import { versionAt } from "./tariffs";
 type Enc = FactEncounter & { lines: FactEncounterLine[] };
 type Priced = CalcOut & { mode: CalcIn["mode"]; arsId: string | null; plan: string | null; tariffVersionId: string | null; serviceIds: (string | null)[] };
 
+/** Applies the current ARS tariffs to an encounter's services. */
 export async function priceEncounter(db: Db, enc: Enc): Promise<Priced> {
   const policies = await ensurePatientInsurances(db, enc.patientId);
   const active = activePolicyAt(policies, enc.serviceDate);

@@ -2,6 +2,7 @@
 import { StatusMessage } from "../components/StatusMessage";
 import type { DoctorAreaView } from "./useDoctorArea";
 
+/** Google Calendar section of the doctor area. */
 export function DoctorAreaCalendarSection({ v }: { v: DoctorAreaView }) {
   const { calendarBusy, calendarErr, calendarMsg, calendarStatus, onConnectCalendar, onDisconnectCalendar, t } = v;
   return (

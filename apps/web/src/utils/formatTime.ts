@@ -1,3 +1,6 @@
+/**
+ * Date and time formatting in Dominican time.
+ */
 import type { Lang } from "../i18n/dict";
 import { formatDrDate, formatDrDateTime, formatDrTime } from "./drTime";
 

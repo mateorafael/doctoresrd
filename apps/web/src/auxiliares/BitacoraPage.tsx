@@ -1,3 +1,6 @@
+/**
+ * Auxiliares audit log (bitácora) with filters and CSV export.
+ */
 import { useEffect, useState, type FormEvent } from "react";
 import { saveBlob } from "../api/emr";
 import { downloadAuditCsv, fetchAudit, formatDr, isOwnerSession, type AuditFilters, type AuditPage } from "./api";

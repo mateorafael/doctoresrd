@@ -1,3 +1,6 @@
+/**
+ * Doctor time-off blocks that close slots in the agenda.
+ */
 import { Router, type Request, type Response } from "express";
 import {
   validateScheduleBlockInput,
@@ -22,6 +25,7 @@ import {
 } from "./bookingCancel";
 
 const store: ScheduleBlockStore = fakeScheduleBlockStore;
+/** Bookings checked for conflicts. */
 const bookingSource: () => Booking[] = () => bookings;
 
 
@@ -36,10 +40,12 @@ type CreateBlockResponse = {
   cancelFailed: Array<{ bookingId: string; code: string; error: string }>;
 };
 
+/** Block as returned by the API. */
 function toView(block: ScheduleBlock, now: Date): ScheduleBlockView {
   return { ...block, bookingsInside: findBlockConflicts(block, bookingSource(), now) };
 }
 
+/** Validates a block; responds 400 when invalid. */
 function validate(req: Request, res: Response) {
   const doctorId = req.auth!.sub;
   const doc = getDoctor(doctorId);
@@ -60,6 +66,7 @@ function validate(req: Request, res: Response) {
   return { doctorId, input: result.value };
 }
 
+/** Schedule block routes. */
 export const scheduleBlocksRouter = Router();
 
 /** GET /doctors/me/blocks — upcoming blocks (?all=1 includes past). */
@@ -155,6 +162,7 @@ async function createBlockHandler(req: Request, res: Response): Promise<void> {
   res.status(201).json(body);
 }
 
+/** Adds a block. */
 scheduleBlocksRouter.post("/me/blocks", requireDoctorAuth, (req, res) => {
   void createBlockHandler(req, res).catch(() => {
     if (!res.headersSent) {

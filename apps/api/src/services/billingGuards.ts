@@ -37,6 +37,7 @@ type BillingConflict = {
   details: Record<string, string | null>;
 };
 
+/** Billing action not allowed in the current state. */
 export class BillingConflictError extends Error {
   readonly code: BillingConflictCode;
   readonly status = 409;
@@ -50,10 +51,12 @@ export class BillingConflictError extends Error {
   }
 }
 
+/** Type guard for BillingConflictError. */
 export function isBillingConflictError(err: unknown): err is BillingConflictError {
   return err instanceof BillingConflictError;
 }
 
+/** Why the doctor can't subscribe now, or null. */
 export function subscriptionConflict(
   doc: { subscriptionStatus: string },
   renewsAt: string | null = null
@@ -66,6 +69,7 @@ export function subscriptionConflict(
   };
 }
 
+/** Why the doctor can't buy a boost now, or null. */
 export function boostConflict(
   doc: { isBoosted: boolean; boostExpiresAt?: string | null },
   now: Date = new Date()
@@ -106,6 +110,7 @@ export function hasExequatur(doc: { exequaturNumber?: string | null }): boolean 
   return typeof doc.exequaturNumber === "string" && doc.exequaturNumber.trim().length > 0;
 }
 
+/** Why verification can't be requested now, or null. */
 export function verificationConflict(
   doc: { verificationStatus?: string; licenseVerifiedUntil?: string | null },
   now: Date = new Date()
@@ -140,6 +145,7 @@ type SubscriptionRecordLike = {
   renewsAt?: string | null;
 };
 
+/** Why the subscription can't be cancelled, or null. */
 export function cancelSubscriptionConflict(
   doc: SubscriptionState,
   rec: SubscriptionRecordLike
@@ -162,6 +168,7 @@ export function cancelSubscriptionConflict(
   return null;
 }
 
+/** Why the subscription can't be reactivated, or null. */
 export function reactivateSubscriptionConflict(
   doc: SubscriptionState,
   rec: SubscriptionRecordLike
@@ -185,6 +192,7 @@ export function reactivateSubscriptionConflict(
   return null;
 }
 
+/** Throws the conflict if there is one. */
 export function assertNoConflict(conflict: BillingConflict | null): void {
   if (conflict) throw new BillingConflictError(conflict);
 }

@@ -23,6 +23,7 @@ import type { BillingInterval } from "../utils/business";
 import { PLAN_AMOUNT_DOP, formatDop, type PlanInterval } from "../utils/planPricing";
 import { cancelResultMessageKey, fillTemplate, refreshAfterCancel } from "../utils/bookingCancel";
 
+/** Saved doctor session, if any. */
 function loadStored(): { token: string; doctor: DoctorSummary } | null {
   try {
     const token = localStorage.getItem(DOCTOR_TOKEN_KEY);
@@ -833,6 +834,7 @@ export function useDoctorArea() {
   return { regPlan, setRegPlan, signupPricing, startCheckout, t, lang, navigate, stored, token, setToken, doctor, setDoctor, mode, setMode, forgot, setForgot, regAcceptTerms, setRegAcceptTerms, email, setEmail, password, setPassword, resetToken, resetPassword, setResetPassword, resetDone, setResetDone, regName, setRegName, loginBusy, setLoginBusy, loginError, setLoginError, name, setName, websiteUrl, setWebsiteUrl, publicationsUrl, setPublicationsUrl, instagramUrl, setInstagramUrl, urlErrors, setUrlErrors, whatsapp, setWhatsapp, setUrlDrafts, photoUrl, setPhotoUrl, coverUrl, setCoverUrl, locations, setLocations, showGenerateAdvanced, setShowGenerateAdvanced, bio, setBio, educationRows, setEducationRows, educationErrRow, setEducationErrRow, languages, setLanguages, gender, setGender, specialties, setSpecialties, specialtyId, setSpecialtyId, subspecialtyId, setSubspecialtyId, photoBusy, setPhotoBusy, coverBusy, setCoverBusy, profileMsg, setProfileMsg, profileErr, setProfileErr, profileBusy, setProfileBusy, bookings, setBookings, bookingsLoading, setBookingsLoading, bookingsError, setBookingsError, cancelTargetId, setCancelTargetId, cancelReason, setCancelReason, cancelBusy, setCancelBusy, cancelMsg, setCancelMsg, blocks, setBlocks, blocksLoading, setBlocksLoading, blocksError, setBlocksError, gridReloadKey, setGridReloadKey, agendaCell, setAgendaCell, agendaMsg, setAgendaMsg, focusBookingId, setFocusBookingId, pendingReviews, setPendingReviews, pendingLoading, setPendingLoading, pendingError, setPendingError, pendingMsg, setPendingMsg, pendingBusyId, setPendingBusyId, genResult, setGenResult, genBusy, setGenBusy, genError, setGenError, billing, setBilling, billingBusy, setBillingBusy, billingMsg, setBillingMsg, billingErr, setBillingErr, subCancelOpen, setSubCancelOpen, subChangeBusy, setSubChangeBusy, verifyBusy, setVerifyBusy, verifyMsg, setVerifyMsg, verifyErr, setVerifyErr, nowTick, setNowTick, calendarStatus, setCalendarStatus, calendarBusy, setCalendarBusy, calendarMsg, setCalendarMsg, calendarErr, setCalendarErr, exequaturNumber, setExequaturNumber, exequaturSpecialtyId, setExequaturSpecialtyId, planChoice, setPlanChoice, justRegistered, setJustRegistered, persist, logout, loadBookings, loadBlocks, focusBooking, openBookingInCalendar, scheduleReady, onAgendaChanged, openCancel, closeCancel, confirmCancel, loadPendingReviews, moderateReview, loadBilling, boostExpiryMs, boostExpiryAt, hasDoctor, subEndsMs, subEndsAt, handleBillingError, loadCalendar, onLogin, onResetPassword, onRegister, onSaveProfile, onGenerateSlots, runBilling, changeSubscription, onConnectCalendar, onDisconnectCalendar };
 }
 
+/** State and actions of the doctor area. */
 export type DoctorArea = ReturnType<typeof useDoctorArea>;
 
 /** Values derived once the doctor is logged in (token and doctor are non-null here). */
@@ -905,4 +907,5 @@ export function deriveDoctorAreaView(area: DoctorArea, token: string, doctor: Do
   return { ...area, token, doctor, billingNow, subState, boostState, verifyState, planActive, planOnFile, publiclyVisible, planSummary, exequaturFields };
 }
 
+/** Values the doctor area sections render. */
 export type DoctorAreaView = ReturnType<typeof deriveDoctorAreaView>;

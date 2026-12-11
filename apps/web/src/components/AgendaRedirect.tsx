@@ -1,3 +1,6 @@
+/**
+ * Redirects the old agenda URL to the doctor's profile agenda.
+ */
 import { Navigate, useLocation, useParams } from "react-router-dom";
 
 /**
@@ -12,6 +15,7 @@ export function agendaRedirectTarget(search: string, bookingId?: string): string
   return `/doctor${q ? `?${q}` : ""}#doctor-schedule`;
 }
 
+/** Redirect component. */
 export function AgendaRedirect() {
   const { search } = useLocation();
   const { bookingId } = useParams();

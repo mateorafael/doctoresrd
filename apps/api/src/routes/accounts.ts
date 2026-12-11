@@ -79,19 +79,24 @@ import {
 
 const log = moduleLogger("accounts");
 
+/** Patient and pharmacy/laboratory signup, login and reset. */
 export const accountAuthRouter = Router();
+/** Patient self-service routes. */
 export const patientsRouter = Router();
+/** Pharmacy and laboratory self-service routes. */
 export const facilitiesRouter = Router();
 
 /** Spends the same bcrypt time when the account doesn't exist (no user enumeration by timing). */
 const DUMMY_HASH = bcrypt.hashSync("doctoresrd-no-such-account", 10);
 
+/** Trimmed string up to max chars, or null. */
 function str(v: unknown, max: number): string | null {
   if (typeof v !== "string") return null;
   const t = v.trim();
   return t && t.length <= max ? t : null;
 }
 
+/** Optional string: null when empty, "invalid" when too long or not a string. */
 function optionalStr(v: unknown, max: number): string | null | "invalid" {
   if (v === undefined || v === null || v === "") return null;
   if (typeof v !== "string") return "invalid";
@@ -145,10 +150,12 @@ function parseFacilityIds(res: Response, b: Record<string, unknown>, signup: boo
   return out;
 }
 
+/** 400 response. */
 function bad(res: Response, code: string, error: string): void {
   res.status(400).json({ error, code });
 }
 
+/** Validates email and password, responding 400 when invalid. */
 function validateEmailPassword(res: Response, email: unknown, password: unknown): email is string {
   if (typeof email !== "string" || typeof password !== "string" || !email || !password) {
     bad(res, "MISSING_FIELDS", "Correo y contraseña son obligatorios.");
@@ -166,6 +173,7 @@ function validateEmailPassword(res: Response, email: unknown, password: unknown)
   return true;
 }
 
+/** Login/signup response for a patient. */
 function patientAuthBody(p: PatientRecord): AccountAuthResponse {
   return {
     token: signToken({ sub: p.id, role: "patient", email: p.email ?? "", sv: patientSessionVersion(p) }),
@@ -174,6 +182,7 @@ function patientAuthBody(p: PatientRecord): AccountAuthResponse {
   };
 }
 
+/** Login/signup response for a pharmacy or laboratory. */
 function facilityAuthBody(f: FacilityRecord): AccountAuthResponse {
   return { token: signToken({ sub: f.id, role: f.kind, email: f.email, sv: facilitySessionVersion(f) }), role: f.kind, facility: toFacilitySelf(f) };
 }
@@ -213,6 +222,7 @@ accountAuthRouter.post("/patient/register", registerLimiter, async (req, res) =>
   }
 });
 
+/** Patient login. */
 accountAuthRouter.post("/patient/login", async (req, res) => {
   const { email, password } = req.body ?? {};
   if (typeof email !== "string" || typeof password !== "string" || !email || !password) {
@@ -231,6 +241,7 @@ accountAuthRouter.post("/patient/login", async (req, res) => {
   res.json(patientAuthBody(p));
 });
 
+/** Resets a password with a reset token. */
 async function handleAccountReset(req: Request, res: Response, accountType: "patient" | "facility"): Promise<void> {
   const token = typeof req.body?.token === "string" ? req.body.token.trim() : "";
   const password = req.body?.password;
@@ -311,6 +322,7 @@ async function checkClaimCode(req: Request, res: Response): Promise<(ClaimInput 
   return { cedula, code, p, state, cedulaKey, ip };
 }
 
+/** Sends the right error for a failed claim-code check; true if handled. */
 function claimFailure(res: Response, err: unknown): boolean {
   if (!(err instanceof ClaimReservationError)) return false;
   const reserved = err.code === "CLAIM_RESERVED", emailTaken = err.code === "EMAIL_TAKEN";
@@ -412,6 +424,7 @@ accountAuthRouter.post("/patient/claim", (req, res, next) => {
   })().catch(next);
 });
 
+/** Patient password reset. */
 accountAuthRouter.post("/patient/password-reset", passwordResetLimiter, (req, res, next) => {
   handleAccountReset(req, res, "patient").catch(next);
 });
@@ -429,6 +442,7 @@ function kindParam(req: Request, res: Response): FacilityKind | null {
   return k;
 }
 
+/** Pharmacy/laboratory signup. */
 accountAuthRouter.post("/:kind(pharmacy|laboratory)/register", registerLimiter, async (req, res) => {
   const kind = kindParam(req, res);
   if (!kind) return;
@@ -472,6 +486,7 @@ accountAuthRouter.post("/:kind(pharmacy|laboratory)/register", registerLimiter, 
   }
 });
 
+/** Pharmacy/laboratory login. */
 accountAuthRouter.post("/:kind(pharmacy|laboratory)/login", async (req, res) => {
   const kind = kindParam(req, res);
   if (!kind) return;
@@ -492,6 +507,7 @@ accountAuthRouter.post("/:kind(pharmacy|laboratory)/login", async (req, res) => 
   res.json(facilityAuthBody(f));
 });
 
+/** Pharmacy/laboratory password reset. */
 accountAuthRouter.post("/:kind(pharmacy|laboratory)/password-reset", passwordResetLimiter, (req, res, next) => {
   handleAccountReset(req, res, "facility").catch(next);
 });
@@ -545,6 +561,7 @@ function currentPatient(req: Request, res: Response): PatientRecord | null {
   return p;
 }
 
+/** Patient profile. */
 patientsRouter.get("/me", requirePatientAuth, (req, res) => {
   const p = currentPatient(req, res);
   if (p) res.json(toPatientSelf(p));
@@ -611,6 +628,7 @@ patientsRouter.put("/me/insurance", requirePatientAuth, (req, res, next) => {
   })().catch(next);
 });
 
+/** Patient photo upload. */
 patientsRouter.post("/me/photo", requirePatientAuth, (req, res, next) => {
   (async () => {
     const p = currentPatient(req, res);
@@ -635,11 +653,13 @@ function currentFacility(req: Request, res: Response): FacilityRecord | null {
   return f;
 }
 
+/** Facility profile. */
 facilitiesRouter.get("/me", requireFacilityAuth, (req, res) => {
   const f = currentFacility(req, res);
   if (f) res.json({ ...toFacilitySelf(f), billing: getFacilityBillingStatus(f) });
 });
 
+/** Edits the facility profile. */
 facilitiesRouter.patch("/me", requireFacilityAuth, (req, res) => {
   const f = currentFacility(req, res);
   if (!f) return;
@@ -684,6 +704,7 @@ facilitiesRouter.patch("/me", requireFacilityAuth, (req, res) => {
   res.json({ ...toFacilitySelf(f), billing: getFacilityBillingStatus(f) });
 });
 
+/** Facility photo upload. */
 facilitiesRouter.post("/me/photo", requireFacilityAuth, (req, res, next) => {
   (async () => {
     const f = currentFacility(req, res);
@@ -695,11 +716,13 @@ facilitiesRouter.post("/me/photo", requireFacilityAuth, (req, res, next) => {
   })().catch(next);
 });
 
+/** Facility subscription state. */
 facilitiesRouter.get("/me/billing", requireFacilityAuth, (req, res) => {
   const f = currentFacility(req, res);
   if (f) res.json(getFacilityBillingStatus(f));
 });
 
+/** Starts the facility checkout. */
 facilitiesRouter.post("/me/billing/checkout", requireFacilityAuth, (req, res, next) => {
   (async () => {
     const f = currentFacility(req, res);
@@ -725,6 +748,7 @@ facilitiesRouter.post("/me/billing/checkout", requireFacilityAuth, (req, res, ne
   })().catch(next);
 });
 
+/** Cancels the facility subscription. */
 facilitiesRouter.post("/me/billing/cancel", requireFacilityAuth, (req, res) => {
   const f = currentFacility(req, res);
   if (!f) return;

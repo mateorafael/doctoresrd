@@ -1,3 +1,7 @@
+/**
+ * Canonical JSON (sorted keys, normalized values) and SHA-256 helpers, used to
+ * hash payloads deterministically for the audit chain and approvals.
+ */
 import { createHash } from "node:crypto";
 
 /** Canonical JSON: object keys sorted recursively, no whitespace, undefined dropped, Dates → ISO. */
@@ -5,6 +9,7 @@ export function canonicalJson(value: unknown): string {
   return JSON.stringify(normalize(value));
 }
 
+/** Recursively sorts object keys and normalizes dates/undefined so equal data hashes equally. */
 function normalize(v: unknown): unknown {
   if (v === null || v === undefined) return null;
   if (v instanceof Date) return v.toISOString();
@@ -22,6 +27,7 @@ function normalize(v: unknown): unknown {
   return v;
 }
 
+/** Hex SHA-256 of a UTF-8 string. */
 export function sha256Hex(s: string): string {
   return createHash("sha256").update(s, "utf8").digest("hex");
 }

@@ -1,7 +1,9 @@
 /** Auxiliares B6 — critical action requests awaiting a professional's approval (Postgres in DB mode, memory otherwise). */
 import { useFakeData } from "../../config/dataMode";
 
+/** Lifecycle of an action request: waits as "pendiente", runs once approved, or ends rejected/expired/failed. */
 export type ActionStatus = "pendiente" | "ejecutando" | "aprobada" | "rechazada" | "expirada" | "fallida";
+/** A stored action request: who asked, for which entity, the exact payload and its hash. */
 export type ActionRequestRow = {
   id: string;
   membershipId: string;
@@ -33,7 +35,9 @@ interface ApprovalRepository {
   dueExpired(now: Date, limit: number): Promise<ActionRequestRow[]>;
 }
 
+/** Deep copy so callers never mutate the in-memory store. */
 const clone = (r: ActionRequestRow | undefined | null) => (r ? { ...r, payload: JSON.parse(JSON.stringify(r.payload)) } : null);
+/** In-memory repository (tests and demo mode). */
 export class MemoryApprovalRepository implements ApprovalRepository {
   rows = new Map<string, ActionRequestRow>();
   async create(r: ActionRequestRow) { this.rows.set(r.id, clone(r)!); }
@@ -71,6 +75,7 @@ class PrismaApprovalRepository implements ApprovalRepository {
 }
 
 let repo: ApprovalRepository | null = null;
+/** Current repository: Postgres when a database is configured, otherwise in memory. */
 export function getApprovalRepository(): ApprovalRepository {
   if (!repo) {
     if (useFakeData) repo = new MemoryApprovalRepository();
@@ -82,6 +87,7 @@ export function getApprovalRepository(): ApprovalRepository {
   }
   return repo;
 }
+/** Test hook: swaps the repository (a fresh memory one by default) and returns it. */
 export function setApprovalRepositoryForTests(next?: ApprovalRepository): ApprovalRepository {
   repo = next ?? new MemoryApprovalRepository();
   return repo;

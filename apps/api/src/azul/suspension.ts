@@ -12,6 +12,7 @@ export { clearSuspensionCache } from "./statusCache";
 
 const ALLOW = [/^\/billing\//, /^\/auth\//, /^\/doctors\/me\/(export|logout|password|delete)/, /^\/client-errors/, /\/export/];
 
+/** Subscription status of a doctor (cached briefly). */
 async function statusOf(doctorId: string): Promise<string> {
   const c = cache.get(doctorId);
   if (c && Date.now() - c.at < 30_000) return c.status;
@@ -21,6 +22,7 @@ async function statusOf(doctorId: string): Promise<string> {
   return status;
 }
 
+/** Blocks paid features for a suspended doctor (answers 402). */
 export function azulSuspensionMiddleware(req: Request, res: Response, next: NextFunction): void {
   if (["GET", "HEAD", "OPTIONS"].includes(req.method) || !billingProvider() || isFreeMode() || ALLOW.some((r) => r.test(req.path))) return next();
   const token = extractBearer(req);

@@ -27,16 +27,23 @@ import { signerRefOf } from "./signers";
 import { getSigningRepository, type DocRow, type DocStatus, type SignerRow } from "./store";
 import { listSignables } from "./types";
 
+/** Wraps an async handler so rejections reach Express' error handler. */
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) => (req: Request, res: Response, next: NextFunction) => {
   fn(req, res).catch((e) => (e instanceof SignError ? res.status(e.status).json({ error: e.message, code: e.code }) : next(e)));
 };
+/** 403 with a Spanish message. */
 const forbid = (res: Response, error = "No tienes permiso para esta acción.") => res.status(403).json({ error, code: "FORBIDDEN" });
 const STATUSES: DocStatus[] = ["borrador", "pendiente_firma", "firmado", "descartado"];
+/** Validates a status filter from the query string. */
 const statusOf = (v: unknown) => (STATUSES.includes(v as DocStatus) ? (v as DocStatus) : undefined);
+/** Current signing repository. */
 const repo = () => getSigningRepository();
+/** Public view of a facility signer (reference used to assign documents). */
 const signerView = (s: SignerRow) => ({ id: s.id, ref: `signer:${s.id}`, membershipId: s.membershipId, isOwner: !s.membershipId, displayName: s.displayName, credentialLabel: s.credentialLabel, credentialNumber: s.credentialNumber, status: s.status, createdAt: s.createdAt, verifiedAt: s.verifiedAt });
+/** Patient name for display (null when unknown). */
 const patientName = (id: string) => getPatient(id)?.name ?? null;
 
+/** Loads a document that belongs to the owner (404 otherwise). */
 async function docOf(o: Owner, id: string): Promise<DocRow> {
   const d = await repo().getDoc(String(id).slice(0, 80));
   if (!d || d.ownerType !== o.ownerType || d.ownerId !== o.ownerId) throw new SignError(404, "NOT_FOUND", "No encontrado.");
@@ -46,14 +53,17 @@ async function docOf(o: Owner, id: string): Promise<DocRow> {
 // =================== owner (bearer) ===================
 export const ownerSigningRouter = Router();
 type OwnerCtx = { actor: Actor; o: Owner; snapshot: ReturnType<typeof buildActorSnapshot> };
+/** Owner context (actor, owner entity, chain) or a 403 response. */
 async function ownerCtx(req: Request, res: Response): Promise<OwnerCtx | null> {
   const a = actorFromAuth(req.auth);
   if (!a || !(await can(a, "staff.manage", { chainKey: ownChainKey(a) }))) return void forbid(res), null;
   const { snapshotFor } = await import("../routes");
   return { actor: a, o: { ownerType: a.kind === "doctor" ? "doctor" : a.role, ownerId: a.id }, snapshot: snapshotFor(a) };
 }
+/** The owner acting as document preparer. */
 const ownerPreparer = (c: OwnerCtx, req: Request): Preparer => ({ type: "owner", id: c.actor.id, membershipId: null, snapshot: c.snapshot, req });
 
+/** Owner: documents of their entity, optionally filtered by status. */
 ownerSigningRouter.get("/documents", wrap(async (req, res) => {
   const c = await ownerCtx(req, res);
   if (!c) return;
@@ -62,6 +72,7 @@ ownerSigningRouter.get("/documents", wrap(async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.json({ mySignerRef: me?.ref ?? null, items: rows.map((d) => docView(d, { patientName: patientName(d.patientId) })) });
 }));
+/** Owner: one document. */
 ownerSigningRouter.get("/documents/:id", wrap(async (req, res) => {
   const c = await ownerCtx(req, res);
   if (!c) return;
@@ -69,6 +80,7 @@ ownerSigningRouter.get("/documents/:id", wrap(async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.json({ ...docView(d, { patientName: patientName(d.patientId) }), verification: await verifyDocument(d) });
 }));
+/** Owner signs one or many documents with a single password confirmation. */
 ownerSigningRouter.post("/documents/sign", wrap(async (req, res) => {
   const c = await ownerCtx(req, res);
   if (!c) return;
@@ -76,18 +88,21 @@ ownerSigningRouter.post("/documents/sign", wrap(async (req, res) => {
   const ctx: SignerCtx = { actor: c.actor, snapshot: c.snapshot, req, reauthFresh: true };
   res.json(await signDocuments(ctx, req.body?.ids));
 }));
+/** Owner voids a signature (not allowed once a receta was dispensed or an order processed). */
 ownerSigningRouter.post("/documents/:id/void", wrap(async (req, res) => {
   const c = await ownerCtx(req, res);
   if (!c) return;
   await voidSignature({ actor: c.actor, snapshot: c.snapshot, req, reauthFresh: ownerReauthFresh(req, c.actor) }, await docOf(c.o, req.params.id), req.body?.reason);
   res.json({ ok: true });
 }));
+/** Owner returns a document to draft. */
 ownerSigningRouter.post("/documents/:id/return", wrap(async (req, res) => {
   const c = await ownerCtx(req, res);
   if (!c) return;
   await returnToDraft(await docOf(c.o, req.params.id), ownerPreparer(c, req));
   res.json({ ok: true });
 }));
+/** Owner reassigns a pending document to another signer. */
 ownerSigningRouter.post("/documents/:id/reassign", wrap(async (req, res) => {
   const c = await ownerCtx(req, res);
   if (!c) return;
@@ -101,12 +116,14 @@ async function tellSigners(o: Owner, exceptId: string | null, text: string) {
     if (s.membershipId) await notify({ recipientType: "staff", recipientId: s.membershipId, type: "signing.signers_changed", payload: { text }, email: true });
   }
 }
+/** Pharmacy/lab owner: registered signers. */
 ownerSigningRouter.get("/signers", wrap(async (req, res) => {
   const c = await ownerCtx(req, res);
   if (!c) return;
   if (c.o.ownerType === "doctor") return res.json({ items: [], assignable: await assignableSigners(c.o) });
   res.json({ items: (await repo().listSigners(c.o)).map(signerView), assignable: await assignableSigners(c.o) });
 }));
+/** Pharmacy/lab owner adds a signer (needs X-DRD-Reauth; DoctoresRD verifies the credential). */
 ownerSigningRouter.post("/signers", wrap(async (req, res) => {
   const c = await ownerCtx(req, res);
   if (!c) return;
@@ -143,6 +160,7 @@ ownerSigningRouter.post("/signers", wrap(async (req, res) => {
   await tellSigners(c.o, null, "Se agregó un firmante a tu entidad (pendiente de verificación por DoctoresRD).");
   res.status(201).json(signerView(s));
 }));
+/** Owner deactivates a signer. */
 ownerSigningRouter.post("/signers/:id/deactivate", wrap(async (req, res) => {
   const c = await ownerCtx(req, res);
   if (!c) return;
@@ -161,11 +179,17 @@ ownerSigningRouter.post("/signers/:id/deactivate", wrap(async (req, res) => {
 
 // =================== staff (cookie) ===================
 const staffSigningRouter = Router();
+/** Staff actor for the logged-in auxiliar. */
 const sActor = (req: Request) => ({ kind: "staff" as const, id: req.staff!.user.id, membershipId: req.staff!.membership!.id });
+/** Entity the auxiliar is working for. */
 const sOwner = (req: Request): Owner => ({ ownerType: req.staff!.membership!.ownerType, ownerId: req.staff!.membership!.ownerId });
+/** Audit chain of that entity. */
 const sChain = (req: Request) => chainKeyOf(req.staff!.membership!.ownerType, req.staff!.membership!.ownerId);
+/** The auxiliar acting as document preparer. */
 const sPreparer = (req: Request): Preparer => ({ type: "staff", id: req.staff!.user.id, membershipId: req.staff!.membership!.id, snapshot: staffSnapshot(req.staff!.user, req.staff!.membership), req });
+/** Whether the auxiliar holds a permission on their entity. */
 const sHolds = (req: Request, perm: string) => can(sActor(req), perm, { chainKey: sChain(req) });
+/** True when the auxiliar confirmed their password within the reauth window. */
 const staffReauthFresh = (req: Request) => {
   const at = req.staff!.session.reauthAt;
   return !!at && Date.now() - new Date(at).getTime() <= REAUTH_MS;
@@ -179,8 +203,10 @@ async function staffDoc(req: Request): Promise<{ d: DocRow; mine: boolean; assig
   if (!mine && !assigned) throw new SignError(404, "NOT_FOUND", "No encontrado.");
   return { d, mine, assigned };
 }
+/** Auxiliares see patient names only with the demographics permission (or as signers). */
 const showName = async (req: Request) => (await sHolds(req, "ver_datos_demograficos_paciente")) || !!(await signerRefOf(sActor(req)));
 
+/** Auxiliar: what they can prepare/sign here (types, signers, flags). */
 staffSigningRouter.get("/signing/context", wrap(async (req, res) => {
   const me = await signerRefOf(sActor(req));
   const { signatureRequired } = await import("./service");
@@ -212,6 +238,7 @@ staffSigningRouter.get("/signing/patients/:id/open-entries", wrap(async (req, re
   res.setHeader("Cache-Control", "no-store");
   res.json({ items: rows.map((e) => ({ id: e.id, type: e.type, title: e.title, occurredAt: e.occurredAt })) });
 }));
+/** Auxiliar: documents they can see. */
 staffSigningRouter.get("/documents", wrap(async (req, res) => {
   const me = await signerRefOf(sActor(req));
   const prep = await sHolds(req, "preparar_documentos");
@@ -224,43 +251,52 @@ staffSigningRouter.get("/documents", wrap(async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.json({ mySignerRef: me?.ref ?? null, items });
 }));
+/** Auxiliar: one document. */
 staffSigningRouter.get("/documents/:id", wrap(async (req, res) => {
   const { d } = await staffDoc(req);
   res.setHeader("Cache-Control", "no-store");
   res.json({ ...docView(d, { patientName: (await showName(req)) ? patientName(d.patientId) : null }), verification: await verifyDocument(d) });
 }));
+/** Auxiliar creates a draft (receta, lab order, dispensing, lab fulfilment). */
 staffSigningRouter.post("/documents", wrap(async (req, res) => {
   if (!(await sHolds(req, "preparar_documentos"))) return forbid(res, "No tienes permiso para preparar documentos.");
   res.status(201).json(docView(await createDraft(sOwner(req), sPreparer(req), req.body ?? {})));
 }));
+/** Auxiliar edits their draft. */
 staffSigningRouter.put("/documents/:id", wrap(async (req, res) => {
   const { d, mine } = await staffDoc(req);
   if (!mine) return forbid(res);
   res.json(docView(await updateDraft(d, sPreparer(req), req.body ?? {})));
 }));
+/** Auxiliar sends a draft to a signer. */
 staffSigningRouter.post("/documents/:id/submit", wrap(async (req, res) => {
   const { d, mine } = await staffDoc(req);
   if (!mine) return forbid(res);
   res.json(docView(await submitDraft(d, sPreparer(req), req.body?.assignedSigner)));
 }));
+/** Auxiliar discards a draft. */
 staffSigningRouter.post("/documents/:id/discard", wrap(async (req, res) => {
   const { d, mine } = await staffDoc(req);
   if (!mine) return forbid(res);
   await discardDraft(d, sPreparer(req));
   res.json({ ok: true });
 }));
+/** Signer returns a pending document to its preparer. */
 staffSigningRouter.post("/documents/:id/return", wrap(async (req, res) => {
   const { d, assigned } = await staffDoc(req);
   if (!assigned) return forbid(res);
   await returnToDraft(d, sPreparer(req));
   res.json({ ok: true });
 }));
+/** Signer context for a staff member who is a verified facility signer. */
 const staffSignerCtx = (req: Request): SignerCtx => ({ actor: sActor(req), snapshot: staffSnapshot(req.staff!.user, req.staff!.membership), req, reauthFresh: staffReauthFresh(req) });
+/** Staff signer signs documents (password re-prompt every time). */
 staffSigningRouter.post("/documents/sign", wrap(async (req, res) => {
   const u = req.staff!.user;
   if (!(await confirmPasswordNow(req, res, { kind: "staff", userId: u.id, passwordHash: u.passwordHash }, "sign", { chainKey: sChain(req), actor: staffSnapshot(u, req.staff!.membership) }))) return;
   res.json(await signDocuments({ ...staffSignerCtx(req), reauthFresh: true }, req.body?.ids));
 }));
+/** Staff signer voids their own signature. */
 staffSigningRouter.post("/documents/:id/void", wrap(async (req, res) => {
   const d = await docOf(sOwner(req), req.params.id);
   await voidSignature(staffSignerCtx(req), d, req.body?.reason);
@@ -270,6 +306,7 @@ ready.use(staffSigningRouter);
 
 // =================== admin ===================
 export const adminSignersRouter = Router();
+/** Auxiliar: signers of their entity. */
 adminSignersRouter.get("/signers", wrap(async (req, res) => {
   const status = ["pendiente_verificacion", "verificado", "rechazado", "inactivo"].includes(String(req.query.status)) ? (String(req.query.status) as SignerRow["status"]) : "pendiente_verificacion";
   const rows = await repo().listSigners({ status });

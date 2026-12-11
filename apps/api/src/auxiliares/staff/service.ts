@@ -24,6 +24,7 @@ const log = moduleLogger("auxiliares.staff");
 
 const STAFF_COOKIE = "drd_staff";
 const STAFF_AUDIENCE = "drd-staff";
+/** Professional titles an auxiliar can choose. */
 export const TITLES = ["Lic.", "Lcda.", "Dr.", "Dra.", "Téc.", "Sr.", "Sra.", "otro"] as const;
 /** Configurable list (AUX_PROFESSIONS, comma separated) plus "otro" (free text, max 60). */
 export function professions(env = process.env): string[] {
@@ -39,18 +40,22 @@ export function ownerKeyOf(t: string, id: string): string {
 export function chainKeyOf(t: OwnerType | string, id: string): string {
   return t === "doctor" ? `doctor:${id}` : `facility:${id}`;
 }
+/** Name of the doctor/pharmacy/lab that owns a team (null if unknown). */
 export function ownerName(t: string, id: string): string | null {
   if (t === "doctor") return getDoctor(id)?.name ?? null;
   const f = getFacility(id);
   return f && f.kind === t ? f.name : null;
 }
+/** True when the owner entity exists. */
 export function ownerExists(t: string, id: string): boolean {
   return ownerName(t, id) !== null;
 }
 
+/** "First names + last names" of a staff user. */
 export function fullName(u: Pick<StaffUserRow, "firstNames" | "lastNames">): string {
   return `${u.firstNames} ${u.lastNames}`.trim();
 }
+/** Audit snapshot of a staff user in an entity (name, title, role). */
 export function staffSnapshot(u: StaffUserRow, m: MembershipRow | null): ActorSnapshot {
   let cedula: string | null = null;
   try {
@@ -86,6 +91,7 @@ export function checkCedula(raw: unknown): CedulaCheck {
   return { ok: true, digits: d };
 }
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
+/** Normalized email (trimmed, lowercase) or null when invalid. */
 export function normEmail(v: unknown): string | null {
   if (typeof v !== "string") return null;
   const e = v.trim().toLowerCase();
@@ -103,17 +109,21 @@ function signStaffToken(s: Pick<SessionRow, "id" | "staffUserId">): string {
     expiresIn: Math.ceil(staffSessionPolicy().absoluteMs / 1000),
   } as jwt.SignOptions);
 }
+/** Options of the staff session cookie (httpOnly, Secure in production, SameSite). */
 function cookieOpts() {
   const d = process.env.AUTH_COOKIE_DOMAIN?.trim();
   return { httpOnly: true, secure: isProduction(), sameSite: "lax" as const, path: "/", ...(d ? { domain: d } : {}) };
 }
+/** Sets the staff session cookie. */
 function setStaffCookie(res: Response, token: string): void {
   res.cookie(STAFF_COOKIE, token, { ...cookieOpts(), maxAge: staffSessionPolicy().absoluteMs });
 }
+/** Clears the staff session cookie. */
 export function clearStaffCookie(res: Response): void {
   res.clearCookie(STAFF_COOKIE, cookieOpts());
 }
 
+/** Creates a staff session row and sets its cookie. */
 export async function createStaffSession(req: Request, res: Response, u: StaffUserRow, membershipId: string | null, keepCreatedAt?: Date): Promise<SessionRow> {
   const now = new Date();
   const s: SessionRow = {
@@ -143,6 +153,7 @@ declare global {
   }
 }
 
+/** 401 telling the auxiliar to log in again. */
 const unauthorized = (res: Response) => res.status(401).json({ error: "Tu sesión terminó. Vuelve a iniciar sesión.", code: "UNAUTHORIZED" });
 
 /** Loads the staff session from the drd_staff cookie ONLY. Professional tokens never pass here. */
@@ -191,6 +202,7 @@ export function staffCsrf(req: Request, res: Response, next: NextFunction): void
   res.status(403).json({ error: "Solicitud rechazada (CSRF).", code: "CSRF_REJECTED" });
 }
 
+/** Middleware: requires a valid, unexpired staff session (req.staff is set). */
 export function requireStaff() {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -206,6 +218,7 @@ export function requireStaff() {
 
 // ---------- photo (decision 11: encrypted in Postgres; jpg/png/webp ≤ 5 MB, EXIF stripped, ≤ 512 px) ----------
 const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+/** Validates and re-encodes an uploaded photo to WebP. */
 export async function processPhoto(dataUrl: unknown): Promise<{ ok: true; webpBase64: string } | { ok: false; error: string }> {
   if (typeof dataUrl !== "string") return { ok: false, error: "Foto inválida." };
   const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
@@ -230,6 +243,7 @@ export async function processPhoto(dataUrl: unknown): Promise<{ ok: true; webpBa
   }
 }
 const PHOTO_TTL_MS = 10 * 60_000;
+/** HMAC signature of a photo URL (expiring), so staff photos are not public. */
 function photoSig(userId: string, exp: number): string {
   return createHmac("sha256", getJwtSecret()).update(`staff-photo\u0000${userId}\u0000${exp}`).digest("base64url");
 }
@@ -239,6 +253,7 @@ export function photoUrl(u: Pick<StaffUserRow, "id" | "photoEnc">, now = Date.no
   const exp = now + PHOTO_TTL_MS;
   return `/auxiliares/portal/photo/${encodeURIComponent(u.id)}?exp=${exp}&sig=${photoSig(u.id, exp)}`;
 }
+/** Checks a signed photo URL (constant time, not expired). */
 export function photoSigOk(userId: string, exp: unknown, sig: unknown, now = Date.now()): boolean {
   const e = Number(exp);
   if (!Number.isFinite(e) || e < now || e > now + PHOTO_TTL_MS + 1000 || typeof sig !== "string") return false;
@@ -250,6 +265,7 @@ export function photoSigOk(userId: string, exp: unknown, sig: unknown, now = Dat
 export function webBase(): string {
   return process.env.FRONTEND_URL?.split(",")[0]?.trim().replace(/\/+$/, "") || "http://localhost:5173";
 }
+/** Sends a plain transactional email to a staff user, with an optional button link. */
 export async function sendStaffMail(to: string, subject: string, lines: string[], link?: { url: string; label: string }, tag = "auxiliares"): Promise<void> {
   const text = [...lines, ...(link ? ["", link.url] : []), "", "DoctoresRD"].join("\n");
   const html =

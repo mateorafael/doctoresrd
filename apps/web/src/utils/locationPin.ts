@@ -4,7 +4,9 @@
  */
 import { parseCoord, splitCoordPair, type LocationDraft } from "./locationDraft";
 
+/** Coordinates. */
 export type LatLng = { lat: number; lng: number };
+/** Geocoding match. */
 export type GeocodeMatch = { label: string; lat: number; lng: number };
 
 /** Geocode after the doctor stops typing for this long (or on blur). */
@@ -13,6 +15,7 @@ export const GEOCODE_DEBOUNCE_MS = 800;
 const GEOCODE_MIN_ADDRESS = 6;
 /** Whole Dominican Republic when there's no pin yet. */
 export const DR_DEFAULT_VIEW = { center: { lat: 18.8, lng: -70.3 }, zoom: 7 } as const;
+/** Zoom when a pin is placed. */
 export const PIN_ZOOM = 17;
 /** Results farther apart than this are "different places" → let the doctor choose. */
 const AMBIGUOUS_SPREAD_KM = 0.3;
@@ -43,6 +46,7 @@ export function applyGeocodeMatch(draft: LocationDraft, match: GeocodeMatch): Lo
   return withPin(draft, match.lat, match.lng);
 }
 
+/** Form state without the pin. */
 export function withoutPin(draft: LocationDraft): LocationDraft {
   return { ...draft, lat: "", lng: "" };
 }
@@ -64,6 +68,7 @@ export function draftPin(draft: Pick<LocationDraft, "lat" | "lng">): LatLng | nu
   return { lat, lng };
 }
 
+/** Distance in km (haversine). */
 function distanceKm(a: LatLng, b: LatLng): number {
   const R = 6371;
   const toRad = (d: number) => (d * Math.PI) / 180;
@@ -100,8 +105,10 @@ export function planGeocodeOutcome(results: GeocodeMatch[], opts: { pinLocked: b
   return { status: "choices", choices: isAmbiguous(list) ? list : [list[0]!] };
 }
 
+/** Geocoding error text keys. */
 export type GeocodeErrorKey = "geocodeErrBusy" | "geocodeErrUnavailable" | "locationErrSession";
 
+/** Text key for a geocoding error. */
 export function geocodeErrorKey(err: { status?: number; code?: string } | null | undefined): GeocodeErrorKey {
   if (err?.status === 401 || err?.status === 403) return "locationErrSession";
   if (err?.status === 429 || err?.status === 503 || err?.code === "GEOCODE_RATE_LIMITED" || err?.code === "GEOCODE_BUSY") {

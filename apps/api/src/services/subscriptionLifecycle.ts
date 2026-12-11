@@ -27,12 +27,14 @@ import { moduleLogger } from "../observability/logger";
 
 const log = moduleLogger("billing");
 
+/** ISO to ms, or null. */
 function parseTime(iso: string | null | undefined): number | null {
   if (!iso) return null;
   const t = new Date(iso).getTime();
   return Number.isNaN(t) ? null : t;
 }
 
+/** Unix seconds to ISO. */
 function unixToIso(sec: number | null | undefined): string | null {
   if (typeof sec !== "number" || !Number.isFinite(sec) || sec <= 0) return null;
   return new Date(sec * 1000).toISOString();
@@ -162,6 +164,7 @@ type ResolvedSubscription =
   | { ok: true; doctorId: string; subscriptionId: string }
   | { ok: false; reason: string; doctorId: string | null; subscriptionId: string | null };
 
+/** Our view of a Stripe subscription. */
 function resolveSubscription(sub: StripeSubscriptionLike): ResolvedSubscription {
   const subscriptionId = sub.id ?? null;
   if (!subscriptionId) return { ok: false, reason: "missing_id", doctorId: null, subscriptionId };

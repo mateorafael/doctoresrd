@@ -7,6 +7,7 @@
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
 import { headTags, type SeoMeta } from "./meta";
 
+/** SEO state collected during server render. */
 export type SeoServerState = {
   meta?: SeoMeta;
   /** Data the page rendered with (embedded into the HTML for the client's first render). */
@@ -15,10 +16,12 @@ export type SeoServerState = {
 
 const SeoServerContext = createContext<SeoServerState | null>(null);
 
+/** Provides the SEO state on the server. */
 export function SeoServerProvider({ state, children }: { state: SeoServerState; children: ReactNode }) {
   return <SeoServerContext.Provider value={state}>{children}</SeoServerContext.Provider>;
 }
 
+/** Updates the document head. */
 function applyHead(meta: SeoMeta, doc: Document = document): void {
   doc.querySelectorAll("[data-seo]").forEach((el) => el.remove());
   for (const t of headTags(meta)) {
@@ -47,6 +50,7 @@ export function useSeo(meta: SeoMeta | null): void {
 
 let embedded: { path: string; data: unknown } | null | undefined;
 
+/** Data embedded by the prerender. */
 function readEmbedded(): { path: string; data: unknown } | null {
   if (embedded !== undefined) return embedded;
   embedded = null;

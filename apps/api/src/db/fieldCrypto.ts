@@ -24,30 +24,37 @@ export const ENCRYPTED_FIELDS: Record<string, Record<string, "text" | "json" | "
   patient: { medicalConditions: "list", allergies: "list", continuousMedications: "list" },
 };
 
+/** AES-256 key for field encryption (null when not configured). */
 export const fieldKey = (): Buffer | null => parseEncryptionKey(process.env.FIELD_ENCRYPTION_KEY);
 
+/** AES-256-GCM encryption with a random IV. */
 function seal(key: Buffer, plain: Buffer) {
   const iv = randomBytes(12);
   const c = createCipheriv("aes-256-gcm", key, iv);
   const ct = Buffer.concat([c.update(plain), c.final()]);
   return { iv, tag: c.getAuthTag(), ct };
 }
+/** AES-256-GCM decryption (throws if the data was tampered with). */
 function open(key: Buffer | null, iv: Buffer, tag: Buffer, ct: Buffer): Buffer {
   if (!key) throw new Error("FIELD_ENCRYPTION_KEY is required to read encrypted data");
   const d = createDecipheriv("aes-256-gcm", key, iv);
   d.setAuthTag(tag);
   return Buffer.concat([d.update(ct), d.final()]);
 }
+/** Encrypts a string into a prefixed, base64 envelope. */
 const encText = (key: Buffer, s: string, p = TXT) => {
   const { iv, tag, ct } = seal(key, Buffer.from(s, "utf8"));
   return p + [iv, tag, ct].map((b) => b.toString("base64url")).join(":");
 };
+/** Decrypts a prefixed envelope (plain values pass through). */
 const decText = (key: Buffer | null, s: string, p: string) => {
   const [iv, tag, ct] = s.slice(p.length).split(":").map((x) => Buffer.from(x, "base64url"));
   return open(key, iv, tag, ct).toString("utf8");
 };
+/** True for binary values (Bytes columns). */
 const isBin = (v: unknown): v is Uint8Array => v instanceof Uint8Array;
 
+/** True when a value is already an encrypted envelope. */
 export function isEncrypted(v: unknown): boolean {
   if (typeof v === "string") return v.startsWith(TXT) || v.startsWith(JSN);
   if (isBin(v)) return Buffer.from(v.buffer, v.byteOffset, Math.min(5, v.length)).equals(BIN);
@@ -55,6 +62,7 @@ export function isEncrypted(v: unknown): boolean {
   return false;
 }
 
+/** Encrypts one field value before it is written to Postgres. */
 export function encryptValue(kind: string, v: unknown, key = fieldKey()): unknown {
   if (!key || v == null || isEncrypted(v)) return v;
   if (kind === "text" && typeof v === "string") return encText(key, v);
@@ -89,6 +97,7 @@ export function decryptAny(v: unknown, key = fieldKey()): unknown {
   return v;
 }
 
+/** First letter to lowercase (Prisma model name → delegate name). */
 const lc = (s: string) => s[0].toLowerCase() + s.slice(1);
 /** Encrypt a write payload for `model`, including nested relation creates. */
 export function encryptData(model: string, data: unknown, key = fieldKey()): unknown {

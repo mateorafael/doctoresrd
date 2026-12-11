@@ -44,11 +44,13 @@ type Props = {
   onCancel: () => void;
 };
 
+/** Current date and time in Dominican time. */
 function nowDr(): { date: string; time: string } {
   const w = toDrWallClock(new Date());
   return { date: w.date, time: w.time };
 }
 
+/** Form to add a medical record entry (or a correction of one's own entry). */
 export function AddRecordEntryForm({ token, patientId, allowedTypes, isLab, locations = [], amending, onSaved, onCancel }: Props) {
   const { t, lang } = useI18n();
   const [type, setType] = useState<RecordEntryType>(amending?.type ?? allowedTypes[0]!);

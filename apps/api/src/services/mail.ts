@@ -19,9 +19,11 @@ import { maskEmail } from "../observability/redact";
 
 const log = moduleLogger("mail");
 
+/** Resend API endpoint. */
 export const RESEND_API_URL = "https://api.resend.com/emails";
 const SEND_TIMEOUT_MS = 10_000;
 
+/** An email to send. */
 export type MailMessage = {
   to: string;
   subject: string;
@@ -40,6 +42,7 @@ export type MailMessage = {
   idempotencyKey?: string;
 };
 
+/** Send outcome. */
 export type MailResult =
   | { sent: true; id?: string }
   | { sent: false; reason: "not_configured" | "invalid_recipient" | "send_failed" };
@@ -55,6 +58,7 @@ export function setMailHttpClient(client: MailHttpClient): void {
   httpClient = client;
 }
 
+/** Test hook: resets the HTTP client. */
 export function resetMailHttpClient(): void {
   httpClient = { fetch: globalThis.fetch.bind(globalThis) };
 }
@@ -64,20 +68,24 @@ export function getMissingMailEnv(): string[] {
   return ["RESEND_API_KEY", "MAIL_FROM"].filter((k) => !process.env[k]?.trim());
 }
 
+/** Whether a mail key is set. */
 export function isMailConfigured(): boolean {
   return getMissingMailEnv().length === 0;
 }
 
+/** Mail mode: off, log or live. */
 export function getMailMode(): MailMode {
   return isMailConfigured() ? "configured" : "not_configured";
 }
 
 const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
 
+/** Basic email check. */
 export function isValidEmail(value: string | undefined | null): boolean {
   return Boolean(value && EMAIL_RE.test(value.trim()));
 }
 
+/** Sends an email (logs only when not configured). */
 export async function sendMail(msg: MailMessage): Promise<MailResult> {
   const tag = msg.tag ?? "email";
   const to = msg.to ? maskEmail(msg.to) : null;
@@ -176,6 +184,7 @@ export async function sendMail(msg: MailMessage): Promise<MailResult> {
   }
 }
 
+/** HTML-escapes text. */
 export function escapeHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")

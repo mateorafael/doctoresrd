@@ -11,6 +11,7 @@ import {
   type EducationErrorCode,
 } from "./education";
 
+/** Education form row. */
 export type EducationDraftRow = {
   /** Stable React key (not saved). */
   key: string;
@@ -22,6 +23,7 @@ export type EducationDraftRow = {
 
 let rowSeq = 0;
 
+/** New row. */
 export function newEducationRow(partial: Partial<Omit<EducationDraftRow, "key">> = {}): EducationDraftRow {
   rowSeq += 1;
   return {
@@ -46,6 +48,7 @@ export function educationToDraftRows(raw: unknown): EducationDraftRow[] {
   return rows.length ? rows : [newEducationRow()];
 }
 
+/** Whether a row is empty. */
 export function isEducationRowEmpty(row: EducationDraftRow): boolean {
   return !row.institution.trim() && !row.title.trim() && !row.startYear.trim() && !row.endYear.trim();
 }
@@ -70,6 +73,7 @@ export function draftRowsToEducation(rows: EducationDraftRow[], now: Date = new 
 }
 
 
+/** Whether another row can be added. */
 export function canAddEducationRow(rows: EducationDraftRow[]): boolean {
   return rows.length < EDUCATION_MAX_ENTRIES;
 }
@@ -104,6 +108,7 @@ const ERROR_KEYS: Record<EducationErrorCode, DictKey> = {
   EDUCATION_YEAR_ORDER: "educationErrYearOrder",
 };
 
+/** True for a known education error code. */
 export function isEducationErrorCode(code: unknown): code is EducationErrorCode {
   return typeof code === "string" && code in ERROR_KEYS;
 }

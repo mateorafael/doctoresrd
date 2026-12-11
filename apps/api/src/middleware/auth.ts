@@ -1,3 +1,7 @@
+/**
+ * JWT auth: token signing and verification, and role middlewares
+ * (doctor, admin, patient, pharmacy, laboratory).
+ */
 import type { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 
@@ -5,10 +9,12 @@ import jwt from "jsonwebtoken";
 export type TokenRole = "doctor" | "admin" | "patient" | "pharmacy" | "laboratory";
 const TOKEN_ROLES: readonly TokenRole[] = ["doctor", "admin", "patient", "pharmacy", "laboratory"] as const;
 
+/** True for a known token role. */
 function isTokenRole(v: unknown): v is TokenRole {
   return typeof v === "string" && (TOKEN_ROLES as readonly string[]).includes(v);
 }
 
+/** Claims carried in the JWT. */
 export type AuthPayload = {
   sub: string;
   role: TokenRole;
@@ -26,6 +32,7 @@ export type AuthPayload = {
  */
 type SessionCheck = (sub: string, sv: number) => boolean;
 const sessionChecks: Partial<Record<TokenRole, SessionCheck>> = {};
+/** Sets the check that a patient session wasn't revoked. */
 export function setPatientSessionCheck(fn: SessionCheck | null): void {
   setSessionCheck("patient", fn);
 }
@@ -48,6 +55,7 @@ import { DEV_JWT_SECRET, isProduction, jwtSecretProblems } from "../config/secur
 
 /** Tokens are always HS256 and carry this issuer; anything else is rejected. */
 export const JWT_ALGORITHM = "HS256" as const;
+/** JWT issuer claim. */
 export const JWT_ISSUER = "doctoresrd-api";
 /** Default lifetimes (override with JWT_DOCTOR_TTL / JWT_ADMIN_TTL, e.g. "12h"). */
 const DEFAULT_DOCTOR_TOKEN_TTL = "3d";
@@ -57,6 +65,7 @@ const DEFAULT_PATIENT_TOKEN_TTL = "3d";
 /** Pharmacies / labs see clinical data: shorter sessions (override with JWT_FACILITY_TTL). */
 const DEFAULT_FACILITY_TOKEN_TTL = "12h";
 
+/** JWT secret (required in production). */
 export function getJwtSecret(): string {
   const configured = process.env.JWT_SECRET?.trim();
   if (isProduction()) {
@@ -68,6 +77,7 @@ export function getJwtSecret(): string {
   return configured || DEV_JWT_SECRET;
 }
 
+/** Token lifetime per role (admin is shorter). */
 export function tokenTtl(role: TokenRole): string {
   const [env, fallback] =
     role === "admin"
@@ -82,6 +92,7 @@ export function tokenTtl(role: TokenRole): string {
   return fallback;
 }
 
+/** Signs a token. */
 export function signToken(payload: AuthPayload, expiresIn?: string | number): string {
   const { sub, role, email, sv } = payload;
   const claims: Record<string, unknown> = { sub, role, email };
@@ -93,6 +104,7 @@ export function signToken(payload: AuthPayload, expiresIn?: string | number): st
   } as jwt.SignOptions);
 }
 
+/** Verifies a token (signature, issuer, expiry). */
 export function verifyToken(token: string): AuthPayload {
   const decoded = jwt.verify(token, getJwtSecret(), {
     algorithms: [JWT_ALGORITHM],
@@ -125,6 +137,7 @@ export function extractBearer(req: Request): string | null {
   return cookieToken(req);
 }
 
+/** Requires a doctor token. */
 export function requireDoctorAuth(
   req: Request,
   res: Response,
@@ -148,6 +161,7 @@ export function requireDoctorAuth(
   }
 }
 
+/** Requires an admin token. */
 export function requireAdminAuth(
   req: Request,
   res: Response,
@@ -199,7 +213,9 @@ export function requireRoles(...roles: TokenRole[]) {
   };
 }
 
+/** Requires a patient token. */
 export const requirePatientAuth = requireRoles("patient");
+/** Requires a pharmacy or laboratory token. */
 export const requireFacilityAuth = requireRoles("pharmacy", "laboratory");
 
 /** Any valid token's payload (any role), or null. */

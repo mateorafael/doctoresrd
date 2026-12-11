@@ -13,6 +13,7 @@ type CheckoutParamsInput = {
   email?: string | null;
 };
 
+/** Stripe checkout parameters for a subscription. */
 export function buildSubscribeCheckoutParams(
   input: CheckoutParamsInput & {
     plan?: PlanInterval;
@@ -39,6 +40,7 @@ export function buildSubscribeCheckoutParams(
   };
 }
 
+/** Stripe checkout parameters for a boost. */
 export function buildBoostCheckoutParams(
   input: CheckoutParamsInput
 ): Stripe.Checkout.SessionCreateParams {
@@ -65,6 +67,7 @@ function facilityAmountAtStartup(name: string, fallback: number): number {
 const PHARMACY_AMOUNT_AT_STARTUP = facilityAmountAtStartup("PHARMACY_PLAN_MONTHLY_AMOUNT_DOP", PHARMACY_PLAN_MONTHLY_AMOUNT_DOP);
 const LAB_AMOUNT_AT_STARTUP = facilityAmountAtStartup("LAB_PLAN_MONTHLY_AMOUNT_DOP", LAB_PLAN_MONTHLY_AMOUNT_DOP_DEFAULT);
 
+/** Stripe prices by kind (looked up or created by lookup key). */
 export const STRIPE_PRICE_SPECS: Record<
   PriceKind,
   {
@@ -167,6 +170,7 @@ type CheckoutResult =
   | { mode: "fake"; status: BillingStatus; message: string }
   | { mode: "stripe"; checkoutUrl: string; sessionId: string };
 
+/** Stripe client (throws when not configured). */
 function requireStripe(): Stripe {
   const stripe = getStripe();
   if (!stripe) {
@@ -177,6 +181,7 @@ function requireStripe(): Stripe {
   return stripe;
 }
 
+/** Stripe price id for a kind. */
 async function priceIdOrThrow(stripe: Stripe, kind: PriceKind): Promise<string> {
   try {
     return await resolveStripePriceId(stripe.prices, kind);
@@ -186,6 +191,7 @@ async function priceIdOrThrow(stripe: Stripe, kind: PriceKind): Promise<string> 
   }
 }
 
+/** Starts a subscription checkout. */
 export async function startSubscribeCheckout(
   doctorId: string,
   successUrl: string,
@@ -244,6 +250,7 @@ export async function startSubscribeCheckout(
   return { mode: "stripe", checkoutUrl: session.url, sessionId: session.id };
 }
 
+/** Starts a boost checkout. */
 export async function startBoostCheckout(
   doctorId: string,
   successUrl: string,

@@ -22,6 +22,7 @@ export const LOCATION_FIELD_MAX: Record<"name" | "address" | "city" | "phone", n
   phone: 40,
 };
 
+/** Spanish messages for location errors. */
 export const LOCATION_ERROR_MESSAGES: Record<LocationInputErrorCode, string> = {
   LOCATION_FIELDS_REQUIRED: "Escribe el nombre y la dirección del consultorio.",
   LOCATION_COORDS_INCOMPLETE:
@@ -50,10 +51,12 @@ type LocationInputResult =
   | { ok: true; value: LocationFields }
   | { ok: false; code: LocationInputErrorCode; error: string };
 
+/** Failed result. */
 function fail(code: LocationInputErrorCode): LocationInputResult {
   return { ok: false, code, error: LOCATION_ERROR_MESSAGES[code] };
 }
 
+/** Empty or whitespace. */
 function blank(v: unknown): boolean {
   return v === undefined || v === null || (typeof v === "string" && v.trim() === "");
 }
@@ -69,6 +72,7 @@ function toCoord(v: unknown): number {
   return Number.NaN;
 }
 
+/** Trimmed text or undefined. */
 function optionalText(v: unknown): string | undefined {
   if (v === undefined || v === null) return undefined;
   const s = String(v).trim();

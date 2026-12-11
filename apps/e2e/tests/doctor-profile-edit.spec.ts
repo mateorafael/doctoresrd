@@ -1,3 +1,6 @@
+/**
+ * E2E: doctor edits the profile.
+ */
 import { API_URL, DOCTORS } from "../support/env";
 import { expect, loginDoctorUi, test } from "../support/fixtures";
 

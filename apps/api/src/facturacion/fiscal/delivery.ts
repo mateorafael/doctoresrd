@@ -13,6 +13,7 @@ const BACKOFF_MIN = [1, 5, 30, 120, 360, 720];
 const MAIL_MAX_ATTEMPTS = 8;
 const LOCK_MS = 120_000;
 
+/** Sends one queued fiscal-receipt email. */
 export async function processMail(db: Db, id: string, now = new Date()): Promise<string> {
   // claim: mover nextAttemptAt adelante evita doble envío entre instancias
   const c = await db.factFiscalMail.updateMany({ where: { id, status: "pendiente", nextAttemptAt: { lte: now } }, data: { nextAttemptAt: new Date(now.getTime() + LOCK_MS) } });
@@ -50,6 +51,7 @@ export async function processMail(db: Db, id: string, now = new Date()): Promise
 }
 
 let queue: Promise<unknown> = Promise.resolve();
+/** Sends up to limit queued fiscal-receipt emails. */
 export function sweepMails(db: Db, now = new Date(), limit = 25): Promise<number> {
   const run = queue.then(async () => {
     const due = await db.factFiscalMail.findMany({ where: { status: "pendiente", nextAttemptAt: { lte: now } }, select: { id: true }, orderBy: { nextAttemptAt: "asc" }, take: limit });

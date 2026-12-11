@@ -13,6 +13,7 @@ import { parseLocationInput } from "../services/locationInput";
 import { MAX_ENABLED_STARTS, MAX_GENERATE_DAYS, MAX_LOCATIONS_PER_DOCTOR, deriveWeeklyHoursFromStarts, parseHoursInput, withLocationLabel } from "./doctorsInput";
 import { Router } from "express";
 
+/** Doctor's own profile, hours, locations and reviews. */
 export const doctorMeRouter = Router();
 
 /** Older bookings made while logged in carry no cédula: take it from the patient account (or its tutor's). */
@@ -47,6 +48,7 @@ doctorMeRouter.get("/me/reviews/pending", requireDoctorAuth, (req, res) => {
   res.json(pending);
 });
 
+/** Publishes a pending review. */
 doctorMeRouter.post("/me/reviews/:id/accept", requireDoctorAuth, (req, res) => {
   const doctorId = req.auth!.sub;
   const review = reviews.find((r) => r.id === req.params.id);
@@ -90,6 +92,7 @@ doctorMeRouter.post("/me/reviews/:id/accept", requireDoctorAuth, (req, res) => {
   res.json(toPublicReview(review as unknown as Record<string, unknown>));
 });
 
+/** Declines a pending review. */
 doctorMeRouter.post("/me/reviews/:id/decline", requireDoctorAuth, (req, res) => {
   const doctorId = req.auth!.sub;
   const review = reviews.find((r) => r.id === req.params.id);
@@ -112,6 +115,7 @@ doctorMeRouter.post("/me/reviews/:id/decline", requireDoctorAuth, (req, res) => 
   res.json(toPublicReview(review as unknown as Record<string, unknown>));
 });
 
+/** The doctor's own data. */
 doctorMeRouter.get("/me", requireDoctorAuth, (req, res) => {
   const doctorId = req.auth!.sub;
   const doc = getDoctor(doctorId);
@@ -121,6 +125,7 @@ doctorMeRouter.get("/me", requireDoctorAuth, (req, res) => {
   }
   res.json(withLocationLabel(doc));
 });
+/** Sets weekly hours. */
 doctorMeRouter.put("/me/hours", requireDoctorAuth, (req, res) => {
   const doctorId = req.auth!.sub;
   const doc = getDoctor(doctorId);
@@ -140,11 +145,13 @@ doctorMeRouter.put("/me/hours", requireDoctorAuth, (req, res) => {
   res.json({ ok: true, hours: doc.hours, doctorId });
 });
 
+/** Locations. */
 doctorMeRouter.get("/me/locations", requireDoctorAuth, (req, res) => {
   const doctorId = req.auth!.sub;
   res.json(getLocationsForDoctor(doctorId));
 });
 
+/** Adds a location. */
 doctorMeRouter.post("/me/locations", requireDoctorAuth, (req, res) => {
   const doctorId = req.auth!.sub;
   const doc = getDoctor(doctorId);
@@ -178,6 +185,7 @@ doctorMeRouter.post("/me/locations", requireDoctorAuth, (req, res) => {
   res.status(201).json(loc);
 });
 
+/** Edits a location. */
 doctorMeRouter.put("/me/locations/:id", requireDoctorAuth, (req, res) => {
   const doctorId = req.auth!.sub;
   const doc = getDoctor(doctorId);
@@ -209,6 +217,7 @@ doctorMeRouter.put("/me/locations/:id", requireDoctorAuth, (req, res) => {
   res.json(next);
 });
 
+/** Removes a location. */
 doctorMeRouter.delete("/me/locations/:id", requireDoctorAuth, (req, res) => {
   const doctorId = req.auth!.sub;
   const doc = getDoctor(doctorId);
@@ -229,6 +238,7 @@ doctorMeRouter.delete("/me/locations/:id", requireDoctorAuth, (req, res) => {
   res.json({ ok: true, id: locId });
 });
 
+/** Own slots. */
 doctorMeRouter.get("/me/slots", requireDoctorAuth, (req, res) => {
   const doctorId = req.auth!.sub;
   const locationId = req.query.locationId ? String(req.query.locationId) : undefined;

@@ -20,8 +20,10 @@ import { instAcceptedConfidentiality, instPendingLegal } from "./staffLegal";
 
 const INVITE_HOURS = 72;
 const activateLimiter = createLimiter(20, 15 * 60_000, "inst-activate");
+/** Web base URL for links in emails. */
 const web = () => (process.env.WEB_BASE_URL ?? "https://www.doctoresrd.com").replace(/\/$/, "");
 
+/** Validates a list of institution permissions. */
 function parsePerms(b: Record<string, unknown>): string[] {
   const raw = typeof b.template === "string" && INST_TEMPLATES[b.template] ? INST_TEMPLATES[b.template] : b.permissions;
   if (!Array.isArray(raw) || raw.length > 20) throw invalid("Permisos inválidos.");
@@ -37,9 +39,11 @@ async function assertCanManage(req: Request, targetRole: string, perms: string[]
   else throw forbidden();
   if (c.actor.role !== "owner") for (const p of perms) if (!(await can(c.actor, p, { chainKey: c.chainKey }))) throw forbidden();
 }
+/** Institution user as returned by the API. */
 const view = (u: { id: string; name: string; email: string; role: string; permissions: string[]; status: string; lastLoginAt: Date | null }, conf: boolean) =>
   ({ id: u.id, name: u.name, email: u.email, role: u.role, permissions: u.permissions, status: u.status, lastLoginAt: u.lastLoginAt, confidentialityAccepted: conf });
 
+/** Terms acceptance and institution user management routes. */
 export function instF4Router(): Router {
   const r = Router();
   r.use(instCsrf);
@@ -67,6 +71,7 @@ export function instF4Router(): Router {
     const pending = await instPendingLegal(req.inst!.user.id);
     res.json({ pending: pending.map(({ document, title, version, text: t, textHash }) => ({ document, title, version, text: t, textHash })) });
   }));
+  /** Accepts the current terms (stores version and text hash). */
   r.post("/legal/aceptar", requireInst(), wrap(async (req, res) => {
     const c = req.inst!;
     const b = (req.body ?? {}) as Record<string, unknown>;
@@ -91,6 +96,7 @@ export function instF4Router(): Router {
     res.json({ users: out, templates: INST_TEMPLATES });
   }));
 
+  /** Invites a user. */
   r.post("/usuarios", requireInst(), wrap(async (req, res) => {
     const c = req.inst!;
     const b = (req.body ?? {}) as Record<string, unknown>;
@@ -111,6 +117,7 @@ export function instF4Router(): Router {
     res.status(201).json({ user: view(u, false) });
   }));
 
+  /** Edits a user's role or permissions. */
   r.patch("/usuarios/:id", requireInst(), wrap(async (req, res) => {
     const c = req.inst!;
     const u = await instDb().instUser.findFirst({ where: { id: String(req.params.id), institutionId: c.institution.id } });
@@ -123,6 +130,7 @@ export function instF4Router(): Router {
     res.json({ ok: true });
   }));
 
+  /** Revokes a user's access. */
   r.post("/usuarios/:id/revocar", requireInst(), wrap(async (req, res) => {
     const c = req.inst!;
     const u = await instDb().instUser.findFirst({ where: { id: String(req.params.id), institutionId: c.institution.id } });

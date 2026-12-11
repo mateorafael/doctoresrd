@@ -49,6 +49,7 @@ import { getClientIp, hashClientIp } from "../services/reviewSecurity";
 
 const log = moduleLogger("patient-lookup");
 
+/** Doctor looks up a patient by cédula (exequátur required; every lookup is logged). */
 export const patientLookupRouter = Router();
 
 /** Per account: 30 lookups / 10 min. Per IP: 60 / 10 min (several staff behind one NAT). */
@@ -140,17 +141,20 @@ export function lookupGate(role: string, actorId: string, now: Date = new Date()
   return { ok: true };
 }
 
+/** Responds when the doctor may not look up; true if blocked. */
 function sendGate(res: Response, gate: Gate): boolean {
   if (gate.ok) return true;
   res.status(gate.status).json({ error: gate.error, code: gate.code });
   return false;
 }
 
+/** User-Agent for the audit log. */
 function userAgent(req: Request): string | null {
   const ua = req.headers["user-agent"];
   return typeof ua === "string" ? ua : null;
 }
 
+/** Looks up a patient by cédula. */
 patientLookupRouter.post("/lookup", requireLookupRole, (req, res, next) => {
   (async () => {
     const { sub: actorId, role } = req.auth!;
@@ -359,6 +363,7 @@ patientLookupRouter.post("/unclaimed", requireRoles("doctor"), (req, res, next) 
   })().catch(next);
 });
 
+/** The doctor's recent lookups. */
 patientLookupRouter.get("/lookup/history", requireLookupRole, (req, res, next) => {
   (async () => {
     const { sub: actorId, role } = req.auth!;

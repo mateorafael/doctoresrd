@@ -7,6 +7,7 @@
  */
 import type { FacilityKind } from "@doctoresrd/shared";
 
+/** Which user to purge completely (admin "Eliminar usuario"). */
 export type PurgeSpec = {
   /** Patients (incl. dependents) being deleted: their whole record goes. */
   patientIds: string[];
@@ -18,8 +19,10 @@ export type PurgeSpec = {
   subjectIds: string[];
 };
 
+/** How many record rows a purge removed or anonymized. */
 export type RecordPurgeCounts = { entries: number; attachments: number; alerts: number; anonymizedFulfilments: number };
 
+/** Neutral facility name kept on other patients' fulfilment records after a facility is purged. */
 export const ANON_FACILITY_NAME: Record<FacilityKind, string> = {
   pharmacy: "Farmacia eliminada",
   laboratory: "Laboratorio eliminado",

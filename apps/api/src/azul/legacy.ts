@@ -6,6 +6,7 @@ import { setPaymentGraceUntil } from "../data/planGrace";
 import { clearSuspensionCache } from "./statusCache";
 import type { Sub } from "./store";
 
+/** Maps an AZUL subscription to the legacy plan fields on the doctor profile. */
 export function legacyPlan(s: Sub) {
   const subscriptionStatus: "active" | "past_due" | "canceled" | "none" = s.status === "active" ? "active" : s.status === "past_due" || s.status === "suspended" ? "past_due" : s.status === "canceled" ? "canceled" : "none";
   const paymentGraceUntil = s.status === "past_due"
@@ -19,6 +20,7 @@ export function legacyPlan(s: Sub) {
     paymentFailedAt: s.pastDueSince,
   };
 }
+/** Keeps the legacy cached plan/status fields in sync with the subscription. */
 export function syncLegacyCache(s: Sub): void {
   if (s.ownerType !== "doctor") return;
   clearSuspensionCache(s.ownerId);

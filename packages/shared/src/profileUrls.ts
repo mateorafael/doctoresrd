@@ -25,16 +25,21 @@ export type ProfileUrlField = "websiteUrl" | "publicationsUrl" | "instagramUrl";
 /** Every free-text link field in the doctor profile editor. */
 export const PROFILE_URL_FIELDS: readonly ProfileUrlField[] = ["websiteUrl", "publicationsUrl", "instagramUrl"];
 
+/** Link kind. */
 export type ProfileUrlKind = "website" | "instagram";
 
+/** Link error. */
 export type ProfileUrlErrorCode = "INVALID_URL";
 
+/** Normalization result. */
 export type NormalizeProfileUrlResult =
   | { ok: true; value: string | undefined }
   | { ok: false; code: ProfileUrlErrorCode };
 
+/** Max link length. */
 export const PROFILE_URL_MAX_LENGTH = 2048;
 
+/** Kind of a link field. */
 export function profileUrlKind(field: ProfileUrlField): ProfileUrlKind {
   return field === "instagramUrl" ? "instagram" : "website";
 }
@@ -66,10 +71,12 @@ const INSTAGRAM_USER_RE = /^[A-Za-z0-9._]{1,30}$/;
 const LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const TLD_RE = /^(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/;
 
+/** Invalid result. */
 function invalid(): NormalizeProfileUrlResult {
   return { ok: false, code: "INVALID_URL" };
 }
 
+/** Valid public hostname. */
 function isValidHostname(host: string): boolean {
   if (host.length > 253) return false;
   const labels = host.split(".");
@@ -92,16 +99,19 @@ export function isBareDomain(host: string): boolean {
   return false;
 }
 
+/** Adds www. to bare two-label domains. */
 function shouldAddWww(host: string): boolean {
   if (host.startsWith("www.")) return false;
   if (NO_WWW_HOSTS.includes(host)) return false;
   return isBareDomain(host);
 }
 
+/** Removes trailing slashes. */
 function stripTrailingSlashes(path: string): string {
   return path.replace(/\/+$/, "");
 }
 
+/** Instagram URL from a username. */
 function instagramFromUser(user: string): NormalizeProfileUrlResult {
   if (!INSTAGRAM_USER_RE.test(user) || user.startsWith(".") || user.endsWith(".")) return invalid();
   return { ok: true, value: `${INSTAGRAM_BASE}/${user}` };

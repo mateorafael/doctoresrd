@@ -16,6 +16,7 @@ import {
   type LatLng,
 } from "../utils/locationPin";
 
+/** Map props. */
 export type LocationMapProps = {
   pin: LatLng | null;
   /** Bumped when the map should re-center on the pin (geocode pick, my location, edit). */
@@ -39,6 +40,7 @@ const brandPin = L.divIcon({
   iconAnchor: [17, 45],
 });
 
+/** Keeps the map focused and lets the pin be moved. */
 function MapBehavior({ pin, focusKey, onPinChange }: Pick<LocationMapProps, "pin" | "focusKey" | "onPinChange">) {
   const map = useMap();
   const lastFocus = useRef(focusKey);
@@ -69,6 +71,7 @@ function MapBehavior({ pin, focusKey, onPinChange }: Pick<LocationMapProps, "pin
   return null;
 }
 
+/** Leaflet map with a movable pin. */
 export default function LocationMap({ pin, focusKey, onPinChange, ariaLabel, pinTitle }: LocationMapProps) {
   const { t } = useI18n();
   const handlers = useMemo(() => pinMarkerHandlers(onPinChange), [onPinChange]);

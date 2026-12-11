@@ -47,27 +47,35 @@ type ActionDef = {
   execute(ctx: RequesterCtx, payload: Record<string, unknown>, meta: { requestId: string; approvedBy: string; req?: Request }): Promise<void>;
 };
 const actions = new Map<string, ActionDef>();
+/** Registers an action type that can wait for approval (called once per type at module load). */
 export function registerApprovableAction(def: ActionDef): void {
   if (actions.has(def.type)) throw new Error(`acción duplicada: ${def.type}`);
   if (getPermission(def.permission)?.risk !== "critico") throw new Error(`solo permisos críticos: ${def.permission}`);
   actions.set(def.type, def);
 }
+/** Looks up a registered approvable action by type. */
 export const getApprovableAction = (t: string) => actions.get(t);
 
+/** Stable hash of a payload, so an approved request cannot be altered before it runs. */
 const hashOf = (v: unknown) => sha256Hex(canonicalJson(v));
+/** Current approval repository (memory in tests/demo, Postgres in production). */
 const repo = () => getApprovalRepository();
 class ApprovalError extends PermError {}
+/** Shorthand for an ApprovalError with HTTP status, code and Spanish message. */
 const err = (status: number, code: string, msg: string) => new ApprovalError(status, code, msg);
 
+/** Requester context for a staff supervisor and its staff user row. */
 export function requesterFromSupervisor(s: Extract<Supervisor, { type: "staff" }>, user: StaffUserRow): RequesterCtx {
   return { ownerType: s.ownerType, ownerId: s.ownerId, membership: s.membership, user, reauthFresh: s.reauthFresh };
 }
+/** Rebuilds the requester's context from a stored request (null if they left the team). */
 async function requesterOf(row: ActionRequestRow): Promise<RequesterCtx | null> {
   const m = await getStaffRepository().getMembership(row.membershipId);
   const u = m ? await getStaffRepository().getUser(m.staffUserId) : null;
   if (!m || !u || m.ownerType !== row.ownerType || m.ownerId !== row.ownerId) return null;
   return { ownerType: m.ownerType, ownerId: m.ownerId, membership: m, user: u, reauthFresh: true };
 }
+/** Staff actor used for permission checks on the requester's behalf. */
 const staffActorOf = (c: RequesterCtx): StaffActor => ({ kind: "staff", id: c.user.id, membershipId: c.membership.id });
 
 /** Staff side: freeze the request. Returns the created row. */
@@ -97,6 +105,7 @@ async function notifyApprovers(ownerType: string, ownerId: string, text: string)
   for (const s of await getSigningRepository().listSigners({ ownerType, ownerId, status: "verificado" }))
     if (s.membershipId) await notify({ recipientType: "staff", recipientId: s.membershipId, type: "staff.action_requested", payload: { text }, email: true });
 }
+/** Sends the requester an in-app notification about their request. */
 async function tellRequester(row: ActionRequestRow, text: string) {
   await notify({ recipientType: "staff", recipientId: row.membershipId, type: "staff.action_resolved", payload: { text }, email: true });
 }
@@ -104,6 +113,7 @@ async function tellRequester(row: ActionRequestRow, text: string) {
 /** Approver: a professional signer (doctor, owner-signer, or staff "firmante") of the request's entity. */
 export type Approver = { principal: Actor | StaffActor; snapshot: ActorSnapshot; ref: string; reauthFresh: boolean; req?: Request };
 
+/** Loads a request the approver may act on (same entity, still pending, not expired). */
 async function loadFor(a: Approver, id: string, now: Date): Promise<{ row: ActionRequestRow; chainKey: string }> {
   const row = /^[A-Za-z0-9_-]{1,80}$/.test(String(id)) ? await repo().get(id) : null;
   if (!row) throw err(404, "NOT_FOUND", "No encontrado.");
@@ -125,6 +135,7 @@ async function loadFor(a: Approver, id: string, now: Date): Promise<{ row: Actio
 }
 
 const SYSTEM = buildActorSnapshot({ role: "system", name: "Sistema DoctoresRD" });
+/** Closes a request with a final status and writes the audit event. */
 async function close(row: ActionRequestRow, status: ActionStatus, code: string, by: { type: string; id: string; snapshot?: ActorSnapshot }, now: Date, req?: Request): Promise<boolean> {
   const ok = await repo().resolve(row.id, { status, resolvedAt: now, resolvedByType: by.type, resolvedById: by.id, resultCode: code }, row.status);
   if (!ok) return false;
@@ -179,6 +190,7 @@ export async function approveAction(a: Approver, id: string, clientHash: unknown
   return { status: "aprobada" };
 }
 
+/** Rejects a pending request and tells the requester. */
 export async function rejectAction(a: Approver, id: string, now = new Date()): Promise<{ status: ActionStatus }> {
   const { row } = await loadFor(a, id, now);
   if (!(await close(row, "rechazada", "REJECTED", { type: a.principal.kind, id: a.ref, snapshot: a.snapshot }, now, a.req))) throw err(409, "INVALID_STATE", "La solicitud ya fue resuelta.");
@@ -204,11 +216,13 @@ async function viewOf(row: ActionRequestRow, now = new Date()) {
     createdAt: row.createdAt, expiresAt: row.expiresAt, resolvedAt: row.resolvedAt, resultCode: row.resultCode,
   };
 }
+/** Requests addressed to an entity (doctor or facility), pending only by default. */
 export async function listForEntity(ownerType: string, ownerId: string, onlyPending = true) {
   const now = new Date();
   const rows = await repo().list({ ownerType, ownerId,  });
   return Promise.all(rows.filter((r) => !onlyPending || r.status === "ejecutando" || (r.status === "pendiente" && r.expiresAt > now)).reverse().slice(0, 200).map((r) => viewOf(r, now)));
 }
+/** Requests created by one team membership (the auxiliar's own view). */
 export async function listForRequester(membershipId: string) {
   const rows = await repo().list({ membershipId });
   return Promise.all(rows.reverse().slice(0, 50).map((r) => viewOf(r)));

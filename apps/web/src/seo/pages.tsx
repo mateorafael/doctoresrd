@@ -43,6 +43,7 @@ export function toSeoDoctor(d: SeoDoctor): SeoDoctor {
   };
 }
 
+/** Breadcrumbs. */
 function Breadcrumbs({ items }: { items: { name: string; path?: string }[] }) {
   return (
     <nav aria-label="Ruta de navegación" className="seo-breadcrumbs">
@@ -57,6 +58,7 @@ function Breadcrumbs({ items }: { items: { name: string; path?: string }[] }) {
   );
 }
 
+/** Links to specialty pages. */
 function SpecialtyLinks({ items, city }: { items: SpecialtySeo[]; city?: CitySeo }) {
   return (
     <ul className="seo-link-grid">
@@ -117,6 +119,7 @@ async function fetchLiveDoctors(spec: SpecialtySeo, city?: CitySeo): Promise<Seo
   return [...seen.values()];
 }
 
+/** Specialty (and specialty + city) landing page. */
 export function SpecialtyPage() {
   const { slug = "", city: citySlug } = useParams();
   const spec = SPECIALTY_BY_SLUG[slug];

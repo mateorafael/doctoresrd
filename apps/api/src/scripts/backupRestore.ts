@@ -8,6 +8,7 @@ import "dotenv/config";
 import { existsSync, readFileSync } from "fs";
 import { decryptBackup, pgRestore, storage } from "../services/backup";
 
+/** CLI: restores a database backup. */
 async function main() {
   const arg = process.argv[2] ?? "--latest";
   const files = await storage.list().catch(() => []);

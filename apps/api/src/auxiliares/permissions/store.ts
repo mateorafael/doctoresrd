@@ -1,6 +1,7 @@
 /** Auxiliares B3 — permission grants and access requests (Postgres in DB mode, memory otherwise). */
 import { useFakeData } from "../../config/dataMode";
 
+/** One permission grant held by a team membership. */
 export type GrantRow = {
   id: string;
   membershipId: string;
@@ -47,7 +48,9 @@ interface PermissionRepository {
   updateRequest(id: string, p: Partial<AccessRequestRow>): Promise<void>;
 }
 
+/** Shallow copy so callers never mutate stored rows. */
 const clone = <T>(v: T): T => (v == null ? v : ({ ...(v as object) } as T));
+/** In-memory permission repository (tests and demo mode). */
 export class MemoryPermissionRepository implements PermissionRepository {
   grants = new Map<string, GrantRow>();
   requests = new Map<string, AccessRequestRow>();
@@ -73,6 +76,7 @@ export class MemoryPermissionRepository implements PermissionRepository {
 type Delegate = { findUnique(a: any): Promise<any>; findMany(a: any): Promise<any[]>; create(a: any): Promise<any>; update(a: any): Promise<any> };
 type Client = { staffPermissionGrant: Delegate & { updateMany(a: any): Promise<any> }; staffAccessRequest: Delegate;
   $queryRaw: any; $transaction<T>(fn: (tx: Client) => Promise<T>): Promise<T> };
+/** Postgres permission repository. */
 export class PrismaPermissionRepository implements PermissionRepository {
   constructor(private db: Client) {}
   listGrants(ids: string[]) { return this.db.staffPermissionGrant.findMany({ where: { membershipId: { in: ids } }, orderBy: { grantedAt: "asc" } }); }
@@ -99,6 +103,7 @@ export class PrismaPermissionRepository implements PermissionRepository {
 }
 
 let repo: PermissionRepository | null = null;
+/** Current permission repository. */
 export function getPermissionRepository(): PermissionRepository {
   if (!repo) {
     if (useFakeData) repo = new MemoryPermissionRepository();
@@ -110,6 +115,7 @@ export function getPermissionRepository(): PermissionRepository {
   }
   return repo;
 }
+/** Test hook: swaps the permission repository. */
 export function setPermissionRepositoryForTests(next?: PermissionRepository): PermissionRepository {
   repo = next ?? new MemoryPermissionRepository();
   return repo;

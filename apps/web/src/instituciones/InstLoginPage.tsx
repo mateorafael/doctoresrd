@@ -1,3 +1,6 @@
+/**
+ * Institution user login.
+ */
 import { InstAffiliations } from "./InstAffiliations";
 import { InstProfileEditor } from "./InstProfileEditor";
 import { useEffect, useState, type FormEvent } from "react";

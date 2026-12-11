@@ -28,6 +28,7 @@ type Tags = Pick<PatientLookupResult, "allergies" | "continuousMedications" | "m
 type TagDraft = Record<PatientTagCategory, string[]>;
 type TagOp = { action: "add" | "remove"; category: PatientTagCategory; tag: string };
 
+/** Form state from current tags. */
 export function draftFrom(p: Tags): TagDraft {
   return {
     allergy: [...(p.allergies ?? [])],
@@ -61,6 +62,7 @@ type Props = {
   onClose: () => void;
 };
 
+/** "Editar etiquetas": only doctors add or remove allergy, medication and condition tags. */
 export function PatientTagEditor({ token, patientId, patient, onSaved, onClose }: Props) {
   const { t } = useI18n();
   const [initial] = useState<TagDraft>(() => draftFrom(patient));

@@ -1,3 +1,6 @@
+/**
+ * Buscar Paciente: lookup by cédula, create profile, referrals (exequátur required).
+ */
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { ApiError, api } from "../api/client";

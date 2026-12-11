@@ -1,3 +1,6 @@
+/**
+ * Doctor subscription: status, history, subscribe and profile boost.
+ */
 import { Router, type Request, type Response } from "express";
 import { requireDoctorAuth } from "../middleware/auth";
 import {
@@ -48,6 +51,7 @@ import { getPricingConfig, getRateSource } from "../services/pricingConfig";
 import { HP_ANNUAL_ENABLED, HP_AUXILIAR_ANNUAL_CENTS, HP_AUXILIAR_MONTHLY_CENTS, HP_DOCTOR_ANNUAL_CENTS, HP_DOCTOR_MONTHLY_CENTS, ITBIS_RATE, PRICE_AUXILIAR_USD, PRICE_DOCTOR_USD } from "@doctoresrd/shared";
 import { billingProvider, displayedProvider } from "../services/billingProvider";
 
+/** Doctor billing routes. */
 export const billingRouter = Router();
 
 /** Map billing errors to HTTP. Already-paid conflicts are 409 with the current state. */
@@ -78,6 +82,7 @@ function sendBillingError(
   res.status(status).json({ error: message, code: code ?? fallback.code });
 }
 
+/** Subscription status. */
 billingRouter.get("/status", requireDoctorAuth, (req, res) => {
   const doctorId = req.auth!.sub;
   const status = getDoctorBillingStatus(doctorId);
@@ -88,11 +93,13 @@ billingRouter.get("/status", requireDoctorAuth, (req, res) => {
   res.json(status);
 });
 
+/** Billing history. */
 billingRouter.get("/events", requireDoctorAuth, (req, res) => {
   const doctorId = req.auth!.sub;
   res.json(paymentEvents.filter((e) => e.doctorId === doctorId));
 });
 
+/** Starts a subscription. */
 billingRouter.post("/subscribe", requireDoctorAuth, async (req, res) => {
   const doctorId = req.auth!.sub;
   const successUrl = safeReturnUrl(req.body?.successUrl, `${getPrimaryFrontendUrl()}/doctor?billing=success`);
@@ -154,6 +161,7 @@ billingRouter.get("/plans", (_req, res) => {
   });
 });
 
+/** Buys a profile boost. */
 billingRouter.post("/boost", requireDoctorAuth, async (req, res) => {
   const doctorId = req.auth!.sub;
   const successUrl = safeReturnUrl(req.body?.successUrl, `${getPrimaryFrontendUrl()}/doctor?billing=boost-success`);

@@ -1,3 +1,6 @@
+/**
+ * Admin review of institutions.
+ */
 import { useCallback, useEffect, useState } from "react";
 import { getAdminToken } from "../auth/adminSession";
 import { errMsg, instApi, type AdminInstitutionRow } from "./api";

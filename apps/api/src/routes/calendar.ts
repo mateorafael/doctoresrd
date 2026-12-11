@@ -1,3 +1,6 @@
+/**
+ * .ics calendar file for a booking.
+ */
 import { Router } from "express";
 import { getPrimaryFrontendUrl } from "../config/origins";
 import { consumeOAuthState } from "../data/calendarStore";
@@ -14,6 +17,7 @@ import {
 } from "../services/googleCalendar";
 import { recordEvent } from "../observability/events";
 
+/** Calendar routes. */
 export const calendarRouter = Router();
 
 /**

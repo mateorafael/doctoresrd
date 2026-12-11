@@ -48,6 +48,7 @@ import { ADMIN_USER_TYPES, findUser, type AdminUserType } from "./adminUsers";
 import { maskEmail } from "../observability/redact";
 import { getSigningRepository } from "../auxiliares/signing/store";
 
+/** Purge not allowed, with a code. */
 export class PurgeError extends Error {
   constructor(
     readonly status: number,
@@ -79,10 +80,12 @@ type PurgePlan = {
   masked: { email: string | null; cedula: string | null };
 };
 
+/** Lowercase, trimmed, single spaces (for the typed-name confirmation). */
 function norm(s: string): string {
   return s.normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+/** What a full deletion of the account would remove. */
 export function planPurge(type: AdminUserType, id: string, opts: { deleteDependents?: boolean } = {}): PurgePlan {
   if (!(ADMIN_USER_TYPES as readonly string[]).includes(type)) throw new PurgeError(404, "USER_NOT_FOUND", "Usuario no encontrado.");
   const u = findUser(type, id);
@@ -137,6 +140,7 @@ export function planPurge(type: AdminUserType, id: string, opts: { deleteDepende
   };
 }
 
+/** Whether the admin typed the user's name exactly. */
 export function confirmationMatches(plan: PurgePlan, typed: unknown): boolean {
   if (typeof typed !== "string" || !typed.trim()) return false;
   const t = norm(typed);
@@ -163,6 +167,7 @@ type PurgeResult = {
   counts: Record<string, number>;
 };
 
+/** Whether Postgres is in use. */
 function dbMode(): boolean {
   return getRecordStore().storage === "database";
 }
@@ -172,6 +177,7 @@ type PrismaTx = Record<string, { deleteMany(a: unknown): Promise<{ count: number
   $queryRawUnsafe(sql: string, ...a: unknown[]): Promise<unknown>;
 };
 
+/** Owners whose media must be deleted. */
 function mediaOwners(plan: PurgePlan): Array<{ ownerType: MediaOwnerType; ownerId: string }> {
   return [
     ...plan.patientIds.map((id) => ({ ownerType: "patient" as const, ownerId: id })),
@@ -180,6 +186,7 @@ function mediaOwners(plan: PurgePlan): Array<{ ownerType: MediaOwnerType; ownerI
   ];
 }
 
+/** Photo URLs to delete. */
 function photoUrls(plan: PurgePlan): string[] {
   const urls: string[] = [];
   for (const id of plan.patientIds) {
@@ -193,6 +200,7 @@ function photoUrls(plan: PurgePlan): string[] {
   return urls;
 }
 
+/** Log prefixes to redact (no personal data stays in logs). */
 function redactPrefixes(plan: PurgePlan): string[] {
   const out: string[] = [];
   for (const t of ADMIN_USER_TYPES) out.push(`user:${t}:${plan.id} `);

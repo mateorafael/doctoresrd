@@ -14,6 +14,7 @@ import { recordPaymentEvent } from "../observability/paymentEvents";
 
 const log = moduleLogger("billing");
 
+/** A Stripe/HandyPay payment event kept for the admin log. */
 export type PaymentEventRecord = {
   id: string;
   doctorId: string | null;
@@ -26,6 +27,7 @@ export type PaymentEventRecord = {
 /** In-memory PaymentEvent log (Prisma PaymentEvent later). */
 export const paymentEvents: PaymentEventRecord[] = [];
 
+/** Appends a payment event (secrets and card data are never logged). */
 export function logPaymentEvent(input: {
   doctorId?: string | null;
   stripeEventId?: string | null;
@@ -46,6 +48,7 @@ export function logPaymentEvent(input: {
   return row;
 }
 
+/** A doctor's subscription state (Stripe/HandyPay ids, period, cancellation). */
 export type SubscriptionRecord = {
   /** Stripe subscription id (sub_…) when paid through Stripe. */
   stripeSubscriptionId?: string | null;
@@ -71,10 +74,12 @@ export type SubscriptionRecord = {
 
 const subscriptionRecords = new Map<string, SubscriptionRecord>();
 
+/** A doctor's subscription record (empty defaults when none). */
 export function getSubscriptionRecord(doctorId: string): SubscriptionRecord {
   return subscriptionRecords.get(doctorId) ?? {};
 }
 
+/** Merges changes into a doctor's subscription record. */
 export function setSubscriptionRecord(
   doctorId: string,
   patch: SubscriptionRecord
@@ -84,14 +89,17 @@ export function setSubscriptionRecord(
   return next;
 }
 
+/** Removes a doctor's subscription record. */
 export function deleteSubscriptionRecord(doctorId: string): void {
   subscriptionRecords.delete(doctorId);
 }
 
+/** All subscription records. */
 export function listSubscriptionRecords(): Array<[string, SubscriptionRecord]> {
   return [...subscriptionRecords.entries()];
 }
 
+/** Doctor id that owns a Stripe subscription id. */
 export function findDoctorIdByStripeSubscription(
   stripeSubscriptionId: string
 ): string | null {
@@ -110,6 +118,7 @@ export function findDoctorIdByStripeSubscription(
  */
 const processedStripeKeys = new Set<string>();
 
+/** Webhook event keys already processed (idempotency). */
 export function listProcessedStripeKeys(): string[] {
   return [...processedStripeKeys];
 }
@@ -127,10 +136,12 @@ export function replaceBillingState(input: {
   paymentEvents.splice(0, paymentEvents.length, ...input.events);
 }
 
+/** True when a webhook event was already processed. */
 export function hasProcessedStripeKey(key: string): boolean {
   return processedStripeKeys.has(key);
 }
 
+/** Marks a webhook event as processed. */
 export function markStripeKeyProcessed(key: string): void {
   processedStripeKeys.add(key);
 }

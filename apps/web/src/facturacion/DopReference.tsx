@@ -29,6 +29,7 @@ function fetchBcrdRate(): Promise<BcrdRateRef | null> {
 }
 
 
+/** Banco Central USD/DOP reference rate. */
 export function useBcrdRate(initial: BcrdRateRef | null = null): BcrdRateRef | null {
   const [ref, setRef] = useState<BcrdRateRef | null>(initial);
   useEffect(() => {

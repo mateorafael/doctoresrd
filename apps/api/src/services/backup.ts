@@ -15,17 +15,20 @@ import { parseEncryptionKey } from "./tokenCrypto";
 const MAGIC = Buffer.from("DRDB1");
 const env = process.env;
 
+/** Backup encryption key from the environment. */
 function backupKey(): Buffer {
   const k = parseEncryptionKey(env.BACKUP_ENCRYPTION_KEY);
   if (!k) throw new Error("BACKUP_ENCRYPTION_KEY missing or not 32 bytes (hex/base64)");
   return k;
 }
+/** Encrypts a backup with AES-256-GCM. */
 export function encryptBackup(plain: Buffer, key = backupKey()): Buffer {
   const iv = randomBytes(12);
   const c = createCipheriv("aes-256-gcm", key, iv);
   const ct = Buffer.concat([c.update(plain), c.final()]);
   return Buffer.concat([MAGIC, iv, ct, c.getAuthTag()]);
 }
+/** Decrypts a backup. */
 export function decryptBackup(blob: Buffer, key = backupKey()): Buffer {
   if (!blob.subarray(0, 5).equals(MAGIC)) throw new Error("not a DRDB1 backup");
   const iv = blob.subarray(5, 17), tag = blob.subarray(blob.length - 16);
@@ -40,6 +43,7 @@ export function libpqUrl(url: string): string {
   for (const p of ["schema", "pgbouncer", "connection_limit", "pool_timeout", "socket_timeout", "statement_cache_size"]) u.searchParams.delete(p);
   return u.toString();
 }
+/** Runs a command, piping input, and returns stdout. */
 function run(cmd: string, args: string[], input?: Buffer): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const p = spawn(cmd, args, { stdio: ["pipe", "pipe", "pipe"] });
@@ -51,12 +55,15 @@ function run(cmd: string, args: string[], input?: Buffer): Promise<Buffer> {
     p.stdin.end(input);
   });
 }
+/** pg_dump in custom format. */
 const pgDump = (dbUrl: string) => run(env.PG_DUMP_BIN || "pg_dump", ["-Fc", "--no-owner", "--no-acl", "-d", libpqUrl(dbUrl)]);
+/** pg_restore of a dump. */
 export const pgRestore = (dbUrl: string, dump: Buffer) =>
   run(env.PG_RESTORE_BIN || "pg_restore", ["--no-owner", "--no-acl", "--clean", "--if-exists", "-d", libpqUrl(dbUrl)], dump);
 
 // ---- storage: Google Drive (or a local dir) ----
 interface BackupFile { id: string; name: string; createdTime: string }
+/** Google Drive access token from the refresh token. */
 async function driveToken(): Promise<string> {
   const r = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -66,6 +73,7 @@ async function driveToken(): Promise<string> {
   return ((await r.json()) as { access_token: string }).access_token;
 }
 const DRIVE = "https://www.googleapis.com/drive/v3/files";
+/** Encrypted backups on Google Drive: upload, list, download, prune. */
 export const storage = {
   async list(): Promise<BackupFile[]> {
     if (env.BACKUP_LOCAL_DIR) {
@@ -102,10 +110,12 @@ export const storage = {
   },
 };
 
+/** Whether backups are configured. */
 export function backupConfigured(): boolean {
   if (isDemoMode()) return false;
   return !!(env.DATABASE_URL && env.BACKUP_ENCRYPTION_KEY && (env.BACKUP_LOCAL_DIR || (env.GDRIVE_CLIENT_ID && env.GDRIVE_CLIENT_SECRET && env.GDRIVE_REFRESH_TOKEN && env.GDRIVE_FOLDER_ID)));
 }
+/** Today's date in Dominican time (YYYY-MM-DD). */
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Santo_Domingo" });
 
 /** One backup per DR calendar day (idempotent across restarts / cron + timer). */
@@ -145,6 +155,7 @@ async function logicalDump(): Promise<Buffer> {
 }
 
 let running = false;
+/** Runs the daily backup once per day (or now when forced). */
 export async function backupTick(log: (o: object, m: string) => void, force = false) {
   if (running) return { skipped: "in progress" };
   running = true;

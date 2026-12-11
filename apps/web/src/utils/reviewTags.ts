@@ -1,3 +1,6 @@
+/**
+ * Review tag labels.
+ */
 import type { DictKey } from "../i18n/dict";
 
 /** Mirrors @doctoresrd/shared REVIEW_TAG_IDS for the web bundle. */
@@ -27,6 +30,7 @@ const TAG_I18N: Record<string, DictKey> = {
   explicacion: "tagExplainsWell",
 };
 
+/** Text key of a tag. */
 export function tagLabelKey(tagId: string): DictKey {
   return TAG_I18N[tagId] ?? "tagRecommended";
 }

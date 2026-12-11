@@ -1,3 +1,6 @@
+/**
+ * Searchable language picker.
+ */
 import {
   useEffect,
   useId,

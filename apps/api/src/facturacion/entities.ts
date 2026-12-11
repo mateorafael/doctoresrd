@@ -1,3 +1,7 @@
+/**
+ * Billing entity setup (Facturación activation): legal name, RNC/cédula,
+ * license number, address, logo and stamp images, and accepted ARS.
+ */
 import type { FactBillingEntity } from "@prisma/client";
 import { getFacility } from "../data/accountStore";
 import { getDoctor } from "../data/fake";
@@ -51,9 +55,12 @@ export async function activateEntity(ownerType: "doctor" | "pharmacy" | "laborat
   }
 }
 
+/** Digits only. */
 const digits = (v: unknown) => (typeof v === "string" ? v.replace(/\D/g, "") : "");
+/** Trimmed text up to max chars, or null. */
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) || null : null);
 
+/** Validates an uploaded logo/stamp image (data URL → bytes and MIME type). */
 function image(v: unknown, field: string): { bytes: Buffer; mime: string } | null {
   if (v === null) return null;
   const m = typeof v === "string" ? /^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/=]+)$/.exec(v) : null;

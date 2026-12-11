@@ -1,3 +1,6 @@
+/**
+ * Patient's bookings.
+ */
 import { formatCedulaTyping } from "../utils/cedulaInput";
 import { useCallback, useEffect, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";

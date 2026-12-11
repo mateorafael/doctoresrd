@@ -11,6 +11,7 @@ import type { CodedItem } from "../utils/emr";
 const MIN_CHARS = 4;
 const DEBOUNCE_MS = 700;
 
+/** Unique key of a code. */
 export const codeKey = (c: { system: string; code: string }) => `${c.system}:${c.code}`;
 
 type ViewProps = {
@@ -82,6 +83,7 @@ type Props = {
   onChange: (next: CodedItem[]) => void;
 };
 
+/** CIE-10/LOINC/DSM-5 suggestions from keywords; the doctor taps to confirm, never auto-added. */
 export function CodeSuggestions({ token, text, confirmed, onChange }: Props) {
   const [suggestions, setSuggestions] = useState<CodedItem[]>([]);
   const [negated, setNegated] = useState<string[]>([]);

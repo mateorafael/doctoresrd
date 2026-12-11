@@ -1,3 +1,6 @@
+/**
+ * Shared Playwright fixtures and helpers (dates, admin token, doctor login).
+ */
 import { test as base, expect, type APIRequestContext, type Page } from "@playwright/test";
 import { API_URL, DEMO_PASSWORD } from "./env";
 
@@ -16,6 +19,7 @@ type Fixtures = {
 
 const LOCAL = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//;
 
+/** Test with the shared fixtures. */
 export const test = base.extend<Fixtures>({
   context: async ({ context }, use) => {
     await context.route(
@@ -49,6 +53,7 @@ export { expect };
 
 const DR_OFFSET_MS = 4 * 60 * 60 * 1000;
 
+/** Two-digit padding. */
 function pad(n: number): string {
   return String(n).padStart(2, "0");
 }
@@ -58,6 +63,7 @@ function drToday(now = new Date()): string {
   return new Date(now.getTime() - DR_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+/** Adds days to a YYYY-MM-DD date. */
 export function addDays(dateKey: string, days: number): string {
   const d = new Date(`${dateKey}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
@@ -99,6 +105,7 @@ export async function doctorToken(api: APIRequestContext, email: string): Promis
   return (await res.json()).token as string;
 }
 
+/** Admin token through the API. */
 export async function adminToken(api: APIRequestContext, username: string, password: string): Promise<string> {
   const res = await api.post("/auth/admin/login", { data: { username, password } });
   expect(res.ok(), "admin login").toBeTruthy();
@@ -159,6 +166,7 @@ export async function loginUi(page: Page, user: string, password = DEMO_PASSWORD
   await page.getByRole("button", { name: "Iniciar sesión" }).click();
 }
 
+/** Logs a doctor in through the UI. */
 export async function loginDoctorUi(page: Page, email: string): Promise<void> {
   await loginUi(page, email);
   await expect(page.getByRole("heading", { name: "Mis citas" })).toBeVisible();

@@ -1,3 +1,6 @@
+/**
+ * Business identity (legal owner "Rafael Mateo") and policy tokens.
+ */
 import {
   ANNUAL_MONTHS_DEFAULT,
   USD_DOP_RATE_DATE_DEFAULT,
@@ -13,6 +16,7 @@ const env = (import.meta as unknown as { env?: Record<string, string | undefined
 /** VITE_RNC visible solo si VITE_PUBLIC_RNC tiene valor (vacío/sin definir = se omite). */
 export const BUSINESS = businessInfo(env.VITE_PUBLIC_RNC);
 
+/** Number from an env var, or the default. */
 function num(v: string | undefined, d: number): number {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : d;

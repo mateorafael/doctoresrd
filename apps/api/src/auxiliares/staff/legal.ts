@@ -7,6 +7,7 @@
 import { sha256 } from "./crypto";
 import { LEGAL_TEXTS } from "./legalTexts";
 
+/** Documents every auxiliar must accept: privacy, terms and the confidentiality agreement. */
 export const LEGAL_DOCS = ["privacidad", "terminos", "confidencialidad"] as const;
 type LegalDoc = (typeof LEGAL_DOCS)[number];
 const LEGAL_TITLES: Record<LegalDoc, string> = {
@@ -18,6 +19,7 @@ const LEGAL_DEFAULT_VERSION = "1.0";
 
 type LegalDocument = { document: LegalDoc; title: string; version: string; text: string; textHash: string };
 
+/** Current versions, texts and hashes of the staff legal documents. */
 export function currentLegalDocs(env: NodeJS.ProcessEnv = process.env): LegalDocument[] {
   return LEGAL_DOCS.map((d) => {
     const version = (env[`AUX_LEGAL_VERSION_${d.toUpperCase()}`] ?? "").trim().slice(0, 40) || LEGAL_DEFAULT_VERSION;

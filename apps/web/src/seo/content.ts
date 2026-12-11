@@ -34,6 +34,7 @@ export type SeoDoctor = {
   verificationStatus?: string;
 };
 
+/** Doctor data for SEO. */
 export type SeoDoctorProfile = SeoDoctor & {
   bio?: string;
   languages?: string[];
@@ -50,11 +51,13 @@ export type SeoDoctorProfile = SeoDoctor & {
   }[];
 };
 
+/** FAQ item. */
 export type Faq = { q: string; a: string };
 
 const ORG_ID = `${SITE_URL}/#organization`;
 const WEBSITE_ID = `${SITE_URL}/#website`;
 
+/** Organization structured data. */
 export function organizationLd(): JsonLd {
   return {
     "@context": "https://schema.org",
@@ -71,6 +74,7 @@ export function organizationLd(): JsonLd {
   };
 }
 
+/** WebSite structured data with search. */
 export function websiteLd(): JsonLd {
   return {
     "@context": "https://schema.org",
@@ -88,6 +92,7 @@ export function websiteLd(): JsonLd {
   };
 }
 
+/** Breadcrumb structured data. */
 export function breadcrumbLd(items: { name: string; path: string }[]): JsonLd {
   return {
     "@context": "https://schema.org",
@@ -101,6 +106,7 @@ export function breadcrumbLd(items: { name: string; path: string }[]): JsonLd {
   };
 }
 
+/** FAQ structured data. */
 export function faqLd(faqs: Faq[]): JsonLd {
   return {
     "@context": "https://schema.org",
@@ -113,6 +119,7 @@ export function faqLd(faqs: Faq[]): JsonLd {
   };
 }
 
+/** schema.org specialty URL. */
 function schemaSpecialtyUrl(s: SpecialtySeo | undefined): string | undefined {
   return s?.schema ? `https://schema.org/${s.schema}` : undefined;
 }
@@ -174,10 +181,12 @@ export function placeName(city?: CitySeo): string {
   return city ? city.name : COUNTRY_NAME;
 }
 
+/** H1 of a specialty page. */
 export function specialtyH1(s: SpecialtySeo, city?: CitySeo): string {
   return `${s.plural} en ${placeName(city)}`;
 }
 
+/** FAQs of a specialty page. */
 export function specialtyFaqs(s: SpecialtySeo, city?: CitySeo): Faq[] {
   const where = city ? `en ${city.name}` : "cerca de mí";
   const lc = (x: string) => x.charAt(0).toLowerCase() + x.slice(1);
@@ -208,6 +217,7 @@ export function specialtyFaqs(s: SpecialtySeo, city?: CitySeo): Faq[] {
   return faqs;
 }
 
+/** Intro paragraphs. */
 export function specialtyIntro(s: SpecialtySeo, city?: CitySeo): string[] {
   const aka = s.aka.slice(0, 3).map((a) => `«${a}»`).join(", ");
   const p1 = city
@@ -217,6 +227,7 @@ export function specialtyIntro(s: SpecialtySeo, city?: CitySeo): string[] {
   return [p1, p2];
 }
 
+/** Specialty page input. */
 export type SpecialtyPageInput = {
   spec: SpecialtySeo;
   city?: CitySeo;
@@ -228,6 +239,7 @@ export function specialtyIndexable(input: SpecialtyPageInput): boolean {
   return !input.city || input.doctors.length > 0;
 }
 
+/** Meta of a specialty page. */
 export function specialtyMeta(input: SpecialtyPageInput): SeoMeta {
   const { spec: s, city, doctors } = input;
   const path = specialtyPath(s, city?.slug);
@@ -344,6 +356,7 @@ const RELATED: Record<string, string[]> = {
   "spec-dentistry": ["spec-ent", "spec-plastic", "spec-pediatrics"],
 };
 
+/** Related specialties. */
 export function relatedSpecialties(s: SpecialtySeo): SpecialtySeo[] {
   return (RELATED[s.id] ?? []).map((id) => SPECIALTY_BY_ID[id]).filter(Boolean);
 }
@@ -363,6 +376,7 @@ export function doctorPlace(d: SeoDoctorProfile): string | undefined {
   return loc?.city?.trim() || d.locationLabel?.trim() || undefined;
 }
 
+/** Meta description of a doctor. */
 export function doctorDescription(d: SeoDoctorProfile): string {
   const spec = specialistLabel(d);
   const place = doctorPlace(d);
@@ -373,6 +387,7 @@ export function doctorDescription(d: SeoDoctorProfile): string {
   );
 }
 
+/** Physician structured data. */
 export function physicianLd(d: SeoDoctorProfile): JsonLd {
   const url = absoluteUrl(doctorPath(d));
   const s = SPECIALTY_BY_ID[d.specialtyId];
@@ -427,6 +442,7 @@ export function physicianLd(d: SeoDoctorProfile): JsonLd {
   return ld;
 }
 
+/** Meta of a doctor page. */
 export function doctorMeta(d: SeoDoctorProfile): SeoMeta {
   const s = SPECIALTY_BY_ID[d.specialtyId];
   const crumbs = [{ name: "Inicio", path: "/" }];
@@ -460,6 +476,7 @@ export function termsMeta(): SeoMeta {
   };
 }
 
+/** Meta of the privacy page. */
 export function privacyMeta(): SeoMeta {
   return {
     title: "Política de privacidad | DoctoresRD",
@@ -480,6 +497,7 @@ export function paymentPolicyMeta(path: string, name: string, description: strin
   };
 }
 
+/** Meta of the pricing page. */
 export function pricingMeta(): SeoMeta {
   return {
     title: "Precios | DoctoresRD",
@@ -489,6 +507,7 @@ export function pricingMeta(): SeoMeta {
   };
 }
 
+/** Meta of the contact page. */
 export function contactMeta(): SeoMeta {
   return {
     title: "Contacto | DoctoresRD",

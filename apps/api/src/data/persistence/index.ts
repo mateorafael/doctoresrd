@@ -14,6 +14,7 @@ const log = moduleLogger("persistence");
 
 let backend: DataBackend | null = null;
 
+/** Chooses the backend for this process (memory in fake-data mode, Postgres otherwise). */
 function createBackend(): DataBackend {
   if (useFakeData) return new MemoryDataBackend();
   // Lazy: only DB mode needs the generated Prisma client.
@@ -22,6 +23,7 @@ function createBackend(): DataBackend {
   return new PrismaDataBackend(prisma);
 }
 
+/** The process-wide data backend. */
 export function getDataBackend(): DataBackend {
   if (!backend) backend = createBackend();
   return backend;
@@ -73,6 +75,7 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 /** GET endpoints that change stored state (OAuth callback saves the calendar connection). */
 const MUTATING_GET_PATHS = new Set(["/auth/google/callback"]);
 
+/** 503 body when a write could not be saved (the client should retry; nothing was half-saved). */
 const PERSIST_FAILED_BODY = (requestId: string | null) =>
   JSON.stringify({
     error: {

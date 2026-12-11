@@ -1,3 +1,6 @@
+/**
+ * Booking cancellation rules (who may cancel, until when) and the reason text.
+ */
 import type { Booking } from "@doctoresrd/shared";
 
 type CancelBookingErrorCode =
@@ -31,6 +34,7 @@ type CancelBookingResult =
   | { ok: true; booking: Booking }
   | { ok: false; code: CancelBookingErrorCode; error: string; status: number };
 
+/** Trimmed reason up to the max length. */
 function normalizeCancellationReason(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;
   const trimmed = raw.trim();

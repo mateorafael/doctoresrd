@@ -1,3 +1,7 @@
+/**
+ * Institution registration, login, profile, sites (sedes) and departments,
+ * plus the admin approval queue.
+ */
 import { setInstitutionSuspended } from "./lifecycle";
 /**
  * F1 — cuenta y verificación. Montado solo con INSTITUCIONES_ENABLED.
@@ -23,11 +27,14 @@ import { instChainKey } from "./permissions";
 
 const BCRYPT_ROUNDS = 10;
 const DUMMY = bcrypt.hashSync("dummy-password-for-timing-only", BCRYPT_ROUNDS);
+/** Hashed client IP (raw IPs are not stored). */
 const ipHash = (req: Request) => hashClientIp(getClientIp(req));
 
+/** Institution fields shown publicly. */
 function publicView(i: { id: string; kind: string; name: string; status: string; city: string }) {
   return { id: i.id, kind: i.kind, name: i.name, status: i.status, city: i.city };
 }
+/** Validates the registration form. */
 function parseRegistration(b: Record<string, unknown>) {
   const kind = b.kind === "clinica" || b.kind === "hospital" ? b.kind : null;
   if (!kind) throw invalid("Elige clínica u hospital.");
@@ -44,6 +51,7 @@ function parseRegistration(b: Record<string, unknown>) {
   return { kind, name, healthPermit, address, city, phone, responsibleName, rnc, email, password: b.password as string };
 }
 
+/** Institution portal routes. */
 export function instF1Router(): Router {
   const r = Router();
   r.use(instCsrf);
@@ -51,6 +59,7 @@ export function instF1Router(): Router {
   const perHour = Number(process.env.INST_REGISTER_PER_HOUR);
   const registerLimit = createLimiter(Number.isFinite(perHour) && perHour > 0 ? perHour : 5, 60 * 60_000, "inst-register");
 
+  /** Registers an institution (pending admin approval). */
   r.post("/registro", wrap(async (req, res) => {
     const k = ipHash(req) ?? "ip";
     if (registerLimit.isLimited(k)) return sendRateLimited(res, registerLimit.retryAfterSeconds(k));
@@ -73,6 +82,7 @@ export function instF1Router(): Router {
     res.status(201).json({ institution: { id, status: "pendiente" } });
   }));
 
+  /** Logs in an institution user. */
   r.post("/auth/login", wrap(async (req, res) => {
     const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase().slice(0, 160) : "";
     const key = `e:${email}`;
@@ -90,15 +100,18 @@ export function instF1Router(): Router {
     res.json({ user: { id: u.id, role: u.role }, institution: publicView(institution) });
   }));
 
+  /** Logs out. */
   r.post("/auth/logout", requireInst(), wrap(async (req, res) => {
     await instDb().instSession.update({ where: { id: req.inst!.sessionId }, data: { revokedAt: new Date() } });
     clearInstCookie(res);
     res.json({ ok: true });
   }));
+  /** Current user and institution. */
   r.get("/auth/me", requireInst(), wrap(async (req, res) => {
     const c = req.inst!;
     res.json({ user: { id: c.user.id, name: c.user.name, role: c.user.role, permissions: c.user.role === "owner" ? ["*"] : c.user.permissions }, institution: publicView(c.institution) });
   }));
+  /** Confirms the password again. */
   r.post("/auth/reauth", requireInst(), wrap(async (req, res) => {
     if (!(await reauth(req.inst!, req.body?.password))) return void res.status(401).json({ error: "Contraseña incorrecta.", code: "REAUTH_FAILED" });
     res.json({ ok: true });
@@ -111,6 +124,7 @@ export function instF1Router(): Router {
     const { termsHash: _h, ipHash: _ip, reviewedBy: _rb, ...rest } = i!;
     res.json({ institution: rest });
   }));
+  /** Edits the institution profile. */
   r.patch("/perfil", requireInst(), wrap(async (req, res) => {
     await requireInstPerm(req, "inst.profile.edit");
     const b = req.body ?? {}, data: Record<string, unknown> = {};
@@ -120,6 +134,7 @@ export function instF1Router(): Router {
     await instAudit(req, c.chainKey, c.snapshot, "inst.profile_updated", { object: c.institution.id, after: { fields: Object.keys(data) } });
     res.json({ ok: true });
   }));
+  /** Adds a site. */
   r.post("/sedes", requireInst(), wrap(async (req, res) => {
     await requireInstPerm(req, "inst.profile.edit");
     const name = text(req.body?.name, 120), address = text(req.body?.address, 240), city = text(req.body?.city, 80);
@@ -129,6 +144,7 @@ export function instF1Router(): Router {
     await instAudit(req, c.chainKey, c.snapshot, "inst.site_created", { object: site.id });
     res.status(201).json({ site });
   }));
+  /** Removes a site. */
   r.delete("/sedes/:id", requireInst(), wrap(async (req, res) => {
     await requireInstPerm(req, "inst.profile.edit");
     const c = req.inst!;
@@ -137,6 +153,7 @@ export function instF1Router(): Router {
     await instAudit(req, c.chainKey, c.snapshot, "inst.site_deactivated", { object: req.params.id });
     res.json({ ok: true });
   }));
+  /** Adds a department. */
   r.post("/departamentos", requireInst(), wrap(async (req, res) => {
     await requireInstPerm(req, "inst.profile.edit");
     const c = req.inst!;
@@ -149,6 +166,7 @@ export function instF1Router(): Router {
     await instAudit(req, c.chainKey, c.snapshot, "inst.department_created", { object: dep.id });
     res.status(201).json({ department: dep });
   }));
+  /** Removes a department. */
   r.delete("/departamentos/:id", requireInst(), wrap(async (req, res) => {
     await requireInstPerm(req, "inst.profile.edit");
     const c = req.inst!;
@@ -172,9 +190,11 @@ async function decisionMail(to: string, approved: boolean, reason: string | null
       : `No pudimos verificar su cuenta de institución en DoctoresRD.${reason ? `\n\nMotivo: ${reason}` : ""}\n\nPuede escribirnos a contacto@doctoresrd.com.`,
   }).catch(() => undefined);
 }
+/** Admin routes for institutions. */
 export function instAdminRouter(): Router {
   const r = Router();
   r.use(requireAdminAuth);
+  /** Lists institutions. */
   r.get("/", wrap(async (req, res) => {
     const status = typeof req.query.status === "string" ? req.query.status : "pendiente";
     const rows = await instDb().instInstitution.findMany({ where: { status }, orderBy: { createdAt: "asc" }, take: 200 });
@@ -198,7 +218,9 @@ export function instAdminRouter(): Router {
     await decisionMail(i.email, approved, reason);
     res.json({ ok: true, status: approved ? "aprobada" : "rechazada" });
   });
+  /** Approves an institution. */
   r.post("/:id/aprobar", decide(true));
+  /** Rejects an institution. */
   r.post("/:id/rechazar", decide(false));
   return r;
 }

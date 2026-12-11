@@ -1,3 +1,6 @@
+/**
+ * E2E: dental notes in the medical record.
+ */
 import type { Page } from "@playwright/test";
 import { DEMO_PASSWORD, DOCTORS } from "../support/env";
 import { expect, loginDoctorUi, test } from "../support/fixtures";
@@ -50,6 +53,7 @@ test("nota dental: el médico marca dientes en el odontograma, la guarda, la exp
   await expect(page.locator('.record-item[data-entry-type="dental_note"]').first()).toBeVisible();
 });
 
+/** Logs in the demo pharmacy. */
 async function pharmacyLogin(page: Page) {
   await page.goto("/login");
   await page.locator(".role-card--pharmacy").click();

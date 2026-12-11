@@ -1,3 +1,6 @@
+/**
+ * Playwright config for read-only smoke tests against production.
+ */
 import { defineConfig, devices } from "@playwright/test";
 
 /**

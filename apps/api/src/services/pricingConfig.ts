@@ -13,15 +13,18 @@ import {
 
 let override: Partial<PricingConfig> | null = null;
 
+/** Test hook: overrides prices. */
 export function setPricingOverride(o: Partial<PricingConfig> | null): void {
   override = o;
 }
 
+/** Number from an env var, or the default. */
 function num(v: string | undefined, d: number): number {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : d;
 }
 
+/** Current prices. */
 export function getPricingConfig(): PricingConfig {
   const base: PricingConfig = {
     rate: num(process.env.USD_DOP_RATE, USD_DOP_RATE_DEFAULT),

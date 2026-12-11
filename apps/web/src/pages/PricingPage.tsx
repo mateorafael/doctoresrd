@@ -1,3 +1,6 @@
+/**
+ * Pricing page.
+ */
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { request } from "../api/client";
@@ -30,11 +33,13 @@ import { DopRef, DopRefNote } from "../facturacion/DopReference";
 type PricingResponse = PricingConfig & { freeMode?: boolean; displayProvider?: string };
 type Provider = "handypay" | "azul";
 
+/** Date in Spanish. */
 function fmtDate(iso: string): string {
   const d = new Date(`${iso}T12:00:00`);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString("es-DO", { day: "numeric", month: "long", year: "numeric" });
 }
 
+/** One price row (US$ and DOP reference). */
 function PriceRow({ label, usd, cfg, months }: { label: string; usd: number; cfg: PricingConfig; months: number }) {
   const usdTotal = months === 1 ? usd : annualUsd(usd);
   const perUnit = Math.round(usdTotal * cfg.rate * 100);
@@ -62,6 +67,7 @@ function UsdRow({ label, cents, rate }: { label: string; cents: number; rate: Bc
   );
 }
 
+/** HandyPay prices. */
 function HandypayPrices({ rate }: { rate: BcrdRateRef | null }) {
   const usd = (c: number) => <>{formatUsdCents(c)}<DopRef cents={c} rate={rate} /></>;
   const head = <thead><tr><th>Concepto</th><th>Precio sin ITBIS</th><th>ITBIS (18%)</th><th>Total (ITBIS incluido)</th></tr></thead>;
@@ -102,6 +108,7 @@ function HandypayPrices({ rate }: { rate: BcrdRateRef | null }) {
   );
 }
 
+/** Pricing page. */
 export function PricingPage(props: { provider?: Provider; rateRef?: BcrdRateRef | null }) {
   const forced = props.provider;
   const [rate, setRate] = useState<BcrdRateRef | null>(props.rateRef ?? null);

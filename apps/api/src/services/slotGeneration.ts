@@ -1,3 +1,6 @@
+/**
+ * Generates bookable slots from weekly hours, minus bookings and blocks.
+ */
 import {
   addDaysToDateKey,
   dateKeyDayOfWeek,
@@ -36,6 +39,7 @@ type GenerateSlotsResult = {
   skippedOverlapping: number;
 };
 
+/** "HH:mm" to hours and minutes. */
 function parseHm(hm: string): { h: number; m: number } {
   const [h, m] = hm.split(":").map(Number);
   return { h: h ?? 0, m: m ?? 0 };
@@ -46,6 +50,7 @@ export function slotIdFor(locationId: string, start: Date): string {
   return `slot-${locationId}-${start.toISOString()}`;
 }
 
+/** Whether two time ranges overlap. */
 function overlaps(
   aStart: number,
   aEnd: number,

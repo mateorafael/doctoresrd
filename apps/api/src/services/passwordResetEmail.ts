@@ -6,6 +6,7 @@
 import { escapeHtml, isMailConfigured, sendMail, type MailMessage } from "./mail";
 import { maskEmail } from "../observability/redact";
 
+/** Password reset email. */
 export function buildPasswordResetEmail(input: { to: string; name?: string | null; resetUrl: string; doctorId?: string }): MailMessage {
   const hello = input.name?.trim() ? `Hola, ${input.name.trim()}:` : "Hola:";
   const lines = [
@@ -32,6 +33,7 @@ export function buildPasswordResetEmail(input: { to: string; name?: string | nul
   };
 }
 
+/** How an admin-triggered reset was delivered. */
 export type AdminResetDelivery =
   | { emailed: true; emailTo: string; expiresAt: string }
   | { emailed: false; reason: "not_configured" | "send_failed" | "invalid_recipient"; resetUrl: string; expiresAt: string };

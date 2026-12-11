@@ -1,3 +1,6 @@
+/**
+ * Notification bell with unread count.
+ */
 import { useCallback, useEffect, useState } from "react";
 import { fetchNotifications, formatDr, isOwnerSession, markNotificationsRead, type NotificationsPage } from "./api";
 

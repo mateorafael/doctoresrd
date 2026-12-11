@@ -1,3 +1,6 @@
+/**
+ * "Reportar un problema" dialog.
+ */
 import {
   createContext,
   useCallback,
@@ -76,6 +79,7 @@ export function ReportProblemButton({ className }: { className?: string }) {
   );
 }
 
+/** Form view props. */
 export type ReportProblemFormViewProps = {
   draft: ReportDraft;
   onChange: (field: keyof ReportDraft, value: string) => void;
@@ -232,6 +236,7 @@ export function ReportProblemFormView({
   );
 }
 
+/** localStorage, or null when blocked. */
 function safeLocalStorage(): Storage | null {
   try {
     return window.localStorage;

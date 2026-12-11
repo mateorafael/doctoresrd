@@ -1,6 +1,10 @@
+/**
+ * Institution operations: shared agenda, panel and billing.
+ */
 import { useEffect, useState } from "react";
 import { BOOKING_STATUS, errMsg, instApi, money, type InstBillingRow, type InstBooking, type InstPanel } from "./api";
 
+/** Date and time in Spanish. */
 const fmt = (iso: string) => new Date(iso).toLocaleString("es-DO", { dateStyle: "medium", timeStyle: "short" });
 
 /** Agenda central: citas de médicos que la comparten con la institución. Sin datos clínicos. */
@@ -16,6 +20,7 @@ export function InstAgendaView({ rows, onCancel }: { rows: InstBooking[]; onCanc
     </table>
   );
 }
+/** Shared agenda of affiliated doctors. */
 export function InstAgenda() {
   const [rows, setRows] = useState<InstBooking[]>([]);
   const [msg, setMsg] = useState("");
@@ -29,10 +34,12 @@ export function InstAgenda() {
   return <section className="card" aria-label="Agenda"><h2>Agenda</h2>{msg ? <p role="status">{msg}</p> : null}<InstAgendaView rows={rows} onCancel={cancel} /></section>;
 }
 
+/** Panel counters. */
 export function InstPanelView({ p }: { p: InstPanel }) {
   const items: [string, number][] = [["Médicos activos", p.medicosActivos], ["Afiliaciones pendientes", p.afiliacionesPendientes], ["Usuarios activos", p.usuariosActivos], ["Médicos con agenda compartida", p.medicosConAgendaCompartida], ["Citas próximos 7 días", p.citasProximos7Dias]];
   return <ul className="stats" data-testid="inst-panel">{items.map(([k, v]) => <li key={k}><strong>{v}</strong> {k}</li>)}</ul>;
 }
+/** Loads the panel counters. */
 export function InstPanelCard() {
   const [p, setP] = useState<InstPanel | null>(null);
   useEffect(() => { instApi.panel().then(setP).catch(() => undefined); }, []);
@@ -54,6 +61,7 @@ export function InstBillingView({ rows, onClaim }: { rows: InstBillingRow[]; onC
     </table>
   );
 }
+/** Institution billing (claims for authorized doctors). */
 export function InstBilling({ owner }: { owner: boolean }) {
   const [rows, setRows] = useState<InstBillingRow[]>([]);
   const [msg, setMsg] = useState("");

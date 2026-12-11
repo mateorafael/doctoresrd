@@ -1,3 +1,6 @@
+/**
+ * Doctor's institutions: search, request, accept.
+ */
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { AFF_STATUS, errMsg, instApi, instPath, scheduleText, type Affiliation } from "./api";

@@ -4,6 +4,7 @@
  */
 export const PHONE_VISIBLE_DAYS = 3;
 
+/** First visible day of the agenda on phones. */
 export function clampDayWindowStart(start: number, visible = PHONE_VISIBLE_DAYS, total = 7): number {
   const max = Math.max(0, total - visible);
   if (!Number.isFinite(start)) return 0;

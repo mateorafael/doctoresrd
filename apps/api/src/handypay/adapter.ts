@@ -17,18 +17,26 @@
  *  - A6: montos en centavos (amount_paid / amount_due / amount_refunded) y moneda en minúsculas.
  */
 type J = Record<string, unknown>;
+/** Value as a plain object, or null. */
 const obj = (v: unknown): J | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as J) : null);
+/** Non-empty string or null. */
 const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
+/** Finite number (or numeric string) or null. */
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
+/** First value that is not null/undefined. */
 const first = <T>(...vals: Array<T | null | undefined>): T | null => vals.find((v) => v !== null && v !== undefined) ?? null;
+/** Id of a value that is either an id string or an expanded object. */
 const idOf = (v: unknown): string | null => str(v) ?? str(obj(v)?.id);
+/** First line item of an invoice-like object. */
 const firstLine = (o: J): J | null => obj((obj(o.lines)?.data as unknown[] | undefined)?.[0]);
+/** Unix seconds → Date. */
 const unixDate = (v: unknown): Date | null => {
   const n = num(v);
   if (n === null || n <= 0) return null;
   return new Date(n < 1e12 ? n * 1000 : n); // A3: segundos Unix (Stripe); tolera milisegundos
 };
 
+/** Normalized HandyPay (Stripe Connect) webhook event. */
 export type HpEvent = { id: string; type: string; created: Date | null; object: J };
 
 /** Sobre documentado { id, type, created, data }. A1: objeto en data.object o en data. */
@@ -39,6 +47,7 @@ export function parseEvent(raw: unknown): HpEvent | null {
   return { id, type, created: unixDate(e.created), object: obj(data.object) ?? data };
 }
 
+/** Our metadata on HandyPay objects (which subscription/owner and plan vs. seats line). */
 export type HpMeta = { drdSubscriptionId: string | null; ownerType: string | null; ownerId: string | null; line: "plan" | "seats" | null; interval: string | null };
 
 /** A2: metadatos de DoctoresRD, buscados donde Stripe/HandyPay los suelen dejar. */
@@ -66,11 +75,13 @@ export function subscriptionIdOf(o: J): string | null {
   );
 }
 
+/** Checkout session id of an event object. */
 export function sessionIdOf(o: J): string | null {
   const id = str(o.id);
   return id && id.startsWith("cs_") ? id : str(o.session_id) ?? str(o.checkout_session);
 }
 
+/** Customer id of an event object. */
 export function customerIdOf(o: J): string | null {
   return idOf(o.customer);
 }
@@ -108,6 +119,7 @@ export function invoiceOf(o: J): HpInvoice {
   };
 }
 
+/** HandyPay subscription fields we use. */
 export type HpSubscription = {
   id: string | null; status: string | null; cancelAtPeriodEnd: boolean; currentPeriodEnd: Date | null; currentPeriodStart: Date | null;
   quantity: number | null; customerId: string | null; meta: HpMeta;
@@ -128,6 +140,7 @@ export function subscriptionOf(o: J): HpSubscription {
   };
 }
 
+/** Normalizes a subscription API response. */
 export function subscriptionFromResponse(data: unknown): HpSubscription {
   const o = obj(data) ?? {};
   return subscriptionOf(obj(o.subscription) ?? o);
@@ -141,6 +154,7 @@ export function checkoutOf(o: J): HpCheckout {
   return { sessionId: sessionIdOf(o), paid: ps === "paid" || ps === "no_payment_required", amountTotalCents: first(num(o.amount_total), num(o.amountTotal)), currency: str(o.currency)?.toLowerCase() ?? null };
 }
 
+/** A checkout or portal session. */
 export type HpSession = { id: string | null; url: string };
 
 /** A5: POST /subscription-sessions → { url, id }. Solo se acepta una URL https. */

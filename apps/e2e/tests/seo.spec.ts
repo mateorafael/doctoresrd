@@ -1,3 +1,6 @@
+/**
+ * E2E: titles, meta tags, sitemap and landing pages.
+ */
 import { DOCTORS } from "../support/env";
 import { expect, test } from "../support/fixtures";
 

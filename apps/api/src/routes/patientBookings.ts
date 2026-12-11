@@ -19,6 +19,7 @@ import { sendMail } from "../services/mail";
 import { getPrimaryFrontendUrl } from "../config/origins";
 import { recordEvent } from "../observability/events";
 
+/** Patient's own bookings. */
 export const patientBookingsRouter = Router();
 
 type PatientBookingView = {
@@ -42,6 +43,7 @@ type PatientBookingView = {
   cedulaIsGuardian: boolean;
 };
 
+/** Booking as shown to the patient (can it still be cancelled?). */
 function toView(b: Booking, now: number): PatientBookingView {
   const doc = getDoctor(b.doctorId);
   const loc = doc?.locations.find((l) => l.id === b.locationId);
@@ -73,11 +75,13 @@ function patientBookings(patientId: string, now = Date.now()): { upcoming: Patie
   return { upcoming, past };
 }
 
+/** Lists bookings. */
 patientBookingsRouter.get("/me/bookings", requirePatientAuth, (req, res) => {
   res.set("Cache-Control", "no-store");
   res.json(patientBookings(req.auth!.sub));
 });
 
+/** Cancels a booking. */
 patientBookingsRouter.post("/me/bookings/:id/cancel", requirePatientAuth, (req, res, next) => {
   (async () => {
     const patientId = req.auth!.sub;

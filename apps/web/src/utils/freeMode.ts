@@ -11,6 +11,7 @@ export function readFreeMode(raw: unknown): boolean {
   return !["0", "false", "off", "no"].includes(v);
 }
 
+/** Whether the platform is free right now. */
 export const FREE_MODE: boolean = readFreeMode(
   (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_FREE_MODE
 );

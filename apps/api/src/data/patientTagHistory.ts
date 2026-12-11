@@ -32,6 +32,7 @@ interface PatientTagHistoryRepository {
   purge(patientIds: string[], doctorIds: string[], tx?: unknown): Promise<number>;
 }
 
+/** Completes a new tag change with id and timestamp. */
 function toTagChange(c: NewTagChange): PatientTagChange {
   return {
     id: newEntityId("ptc"),
@@ -45,6 +46,7 @@ function toTagChange(c: NewTagChange): PatientTagChange {
   };
 }
 
+/** In-memory tag history (tests and demo mode). */
 export class MemoryPatientTagHistoryRepository implements PatientTagHistoryRepository {
   readonly storage = "memory" as const;
   private rows: PatientTagChange[] = [];
@@ -85,6 +87,7 @@ type TagHistoryPrisma = {
   patientTagChange: { findMany(a: Row): Promise<Row[]>; deleteMany(a: Row): Promise<{ count: number }> };
 };
 
+/** Maps a database row to a tag change. */
 function rowToChange(r: Row): PatientTagChange {
   return {
     id: String(r.id),
@@ -98,6 +101,7 @@ function rowToChange(r: Row): PatientTagChange {
   };
 }
 
+/** Postgres tag history: every allergy/medication/condition tag change a doctor makes is logged. */
 export class PrismaPatientTagHistoryRepository implements PatientTagHistoryRepository {
   readonly storage = "database" as const;
   constructor(private readonly db: TagHistoryPrisma) {}
@@ -130,6 +134,7 @@ export class PrismaPatientTagHistoryRepository implements PatientTagHistoryRepos
 
 let repo: PatientTagHistoryRepository | null = null;
 
+/** Current tag history repository. */
 export function getPatientTagHistory(): PatientTagHistoryRepository {
   if (!repo) {
     if (useFakeData) repo = new MemoryPatientTagHistoryRepository();

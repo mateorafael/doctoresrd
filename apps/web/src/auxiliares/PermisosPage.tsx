@@ -8,6 +8,7 @@ import { downloadCsv, needsReauth, permApi, RISK_LABEL, toggleChange, type Acces
 const PENDING_MSG = "Enviado al profesional. En espera de aprobación (vence en 72 horas); no se aplica hasta que lo apruebe.";
 const REASON: Record<string, string> = { manual: "Revocado", expired: "Vencido", replaced: "Modificado" };
 
+/** Permission matrix for owner or staff. */
 export function PermisosView({ kind }: { kind: "owner" | "staff" }) {
   const api = useMemo(() => permApi(kind), [kind]);
   const [mx, setMx] = useState<Matrix | null>(null);
@@ -152,6 +153,7 @@ export function PermisosView({ kind }: { kind: "owner" | "staff" }) {
   );
 }
 
+/** Permissions page. */
 export function PermisosPage() {
   if (!isOwnerSession()) return <div className="page"><p>Inicia sesión como médico, farmacia o laboratorio para gestionar los permisos de tu equipo.</p></div>;
   return (

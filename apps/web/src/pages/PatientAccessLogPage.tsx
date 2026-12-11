@@ -1,3 +1,6 @@
+/**
+ * Patient's record access log.
+ */
 import { useCallback } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { MyAccessLog } from "../components/AccessLog";

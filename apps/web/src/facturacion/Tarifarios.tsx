@@ -5,6 +5,7 @@ import { errText } from "./errText";
 
 const KIND_LABEL: Record<string, string> = { consulta: "Consulta", procedimiento: "Procedimiento", examen: "Examen", medicamento: "Medicamento", otro: "Otro" };
 
+/** Service catalog. */
 export function Catalogo({ api, isOwner }: { api: FactApi; isOwner: boolean }) {
   const [list, setList] = useState<Service[] | null>(null);
   const [f, setF] = useState({ code: "", description: "", kind: "consulta", particularPrice: "" });
@@ -82,6 +83,7 @@ export function ImportRows({ rows, services, onResolve }: { rows: ImportRow[]; s
   );
 }
 
+/** Tariff import wizard. */
 function Wizard({ api, id, initial, onDone }: { api: FactApi; id: string; initial: Analysis; onDone: () => void }) {
   const [a, setA] = useState(initial);
   const [services, setServices] = useState<Service[]>([]);
@@ -133,8 +135,10 @@ function Wizard({ api, id, initial, onDone }: { api: FactApi; id: string; initia
   );
 }
 
+/** Reads a file as base64. */
 const toBase64 = (f: File) => new Promise<string>((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, "")); r.onerror = ko; r.readAsDataURL(f); });
 
+/** Tarifarios tab. */
 export function Tarifarios({ api, isOwner }: { api: FactApi; isOwner: boolean }) {
   const [data, setData] = useState<{ versions: TariffVersion[]; imports: ImportInfo[] } | null>(null);
   const [ars, setArs] = useState<Ars[]>([]);

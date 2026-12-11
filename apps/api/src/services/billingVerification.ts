@@ -60,6 +60,7 @@ export function resubmitVerification(
   };
 }
 
+/** Admin approves or rejects a doctor's verification. */
 export function adminResolveVerification(
   doctorId: string,
   action: "approve" | "reject"

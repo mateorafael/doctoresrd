@@ -18,6 +18,7 @@ import { TermsCheckbox } from "./TermsCheckbox";
 /** Legal pages (to read what is being accepted) and /login (so signing in as someone else is never blocked). */
 const EXEMPT_PATHS = ["/terminos", "/privacidad", "/terminos-proveedores", "/consentimiento", "/login", "/terminos-pagos", "/reembolsos", "/seguridad-pagos", "/entrega"];
 
+/** Dialog to accept new terms. */
 export function TermsGateView({
   onAccept,
   onLogout,
@@ -78,6 +79,7 @@ export async function queryTermsGate(check: () => Promise<{ accepted: boolean }>
   catch { return "unavailable"; }
 }
 
+/** Shows the dialog when the logged-in user hasn't accepted the current terms. */
 export function TermsGate({ sessionKey }: { sessionKey: string | null }) {
   const { t } = useI18n();
   const { pathname } = useLocation();

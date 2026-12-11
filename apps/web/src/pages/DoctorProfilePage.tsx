@@ -1,3 +1,6 @@
+/**
+ * Public doctor profile with inline booking.
+ */
 import { AtiendeEn } from "../instituciones/AtiendeEn";
 import { ReferPatientButton } from "../components/Referrals";
 import { WhatsappButton } from "../components/WhatsappButton";
@@ -46,6 +49,7 @@ const DAY_KEYS: DictKey[] = [
 type SectionId = "about" | "education" | "languages" | "location" | "hours" | "reviews";
 
 
+/** Initials for the placeholder portrait. */
 function doctorInitials(name: string): string {
   const parts = name
     .replace(/^(Dra?\.|Dr\.)\s+/i, "")
@@ -57,6 +61,7 @@ function doctorInitials(name: string): string {
   return `${parts[0][0] ?? ""}${parts[parts.length - 1][0] ?? ""}`.toUpperCase();
 }
 
+/** Photo or initials. */
 function DoctorPortrait({
   name,
   photoUrl,
@@ -104,6 +109,7 @@ function DoctorPortrait({
   );
 }
 
+/** Profile page. */
 export function DoctorProfilePage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();

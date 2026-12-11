@@ -14,12 +14,14 @@ import type { PlanInterval } from "./planPricing";
 import { formatDrDate, formatDrDateTime } from "./drTime";
 
 
+/** ISO to ms, or null. */
 function parseTime(iso: string | null | undefined): number | null {
   if (!iso) return null;
   const t = new Date(iso).getTime();
   return Number.isNaN(t) ? null : t;
 }
 
+/** Subscription state for the UI. */
 export type SubscriptionUiState =
   | { kind: "active"; canPay: false; renewsAt: string | null }
   | { kind: "canceling"; canPay: false; endsAt: string | null }
@@ -30,6 +32,7 @@ type SubscriptionCancelInfo = {
   endsAt?: string | null;
 };
 
+/** Subscription state from billing data. */
 export function subscriptionUiState(
   status: string | null | undefined,
   renewsAt: string | null | undefined,
@@ -55,6 +58,7 @@ export function subscriptionUiState(
   return { kind: "none", canPay: true };
 }
 
+/** Boost state for the UI. */
 export type BoostUiState =
   | { kind: "active"; canPay: false; expiresAt: string | null }
   | { kind: "available"; canPay: true };
@@ -96,11 +100,13 @@ export function msUntilBoostExpires(
   return Math.max(0, t - now.getTime());
 }
 
+/** Verification state for the UI. */
 export type VerificationUiState =
   | { kind: "verified"; canPay: false; verifiedUntil: string | null }
   | { kind: "pending"; canPay: false }
   | { kind: "rejected" | "none" | "expired"; canPay: true };
 
+/** Verification state from billing data. */
 export function verificationUiState(
   status: string | null | undefined,
   licenseVerifiedUntil: string | null | undefined,
@@ -116,6 +122,7 @@ export function verificationUiState(
   return { kind: "none", canPay: true };
 }
 
+/** Text key of a subscription state. */
 export function subscriptionStatusKey(state: SubscriptionUiState): DictKey {
   switch (state.kind) {
     case "active":
@@ -190,10 +197,12 @@ export function subscriptionRenewalNoticeKeys(
   return [renew, "planCancelAnytime"];
 }
 
+/** Notice key for a boost payment. */
 export function boostPaymentNoticeKey(state: BoostUiState): DictKey | null {
   return state.canPay ? "boostOneTimeNotice" : null;
 }
 
+/** Notice key for a verification payment. */
 export function verificationPaymentNoticeKey(state: VerificationUiState): DictKey | null {
   if (state.canPay) return "verificationOneTimeNotice";
   if (state.kind === "verified") return "verificationNoAutoRenewNotice";

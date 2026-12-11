@@ -1,9 +1,16 @@
+/**
+ * Payment policies with the business identity filled in.
+ */
 import { BUSINESS, fillBusinessTokens } from "../utils/business";
 import { DELIVERY_POLICY_MD_RAW, PAYMENT_SECURITY_MD_RAW, PRICING_CLAUSES_MD_RAW, REFUND_POLICY_MD_RAW } from "./pagosRaw";
 
+/** Refund policy. */
 export const REFUND_POLICY_MD = fillBusinessTokens(REFUND_POLICY_MD_RAW, BUSINESS);
+/** Payment security policy. */
 export const PAYMENT_SECURITY_MD = fillBusinessTokens(PAYMENT_SECURITY_MD_RAW, BUSINESS);
+/** Delivery policy. */
 export const DELIVERY_POLICY_MD = fillBusinessTokens(DELIVERY_POLICY_MD_RAW, BUSINESS);
+/** Pricing clauses. */
 export const PRICING_CLAUSES_MD = fillBusinessTokens(PRICING_CLAUSES_MD_RAW, BUSINESS);
 
 /** Rutas públicas de las políticas de pago (footer, /precios, checkout). */

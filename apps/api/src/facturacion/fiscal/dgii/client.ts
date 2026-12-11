@@ -23,13 +23,16 @@ export function platformProductionAllowed(env: NodeJS.ProcessEnv = process.env):
   return env.DGII_PRODUCTION_ENABLED === "1" && env.DGII_AMBIENTE === "prod" && env.PLATFORM_ECF_PRODUCTION === "1" && !isFreeMode(env);
 }
 
+/** DGII e-CF environment: test, certification or production. */
 export type DgiiAmbiente = "testecf" | "certecf" | "ecf";
+/** DGII environment from DGII_AMBIENTE (defaults to test). */
 export function ambienteFromEnv(v = process.env.DGII_AMBIENTE): DgiiAmbiente {
   return v === "prod" ? "ecf" : v === "cert" ? "certecf" : "testecf";
 }
 /** Umbral RFCE en centavos (RD$250,000 según norma; configurable por env DGII_RFCE_UMBRAL en pesos). */
 const rfceUmbralCents = () => Math.round(Number(process.env.DGII_RFCE_UMBRAL ?? 250000) * 100);
 
+/** DGII service URLs for an environment. */
 export function urls(amb: DgiiAmbiente) {
   const base = `https://ecf.dgii.gov.do/${amb}`;
   const fcAmb = amb === "certecf" ? "Certecf" : amb; // la ruta de certificación FC usa "Certecf"
@@ -56,8 +59,10 @@ function qrUrl(doc: EmitInput, firma: Date, code: string, rfce: boolean, amb: Dg
 
 type Fetch = typeof fetch;
 type Msg = { valor?: string; codigo?: string | number };
+/** DGII messages joined into readable reasons. */
 const reasons = (m?: Msg[]) => (m ?? []).map((x) => `${x.codigo ?? ""} ${x.valor ?? ""}`.trim()).filter(Boolean).join("; ").slice(0, 500) || null;
 
+/** Maps a DGII status code to our receipt status. */
 export function mapCodigo(codigo: number | string | undefined, estado?: string): EmitResult["status"] {
   const c = Number(codigo);
   if (c === 1) return "aceptado";
@@ -72,6 +77,7 @@ export function mapCodigo(codigo: number | string | undefined, estado?: string):
   return "enviado"; // 0 no encontrado / 3 en proceso
 }
 
+/** Fiscal provider that talks to DGII directly (only when DRD_ECF is enabled). */
 export class DgiiFiscalProvider implements FiscalProvider {
   readonly name = "dgii";
   private token: { value: string; until: number } | null = null;

@@ -1,3 +1,6 @@
+/**
+ * Institution users and legal acceptance.
+ */
 import { LegalDoc } from "../components/LegalDoc";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { errMsg, instApi, PERM_LABEL, ROLE_LABEL, TEMPLATE_LABEL, USER_STATUS, type InstLegalDoc, type InstMe, type InstUserRow } from "./api";
@@ -14,6 +17,7 @@ export function InstLegalGate({ onDone }: { onDone: () => void }) {
   useEffect(() => { void load(); }, []);
   return <InstLegalList docs={docs} msg={msg} onAccept={(d) => instApi.acceptLegal(d).then(load).catch((e) => setMsg(errMsg(e)))} />;
 }
+/** Legal documents to accept. */
 export function InstLegalList({ docs, msg, onAccept }: { docs: InstLegalDoc[] | null; msg: string; onAccept: (d: InstLegalDoc) => void }) {
   if (!docs?.length) return msg ? <p role="alert" className="error">{msg}</p> : null;
   const d = docs[0];
@@ -37,6 +41,7 @@ export function InstUsers({ me }: { me: InstMe }) {
   useEffect(() => { load(); }, []);
   return <InstUsersView me={me} users={users} templates={templates} msg={msg} setMsg={setMsg} reload={load} />;
 }
+/** Users table with invite, edit and revoke. */
 export function InstUsersView({ me, users, templates, msg, setMsg, reload }: { me: InstMe; users: InstUserRow[]; templates: Record<string, string[]>; msg: string; setMsg: (s: string) => void; reload: () => void }) {
   const isOwner = me.user.role === "owner";
   const grantable = Object.keys(PERM_LABEL).filter((p) => isOwner || me.user.permissions.includes(p));

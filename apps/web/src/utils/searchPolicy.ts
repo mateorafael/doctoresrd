@@ -1,3 +1,6 @@
+/**
+ * Which doctors appear in public search (hidden and inactive excluded).
+ */
 import type { GeoResult } from "./geolocation";
 
 type LocationNoteKey =

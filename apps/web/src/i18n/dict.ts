@@ -1,7 +1,12 @@
+/**
+ * UI texts in Spanish and English.
+ */
 import { emrDictEn, emrDictEs } from "./emrDict";
 
+/** Supported languages. */
 export type Lang = "es" | "en";
 
+/** Texts by language. */
 export const dict = {
   es: {
     appName: "DoctoresRD",
@@ -1344,4 +1349,5 @@ export const dict = {
   },
 } as const;
 
+/** Text key. */
 export type DictKey = keyof typeof dict.es;

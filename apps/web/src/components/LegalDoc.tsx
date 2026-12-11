@@ -3,6 +3,7 @@ import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { publicIdentity } from "../utils/business";
 
+/** Renders inline markdown (bold, italics, links) as React nodes. */
 function inline(s: string): ReactNode[] {
   const out: ReactNode[] = [];
   // Groups: 1 = **bold**, 2/3 = [text](href), 4 = bare https URL, 5 = bare "/terminos" mention.
@@ -73,6 +74,7 @@ export function LegalDoc({ md, checkbox, skipTitle }: { md: string; checkbox?: L
   return <Fragment>{blocks}</Fragment>;
 }
 
+/** Full legal page from markdown. */
 export function LegalPage({ md }: { md: string }) {
   return (
     <article className="card legal-page">

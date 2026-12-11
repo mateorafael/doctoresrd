@@ -1,21 +1,12 @@
 /**
- * Web mirror of the @doctoresrd/shared plan prices (item 20; keep in sync).
+ * DoctoresRD plan prices for the web app (item 20).
  * ONE DoctoresRD plan: RD$500/month or RD$5,400/year (10% off RD$6,000), includes the
  * exequátur verification. Boost: RD$500 one-time for 3 days (72h).
+ *
+ * The prices come from packages/shared (single source of truth, shared with the API);
+ * this file used to keep its own copy.
  */
-export type PlanInterval = "monthly" | "yearly";
-
-const PLAN_MONTHLY_AMOUNT_DOP = 500;
-const PLAN_YEARLY_DISCOUNT_PERCENT = 10;
-const PLAN_YEARLY_FULL_PRICE_DOP = PLAN_MONTHLY_AMOUNT_DOP * 12;
-const PLAN_YEARLY_AMOUNT_DOP =
-  (PLAN_YEARLY_FULL_PRICE_DOP * (100 - PLAN_YEARLY_DISCOUNT_PERCENT)) / 100;
-
-export const PLAN_AMOUNT_DOP: Record<PlanInterval, number> = {
-  monthly: PLAN_MONTHLY_AMOUNT_DOP,
-  yearly: PLAN_YEARLY_AMOUNT_DOP,
-};
-
+export { PLAN_AMOUNT_DOP, type PlanInterval } from "../../../../packages/shared/src/index";
 
 /** "RD$5,400" (comma thousands, as used across the site). */
 export function formatDop(amount: number): string {

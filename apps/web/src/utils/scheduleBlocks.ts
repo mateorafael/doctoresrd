@@ -1,3 +1,6 @@
+/**
+ * Schedule block form helpers.
+ */
 import type { Lang } from "../i18n/dict";
 import type { ScheduleBlock, ScheduleBlockRequest } from "../types";
 import { formatDrDate, formatDrTime, scheduleBlockIntervals } from "./drTime";
@@ -15,6 +18,7 @@ function parseDate(raw: string | null | undefined): number {
   return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
 }
 
+/** "HH:mm" to minutes, NaN when invalid. */
 function parseTime(raw: string | null | undefined): number {
   const m = /^([01]\d|2[0-4]):([0-5]\d)$/.exec(String(raw ?? "").trim());
   if (!m) return NaN;
@@ -60,6 +64,7 @@ export function blockTimeOptions(fromHour = 7, toHour = 20): string[] {
   return out;
 }
 
+/** Block form state. */
 export type BlockFormState = {
   startDate: string;
   endDate: string;
@@ -86,6 +91,7 @@ export function validateBlockForm(f: BlockFormState): BlockFormError | null {
   return null;
 }
 
+/** API request from the form. */
 export function toBlockRequest(f: BlockFormState): ScheduleBlockRequest {
   return {
     startDate: f.startDate,

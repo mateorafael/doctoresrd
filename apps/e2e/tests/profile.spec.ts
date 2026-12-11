@@ -1,3 +1,6 @@
+/**
+ * E2E: public doctor profile and inline booking.
+ */
 import { DOCTORS } from "../support/env";
 import { expect, test } from "../support/fixtures";
 

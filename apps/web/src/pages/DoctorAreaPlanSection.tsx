@@ -8,6 +8,7 @@ import { fillTemplate } from "../utils/bookingCancel";
 import type { DoctorAreaView } from "./useDoctorArea";
 import { FiscalReceipts } from "../facturacion/FiscalReceipts";
 
+/** Plan section of the doctor area. */
 export function DoctorAreaPlanSection({ v }: { v: DoctorAreaView }) {
   const { billing, billingBusy, billingErr, billingMsg, boostState, changeSubscription, doctor, exequaturFields, lang, planActive, planChoice, planOnFile, planSummary, publiclyVisible, runBilling, setBillingErr, setBillingMsg, setPlanChoice, setSubCancelOpen, subCancelOpen, subChangeBusy, subState, t, verifyState } = v;
   return (

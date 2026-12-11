@@ -1,3 +1,6 @@
+/**
+ * FREE_MODE: while on, the platform is free and paid billing actions are refused.
+ */
 import { isDemoMode } from "../config/demoMode";
 /**
  * FREE plan (for now): DoctoresRD is free for doctors, laboratories and pharmacies
@@ -23,6 +26,7 @@ export function isFreeMode(env: NodeJS.ProcessEnv = process.env): boolean {
 const FREE_MODE_MESSAGE =
   "DoctoresRD es gratis para doctores, laboratorios y farmacias hasta previo aviso: no hay nada que pagar. / DoctoresRD is free for doctors, laboratories and pharmacies until further notice: nothing to pay.";
 
+/** Error returned for billing actions in free mode. */
 export function freeModeConflict(): Error {
   return Object.assign(new Error(FREE_MODE_MESSAGE), { code: "FREE_MODE", status: 409 });
 }

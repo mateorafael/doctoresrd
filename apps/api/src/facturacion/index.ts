@@ -1,3 +1,6 @@
+/**
+ * Mounts the Facturación (billing to ARS and patients) module when enabled.
+ */
 import type { Express } from "express";
 import { auxiliaresEnabled, billingEnabled } from "../config/features";
 import { ready } from "../auxiliares/staff/portal";
@@ -11,7 +14,9 @@ let staffMounted = false;
 export function mountFacturacion(app: Express): void {
   if (!billingEnabled()) return;
   registerFactPermissions();
+  /** Owner and auxiliar billing endpoints. */
   app.use("/facturacion", factOwnerRouter());
+  /** Admin billing endpoints (ICD-10 import, settings). */
   app.use("/facturacion-admin", factAdminRouter());
   if (auxiliaresEnabled() && !staffMounted) {
     staffMounted = true;

@@ -1,3 +1,6 @@
+/**
+ * In-memory store of "Reportar un problema" reports (persisted by the data backend).
+ */
 import type { ProblemReport, ProblemReportInput } from "@doctoresrd/shared";
 import { seedDemoInMemory } from "../config/dataMode";
 
@@ -15,10 +18,12 @@ export type StoredProblemReport = ProblemReport & {
 /** Oldest reports are dropped past this cap so the fake store can't grow unbounded. */
 const MAX_STORED_REPORTS = 1000;
 
+/** All problem reports. */
 export const problemReports: StoredProblemReport[] = [];
 
 let seq = 0;
 
+/** Stores a new problem report. */
 export function addProblemReport(
   input: ProblemReportInput & {
     userId?: string;
@@ -43,6 +48,7 @@ export function addProblemReport(
   return report;
 }
 
+/** Finds a report by id. */
 function getProblemReport(id: string): StoredProblemReport | undefined {
   return problemReports.find((r) => r.id === id);
 }
@@ -56,6 +62,7 @@ export function listProblemReports(): StoredProblemReport[] {
   );
 }
 
+/** Marks a report resolved (or reopens it). */
 export function setProblemReportResolved(
   id: string,
   resolved: boolean
@@ -73,6 +80,7 @@ export function toAdminProblemReport(report: StoredProblemReport): ProblemReport
   return rest;
 }
 
+/** Test hook: clears all reports. */
 export function resetProblemReportsForTests(): void {
   problemReports.splice(0, problemReports.length);
 }

@@ -18,15 +18,18 @@ import { instChainKey } from "./permissions";
 const AGENDA_ACCESS = ["none", "view", "manage"] as const;
 const DAY = 86_400_000;
 
+/** Doctors who share their agenda with the institution. */
 async function sharedDoctors(institutionId: string) {
   const rows = await instDb().instAffiliation.findMany({ where: { institutionId, status: "activa", agendaAccess: { in: ["view", "manage"] } }, select: { doctorId: true, agendaAccess: true } });
   return new Map(rows.map((r) => [r.doctorId, r.agendaAccess]));
 }
 
+/** Shared agenda routes. */
 export function instF5Router(): Router {
   const r = Router();
   r.use(instCsrf);
 
+  /** Appointments of the shared doctors. */
   r.get("/agenda", requireInst(), wrap(async (req, res) => {
     await requireInstPerm(req, "inst.agenda.view");
     const c = req.inst!;
@@ -44,6 +47,7 @@ export function instF5Router(): Router {
     res.json({ bookings: rows, doctors: [...access.keys()].map((id) => ({ id, name: getDoctor(id)?.name ?? "", access: access.get(id) })) });
   }));
 
+  /** Cancels an appointment (patient is notified). */
   r.post("/agenda/:bookingId/cancelar", requireInst(), wrap(async (req, res) => {
     await requireInstPerm(req, "inst.agenda.manage");
     const c = req.inst!;
@@ -80,6 +84,7 @@ export function instF5Router(): Router {
 export function doctorAgendaRouter(): Router {
   const r = Router();
   r.use(requireDoctorAuth, instCsrf);
+  /** Doctor turns agenda sharing on or off for an affiliation. */
   r.patch("/afiliaciones/:id/agenda", wrap(async (req, res) => {
     const doctorId = req.auth!.sub;
     const access = (req.body ?? {}).access;

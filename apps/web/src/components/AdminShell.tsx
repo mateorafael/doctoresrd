@@ -1,3 +1,6 @@
+/**
+ * Admin layout with side navigation.
+ */
 import { Link, Outlet } from "react-router-dom";
 import { institucionesEnabled } from "../instituciones/flag";
 import { useI18n } from "../i18n/context";

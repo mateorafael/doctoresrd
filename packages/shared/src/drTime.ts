@@ -25,6 +25,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const HHMM_RE = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/;
 
+/** Language for formatting. */
 export type DrLang = "es" | "en";
 
 /** A moment as read on a clock in Santo Domingo. */
@@ -46,12 +47,15 @@ export type DrWallClock = {
   time: string;
 };
 
+/** Date, ISO string or ms. */
 export type InstantInput = Date | string | number;
 
+/** Two-digit padding. */
 function pad2(n: number): string {
   return n < 10 ? `0${n}` : String(n);
 }
 
+/** Instant to ms. */
 function instantMs(x: InstantInput): number {
   if (x instanceof Date) return x.getTime();
   if (typeof x === "number") return x;
@@ -185,10 +189,12 @@ export function dateKeyFromInput(raw: unknown): string | null {
   return parseDateKey(key) ? key : null;
 }
 
+/** Replaces narrow no-break spaces from Intl. */
 function plainSpaces(s: string): string {
   return s.replace(/[\u00a0\u202f]/g, " ");
 }
 
+/** 12-hour time text. */
 function format12(hour24: number, minute: number, lang: DrLang): string {
   const h = ((hour24 % 24) + 24) % 24;
   const h12 = h % 12 === 0 ? 12 : h % 12;
@@ -219,6 +225,7 @@ export function formatDrTime(isoOrHm: InstantInput, lang: DrLang = "es"): string
   return format12(w.hour, w.minute, lang);
 }
 
+/** Date display styles. */
 export type DrDateStyle =
   /** "5 oct 2026" / "Oct 5, 2026" (no "de", no trailing period) */
   | "medium"

@@ -1,3 +1,6 @@
+/**
+ * FAQ list on landing pages.
+ */
 import type { Faq } from "./content";
 
 /** FAQ as native <details> (works without JS; mirrors the FAQPage JSON-LD). */

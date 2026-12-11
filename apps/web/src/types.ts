@@ -6,6 +6,7 @@ export type { EducationEntry };
 /** Doctor gender: only female or male (null = not specified). */
 export type Gender = "female" | "male";
 
+/** Specialty. */
 export type Specialty = {
   id: string;
   name: string;
@@ -13,6 +14,7 @@ export type Specialty = {
   subspecialties: Subspecialty[];
 };
 
+/** Subspecialty. */
 export type Subspecialty = {
   id: string;
   specialtyId: string;
@@ -20,6 +22,7 @@ export type Subspecialty = {
   nameEs: string;
 };
 
+/** Practice location. */
 export type PracticeLocation = {
   id: string;
   doctorId: string;
@@ -32,6 +35,7 @@ export type PracticeLocation = {
   phone?: string;
 };
 
+/** Weekly hours. */
 export type WeeklyHours = {
   locationId: string;
   dayOfWeek: number;
@@ -39,6 +43,7 @@ export type WeeklyHours = {
   closeTime: string;
 };
 
+/** Doctor in search results. */
 export type DoctorSummary = {
   id: string;
   name: string;
@@ -84,11 +89,13 @@ export type PublicDoctorSummary = Omit<
   "email" | "exequaturNumber" | "exequaturSpecialtyId"
 >;
 
+/** Featured tag. */
 export type FeaturedTag = {
   id: string;
   count: number;
 };
 
+/** Full doctor profile. */
 export type DoctorProfile = DoctorSummary & {
   bio?: string;
   /** Formación: ordered entries. Mirrors @doctoresrd/shared EducationEntry. */
@@ -102,6 +109,7 @@ export type DoctorProfile = DoctorSummary & {
   inactive?: boolean;
 };
 
+/** Bookable slot. */
 export type Slot = {
   id: string;
   doctorId: string;
@@ -112,6 +120,7 @@ export type Slot = {
   status?: "open" | "booked" | "blocked";
 };
 
+/** Booking. */
 export type Booking = {
   id: string;
   cedula?: string | null;
@@ -138,8 +147,10 @@ export type Booking = {
   patientId?: string;
 };
 
+/** Review status. */
 export type ReviewStatus = "pending" | "approved" | "rejected";
 
+/** Review. */
 export type Review = {
   id: string;
   doctorId: string;
@@ -152,12 +163,14 @@ export type Review = {
   status: ReviewStatus;
 };
 
+/** Login response. */
 export type AuthTokenResponse = {
   token: string;
   doctor?: DoctorSummary;
   admin?: { id: string; username: string; email?: string };
 };
 
+/** Booking error codes. */
 export type BookingErrorCode =
   | "SLOT_NOT_FOUND"
   | "SLOT_NOT_OPEN"
@@ -176,6 +189,7 @@ export type ApiErrorObject = {
   detail?: string;
 };
 
+/** API error body. */
 export type ApiErrorBody = {
   error?: string | ApiErrorObject;
   requestId?: string;
@@ -186,6 +200,7 @@ export type ApiErrorBody = {
   field?: string;
 };
 
+/** Slot generation result. */
 export type SlotGenerateResult = {
   ok: boolean;
   doctorId: string;
@@ -195,6 +210,7 @@ export type SlotGenerateResult = {
   openCount: number;
 };
 
+/** Doctor search filters. */
 export type DoctorSearchParams = {
   q?: string;
   name?: string;
@@ -212,8 +228,10 @@ export type DoctorSearchParams = {
   radiusKm?: number;
 };
 
+/** Plan interval. */
 export type PlanInterval = "monthly" | "yearly";
 
+/** Doctor billing state. */
 export type BillingStatus = {
   mode: "fake" | "stripe";
   doctorId: string;
@@ -240,12 +258,14 @@ export type BillingStatus = {
   freeMode?: boolean;
 };
 
+/** Subscription change result. */
 export type SubscriptionChangeResult = {
   mode: "fake" | "stripe";
   status: BillingStatus;
   message: string;
 };
 
+/** Checkout result. */
 export type BillingCheckoutResult =
   | {
       mode: "fake";
@@ -258,6 +278,7 @@ export type BillingCheckoutResult =
       sessionId: string;
     };
 
+/** Calendar connection state. */
 export type CalendarStatus = {
   connected: boolean;
   email?: string;
@@ -276,6 +297,7 @@ export type CancelBookingResult = {
   calendar: "deleted" | "no_event" | "not_connected" | "failed";
 };
 
+/** Calendar connect result. */
 export type CalendarConnectResult = {
   url: string;
   fake?: boolean;
@@ -300,6 +322,7 @@ export type ScheduleBlock = {
   bookingsInside?: Booking[];
 };
 
+/** Schedule block request. */
 export type ScheduleBlockRequest = {
   startDate: string;
   endDate: string;

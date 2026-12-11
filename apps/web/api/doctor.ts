@@ -14,6 +14,7 @@ import { API_URL, bareDocument, fetchJson, loadShell, query, type Req, type Res 
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
+/** Sends HTML with cache and robots headers. */
 function send(res: Res, status: number, html: string, cache: string, robots?: string) {
   res.statusCode = status;
   res.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -22,6 +23,7 @@ function send(res: Res, status: number, html: string, cache: string, robots?: st
   res.end(html);
 }
 
+/** Server-rendered doctor profile page (SEO meta and structured data). */
 export default async function handler(req: Req, res: Res) {
   const q = query(req);
   const id = q.get("id") ?? "";

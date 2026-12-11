@@ -1,9 +1,14 @@
+/**
+ * Payments against encounters (patient and ARS), glosas (ARS objections) and
+ * payment reminders.
+ */
 import { creditNoteEffect } from "./creditPolicy";
 /** Fase 4 — pagos, envío a ARS, glosas y CxC sobre Postgres. */
 import type { Db } from "./db";
 import { BUCKETS, bucket, ledger, type LedgerOut } from "./ledger";
 import { FactError, invalid } from "./context";
 
+/** Charges, payments and balance of an encounter. */
 export async function ledgerFor(db: Db, encounterId: string): Promise<LedgerOut & { charges: { cubre: number; paciente: number } }> {
   const e = await db.factEncounter.findUnique({ where: { id: encounterId } });
   if (!e) throw new FactError(404, "NOT_FOUND", "No encontrado.");
@@ -32,6 +37,7 @@ const PATIENT_METHODS = ["efectivo", "tarjeta", "transferencia"];
 const ARS_METHODS = ["transferencia", "cheque", "otro"];
 type PayIn = { payer: "paciente" | "ars"; method: string; amountCents: number; paidAt: Date; reference: string | null; batch: string | null; glosaReason: string | null };
 
+/** Registers a payment (amount can't exceed the open balance). */
 export async function registerPayment(db: Db, entityId: string, encounterId: string, p: PayIn, by: string) {
   if (!(p.payer === "paciente" ? PATIENT_METHODS : ARS_METHODS).includes(p.method)) throw invalid("Medio de pago inválido.");
   if (!(p.amountCents >= 0)) throw invalid("Monto inválido.");
@@ -57,6 +63,7 @@ export async function registerPayment(db: Db, entityId: string, encounterId: str
 }
 
 const GLOSA_NEXT: Record<string, string[]> = { abierta: ["aceptada", "reclamada", "anulada"], reclamada: ["aceptada", "anulada", "abierta"], aceptada: [], anulada: [] };
+/** Resolves a glosa (accepted, contested, recovered) and adjusts the balance. */
 export async function resolveGlosa(db: Db, entityId: string, glosaId: string, to: string, note: string | null, by: string) {
   return db.$transaction(async (tx) => {
     const g = await tx.factGlosa.findFirst({ where: { id: glosaId, entityId } });
@@ -101,4 +108,5 @@ export async function reminders(db: Db, entityId: string, settings: Record<strin
   ]);
   return { enviarDias: enviar, cobrarDias: cobrar, porEnviar, porCobrar };
 }
+/** Positive whole number of days (≤ 365) or the default. */
 const num = (v: unknown, d: number) => (Number.isInteger(v) && (v as number) > 0 && (v as number) <= 365 ? (v as number) : d);

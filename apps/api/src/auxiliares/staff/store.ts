@@ -4,6 +4,7 @@
  */
 import { useFakeData } from "../../config/dataMode";
 
+/** A staff (Auxiliar) account: identity, credentials, 2FA and lifecycle fields. */
 export type StaffUserRow = {
   id: string;
   title: string;
@@ -26,8 +27,11 @@ export type StaffUserRow = {
   lastLoginAt: Date | null;
   createdAt: Date;
 };
+/** State of a team membership. */
 export type MembershipStatus = "invitado" | "activo" | "revocado";
+/** Who can have a team. */
 export type OwnerType = "doctor" | "pharmacy" | "laboratory";
+/** A staff user's membership in one professional's team. */
 export type MembershipRow = {
   id: string;
   staffUserId: string;
@@ -43,7 +47,9 @@ export type MembershipRow = {
   revokedAt: Date | null;
   lastAccessAt: Date | null;
 };
+/** What a one-time token is for. */
 export type TokenPurpose = "invite" | "reset" | "email_change";
+/** A one-time token (only its hash is stored). */
 export type TokenRow = {
   id: string;
   purpose: TokenPurpose;
@@ -57,6 +63,7 @@ export type TokenRow = {
   failedAttempts: number;
   createdAt: Date;
 };
+/** A staff login session. */
 export type SessionRow = {
   id: string;
   staffUserId: string;
@@ -109,8 +116,10 @@ interface StaffRepository {
   upsertSettings(s: SettingsRow): Promise<void>;
 }
 
+/** Shallow copy so callers never mutate stored rows. */
 const clone = <T>(v: T): T => (v == null ? v : ({ ...(v as object) } as T));
 
+/** In-memory staff repository (tests and demo mode). */
 export class MemoryStaffRepository implements StaffRepository {
   users = new Map<string, StaffUserRow>();
   memberships = new Map<string, MembershipRow>();
@@ -197,6 +206,7 @@ type Client = {
   staffEntitySettings: Delegate;
 };
 
+/** Postgres staff repository. */
 export class PrismaStaffRepository implements StaffRepository {
   constructor(private db: Client) {}
   getUser(id: string) { return this.db.staffUser.findUnique({ where: { id } }); }
@@ -243,6 +253,7 @@ export class PrismaStaffRepository implements StaffRepository {
 }
 
 let repo: StaffRepository | null = null;
+/** Current staff repository. */
 export function getStaffRepository(): StaffRepository {
   if (!repo) {
     if (useFakeData) repo = new MemoryStaffRepository();
@@ -254,6 +265,7 @@ export function getStaffRepository(): StaffRepository {
   }
   return repo;
 }
+/** Test hook: swaps the staff repository. */
 export function setStaffRepositoryForTests(next?: StaffRepository): StaffRepository {
   repo = next ?? new MemoryStaffRepository();
   return repo;

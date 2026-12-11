@@ -1,3 +1,7 @@
+/**
+ * Projects EMR consultations into billing encounters (what was done, for whom,
+ * with which ARS), without copying clinical notes into Facturación.
+ */
 import type { FactBillingEntity, MedicalRecordEntry, Prisma } from "@prisma/client";
 import { billingBackfillFrom } from "../config/features";
 import { logger } from "../observability/logger";
@@ -17,6 +21,7 @@ type EncounterType = "consulta" | "procedimiento" | "laboratorio" | "farmacia";
 type Line = { kind: string; description: string; quantity: number; quantityRecorded: boolean };
 type CodedItem = { system?: unknown; code?: unknown };
 
+/** Trimmed string up to max chars ("" otherwise). */
 const s = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
 /** CIE-10 codes only (first = principal). */

@@ -14,10 +14,12 @@ type RetryOptions = {
   shouldRetry?: (err: unknown) => boolean;
 };
 
+/** Waits ms. */
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/** Retries with exponential backoff. */
 export async function withRetry<T>(
   fn: () => T | Promise<T>,
   options: RetryOptions = {}

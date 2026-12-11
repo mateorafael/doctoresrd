@@ -107,6 +107,7 @@ export function looksEnglish(message: string): boolean {
   return ENGLISH_HINT.test(message) && !SPANISH_HINT.test(message);
 }
 
+/** Generic 500 message with the request id for support. */
 function genericServerMessage(requestId: string | null): string {
   return requestId
     ? `Algo salió mal en el servidor. Intenta de nuevo; si sigue pasando, comparte este código con soporte: ${requestId}`
@@ -127,6 +128,7 @@ export function spanishMessage(status: number, code: string, original: string, r
   return SPANISH_MESSAGES[code] ?? STATUS_MESSAGES[status] ?? STATUS_MESSAGES[400];
 }
 
+/** Default error code for a status. */
 function defaultCode(status: number): string {
   if (status === 401) return "UNAUTHORIZED";
   if (status === 403) return "FORBIDDEN";

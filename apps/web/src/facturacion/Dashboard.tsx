@@ -16,13 +16,16 @@ const KPIS: [keyof D["totales"], string, DashView[]][] = [
   ["comprobantesAceptadosCents", "Comprobantes aceptados (neto)", ["todos", "seguro", "particular"]],
 ];
 
+/** Two-digit padding. */
 const pad = (n: number) => String(n).padStart(2, "0");
+/** First and last day of the month. */
 export function monthBounds(now = new Date()): { desde: string; hasta: string; mes: string } {
   const rd = new Date(now.getTime() - 4 * 3_600_000);
   const y = rd.getUTCFullYear(), m = rd.getUTCMonth() + 1;
   return { desde: `${y}-${pad(m)}-01`, hasta: `${y}-${pad(m)}-${pad(new Date(Date.UTC(y, m, 0)).getUTCDate())}`, mes: `${y}-${pad(m)}` };
 }
 
+/** Dashboard totals. */
 export function DashboardView({ d }: { d: D }) {
   if (d.encuentros === 0) return <p role="status">No hay encuentros facturados en este rango.</p>;
   const max = Math.max(1, ...d.serie.map((s) => s.arsCents + s.particularCents));
@@ -51,6 +54,7 @@ export function DashboardView({ d }: { d: D }) {
   );
 }
 
+/** Dashboard tab. */
 export function Dashboard({ api }: { api: FactApi }) {
   const b = monthBounds();
   const [desde, setDesde] = useState(b.desde), [hasta, setHasta] = useState(b.hasta), [mes, setMes] = useState(b.mes);

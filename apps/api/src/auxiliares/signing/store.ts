@@ -3,7 +3,9 @@ import { getRecordStore, MemoryRecordRepository, PrismaRecordRepository, withRec
 import { withRecordCommitEffects } from "../../data/recordCommitEffects";
 import { useFakeData } from "../../config/dataMode";
 
+/** Verification state of a facility signer. */
 export type SignerStatus = "pendiente_verificacion" | "verificado" | "rechazado" | "inactivo";
+/** A professional allowed to sign for a pharmacy or laboratory. */
 export type SignerRow = {
   id: string;
   ownerType: string;
@@ -20,7 +22,9 @@ export type SignerRow = {
   verifiedById: string | null;
   deactivatedAt: Date | null;
 };
+/** Lifecycle of a prepared document. */
 export type DocStatus = "borrador" | "pendiente_firma" | "firmado" | "descartado";
+/** A document prepared by an auxiliar (or owner) waiting to be signed. */
 export type DocRow = {
   id: string;
   docType: string;
@@ -40,6 +44,7 @@ export type DocRow = {
   signedAt: Date | null;
   materializedEntryId: string | null;
 };
+/** A completed signature, linked to the EMR entry it produced. */
 export type SignatureRow = {
   id: string;
   documentId: string;
@@ -59,6 +64,7 @@ export type SignatureRow = {
   voidedByRef: string | null;
 };
 
+/** Storage contract for signers, documents and signatures. */
 export interface SigningRepository {
   /** Locks this document and commits clinical entry, signature and final status together. */
   withDocumentTransaction<T>(id: string, fn: (repo: SigningRepository) => Promise<T>): Promise<T>;
@@ -79,9 +85,12 @@ export interface SigningRepository {
   purge(patientIds: string[], ownerIds: string[], tx?: unknown): Promise<number>;
 }
 
+/** Deep copy (structuredClone) for the in-memory store. */
 const copy = <T>(v: T): T => structuredClone(v);
+/** True when a row matches every defined key of the query. */
 const match = (row: Record<string, unknown>, q: Record<string, unknown>) => Object.entries(q).every(([k, v]) => v === undefined || row[k] === v);
 
+/** In-memory signing repository (tests and demo mode). */
 export class MemorySigningRepository implements SigningRepository {
   signers: SignerRow[] = [];
   docs: DocRow[] = [];
@@ -143,8 +152,10 @@ type Client = {
   $transaction?<T>(fn: (tx: Client) => Promise<T>): Promise<T>;
   $queryRawUnsafe?(sql: string, ...args: unknown[]): Promise<unknown>;
 };
+/** Drops undefined keys so Prisma does not filter on them. */
 const where = (q: Record<string, unknown>) => Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined));
 
+/** Postgres signing repository. */
 export class PrismaSigningRepository implements SigningRepository {
   constructor(private db: Client) {}
   async withDocumentTransaction<T>(id: string, fn: (repo: SigningRepository) => Promise<T>): Promise<T> {
@@ -188,6 +199,7 @@ export class PrismaSigningRepository implements SigningRepository {
 }
 
 let repo: SigningRepository | null = null;
+/** Current signing repository. */
 export function getSigningRepository(): SigningRepository {
   if (!repo) {
     if (useFakeData) repo = new MemorySigningRepository();
@@ -199,6 +211,7 @@ export function getSigningRepository(): SigningRepository {
   }
   return repo;
 }
+/** Test hook: swaps the signing repository. */
 export function setSigningRepositoryForTests(next?: SigningRepository): SigningRepository {
   repo = next ?? new MemorySigningRepository();
   return repo;

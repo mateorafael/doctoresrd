@@ -9,8 +9,10 @@ import { fiscalPdf } from "./fiscal/pdf";
 import { processMail } from "./fiscal/delivery";
 
 const P = FACT_PERMS;
+/** "kind:id" of the acting user. */
 const actorId = (req: Request) => `${ctx(req).actor.kind}:${ctx(req).actor.id}`;
 const LIST = { id: true, encounterId: true, kind: true, recipient: true, ecfType: true, amountCents: true, itbisCents: true, status: true, encf: true, trackId: true, issuedAt: true, acceptedAt: true, rejectReason: true, attempts: true, lastError: true, replacesId: true, referencesId: true, releasedAt: true, createdAt: true } as const;
+/** Loads a fiscal document after a permission check. */
 async function doc(req: Request, perm: string) {
   const e = entityOf(req);
   const d = await factDb().factFiscalDoc.findFirst({ where: { id: req.params.id, entityId: e.id } });
@@ -20,7 +22,9 @@ async function doc(req: Request, perm: string) {
   return d;
 }
 
+/** Fiscal receipt (comprobante) routes. */
 export function fiscalRoutes(r: Router): void {
+  /** Lists receipts. */
   r.get("/comprobantes", wrap(async (req, res) => {
     const e = entityOf(req);
     await requirePerm(req, P.ver);
@@ -30,11 +34,13 @@ export function fiscalRoutes(r: Router): void {
     const docs = await factDb().factFiscalDoc.findMany({ where, select: LIST, orderBy: { createdAt: "desc" }, take: 200 });
     res.json({ docs, alertas: await fiscalAlerts(factDb(), e.id) });
   }));
+  /** Receipts needing attention (rejected, pending too long, sequences running out). */
   r.get("/comprobantes/alertas", wrap(async (req, res) => {
     const e = entityOf(req);
     await requirePerm(req, P.ver);
     res.json(await fiscalAlerts(factDb(), e.id));
   }));
+  /** One receipt. */
   r.get("/comprobantes/:id", wrap(async (req, res) => {
     const d = await doc(req, P.ver);
     const events = await factDb().factFiscalEvent.findMany({ where: { docId: d.id }, orderBy: { at: "asc" } });
@@ -42,6 +48,7 @@ export function fiscalRoutes(r: Router): void {
     const mails = await factDb().factFiscalMail.findMany({ where: { docId: d.id }, select: { id: true, status: true, attempts: true, lastError: true, sentAt: true, createdAt: true }, orderBy: { createdAt: "asc" } });
     res.json({ doc: { ...d, idempotencyKey: undefined, lockedUntil: undefined, leaseToken: undefined }, events, replacedBy, mails });
   }));
+  /** Issues the receipt. */
   r.post("/comprobantes/:id/emitir", wrap(async (req, res) => {
     const d = await doc(req, P.pagos);
     await release(factDb(), d.entityId, d.id);
@@ -49,6 +56,7 @@ export function fiscalRoutes(r: Router): void {
     await factAudit(req, ctx(req), "fact.comprobante.emitido", { object: d.id, after: { result: r2 } });
     res.json({ result: r2, doc: await factDb().factFiscalDoc.findUnique({ where: { id: d.id }, select: LIST }) });
   }));
+  /** Receipt PDF. */
   r.get("/comprobantes/:id/pdf", wrap(async (req, res) => {
     const d = await doc(req, P.ver);
     const { filename, pdf } = await fiscalPdf(factDb(), d.entityId, d.id);
@@ -57,6 +65,7 @@ export function fiscalRoutes(r: Router): void {
     res.setHeader("Cache-Control", "private, no-store");
     res.send(pdf);
   }));
+  /** Signed XML. */
   r.get("/comprobantes/:id/xml", wrap(async (req, res) => {
     const d = await doc(req, P.ver);
     if (!d.signedXml || (d.status !== "aceptado" && d.status !== "aceptado_condicional")) throw invalid("El XML firmado solo se descarga de un comprobante aceptado.", "NO_ACEPTADO");
@@ -65,6 +74,7 @@ export function fiscalRoutes(r: Router): void {
     res.setHeader("Cache-Control", "private, no-store");
     res.send(d.signedXml);
   }));
+  /** Emails the receipt to the customer. */
   r.post("/comprobantes/:id/enviar-correo", wrap(async (req, res) => {
     const d = await doc(req, P.pagos);
     const m = await enqueueMail(factDb(), d.id, actorId(req), true);
@@ -73,6 +83,7 @@ export function fiscalRoutes(r: Router): void {
     await factAudit(req, ctx(req), "fact.comprobante.correo", { object: d.id, after: { mailId: m.id, result: r2 } });
     res.json({ result: r2, mail: await factDb().factFiscalMail.findUnique({ where: { id: m.id }, select: { id: true, status: true, attempts: true, lastError: true, sentAt: true } }) });
   }));
+  /** Retries a failed submission. */
   r.post("/comprobantes/:id/reintentar", wrap(async (req, res) => {
     const d = await doc(req, P.pagos);
     if (d.status !== "pendiente_envio" && d.status !== "enviado") throw invalid("Este comprobante no está en cola.", "NO_EN_COLA");
@@ -81,6 +92,7 @@ export function fiscalRoutes(r: Router): void {
     await factAudit(req, ctx(req), "fact.comprobante.reintento", { object: d.id, after: { result: r2 } });
     res.json({ result: r2, doc: await factDb().factFiscalDoc.findUnique({ where: { id: d.id }, select: LIST }) });
   }));
+  /** Re-issues a rejected receipt with corrected data. */
   r.post("/comprobantes/:id/reemitir", wrap(async (req, res) => {
     const d = await doc(req, P.pagos);
     const b = req.body ?? {};
@@ -95,6 +107,7 @@ export function fiscalRoutes(r: Router): void {
     await factAudit(req, ctx(req), "fact.comprobante.reemitido", { object: d.id, after: { newId: n.id, buyerChanged: Object.keys(fix).length > 0 } });
     res.status(201).json({ doc: { id: n.id, status: n.status } });
   }));
+  /** Issues a credit note against a receipt. */
   r.post("/comprobantes/:id/nota-credito", wrap(async (req, res) => {
     requireOwner(req);
     const d = await doc(req, P.ver);
@@ -106,6 +119,7 @@ export function fiscalRoutes(r: Router): void {
     await factAudit(req, ctx(req), "fact.nota_credito.creada", { object: d.id, after: { newId: n.id, amountCents: amount } });
     res.status(201).json({ doc: { id: n.id, status: n.status } });
   }));
+  /** Voids a receipt. */
   r.post("/comprobantes/:id/anular", wrap(async (req, res) => {
     requireOwner(req);
     const d = await doc(req, P.ver);
@@ -121,6 +135,7 @@ export function fiscalRoutes(r: Router): void {
     const rows = await factDb().factEcfSequence.findMany({ where: { entityId: e.id }, orderBy: { ecfType: "asc" } });
     res.json({ sequences: rows.map((x) => ({ ...x, next: String(x.next), last: String(x.last) })) });
   }));
+  /** Sets the authorized e-NCF sequence range for a type. */
   r.put("/secuencias/:tipo", wrap(async (req, res) => {
     const e = entityOf(req);
     requireOwner(req);

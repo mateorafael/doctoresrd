@@ -16,6 +16,7 @@ export type LocationDraft = {
   lng: string;
 };
 
+/** Location as sent to the API. */
 export type LocationPayload = {
   name: string;
   address: string;
@@ -37,6 +38,7 @@ type LocationDraftResult =
   | { ok: true; payload: LocationPayload; hasCoords: boolean }
   | { ok: false; errorKey: LocationDraftErrorKey; field: keyof LocationDraft };
 
+/** Empty location form. */
 export const emptyLocationDraft = (): LocationDraft => ({
   name: "",
   address: "",
@@ -64,6 +66,7 @@ export function splitCoordPair(raw: string): [string, string] | null {
   return m ? [m[1]!, m[2]!] : null;
 }
 
+/** Whether coordinates are set. */
 export function hasMapCoords(loc: { lat?: number | null; lng?: number | null }): boolean {
   return (
     typeof loc.lat === "number" &&
@@ -73,6 +76,7 @@ export function hasMapCoords(loc: { lat?: number | null; lng?: number | null }):
   );
 }
 
+/** Form state from a saved location. */
 export function locationDraftFrom(loc: {
   name: string;
   address: string;
@@ -92,6 +96,7 @@ export function locationDraftFrom(loc: {
   };
 }
 
+/** Validates the form and builds the payload. */
 export function locationDraftToPayload(draft: LocationDraft): LocationDraftResult {
   const name = draft.name.trim();
   const address = draft.address.trim();

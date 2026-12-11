@@ -7,6 +7,7 @@
  */
 import { useEffect, type RefObject } from "react";
 
+/** Elements that can take focus. */
 export const FOCUSABLE_SELECTOR = [
   "a[href]",
   "button:not([disabled])",
@@ -34,6 +35,7 @@ export function trapTarget<T>(list: readonly T[], active: T | null, shift: boole
   return i === -1 || i === list.length - 1 ? list[0] : null;
 }
 
+/** Traps focus inside a dialog and restores it on close. */
 export function useDialogFocus(ref: RefObject<HTMLElement | null>): void {
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;

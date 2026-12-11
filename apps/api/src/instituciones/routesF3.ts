@@ -17,6 +17,7 @@ const INST_SERVICES = ["emergencia", "laboratorio", "imagenes", "farmacia"] as c
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MAX_PHOTOS = 8, MAX_INSURERS = 60;
 
+/** Validates opening hours per weekday. */
 function parseHours(v: unknown): Record<string, unknown> | null {
   if (v === null) return null;
   if (typeof v !== "object" || Array.isArray(v)) throw invalid("Horario inválido.");
@@ -31,6 +32,7 @@ function parseHours(v: unknown): Record<string, unknown> | null {
   }
   return out;
 }
+/** Validates photo URLs (limited count). */
 function parsePhotos(v: unknown): string[] {
   if (!Array.isArray(v) || v.length > MAX_PHOTOS) throw invalid(`Máximo ${MAX_PHOTOS} fotos.`);
   return v.map((u) => {
@@ -41,6 +43,7 @@ function parsePhotos(v: unknown): string[] {
     return url.toString();
   });
 }
+/** Lowercase without accents, for search. */
 const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 
 /** An approved institution with its active sites, departments and active affiliations (as loaded below). */
@@ -62,9 +65,11 @@ function publicFull(i: PublicInstitution) {
   };
 }
 
+/** Public profile and search routes. */
 export function instF3Router(): Router {
   const r = Router();
   r.use(instCsrf);
+  /** Edits the public profile. */
   r.patch("/perfil-publico", requireInst(), wrap(async (req, res) => {
     await requireInstPerm(req, "inst.profile.edit");
     const b = (req.body ?? {}) as Record<string, unknown>;
@@ -87,6 +92,7 @@ export function instF3Router(): Router {
     await instAudit(req, instChainKey(i.id), c.snapshot, "inst.public_profile_updated", { object: i.id, after: { fields: Object.keys(data) } });
     res.json({ ok: true, fields: Object.keys(data) });
   }));
+  /** Sets a site's map location. */
   r.patch("/sedes/:id/ubicacion", requireInst(), wrap(async (req, res) => {
     await requireInstPerm(req, "inst.profile.edit");
     const s = await instDb().instSite.findFirst({ where: { id: req.params.id, institutionId: req.inst!.institution.id } });
@@ -99,6 +105,7 @@ export function instF3Router(): Router {
     await instAudit(req, instChainKey(s.institutionId), req.inst!.snapshot, "inst.site_location_updated", { object: s.id });
     res.json({ ok: true });
   }));
+  /** Public institution search. */
   r.get("/publico/buscar", wrap(async (req, res) => {
     const q = norm(String(req.query.q ?? "")), city = norm(String(req.query.ciudad ?? "")), ars = norm(String(req.query.ars ?? ""));
     const service = String(req.query.servicio ?? ""), kind = String(req.query.tipo ?? "");
@@ -116,6 +123,7 @@ export function instF3Router(): Router {
     ).slice(0, 50).map((i) => ({ id: i.id, name: i.name, kind: i.kind, city: i.city, services: i.services, insurers: i.insurers, photo: i.photos[0] ?? null }));
     res.json({ institutions: hits });
   }));
+  /** Public institution page. */
   r.get("/publico/institucion/:id", wrap(async (req, res) => {
     const i = await instDb().instInstitution.findFirst({ where: { id: req.params.id, status: "aprobada" }, include: { sites: { where: { active: true } }, departments: true, affiliations: { where: { status: "activa" }, take: 300 } } });
     if (!i) throw notFound();

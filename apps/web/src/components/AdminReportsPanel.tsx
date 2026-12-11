@@ -1,3 +1,6 @@
+/**
+ * Admin list of problem reports.
+ */
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, type AdminProblemReport } from "../api/client";
 import { useI18n } from "../i18n/context";

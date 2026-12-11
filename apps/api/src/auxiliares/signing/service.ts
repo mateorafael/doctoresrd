@@ -32,16 +32,20 @@ for (const [type, title] of [
     return { title: text, subject: `DoctoresRD: ${title.toLowerCase()}`, text: `${text}\n\nEste es un mensaje automático de DoctoresRD. No respondas a este correo.` };
   });
 
+/** Signing error with HTTP status and code. */
 export class SignError extends Error {
   constructor(public status: number, public code: string, msg: string) {
     super(msg);
   }
 }
+/** Turns a validation failure into a SignError. */
 const err = (f: Fail) => new SignError(f.status, f.code, f.error);
 const MAX_CONTENT = 20_000;
 const MAX_BATCH = 50;
 
+/** The doctor or facility that owns a document. */
 export type Owner = { ownerType: string; ownerId: string };
+/** Audit chain of a document's owner. */
 export const docChain = (d: Owner) => chainKeyOf(d.ownerType, d.ownerId);
 
 /** SHA-256 over the canonical form of everything that is signed. */
@@ -49,6 +53,7 @@ function contentDigest(d: Pick<DocRow, "docType" | "schemaVersion" | "ownerType"
   return sha256Hex(canonicalJson({ docType: d.docType, schemaVersion: d.schemaVersion, owner: docChain(d), patientId: d.patientId, content: d.content }));
 }
 
+/** Whether this entity requires a professional signature on prepared documents (default yes). */
 export async function signatureRequired(o: Owner): Promise<boolean> {
   return (await getStaffRepository().getSettings(ownerKeyOf(o.ownerType, o.ownerId)))?.signatureRequired ?? true;
 }
@@ -67,12 +72,14 @@ export async function assignableSigners(o: Owner): Promise<{ ref: string; name: 
   return out;
 }
 
+/** Checks the patient exists and the owner has already consulted them. */
 async function checkPatient(o: Owner, patientId: unknown): Promise<string> {
   const id = typeof patientId === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(patientId) ? patientId : null;
   if (!id || !(await getAccessLog().hasLookedUp(o.ownerType as AccountRole, o.ownerId, id))) throw new SignError(404, "PATIENT_NOT_FOUND", "No encontramos ese paciente.");
   return id;
 }
 
+/** Validates document type and content for the owner. */
 async function validated(o: Owner, docType: unknown, patientId: string, raw: unknown) {
   const t = getSignable(docType);
   if (!t || !t.ownerTypes.includes(o.ownerType)) throw new SignError(400, "INVALID_TYPE", "Tipo de documento no válido.");
@@ -83,6 +90,7 @@ async function validated(o: Owner, docType: unknown, patientId: string, raw: unk
   return { t, content: c as Record<string, unknown> };
 }
 
+/** Checks an assignee reference is an active, verified signer of this entity. */
 async function checkAssignee(o: Owner, ref: unknown): Promise<string> {
   const list = await assignableSigners(o);
   if (ref === undefined || ref === null || ref === "") {
@@ -93,10 +101,13 @@ async function checkAssignee(o: Owner, ref: unknown): Promise<string> {
   return ref;
 }
 
+/** Who prepared a document (staff or owner) and their audit snapshot. */
 export type Preparer = { type: "staff" | "owner"; id: string; membershipId: string | null; snapshot: ActorSnapshot; req?: Request };
+/** Writes a document audit event. */
 const auditDoc = (p: { snapshot: ActorSnapshot; req?: Request }, d: DocRow, action: string, after: Record<string, unknown> = {}) =>
   audit.log({ chainKey: docChain(d), actor: p.snapshot, action, object: `document:${d.id}`, patientId: d.patientId, after: { docType: d.docType, ...after }, req: p.req });
 
+/** Notifies a signer (or the owner) about a document. */
 async function tell(ref: string | null, d: DocRow, type: string, text: string) {
   if (!ref) return;
   if (ref.startsWith("doctor:")) return void notify({ recipientType: "doctor", recipientId: ref.slice(7), type, payload: { text }, email: true });
@@ -105,6 +116,7 @@ async function tell(ref: string | null, d: DocRow, type: string, text: string) {
   if (s.membershipId) await notify({ recipientType: "staff", recipientId: s.membershipId, type, payload: { text }, email: true });
   else await notify({ recipientType: d.ownerType as "pharmacy" | "laboratory", recipientId: d.ownerId, type, payload: { text }, email: true });
 }
+/** Notifies the document's preparer. */
 const tellPreparer = (d: DocRow, type: string, text: string) =>
   d.preparedMembershipId ? notify({ recipientType: "staff", recipientId: d.preparedMembershipId, type, payload: { text } }) : Promise.resolve();
 
@@ -124,6 +136,7 @@ export async function createDraft(o: Owner, by: Preparer, body: Record<string, u
   return d;
 }
 
+/** Updates a draft's content (only drafts can change). */
 export async function updateDraft(d: DocRow, by: Preparer, body: Record<string, unknown>): Promise<DocRow> {
   if (d.status !== "borrador") throw new SignError(409, "NOT_DRAFT", "Solo se puede editar un borrador.");
   const { content } = await validated(d, d.docType, d.patientId, body.content);
@@ -132,6 +145,7 @@ export async function updateDraft(d: DocRow, by: Preparer, body: Record<string, 
   return (await getSigningRepository().getDoc(d.id))!;
 }
 
+/** Moves a draft to "pendiente_firma" and notifies the signer. */
 export async function submitDraft(d: DocRow, by: Preparer, assignedSigner: unknown): Promise<DocRow> {
   if (d.status !== "borrador") throw new SignError(409, "NOT_DRAFT", "Este documento ya fue enviado.");
   if (!(await signatureRequired(d))) throw new SignError(409, "SIGNING_DISABLED", "Tu supervisor desactivó la preparación de documentos para firma.");
@@ -145,6 +159,7 @@ export async function submitDraft(d: DocRow, by: Preparer, assignedSigner: unkno
   return next;
 }
 
+/** Discards a draft (kept in the audit log). */
 export async function discardDraft(d: DocRow, by: Preparer): Promise<void> {
   if (d.status !== "borrador" || !(await getSigningRepository().updateDoc(d.id, "borrador", { status: "descartado" }))) throw new SignError(409, "NOT_DRAFT", "Solo se puede descartar un borrador.");
   await auditDoc(by, d, "document.discarded");
@@ -157,6 +172,7 @@ export async function returnToDraft(d: DocRow, by: Preparer): Promise<void> {
   await tellPreparer(d, "signing.returned", "Un documento que preparaste fue devuelto para corrección.");
 }
 
+/** Assigns a pending document to another signer. */
 export async function reassign(d: DocRow, by: Preparer, ref: unknown): Promise<DocRow> {
   if (d.status !== "pendiente_firma" && d.status !== "borrador") throw new SignError(409, "NOT_PENDING", "Solo se reasignan documentos sin firmar.");
   const next = await checkAssignee(d, ref);
@@ -170,6 +186,7 @@ export async function reassign(d: DocRow, by: Preparer, ref: unknown): Promise<D
 export type SignerCtx = { actor: Actor | StaffActor; snapshot: ActorSnapshot; req: Request; reauthFresh: boolean };
 
 type Captured = { status: number; body: Record<string, unknown> };
+/** Fake Express response that captures the status/body of a reused EMR route handler. */
 function captureRes(): { res: Response; out: Captured } {
   const out: Captured = { status: 200, body: {} };
   const res = {
@@ -203,6 +220,7 @@ async function materialize(d: DocRow, req: Request): Promise<Captured> {
 
 type SignOutcome = { id: string; ok: boolean; code?: string; error?: string; sha256?: string; entryId?: string };
 
+/** Signs a batch of documents; each one succeeds or fails on its own. */
 export async function signDocuments(ctx: SignerCtx, ids: unknown): Promise<{ batchId: string | null; results: SignOutcome[] }> {
   if (!Array.isArray(ids) || !ids.length || ids.length > MAX_BATCH || ids.some((x) => typeof x !== "string")) throw new SignError(400, "VALIDATION_ERROR", `Elige entre 1 y ${MAX_BATCH} documentos.`);
   if (!ctx.reauthFresh) throw new SignError(401, "REAUTH_REQUIRED", "Confirma tu identidad para firmar.");
@@ -215,6 +233,7 @@ export async function signDocuments(ctx: SignerCtx, ids: unknown): Promise<{ bat
   return { batchId, results };
 }
 
+/** Signs one document (writes the EMR entry exactly as if the signer created it). */
 async function signOne(ctx: SignerCtx, me: NonNullable<Awaited<ReturnType<typeof signerRefOf>>>, id: string, batchId: string | null): Promise<SignOutcome> {
   const repo = getSigningRepository();
   let signed: { d: DocRow; sig: SignatureRow } | null = null;
@@ -233,6 +252,7 @@ async function signOne(ctx: SignerCtx, me: NonNullable<Awaited<ReturnType<typeof
   return outcome;
 }
 
+/** Signs one document atomically: the EMR entry and the signature row commit together. */
 async function signOneAtomic(ctx: SignerCtx, me: NonNullable<Awaited<ReturnType<typeof signerRefOf>>>, id: string, batchId: string | null, repo: SigningRepository, committed: (d: DocRow, sig: SignatureRow) => void): Promise<SignOutcome> {
   const d = await repo.getDoc(id.slice(0, 80));
   if (!d || docChain(d) !== me.chainKey) return { id, ok: false, code: "NOT_FOUND", error: "No encontrado." };
@@ -308,6 +328,7 @@ export async function verifyDocument(d: DocRow) {
   return { valid: d.status === "firmado" ? !!active && active.ok && active.sha256 === current : null, currentSha256: current, signatures: items };
 }
 
+/** Document as returned to the UI. */
 export function docView(d: DocRow, opts: { patientName?: string | null } = {}) {
   return {
     id: d.id, docType: d.docType, docTypeName: getSignable(d.docType)?.name ?? d.docType, schemaVersion: d.schemaVersion, status: d.status, patientId: d.patientId,

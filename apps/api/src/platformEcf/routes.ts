@@ -19,6 +19,7 @@ import { byId, listByOwner, listRange, type EcfRow } from "./store";
 import { buyerTaxIdFor, getPdf, platformEnvironment, processOne, publicEcf, setBuyerTaxId } from "./service";
 
 type H = (req: Request, res: Response) => Promise<unknown>;
+/** Wraps an async handler so errors reach Express. */
 const wrap = (h: H) => (req: Request, res: Response, next: NextFunction) => {
   h(req, res).catch((e) => {
     const s = (e as { status?: number }).status;
@@ -26,12 +27,15 @@ const wrap = (h: H) => (req: Request, res: Response, next: NextFunction) => {
     next(e);
   });
 };
+/** Sends 503 when the D1/KV bindings are missing; returns the bindings otherwise. */
 function need(res: Response) {
   const b = ecfBindings();
   if (!b) res.status(503).json({ error: "Comprobantes fiscales no disponibles en este servidor.", code: "ECF_STORAGE_UNAVAILABLE" });
   return b;
 }
+/** Download name: RNC + e-NCF, marked -PRUEBA outside production. */
 const fileBase = (r: EcfRow) => `${r.emisor_rnc}${r.encf}${r.environment === "ecf" ? "" : "-PRUEBA"}`;
+/** Sends the receipt PDF. */
 async function sendPdf(res: Response, r: EcfRow) {
   const b = ecfBindings()!;
   const pdf = await getPdf(b, r);
@@ -40,6 +44,7 @@ async function sendPdf(res: Response, r: EcfRow) {
   res.setHeader("Cache-Control", "private, no-store");
   res.end(Buffer.from(pdf));
 }
+/** Sends the signed e-CF or RFCE XML. */
 function sendXml(res: Response, r: EcfRow, which: "ecf" | "rfce" = "ecf") {
   const xml = which === "rfce" ? r.signed_rfce_xml : r.signed_xml;
   if (!xml) return void res.status(404).json({ error: "El XML aún no está disponible.", code: "XML_NOT_READY" });
@@ -49,9 +54,11 @@ function sendXml(res: Response, r: EcfRow, which: "ecf" | "rfce" = "ecf") {
   res.end(xml);
 }
 
+/** Routes for the receipts DoctoresRD issues to its own subscribers. */
 export function doctorEcfRouter(): Router {
   const r = Router();
   r.use(requireDoctorAuth);
+  /** The subscriber's receipts. */
   r.get("/", wrap(async (req, res) => {
     const b = need(res); if (!b) return;
     const id = req.auth!.sub;
@@ -59,6 +66,7 @@ export function doctorEcfRouter(): Router {
     const taxId = await buyerTaxIdFor({ ownerType: "doctor", ownerId: id, buyerTaxId: (await azulStore().getSub("doctor", id))?.buyerTaxId ?? null });
     res.json({ receipts: rows.map(publicEcf), buyerTaxId: taxId });
   }));
+  /** Sets the RNC/cédula printed on future receipts. */
   r.put("/tax-id", wrap(async (req, res) => {
     const v = typeof req.body?.taxId === "string" ? req.body.taxId.trim() : "";
     res.json({ buyerTaxId: await setBuyerTaxId("doctor", req.auth!.sub, v || null, req.auth!.sub) });
@@ -69,26 +77,33 @@ export function doctorEcfRouter(): Router {
     if (!row || row.owner_type !== "doctor" || row.owner_id !== req.auth!.sub) { res.status(404).json({ error: "No encontrado.", code: "NOT_FOUND" }); return null; }
     return row;
   };
+  /** Receipt PDF. */
   r.get("/:id/pdf", wrap(async (req, res) => { const row = await own(req, res); if (row) await sendPdf(res, row); }));
+  /** Receipt XML. */
   r.get("/:id/xml", wrap(async (req, res) => { const row = await own(req, res); if (row) sendXml(res, row); }));
   return r;
 }
 
+/** Checks the export bearer token with a timing-safe compare. */
 function tokenOk(req: Request): boolean {
   const want = process.env.ECF_EXPORT_TOKEN ?? "";
   const got = (req.headers.authorization ?? "").replace(/^Bearer\s+/i, "");
   const a = Buffer.from(got), b = Buffer.from(want);
   return want.length >= 32 && a.length === b.length && timingSafeEqual(a, b);
 }
+/** YYYY-MM-DD or null. */
 const day = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
 /** Date filters are DR calendar days (UTC-4): from=2026-11-01&to=2026-11-30 (inclusive). */
 const drStart = (d: string) => new Date(`${d}T04:00:00.000Z`).toISOString();
+/** Start of the next Dominican day (UTC-4) as ISO, for exclusive ranges. */
 const drEndExclusive = (d: string) => new Date(new Date(`${d}T04:00:00.000Z`).getTime() + 86_400_000).toISOString();
 
+/** Token-protected export (accounting) and admin retry routes. */
 export function exportEcfRouter(): Router {
   const r = Router();
   r.use((req, res, next) => (tokenOk(req) ? next() : void res.status(404).json({ error: "No encontrado." })));
   r.use((_req, res, next) => { res.setHeader("Cache-Control", "no-store"); res.setHeader("X-Robots-Tag", "noindex"); next(); });
+  /** Receipts in a date range. */
   r.get("/docs", wrap(async (req, res) => {
     const b = need(res); if (!b) return;
     const from = day(req.query.from), to = day(req.query.to);
@@ -116,8 +131,11 @@ export function exportEcfRouter(): Router {
     if (!row) res.status(404).json({ error: "No encontrado." });
     return row;
   };
+  /** Signed XML. */
   r.get("/docs/:id/xml", wrap(async (req, res) => { const row = await one(req, res); if (row) sendXml(res, row); }));
+  /** RFCE summary XML. */
   r.get("/docs/:id/rfce.xml", wrap(async (req, res) => { const row = await one(req, res); if (row) sendXml(res, row, "rfce"); }));
+  /** PDF. */
   r.get("/docs/:id/pdf", wrap(async (req, res) => { const row = await one(req, res); if (row) await sendPdf(res, row); }));
   return r;
 }
@@ -125,11 +143,13 @@ export function exportEcfRouter(): Router {
 /** Admin (behind requireAdminAuth). */
 export function adminPlatformEcfRouter(): Router {
   const r = Router();
+  /** Admin: recent receipts. */
   r.get("/", wrap(async (_req, res) => {
     const b = need(res); if (!b) return;
     const rows = await listRange(b.db, { limit: 100, offset: 0 });
     res.json({ environment: platformEnvironment(), docs: rows.map((x) => ({ ...publicEcf(x), trackId: x.track_id, dgiiMessage: x.dgii_message, lastError: x.last_error, attempts: x.attempts, ownerId: x.owner_id, simulated: !!x.simulated })) });
   }));
+  /** Admin: retries a failed receipt. */
   r.post("/:id/retry", wrap(async (req, res) => {
     const b = need(res); if (!b) return;
     const row = await processOne(String(req.params.id), b);

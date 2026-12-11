@@ -1,3 +1,6 @@
+/**
+ * Doctor time-off blocks: validation, overlap checks and storage.
+ */
 import {
   drTodayKey,
   scheduleBlockCovers,

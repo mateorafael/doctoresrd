@@ -15,6 +15,7 @@ const log = moduleLogger("booking-emails");
 
 type BookingCreatedNotice = { patient: MailResult | null; doctor: MailResult | null };
 
+/** Emails the doctor and patient about a new booking. */
 export async function notifyBookingCreated(booking: Booking): Promise<BookingCreatedNotice> {
   try {
     const doc = getDoctor(booking.doctorId);

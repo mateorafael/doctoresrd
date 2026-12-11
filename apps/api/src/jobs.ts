@@ -17,6 +17,7 @@ type Job = { name: string; everyMs: number; enabled: () => boolean; run: () => P
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
+/** Ignores a promise's rejection (the job logs its own errors). */
 const quiet = (p: Promise<unknown>) => p.catch(() => {});
 let azulRunning = false;
 let hpRunning = false;

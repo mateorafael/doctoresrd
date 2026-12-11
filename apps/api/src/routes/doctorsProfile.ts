@@ -7,8 +7,10 @@ import { MAX_MEDIA_BYTES, getMediaStore, publicApiBase, sniffImageMime, type Med
 import { MAX_LOCATIONS_PER_DOCTOR, PROFILE_BIO_MAX, PROFILE_NAME_MAX, educationErrorMessage, optionalLocationCity, parseHoursInput, parseImageUrl, profileUrlErrorMessage, withLocationLabel } from "./doctorsInput";
 import { Router } from "express";
 
+/** Doctor profile editing routes. */
 export const doctorProfileRouter = Router();
 
+/** Saves the profile. */
 doctorProfileRouter.post("/me/profile", requireDoctorAuth, (req, res) => {
   const doctorId = req.auth!.sub;
   const doc = getDoctor(doctorId);
@@ -250,10 +252,12 @@ function imageUploadHandler(kind: MediaKind) {
   };
 }
 
+/** Profile photo upload. */
 doctorProfileRouter.post("/me/photo", requireDoctorAuth, (req, res, next) => {
   imageUploadHandler("photo")(req, res).catch(next);
 });
 
+/** Cover image upload. */
 doctorProfileRouter.post("/me/cover", requireDoctorAuth, (req, res, next) => {
   imageUploadHandler("cover")(req, res).catch(next);
 });

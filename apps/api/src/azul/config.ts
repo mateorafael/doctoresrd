@@ -7,6 +7,7 @@
  */
 export type AzulEnv = "test" | "prod";
 
+/** AZUL merchant configuration read from the environment. */
 export type AzulConfig = {
   env: AzulEnv;
   merchantId: string;
@@ -23,8 +24,10 @@ export type AzulConfig = {
   frontendUrl: string;
 };
 
+/** Trimmed environment variable ("" when unset). */
 const s = (k: string) => (process.env[k] ?? "").trim();
 
+/** Reads and validates the AZUL configuration. */
 export function getAzulConfig(): AzulConfig {
   const env: AzulEnv = s("AZUL_ENV").toLowerCase() === "prod" ? "prod" : "test";
   return {
@@ -60,9 +63,11 @@ export function missingAzulEnv(c: AzulConfig = getAzulConfig()): string[] {
   return m;
 }
 
+/** True when the hosted Payment Page can be used. */
 export function paymentPageReady(c: AzulConfig = getAzulConfig()): boolean {
   return !!(c.merchantId && c.authKey);
 }
+/** True when the web services (mTLS) are configured. */
 export function webservicesReady(c: AzulConfig = getAzulConfig()): boolean {
   return !!(c.merchantId && c.auth1 && c.auth2 && c.certPath && c.keyPath);
 }

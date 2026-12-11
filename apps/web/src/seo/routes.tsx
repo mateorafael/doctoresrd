@@ -24,16 +24,19 @@ function HomeRoute() {
   return <HomePage />;
 }
 
+/** Privacy route. */
 function PrivacyRoute() {
   useSeo(privacyMeta());
   return <PrivacyPage />;
 }
 
+/** Terms route. */
 function TermsRoute() {
   useSeo(termsMeta());
   return <TermsPage />;
 }
 
+/** Routes that are prerendered. */
 export function publicRoutes() {
   return [
     <Route key="home" index element={<HomeRoute />} />,

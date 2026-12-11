@@ -2,46 +2,69 @@
 import { request, requestBlob } from "../api/client";
 import { ownerToken } from "../auxiliares/api";
 
+/** Billing entity. */
 export type Entity = { id: string; type: "doctor" | "pharmacy" | "laboratory"; name: string; rnc: string | null; cedula: string | null; licenseNumber: string | null; address: string | null; phone: string | null; hasLogo: boolean; hasStamp: boolean; settings: Record<string, unknown>; active: boolean };
+/** Encounter line. */
 export type Line = { id: string; position: number; kind: string; description: string; quantity: number; quantityRecorded: boolean; serviceId: string | null };
+/** Billing encounter. */
 export type Encounter = {
   id: string; number: number; patientId: string; patientName: string | null; professionalId: string; serviceDate: string; type: string; status: string;
   dxPrimary: string | null; dxSecondary: string[]; arsId: string | null; plan: string | null; authorizationStatus: string; authorizationNumber: string | null; notes: string[]; backfilled: boolean; lines: Line[]; billAs?: string | null; calculo?: Summary; cobro?: Cobro | null;
 };
+/** Totals of an encounter. */
 export type Summary = { mode: string | null; tarifaCents: number; cubreArsCents: number; pacientePagaCents: number; flags: string[]; confirmable: boolean; claimable: boolean; snapshot?: boolean };
 type CalcLine = { id?: string; description: string; quantity: number; source: string | null; unitCents: number | null; tarifaCents: number; cubreArsCents: number; pacientePagaCents: number; coverageBp: number | null; copayCents: number; requiresAuth: boolean; flags: string[] };
+/** Calculation of an encounter. */
 export type Calculo = Summary & { lines: CalcLine[]; arsId: string | null; plan: string | null; serviceIds: (string | null)[] };
+/** Charge. */
 export type Charge = { id: string; lineId: string; description: string; quantity: number; unitCents: number; tarifaCents: number; cubreArsCents: number; pacientePagaCents: number; coverageBp: number; copayCents: number; source: string; manualReason: string | null };
+/** Encounter detail. */
 export type Detail = { encounter: Encounter; insurances: { id: string; arsName: string; plan: string | null; validTo: string | null; active: boolean }[]; calculo: Calculo; resumen: Summary; charges: Charge[] };
 type ConfirmResult = { id: string; ok: boolean; code?: string; flags?: string[] };
+/** Warning labels. */
 export const FLAG_LABEL: Record<string, string> = {
   sin_tarifa: "Sin tarifa", cobertura_pendiente: "Cobertura pendiente de configurar", falta_autorizacion: "Falta número de autorización", seguro_vencido: "Seguro vencido",
 };
+/** Warnings that block confirming an encounter. */
 export const BLOCKING_FLAGS = new Set(["sin_tarifa", "cobertura_pendiente", "seguro_vencido"]);
+/** ARS with provider code. */
 export type Ars = { id: string; name: string; providerCode: string | null };
 
+/** Catalog service. */
 export type Service = { id: string; code: string | null; description: string; kind: string; particularPriceCents: number | null; active: boolean };
+/** Tariff version. */
 export type TariffVersion = { id: string; arsId: string; plan: string; version: number; validFrom: string; status: string; items: number; createdAt: string };
+/** Tariff import. */
 export type ImportInfo = { id: string; arsId: string; plan: string; fileName: string; status: string; createdAt: string; appliedAt: string | null };
+/** Tariff import row. */
 export type ImportRow = {
   row: number; code: string | null; description: string; priceCents: number | null; coverageBp: number | null; copayCents: number | null; requiresAuth: boolean | null; error?: string;
   status: "ok" | "revisar" | "error" | "descartada"; serviceId: string | null; matchedBy: string | null; suggestion: { serviceId: string; description: string; pct: number } | null; change?: string; previousCents?: number | null;
 };
+/** Tariff import analysis. */
 export type Analysis = {
   sheets: string[]; sheet: string; merged: string[]; detection: { headerRow: number | null; needsManual: boolean; reasons: string[] }; preview: string[][];
   headerRow: number | null; endRow: number | null; scale: string; cols: Record<string, number>; mappingError?: string | null; rows: ImportRow[]; skipped: number;
   summary: { total: number; ok: number; revisar: number; error: number; descartadas: number; sube: number; baja: number; nuevo: number; igual: number };
 };
+/** Column labels. */
 export const FIELD_LABEL: Record<string, string> = { codigo: "Código", descripcion: "Descripción", tarifa: "Tarifa", cobertura: "% Cobertura", copago: "Copago", autorizacion: "Autorización" };
+/** Row status labels. */
 export const ROW_STATUS_LABEL: Record<string, string> = { ok: "OK", revisar: "A revisar", error: "Error", descartada: "Descartada" };
+/** Price change labels. */
 export const CHANGE_LABEL: Record<string, string> = { nuevo: "Nueva", sube: "Sube", baja: "Baja", igual: "Igual" };
+/** Basis points to percent text. */
 export const pct = (bp: number | null) => (bp === null ? PENDING : `${(bp / 100).toFixed(2).replace(/\.00$/, "")}%`);
 
+/** Text for values not configured yet. */
 export const PENDING = "pendiente de configurar";
+/** Encounter type labels. */
 export const TYPE_LABEL: Record<string, string> = { consulta: "Consulta", procedimiento: "Procedimiento", laboratorio: "Laboratorio", farmacia: "Farmacia", otro: "Otro" };
+/** Encounter status labels. */
 export const STATUS_LABEL: Record<string, string> = {
   sin_facturar: "Sin facturar", confirmado: "Confirmado", enviado_ars: "Enviado a ARS", pagado_parcial: "Pagado parcial", pagado: "Pagado", glosado: "Glosado", anulado: "Anulado",
 };
+/** ARS authorization labels. */
 export const AUTH_LABEL: Record<string, string> = { pendiente: "Autorización pendiente", obtenida: "Autorización obtenida", no_requerida: "No requiere autorización" };
 
 /** Integer cents → "RD$1,234.56". Null/undefined → "pendiente de configurar". */
@@ -62,27 +85,47 @@ export function parseMoney(v: string): number | null {
   const c = Number(i) * 100 + Number((d + "00").slice(0, 2));
   return norm.startsWith("-") ? -c : c;
 }
+/** Date in Spanish, Dominican time. */
 export const dateDr = (iso: string) => new Date(iso).toLocaleDateString("es-DO", { timeZone: "America/Santo_Domingo", year: "numeric", month: "2-digit", day: "2-digit" });
 
+/** Payment status of an encounter. */
 export type Cobro = { status: string; color: "gris" | "ambar" | "rojo" | "verde"; arsPendienteCents: number; pacientePendienteCents: number; glosaAbiertaCents: number; glosaAceptadaCents: number; charges: { cubre: number; paciente: number } };
+/** Payment. */
 export type Payment = { id: string; payer: "paciente" | "ars"; method: string; amountCents: number; paidAt: string; reference: string | null; batch: string | null };
+/** Glosa (ARS objection). */
 export type Glosa = { id: string; amountCents: number; reason: string; status: string; createdAt: string; events: { id: string; fromStatus: string | null; toStatus: string; note: string | null; at: string }[] };
+/** Payments of an encounter. */
 export type Cobros = { ledger: Cobro | null; payments: Payment[]; glosas: Glosa[]; sent: { at: string | null; channel: string | null; reference: string | null } };
+/** Receivables row by age. */
 export type CxcRow = { key: string; "0-30": number; "31-60": number; "61-90": number; "+90": number; total: number; glosaAbierta: number; encuentros: number };
+/** Payment color labels. */
 export const COLOR_LABEL = { verde: "Todo cobrado", ambar: "Falta cobrar", rojo: "Glosa abierta", gris: "Sin confirmar" } as const;
+/** Payment method labels. */
 export const METHOD_LABEL: Record<string, string> = { efectivo: "Efectivo", tarjeta: "Tarjeta", transferencia: "Transferencia", cheque: "Cheque", otro: "Otro" };
+/** Glosa status labels. */
 export const GLOSA_LABEL: Record<string, string> = { abierta: "Abierta", aceptada: "Aceptada", reclamada: "Reclamada de nuevo", anulada: "Anulada" };
 
+/** Fiscal receipt. */
 export type FiscalDoc = { id: string; encounterId: string; kind: "factura" | "nota_credito"; recipient: "paciente" | "ars"; ecfType: string | null; amountCents: number; status: string; encf: string | null; issuedAt: string | null; rejectReason: string | null; attempts: number; lastError: string | null; replacesId: string | null; referencesId: string | null; createdAt: string; releasedAt?: string | null };
+/** Receipt email. */
 export type FiscalMail = { id: string; status: string; attempts: number; lastError: string | null; sentAt: string | null; createdAt: string };
+/** Email status labels. */
 export const MAIL_LABEL: Record<string, string> = { pendiente: "En cola", enviando: "Enviando", enviado: "Enviado", sin_correo: "Paciente sin correo (descargable)", fallido: "No se pudo enviar" };
+/** Receipt alert counts. */
 export type FiscalAlerts = { rechazados: number; reintentando: number; configuracionPendiente: number; total: number };
+/** Receipt status labels. */
 export const FISCAL_LABEL: Record<string, string> = { pendiente_envio: "Por enviar", enviado: "Enviado, esperando respuesta", aceptado: "Aceptado", aceptado_condicional: "Aceptado condicional", rechazado: "Rechazado", anulado: "Anulado" };
+/** Receipt error labels. */
 export const FISCAL_ERR: Record<string, string> = { TIPO_ECF_SIN_CONFIGURAR: "Tipo de e-CF pendiente de configurar", SECUENCIA_SIN_CONFIGURAR: "Secuencia de e-NCF pendiente de configurar", TIMEOUT: "Sin respuesta; se reintenta", PROVEEDOR_NO_DISPONIBLE: "Servicio no disponible; se reintenta", TIPO_INGRESOS_SIN_CONFIGURAR: "Tipo de ingresos pendiente de configurar", EMISOR_SIN_RNC: "Falta el RNC del emisor", EMISOR_SIN_DIRECCION: "Falta la dirección del emisor", COMPRADOR_SIN_RNC: "Falta el RNC del comprador", SECUENCIA_SIN_VENCIMIENTO: "Falta la fecha de vencimiento de la secuencia", ITBIS_GRAVADO_NO_SOPORTADO: "ITBIS gravado aún no soportado", NOTA_SIN_REFERENCIA: "Nota de crédito sin comprobante de referencia", CORREO_NO_CONFIGURADO: "Envío de correo no configurado", CORREO_INVALIDO: "Correo del paciente inválido", ENVIO_FALLIDO: "Falló el envío; se reintenta" };
+/** Claim state of an encounter. */
 export type ClaimInfo = { reclamable: boolean; motivo: string | null; cubreArsCents: number; claims: { id: string; batchId: string | null; encf: string; cubreArsCents: number; createdAt: string }[]; attachments: { id: string; kind: string; reference: string }[] };
+/** Claim batch. */
 export type ClaimBatch = { id: string; arsId: string; period: string; cubreArsCents: number; included: number; excluded: { number: number; reason: string; motivo: string }[]; createdAt: string };
+/** Attachment type labels. */
 export const ATTACH_LABEL: Record<string, string> = { orden_medica: "Orden médica", receta: "Receta", resultado_laboratorio: "Resultado de laboratorio" };
+/** Owner or auxiliar. */
 export type FactKind = "owner" | "staff";
+/** Facturación endpoints for owner or auxiliar. */
 export function factApi(kind: FactKind) {
   const base = kind === "owner" ? "/facturacion" : "/auxiliares/portal/facturacion";
   const tok = kind === "owner" ? ownerToken() : null;
@@ -144,10 +187,12 @@ export function factApi(kind: FactKind) {
     discardImport: (id: string) => send("POST", `/tarifarios/importaciones/${id}/descartar`, {}),
   };
 }
+/** Facturación client. */
 export type FactApi = ReturnType<typeof factApi>;
 
 /** Fase 7 — dashboard */
 export type DashView = "todos" | "seguro" | "particular";
+/** Dashboard totals. */
 export type Dashboard = {
   vista: DashView; desde: string; hasta: string; encuentros: number; pacientes: number;
   totales: Record<"ingresosBrutosCents" | "facturadoArsCents" | "cobradoArsCents" | "pendienteArsCents" | "copagosCents" | "particularesCents" | "cobradoPacientesCents" | "notasCreditoCents" | "netoCents" | "comprobantesAceptadosCents" | "itbisCents", number>;

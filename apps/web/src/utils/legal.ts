@@ -1,3 +1,6 @@
+/**
+ * Legal document versions and helpers for the web app.
+ */
 export {
   LEGAL_VERSION,
   LEGAL_OPERATOR_NAME,

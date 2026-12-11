@@ -8,6 +8,7 @@ export function readDemoMode(raw: unknown): boolean {
   return ["1", "true", "on", "yes"].includes(v);
 }
 
+/** Whether this is the demo site. */
 export const DEMO_MODE: boolean = readDemoMode(
   (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_DEMO_MODE
 );

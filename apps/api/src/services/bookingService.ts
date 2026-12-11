@@ -1,3 +1,6 @@
+/**
+ * Creates bookings: validates the slot, the patient data (cédula) and conflicts.
+ */
 import type {
   Booking,
   BookingErrorCode,
@@ -46,6 +49,7 @@ export interface BookingStore {
   nextBookingId(): string;
 }
 
+/** Required patient fields that are missing. */
 function missingPatientFields(
   input: CreateBookingInput
 ): string[] {

@@ -4,8 +4,11 @@ import { useFakeData } from "../config/dataMode";
 import { tokenDeletionKey } from "./tokenCleanup";
 import { legacyPlan, syncLegacyCache } from "./legacy";
 
+/** An AZUL subscription row. */
 export type Sub = AzulSubscription;
+/** An AZUL payment row. */
 export type Pay = AzulPayment;
+/** Fields of a subscription that can be updated. */
 export type SubPatch = Partial<Omit<Sub, "id" | "createdAt" | "updatedAt">>;
 type PayPatch = Partial<Omit<Pay, "id" | "createdAt" | "updatedAt">>;
 type NewPay = Omit<Pay, "createdAt" | "updatedAt" | "status" | "attempt" | "isoCode" | "responseMessage" | "authorizationCode" | "rrn" | "azulOrderId" | "reference" | "receiptNumber" | "invoiceKind" | "refundOfId" | "paidAt" | "buyerTaxId" | "itbisRetainedCents" | "currency" | "provider" | "providerRef" | "providerLine"> & Partial<Pay>;
@@ -41,6 +44,7 @@ const checkoutPeriod = (current: Sub, patch: SubPatch): SubPatch => ({ ...patch,
   ...(current.currentPeriodEnd && patch.currentPeriodEnd && current.currentPeriodEnd > patch.currentPeriodEnd
     ? { currentPeriodStart: current.currentPeriodStart, currentPeriodEnd: current.currentPeriodEnd } : {}) });
 
+/** In-memory AZUL store (tests and demo mode). */
 export class MemoryAzulStore implements AzulStore {
   subs = new Map<string, Sub>();
   pays = new Map<string, Pay>();
@@ -116,6 +120,7 @@ export class MemoryAzulStore implements AzulStore {
   async setSetting(k: string, v: unknown) { this.settings.set(k, v); }
 }
 
+/** Postgres AZUL store. */
 export class PrismaAzulStore implements AzulStore {
   constructor(private db: () => PrismaClient) {}
   getSub(ownerType: string, ownerId: string) { return this.db().azulSubscription.findUnique({ where: { ownerType_ownerId: { ownerType, ownerId } } }); }
@@ -190,6 +195,7 @@ export class PrismaAzulStore implements AzulStore {
 }
 
 let store: AzulStore | null = null;
+/** Current AZUL store. */
 export function azulStore(): AzulStore {
   if (!store) {
     store = useFakeData
@@ -198,6 +204,7 @@ export function azulStore(): AzulStore {
   }
   return store;
 }
+/** Test hook: replaces the AZUL store. */
 export function setAzulStoreForTests(s: AzulStore | null): void {
   store = s;
 }

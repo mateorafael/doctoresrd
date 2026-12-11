@@ -32,6 +32,7 @@ type SortDoctorsOptions = {
   useDistance?: boolean;
 };
 
+/** Verified doctor. */
 function isVerified(d: RankableDoctor): boolean {
   return d.exequaturVerified === true;
 }

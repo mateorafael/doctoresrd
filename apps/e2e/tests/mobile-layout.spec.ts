@@ -1,3 +1,6 @@
+/**
+ * E2E: mobile layout has no horizontal overflow.
+ */
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { test, expect } from "@playwright/test";

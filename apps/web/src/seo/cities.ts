@@ -17,6 +17,7 @@ export type CitySeo = {
   areas: string[];
 };
 
+/** City landing pages. */
 export const CITIES_SEO: CitySeo[] = [
   {
     slug: "santo-domingo",
@@ -143,6 +144,7 @@ export const CITIES_SEO: CitySeo[] = [
   },
 ];
 
+/** City by slug. */
 export const CITY_BY_SLUG: Record<string, CitySeo> = Object.fromEntries(
   CITIES_SEO.map((c) => [c.slug, c])
 );

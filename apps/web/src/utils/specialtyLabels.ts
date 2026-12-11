@@ -1,3 +1,6 @@
+/**
+ * Specialty labels by language.
+ */
 import type { DoctorSummary, Specialty } from "../types";
 
 type DoctorSpecialtyFields = Pick<
@@ -10,6 +13,7 @@ type DoctorSpecialtyFields = Pick<
   | "subspecialtyNameEs"
 >;
 
+/** Catalog entry of a specialty. */
 function catalogSpecialty(
   specialties: Specialty[] | undefined,
   specialtyId: string

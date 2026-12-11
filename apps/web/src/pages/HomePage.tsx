@@ -1,3 +1,6 @@
+/**
+ * Homepage: typewriter headline and search, nothing else under the search bar.
+ */
 import { beginLatestRequest } from "../utils/latestRequest";
 import { InstSearchHits, InstSearchPanel } from "../instituciones/InstSearch";
 import { institucionesEnabled } from "../instituciones/flag";
@@ -33,6 +36,7 @@ function initialQuery(): string {
   }
 }
 
+/** Homepage. */
 export function HomePage() {
   const { t, lang } = useI18n();
   const [sp, setSp] = useSearchParams();

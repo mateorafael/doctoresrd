@@ -12,6 +12,7 @@ const log = moduleLogger("http");
 /** Quiet paths (health checks every few seconds). */
 const QUIET = new Set(["/health"]);
 
+/** Logs each request with status and duration. */
 export const httpLogMiddleware: RequestHandler = (req, res, next) => {
   const started = process.hrtime.bigint();
   res.on("finish", () => {

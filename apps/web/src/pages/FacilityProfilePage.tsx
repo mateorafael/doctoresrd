@@ -1,3 +1,6 @@
+/**
+ * Pharmacy/laboratory profile and subscription.
+ */
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { FREE_MODE } from "../utils/freeMode";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";

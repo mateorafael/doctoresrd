@@ -15,6 +15,7 @@ import { getHandypayConfig, handypayCheckoutReady } from "./config";
 
 const OWNER = { ownerType: "doctor" as const, ownerId: "hp-test-doctor-monthly" };
 
+/** CLI: creates a test checkout session (test keys only). */
 async function main(): Promise<void> {
   const cfg = getHandypayConfig();
   if (cfg.mode !== "test" || cfg.keyMode !== "test" || !handypayCheckoutReady(cfg)) {

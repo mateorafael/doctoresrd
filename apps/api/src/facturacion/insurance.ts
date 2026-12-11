@@ -1,3 +1,6 @@
+/**
+ * Reads the patient's ARS (health insurance) data for an encounter.
+ */
 import type { FactPatientInsurance } from "@prisma/client";
 import { INSURERS } from "@doctoresrd/shared";
 import type { Db, Tx } from "./db";
@@ -8,6 +11,7 @@ export function arsName(arsId: string): string | null {
 }
 
 type JsonPolicy = { insurerId?: unknown; insurerName?: unknown; plan?: unknown; policyNumber?: unknown; expiresOn?: unknown };
+/** Trimmed non-empty string or null. */
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
 
 /**

@@ -1,3 +1,6 @@
+/**
+ * Public institution page.
+ */
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { doctorPath } from "../seo/site";
@@ -5,6 +8,7 @@ import { useSeo } from "../seo/useSeo";
 import { InstPublicExtras } from "./InstExtras";
 import { groupDoctors, hoursLines, instApi, instPath, KIND_LABEL, mapUrl, SERVICE_LABEL, type PublicInstitution } from "./api";
 
+/** Page content. */
 export function InstPublicView({ inst }: { inst: PublicInstitution }) {
   const hours = hoursLines(inst.hours);
   return (
@@ -39,6 +43,7 @@ export function InstPublicView({ inst }: { inst: PublicInstitution }) {
   );
 }
 
+/** Loads the institution. */
 export function InstPublicPage() {
   const { id = "" } = useParams();
   const [inst, setInst] = useState<PublicInstitution | null>(null);

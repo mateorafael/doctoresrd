@@ -20,6 +20,7 @@ interface EventReadStore {
   pruneOlderThan(cutoff: Date): Promise<number>;
 }
 
+/** In-memory read markers (tests). */
 export class MemoryEventReadStore implements EventReadStore {
   private reads = new Map<string, Map<string, number>>();
 
@@ -53,6 +54,7 @@ type EventReadDelegate = {
   deleteMany(args: Record<string, unknown>): Promise<{ count: number }>;
 };
 
+/** Postgres read markers. */
 export class PrismaEventReadStore implements EventReadStore {
   constructor(private readonly table: EventReadDelegate) {}
 
@@ -86,6 +88,7 @@ export class PrismaEventReadStore implements EventReadStore {
 
 let store: EventReadStore | null = null;
 
+/** Current read-marker store. */
 export function getEventReadStore(): EventReadStore {
   if (!store) {
     const useFake = (process.env.USE_FAKE_DATA ?? "true").toLowerCase() !== "false";

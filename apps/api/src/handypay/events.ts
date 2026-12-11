@@ -13,6 +13,7 @@ interface HpEventStore {
 
 const DONE = ["processed", "ignored"];
 
+/** In-memory processed-event store (tests and demo mode). */
 export class MemoryHpEventStore implements HpEventStore {
   rows = new Map<string, EventRow>();
   async claim(id: string, type: string, eventAt: Date | null) {
@@ -32,6 +33,7 @@ export class MemoryHpEventStore implements HpEventStore {
   async get(id: string) { const r = this.rows.get(id); return r ? { ...r } : null; }
 }
 
+/** Postgres processed-event store (webhook idempotency). */
 export class PrismaHpEventStore implements HpEventStore {
   constructor(private db: () => PrismaClient) {}
   async claim(id: string, type: string, eventAt: Date | null) {
@@ -52,6 +54,7 @@ export class PrismaHpEventStore implements HpEventStore {
 }
 
 let store: HpEventStore | null = null;
+/** Current event store. */
 export function hpEventStore(): HpEventStore {
   if (!store) {
     store = useFakeData
@@ -60,6 +63,7 @@ export function hpEventStore(): HpEventStore {
   }
   return store;
 }
+/** Test hook: replaces the event store. */
 export function setHpEventStoreForTests(s: HpEventStore | null): void {
   store = s;
 }

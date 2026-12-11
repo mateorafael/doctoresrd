@@ -163,6 +163,7 @@ type Step = "main" | "edit" | "reschedule" | "cancel" | "create";
 
 const DAY = 86400000;
 
+/** Side panel for one agenda cell: bookings, cancel, block. */
 export function AgendaPanel({ token, cell, locations, onClose, onChanged }: AgendaPanelProps) {
   const { lang } = useI18n();
   const c = lang === "en" ? EN : ES;

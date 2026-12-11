@@ -1,3 +1,6 @@
+/**
+ * Doctor signup and login, admin login, with rate limits and failed-login events.
+ */
 import { checkTermsAccepted, stampTerms } from "../services/terms";
 import { Router } from "express";
 import type { AuthTokenResponse } from "@doctoresrd/shared";
@@ -42,12 +45,14 @@ const LOGIN_FAILS_PER_ACCOUNT = 10;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const loginIpFailLimiter = createLimiter(LOGIN_FAILS_PER_IP, LOGIN_WINDOW_MS, "auth.loginIpFailLimiter");
 const loginAccountFailLimiter = createLimiter(LOGIN_FAILS_PER_ACCOUNT, LOGIN_WINDOW_MS, "auth.loginAccountFailLimiter");
+/** Signup rate limit per IP. */
 export const registerLimiter = rateLimitByIp({
   limit: 5,
   windowMs: 60 * 60 * 1000,
   message: "Demasiados registros desde esta conexión. Intenta de nuevo más tarde.",
   name: "auth.registerLimiter",
 });
+/** Password reset rate limit per IP. */
 export const passwordResetLimiter = rateLimitByIp({ limit: 10, windowMs: 60 * 60 * 1000, name: "auth.passwordResetLimiter" });
 
 const LOCKED_MESSAGE =
@@ -56,6 +61,7 @@ const LOCKED_MESSAGE =
 /** Login kinds sharing the lockout (EMR phase 1 adds patient / pharmacy / laboratory). */
 type LoginKind = "doctor" | "admin" | "patient" | "pharmacy" | "laboratory";
 
+/** Key for counting failed logins per account. */
 export function accountKey(kind: LoginKind, user: string): string {
   return createHash("sha256").update(`${kind}:${user.trim().toLowerCase()}`).digest("hex");
 }
@@ -74,6 +80,7 @@ export function loginBlocked(req: import("express").Request, res: import("expres
   return false;
 }
 
+/** Counts a failed login; repeated failures raise an event. */
 export function noteLoginFailure(req: import("express").Request, acct: string): void {
   loginIpFailLimiter.record(clientKey(req));
   loginAccountFailLimiter.record(acct);
@@ -88,6 +95,7 @@ export const LOGIN_FAIL_EVENTS_PER_IP = 5;
 const loginFailEventLimiter = new SlidingWindowRateLimiter(LOGIN_FAIL_EVENTS_PER_IP, 15 * 60 * 1000);
 const suppressedNoted = new Set<string>();
 
+/** Logs a failed login event (never the password). */
 export function recordLoginFailed(
   req: import("express").Request,
   kind: LoginKind,
@@ -127,15 +135,19 @@ const LOGIN_KIND_ES: Record<LoginKind, string> = {
   laboratory: "laboratorio",
 };
 
+/** Test hook: clears the failure counters. */
 export function resetLoginFailEventsForTests(): void {
   loginFailEventLimiter.reset();
   suppressedNoted.clear();
 }
 
+/** Auth routes. */
 export const authRouter = Router();
 
+/** Basic email shape with length limits. */
 export const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,63}$/;
 
+/** Doctor signup. */
 authRouter.post("/doctor/register", registerLimiter, async (req, res) => {
   const { email, password, name } = req.body ?? {};
   if (!email || !password || !name || typeof email !== "string" || typeof password !== "string" || typeof name !== "string") {
@@ -196,6 +208,7 @@ authRouter.post("/doctor/register", registerLimiter, async (req, res) => {
   }
 });
 
+/** Doctor login. */
 authRouter.post("/doctor/login", async (req, res) => {
   const { email, password } = req.body ?? {};
   if (!email || !password) {
@@ -236,6 +249,7 @@ authRouter.post("/doctor/login", async (req, res) => {
   res.json(body);
 });
 
+/** Admin login. */
 authRouter.post("/admin/login", (req, res) => {
   // Accept username (preferred) or legacy email field as the admin username.
   const username = String(req.body?.username ?? req.body?.email ?? "").trim();

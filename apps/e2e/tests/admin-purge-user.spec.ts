@@ -1,3 +1,6 @@
+/**
+ * E2E: admin deletes a user after typing their name.
+ */
 import { cedulaCheckDigitOk } from "@doctoresrd/shared";
 import { ADMIN_PASSWORD, ADMIN_USER } from "../support/env";
 import { adminToken, expect, loginUi, test } from "../support/fixtures";

@@ -21,6 +21,7 @@ type Props = {
   edit?: { token: string; patientId: string; onSaved: (p: PatientLookupResult) => void };
 };
 
+/** Doctor bio card. */
 export function MedicalBioCard({ bio, edit }: Props) {
   const { t, lang } = useI18n();
   const [editing, setEditing] = useState(false);

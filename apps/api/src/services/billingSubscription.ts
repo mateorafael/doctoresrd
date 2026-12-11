@@ -12,6 +12,7 @@ type SubscriptionChangeResult = {
   message: string;
 };
 
+/** Period end of a Stripe subscription (item-level or legacy field). */
 function stripeSubscriptionPeriodEnd(sub: {
   current_period_end?: number | null;
   cancel_at?: number | null;
@@ -40,6 +41,7 @@ function requireStripeSubscription(doctorId: string): { stripe: Stripe; subscrip
   return { stripe, subscriptionId };
 }
 
+/** User-facing error from a Stripe error. */
 export function stripeError(err: unknown): Error {
   return Object.assign(
     new Error(`Stripe error: ${err instanceof Error ? err.message : String(err)}`),

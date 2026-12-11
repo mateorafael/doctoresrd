@@ -4,6 +4,7 @@ import { absoluteUrl } from "./site.js";
 
 type SitemapUrl = { path: string; changefreq?: string; priority?: number; lastmod?: string };
 
+/** Sitemap XML. */
 export function sitemapXml(urls: SitemapUrl[]): string {
   const body = urls
     .map((u) => {
@@ -17,6 +18,7 @@ export function sitemapXml(urls: SitemapUrl[]): string {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</urlset>\n`;
 }
 
+/** Sitemap index XML. */
 export function sitemapIndexXml(paths: string[], lastmod?: string): string {
   const body = paths
     .map(

@@ -1,3 +1,8 @@
+/**
+ * Prisma client for Postgres (Neon). Only created when the API runs in database
+ * mode; in fake-data mode nothing here connects. Sensitive columns are encrypted
+ * and decrypted transparently by the fieldCrypto extension.
+ */
 import { PrismaClient } from "@prisma/client";
 import { decryptAny, encryptArgs } from "./fieldCrypto";
 
@@ -22,6 +27,7 @@ function withFieldCrypto(base: PrismaClient): PrismaClient {
   }) as unknown as PrismaClient;
 }
 
+/** Shared Prisma client (null-safe proxy in fake-data mode). */
 export const prisma =
   globalForPrisma.prisma ??
   withFieldCrypto(

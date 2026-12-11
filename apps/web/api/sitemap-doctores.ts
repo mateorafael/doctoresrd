@@ -4,6 +4,7 @@ import { doctorPath } from "../src/seo/site.js";
 import { sitemapXml } from "../src/seo/sitemap.js";
 import { API_URL, fetchJson, type Req, type Res } from "./_lib.js";
 
+/** Sitemap of doctor profiles. */
 export default async function handler(_req: Req, res: Res) {
   let doctors: SeoDoctor[] = [];
   try {

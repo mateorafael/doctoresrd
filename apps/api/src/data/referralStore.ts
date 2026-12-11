@@ -8,6 +8,7 @@ import { useFakeData } from "../config/dataMode";
 import { getAccessLog, toAccessLogEntry, type AccessLogInput } from "./accessLog";
 import { newEntityId } from "./ids";
 
+/** A signed referral from one doctor to another for a patient. */
 export type ReferralRow = {
   id: string;
   fromDoctorId: string;
@@ -42,6 +43,7 @@ interface ReferralRepository {
   purge(patientIds: string[], doctorIds: string[], tx?: unknown): Promise<number>;
 }
 
+/** Sort comparator: newest first. */
 const newest = (a: ReferralRow, b: ReferralRow) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : a.id < b.id ? 1 : -1);
 
 class MemoryReferralRepository implements ReferralRepository {
@@ -86,6 +88,7 @@ class MemoryReferralRepository implements ReferralRepository {
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Db = any;
 
+/** Maps a database row to a referral. */
 function fromDb(r: any): ReferralRow {
   return {
     id: String(r.id),
@@ -151,6 +154,7 @@ class PrismaReferralRepository implements ReferralRepository {
 
 let repo: ReferralRepository | null = null;
 
+/** Current referral repository. */
 export function getReferralStore(): ReferralRepository {
   if (!repo) {
     if (useFakeData) repo = new MemoryReferralRepository();
@@ -163,6 +167,7 @@ export function getReferralStore(): ReferralRepository {
   return repo;
 }
 
+/** Test hook: replaces the referral repository. */
 export function resetReferralStoreForTests(next: ReferralRepository = new MemoryReferralRepository()): ReferralRepository {
   repo = next;
   return repo;

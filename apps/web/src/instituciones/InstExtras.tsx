@@ -1,8 +1,12 @@
+/**
+ * Institution announcements and reviews.
+ */
 import { useCallback, useEffect, useState } from "react";
 import { getAccountToken } from "../auth/accountSession";
 import { getAdminToken } from "../auth/adminSession";
 import { errMsg, instApi, stars, type InstAnnouncement, type InstReviews } from "./api";
 
+/** Announcements list (remove button for staff). */
 export function InstAnnouncementsView({ rows, onRemove }: { rows: InstAnnouncement[]; onRemove?: (id: string) => void }) {
   if (!rows.length) return null;
   return <ul className="inst-announcements" data-testid="inst-announcements">{rows.map((a) => <li key={a.id}><strong>{a.title}</strong><p style={{ whiteSpace: "pre-wrap" }}>{a.body}</p>{onRemove ? <button className="btn btn-small" type="button" onClick={() => onRemove(a.id)}>Eliminar</button> : null}</li>)}</ul>;
@@ -28,6 +32,7 @@ export function InstAnnouncementsEditor() {
   );
 }
 
+/** Reviews summary and list. */
 export function InstReviewsView({ r }: { r: InstReviews }) {
   return (
     <div data-testid="inst-reviews">

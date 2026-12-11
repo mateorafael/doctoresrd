@@ -1,3 +1,6 @@
+/**
+ * Public problem reports about a profile or listing.
+ */
 import { Router } from "express";
 import {
   isProblemReportHoneypotHit,
@@ -14,8 +17,10 @@ import { moduleLogger } from "../observability/logger";
 
 const log = moduleLogger("reports");
 
+/** Report routes. */
 export const reportsRouter = Router();
 
+/** Reply after a report. */
 export const REPORT_SUCCESS_MESSAGE = "Gracias, recibimos tu reporte.";
 
 /** Doctor or admin token if present and valid; anonymous otherwise. */

@@ -7,6 +7,7 @@ import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 
 type ZipEntry = { name: string; data: Buffer };
 
+/** Minimal ZIP reader for .xlsx files, with a size cap against zip bombs. */
 function unzip(buf: Buffer, maxTotal = 50 * 1024 * 1024): Map<string, Buffer> {
   let eocd = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
@@ -33,6 +34,7 @@ function unzip(buf: Buffer, maxTotal = 50 * 1024 * 1024): Map<string, Buffer> {
   return out;
 }
 
+/** Minimal ZIP writer (stored entries) for generated .xlsx files. */
 export function zip(entries: ZipEntry[]): Buffer {
   const locals: Buffer[] = [], central: Buffer[] = [];
   let off = 0;
@@ -59,25 +61,31 @@ export function zip(entries: ZipEntry[]): Buffer {
   return Buffer.concat([...locals, cd, end]);
 }
 
+/** Unescapes XML entities. */
 const unesc = (s: string) =>
   s.replace(/&(lt|gt|amp|quot|apos|#\d+|#x[0-9a-f]+);/gi, (_, e: string) =>
     e === "lt" ? "<" : e === "gt" ? ">" : e === "amp" ? "&" : e === "quot" ? '"' : e === "apos" ? "'" : String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10))
   );
+/** XML-escapes a string. */
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+/** Concatenated text runs of a shared-string item. */
 const texts = (xml: string) => [...xml.matchAll(/<(?:\w+:)?t(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?t>/g)].map((m) => unesc(m[1]!)).join("");
 
+/** Column letters ("AB12") → zero-based index. */
 function colIndex(ref: string): number {
   const letters = /^[A-Z]+/.exec(ref)?.[0] ?? "A";
   let n = 0;
   for (const ch of letters) n = n * 26 + (ch.charCodeAt(0) - 64);
   return n - 1;
 }
+/** Zero-based index → column letters. */
 function colName(i: number): string {
   let s = "";
   for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
   return s;
 }
 
+/** One worksheet: name, cell text rows and merged ranges. */
 export type Sheet = { name: string; rows: string[][]; merged: string[] };
 
 /** All sheets of an .xlsx, rows as dense text grids (max 5000 rows × 60 cols). */

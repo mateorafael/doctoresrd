@@ -1,3 +1,6 @@
+/**
+ * Facturación page (owner and auxiliar): entity setup and tabs.
+ */
 import { Dashboard } from "./Dashboard";
 import { Reclamaciones } from "./Reclamaciones";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
@@ -38,8 +41,10 @@ export function EncounterTable({ rows, onOpen }: { rows: Encounter[]; onOpen?: (
   );
 }
 
+/** Reads a file as a data URL. */
 const fileToDataUrl = (f: File) => new Promise<string>((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = ko; r.readAsDataURL(f); });
 
+/** Billing entity form (RNC, address, logo). */
 function EntidadForm({ api, entity, onSaved }: { api: FactApi; entity: Entity; onSaved: (e: Entity) => void }) {
   const [f, setF] = useState({ name: entity.name, rnc: entity.rnc ?? "", cedula: entity.cedula ?? "", licenseNumber: entity.licenseNumber ?? "", address: entity.address ?? "", phone: entity.phone ?? "" });
   const [imgs, setImgs] = useState<{ logo?: string; stamp?: string }>({});
@@ -95,6 +100,7 @@ const TABS: Tab[] = [
   { key: "tarifarios", label: "Tarifarios", render: (api, _e, o) => <Tarifarios api={api} isOwner={o} /> },
 ];
 
+/** Page view for owner or staff. */
 export function FacturacionView({ kind }: { kind: FactKind }) {
   // One API client per portal kind, so child effects can depend on "api" without re-running every render.
   const api = useMemo(() => factApi(kind), [kind]);

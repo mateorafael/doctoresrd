@@ -1,3 +1,6 @@
+/**
+ * E2E: the login card stays centered.
+ */
 import { expect, test } from "../support/fixtures";
 
 /** The login block sits vertically centered between header and footer at desktop, tablet and phone. */
@@ -7,6 +10,7 @@ const SIZES = [
   { w: 390, h: 844 },
 ];
 
+/** Left and right gaps around the card. */
 async function gaps(page: import("@playwright/test").Page) {
   return page.evaluate(() => {
     const main = document.querySelector("main.site-main")!.getBoundingClientRect();

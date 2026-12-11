@@ -25,6 +25,7 @@ type ReferralPdfData = {
   signedAt?: string | null;
 };
 
+/** Referral PDF with the signature block. */
 export function renderReferralPdf(data: ReferralPdfData, opts: { compress?: boolean } = {}): Promise<Buffer> {
   const doc = new PDFDocument({
     size: "LETTER",

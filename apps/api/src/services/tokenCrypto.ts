@@ -13,6 +13,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from "crypto";
 
 const ENC_PREFIX = "enc:v1:";
 
+/** Parses the 32-byte encryption key (base64 or hex). */
 export function parseEncryptionKey(raw: string | undefined): Buffer | null {
   const v = raw?.trim();
   if (!v) return null;
@@ -21,10 +22,12 @@ export function parseEncryptionKey(raw: string | undefined): Buffer | null {
   return b.length === 32 ? b : null;
 }
 
+/** Current key, or null when not configured. */
 function currentKey(): Buffer | null {
   return parseEncryptionKey(process.env.TOKEN_ENCRYPTION_KEY);
 }
 
+/** Whether a value is already encrypted. */
 export function isEncryptedSecret(value: string): boolean {
   return value.startsWith(ENC_PREFIX);
 }
@@ -60,6 +63,7 @@ export function decryptSecret(stored: string, key: Buffer | null = currentKey())
  */
 const stableCipher = new Map<string, string>();
 
+/** Deterministic encryption, so equal values can be looked up (e.g. cédula). */
 export function encryptSecretStable(plaintext: string): string {
   const key = currentKey();
   if (!key) return plaintext;
@@ -75,6 +79,7 @@ export function rememberStoredCiphertext(plaintext: string, stored: string): voi
   if (isEncryptedSecret(stored)) stableCipher.set(plaintext, stored);
 }
 
+/** Test hook: resets the cached cipher. */
 export function resetStableCipherForTests(): void {
   stableCipher.clear();
 }

@@ -1,3 +1,6 @@
+/**
+ * Read-only production smoke tests: home, search and doctor profiles load.
+ */
 import { expect, test, type Page } from "@playwright/test";
 
 /**
@@ -9,6 +12,7 @@ const WEB_ORIGIN = new URL(process.env.SMOKE_WEB_URL || "https://www.doctoresrd.
 
 type Doctor = { id: string; name?: string };
 
+/** Public doctor list from the API. */
 async function listDoctors(request: import("@playwright/test").APIRequestContext): Promise<Doctor[]> {
   const res = await request.get(`${API}/doctors`);
   expect(res.status(), "GET /doctors").toBe(200);

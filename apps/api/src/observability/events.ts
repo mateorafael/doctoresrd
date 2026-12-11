@@ -19,6 +19,7 @@ import { getRequestActor, getRequestId } from "./requestContext";
 
 const log = moduleLogger("events");
 
+/** Size of the in-memory event buffer. */
 export const EVENT_RING_CAPACITY = 5000;
 const EVENT_RETENTION_DAYS = 90;
 const SUMMARY_MAX = 300;
@@ -49,6 +50,7 @@ type RecordEventInput = {
   now?: Date;
 };
 
+/** Filters for the admin event log. */
 export type EventQuery = {
   levels?: EventLevel[];
   /** Exact type, or a prefix ending in "." (e.g. "payment."). */
@@ -74,6 +76,7 @@ interface EventRepository {
   purgeSubjects(ids: string[], tx?: unknown): Promise<number>;
 }
 
+/** Whether an event involves any of the given users. */
 function eventTouchesSubjects(e: AppEvent, ids: ReadonlySet<string>): boolean {
   if ((e.doctorId && ids.has(e.doctorId)) || (e.actorId && ids.has(e.actorId))) return true;
   const d = e.details as Record<string, unknown> | null | undefined;
@@ -83,6 +86,7 @@ function eventTouchesSubjects(e: AppEvent, ids: ReadonlySet<string>): boolean {
 const DEFAULT_PAGE_SIZE = 50;
 const MAX_PAGE_SIZE = 200;
 
+/** Clamped page and page size. */
 function normalizePaging(filter: EventQuery): { page: number; pageSize: number } {
   const page = Math.max(1, Math.floor(Number(filter.page) || 1));
   const pageSize = Math.min(
@@ -92,6 +96,7 @@ function normalizePaging(filter: EventQuery): { page: number; pageSize: number }
   return { page, pageSize };
 }
 
+/** Whether an event matches the filters. */
 function matchesEvent(e: AppEvent, f: EventQuery): boolean {
   if (f.levels?.length && !f.levels.includes(e.level)) return false;
   if (f.type) {
@@ -180,6 +185,7 @@ export type EventLogDelegate = {
   deleteMany(args: Record<string, unknown>): Promise<{ count: number }>;
 };
 
+/** Database row to event. */
 function rowToEvent(row: Record<string, unknown>): AppEvent {
   const created = row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt);
   return {
@@ -314,6 +320,7 @@ export class PrismaEventRepository implements EventRepository {
 
 let repo: EventRepository | null = null;
 
+/** Postgres repository when configured, otherwise memory. */
 function createDefaultRepository(): EventRepository {
   const useFake = (process.env.USE_FAKE_DATA ?? "true").toLowerCase() !== "false";
   if (useFake) return new MemoryEventRepository();
@@ -329,6 +336,7 @@ function createDefaultRepository(): EventRepository {
   });
 }
 
+/** Current event repository. */
 export function getEventRepository(): EventRepository {
   if (!repo) repo = createDefaultRepository();
   return repo;
@@ -346,6 +354,7 @@ export function resetEventsForTests(): MemoryEventRepository {
   return mem;
 }
 
+/** Random event id. */
 function newEventId(): string {
   return `ev_${Date.now().toString(36)}${randomBytes(4).toString("hex")}`;
 }
@@ -420,6 +429,7 @@ async function countUnreadErrors(viewerId: string, since: Date, total: number): 
   return Math.max(0, total - readCount);
 }
 
+/** Counts for the admin dashboard (unread, errors, last 24 h). */
 export async function getEventsSummary(now: Date = new Date(), viewerId?: string): Promise<AdminEventsSummary> {
   const r = getEventRepository();
   const since = new Date(now.getTime() - DAY_MS);

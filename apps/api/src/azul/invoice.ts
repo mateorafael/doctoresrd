@@ -8,6 +8,7 @@ import type { Pay } from "./store";
 type InvoiceLine = { description: string; quantity: number; unitCents: number; totalCents: number; itbisCents: number };
 type InvoiceDraft = { kind: "receipt"; number: string; lines: InvoiceLine[]; subtotalCents: number; itbisCents: number; totalCents: number };
 
+/** Invoice lines of a payment: plan plus extra auxiliar seats. */
 function invoiceLines(p: Pick<Pay, "planCents" | "auxCents" | "auxCount" | "interval">): InvoiceLine[] {
   const per = p.interval === "annual" ? "anual" : "mensual";
   const lines: InvoiceLine[] = [];

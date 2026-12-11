@@ -1,3 +1,6 @@
+/**
+ * Billing notices for the doctor (free mode, past due, boost).
+ */
 import type { DictKey } from "../i18n/dict";
 import {
   boostPaymentNoticeKey,

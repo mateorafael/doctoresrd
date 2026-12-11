@@ -9,6 +9,7 @@
 import type { Response } from "express";
 import { LEGAL_VERSION } from "@doctoresrd/shared";
 
+/** Account fields for terms acceptance. */
 export type TermsHolder = { termsVersion?: string | null; termsAcceptedAt?: string | null };
 
 /** Validates the sign-up body; sends 400/409 and returns false when not accepted. */
@@ -31,6 +32,7 @@ export function checkTermsAccepted(body: Record<string, unknown> | undefined, re
   return true;
 }
 
+/** Stamps the current terms version and time. */
 export function stampTerms(holder: TermsHolder | undefined, now: Date = new Date()): void {
   if (!holder) return;
   holder.termsVersion = LEGAL_VERSION;

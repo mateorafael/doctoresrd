@@ -8,6 +8,7 @@ import { ClaimPanel } from "./Reclamaciones";
 /** "Cubre ARS" se muestra como deducción. */
 export const deduction = (c: number) => (c ? `−${money(c)}` : money(0));
 
+/** Encounter warnings. */
 function FlagList({ flags }: { flags: string[] }) {
   if (!flags.length) return null;
   return <span>{flags.map((f) => <span key={f} className={BLOCKING_FLAGS.has(f) ? "fact-flag fact-flag-block" : "fact-flag"}>⚠ {FLAG_LABEL[f] ?? f} </span>)}</span>;
@@ -39,6 +40,7 @@ export function BillingTable({ rows, selected, onToggle, onOpen }: { rows: Encou
   );
 }
 
+/** Encounter detail and editing. */
 function DetailView({ api, id, canEdit, onClose }: { api: FactApi; id: string; canEdit: boolean; onClose: (changed: boolean) => void }) {
   const [d, setD] = useState<Detail | null>(null);
   const [services, setServices] = useState<Service[]>([]);
@@ -117,6 +119,7 @@ function DetailView({ api, id, canEdit, onClose }: { api: FactApi; id: string; c
   );
 }
 
+/** Encuentros tab. */
 export function Encuentros({ api, canEdit = true }: { api: FactApi; canEdit?: boolean }) {
   const [q, setQ] = useState<Record<string, string>>({ estado: "sin_facturar" });
   const [text, setText] = useState("");

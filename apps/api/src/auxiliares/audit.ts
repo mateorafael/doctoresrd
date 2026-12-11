@@ -1,3 +1,11 @@
+/**
+ * Auxiliares audit log (bitácora): an append-only, hash-chained event log.
+ *
+ * Every event stores the hash of the previous event in the same chain (one chain
+ * per doctor or facility), so any later edit or deletion breaks verifyAudit().
+ * Values are sanitized and personal data is masked before storage (Ley 172-13:
+ * log who did what, without copying patient data into the log).
+ */
 import { randomUUID } from "node:crypto";
 import type { Request } from "express";
 import { useFakeData } from "../config/dataMode";
@@ -70,6 +78,7 @@ export function buildActorSnapshot(a: ActorInput): ActorSnapshot {
   };
 }
 
+/** One stored audit event, including its position (seq) and hash chain links. */
 export type AuditEventRow = {
   id: string;
   chainKey: string;
@@ -115,10 +124,12 @@ const SENSITIVE =
  * and is not a bare 7+ digit number (cédula / phone). Anything else → "[omitido]".
  */
 const SAFE_STRING = /^[A-Za-z0-9_:.+-]{1,80}$/;
+/** True when a string is safe to store verbatim (short, no control characters). */
 function safeAuditString(s: string): boolean {
   return SAFE_STRING.test(s) && !/^[+]?\d[\d-]{6,}$/.test(s);
 }
 
+/** Recursively trims and masks values before they enter the log (bounded depth). */
 function sanitizeValues(v: unknown, depth = 0): unknown {
   if (v === null || v === undefined) return null;
   if (depth > 4) return "[…]";
@@ -156,10 +167,12 @@ function hashableEvent(e: Omit<AuditEventRow, "hash" | "prevHash">): Record<stri
   };
 }
 
+/** SHA-256 over the previous hash plus the canonical event, linking the chain. */
 function computeHash(prevHash: string, e: Omit<AuditEventRow, "hash" | "prevHash">): string {
   return sha256Hex(prevHash + canonicalJson(hashableEvent(e)));
 }
 
+/** Filters for listing audit events (chain, actor, action, date range…). */
 export type AuditFilters = {
   chainKey: string;
   actorUserId?: string;
@@ -170,6 +183,7 @@ export type AuditFilters = {
   to?: Date;
 };
 
+/** Storage contract for audit events (append-only: there is no update or delete). */
 export interface AuditRepository {
   append(build: (prev: { seq: number; hash: string } | null) => AuditEventRow): Promise<AuditEventRow>;
   search(f: AuditFilters, offset: number, limit: number): Promise<{ items: AuditEventRow[]; total: number }>;
@@ -178,6 +192,7 @@ export interface AuditRepository {
   chainKeys(): Promise<string[]>;
 }
 
+/** In-memory filter matching, mirroring the Prisma where clause. */
 function matches(r: AuditEventRow, f: AuditFilters): boolean {
   if (r.chainKey !== f.chainKey) return false;
   if (f.actorUserId && r.actorUserId !== f.actorUserId) return false;
@@ -190,6 +205,7 @@ function matches(r: AuditEventRow, f: AuditFilters): boolean {
   return true;
 }
 
+/** In-memory audit repository (tests and demo mode). */
 export class MemoryAuditRepository implements AuditRepository {
   readonly rows: AuditEventRow[] = [];
   async append(build: (prev: { seq: number; hash: string } | null) => AuditEventRow): Promise<AuditEventRow> {
@@ -223,6 +239,7 @@ type Client = {
   $transaction<T>(fn: (tx: Client & { $executeRaw: (q: TemplateStringsArray, ...v: unknown[]) => Promise<number> }) => Promise<T>): Promise<T>;
 };
 
+/** Maps a database row to an AuditEventRow. */
 function fromDb(r: Record<string, unknown>): AuditEventRow {
   return {
     ...(r as unknown as AuditEventRow),
@@ -232,6 +249,7 @@ function fromDb(r: Record<string, unknown>): AuditEventRow {
   };
 }
 
+/** Builds the Prisma where clause for the given filters. */
 function where(f: AuditFilters): Record<string, unknown> {
   return {
     chainKey: f.chainKey,
@@ -243,6 +261,7 @@ function where(f: AuditFilters): Record<string, unknown> {
   };
 }
 
+/** Postgres audit repository; appends inside a transaction so seq/hash stay consistent. */
 export class PrismaAuditRepository implements AuditRepository {
   constructor(private readonly db: Client) {}
   async append(build: (prev: { seq: number; hash: string } | null) => AuditEventRow): Promise<AuditEventRow> {
@@ -277,6 +296,7 @@ export class PrismaAuditRepository implements AuditRepository {
 }
 
 let repo: AuditRepository | null = null;
+/** Current audit repository: Postgres when available, otherwise in memory. */
 export function getAuditRepository(): AuditRepository {
   if (!repo) {
     if (useFakeData) repo = new MemoryAuditRepository();
@@ -288,11 +308,13 @@ export function getAuditRepository(): AuditRepository {
   }
   return repo;
 }
+/** Test hook: swaps the audit repository and returns it. */
 export function setAuditRepositoryForTests(next?: AuditRepository): AuditRepository {
   repo = next ?? new MemoryAuditRepository();
   return repo;
 }
 
+/** Prepares a row builder that links to the previous event once it is known. */
 function buildRow(input: AuditInput): (prev: { seq: number; hash: string } | null) => AuditEventRow {
   const id = randomUUID();
   const createdAt = (input.now ?? new Date()).toISOString();
@@ -331,6 +353,7 @@ export async function appendAuditEvent(input: AuditInput): Promise<AuditEventRow
   return getAuditRepository().append(buildRow(input));
 }
 
+/** Convenience API used across the module to record and read audit events. */
 export const audit = {
   /** Fail-open: never throws; returns the row or null (alert raised). */
   async log(input: AuditInput): Promise<AuditEventRow | null> {
@@ -356,6 +379,7 @@ type VerifyResult = {
   problems: Array<{ seq: number; id: string; reason: "hash_mismatch" | "prev_mismatch" | "seq_gap" }>;
 };
 
+/** Checks one chain: every row's prevHash and hash must match a recomputation. */
 function verifyRows(chainKey: string, rows: AuditEventRow[]): VerifyResult {
   const problems: VerifyResult["problems"] = [];
   let prevHash = GENESIS;
@@ -371,6 +395,7 @@ function verifyRows(chainKey: string, rows: AuditEventRow[]): VerifyResult {
   return { chainKey, events: rows.length, ok: problems.length === 0, problems };
 }
 
+/** Verifies one chain (or all chains) and reports the first broken link, if any. */
 export async function verifyAudit(chainKey?: string, repository = getAuditRepository()): Promise<VerifyResult[]> {
   const keys = chainKey ? [chainKey] : await repository.chainKeys();
   const out: VerifyResult[] = [];

@@ -38,6 +38,7 @@ const STATUS_LABEL: Record<string, DictKey> = {
   none: "adminUsersNoExequatur",
 };
 
+/** Counters per account type. */
 export function AdminUserCounters({ counts }: { counts: AdminUserCounts | null }) {
   const { t } = useI18n();
   const items: Array<{ key: string; label: string; n: number | null; sub?: string }> = [
@@ -72,6 +73,7 @@ export function AdminUserCounters({ counts }: { counts: AdminUserCounts | null }
   );
 }
 
+/** User list table. */
 export function AdminUsersList({ rows, onOpen }: { rows: AdminUserRow[]; onOpen: (row: AdminUserRow) => void }) {
   const { t, lang } = useI18n();
   if (rows.length === 0) return <p className="muted">{t("adminUsersEmpty")}</p>;
@@ -106,6 +108,7 @@ export function AdminUsersList({ rows, onOpen }: { rows: AdminUserRow[]; onOpen:
   );
 }
 
+/** Pagination controls. */
 function Pager({ page, pages, total, onPage }: { page: number; pages: number; total: number; onPage: (p: number) => void }) {
   const { t } = useI18n();
   return (
@@ -121,6 +124,7 @@ function Pager({ page, pages, total, onPage }: { page: number; pages: number; to
   );
 }
 
+/** User list filters. */
 export function AdminUserFilters({
   draft,
   onChange,

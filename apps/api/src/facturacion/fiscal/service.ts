@@ -20,11 +20,14 @@ const LOCK_MS = 120_000;
 const log = moduleLogger("fiscal-queue");
 
 type Settings = Record<string, unknown>;
+/** Non-empty string or null. */
 const s = (v: unknown) => (typeof v === "string" && v ? v : null);
+/** e-CF type for a receipt: consumidor final, crédito fiscal or gubernamental. */
 export const ecfTypeFor = (st: Settings, kind: string, recipient: string) =>
   kind === "nota_credito" ? s(st.ecfTipoNotaCredito) : recipient === "ars" ? s(st.ecfTipoArs) : s(st.ecfTipoPaciente);
 /** 5B: "emitir y enviar automáticamente al confirmar" (por entidad; defecto sí = comportamiento 5A). */
 const autoEmit = (st: Settings) => st.emitirAutomatico !== false;
+/** Until when a receipt must be kept (DGII retention period). */
 export function retentionUntil(st: Settings, from = new Date()): Date {
   const y = Number.isInteger(st.retencionAnios) && (st.retencionAnios as number) >= 10 ? (st.retencionAnios as number) : 10;
   const d = new Date(from); d.setUTCFullYear(d.getUTCFullYear() + y); return d;
@@ -67,6 +70,7 @@ async function nextEncf(db: Pick<Db, "$queryRaw">, entityId: string, ecfType: st
   return `E${ecfType}${String(rows[0].n).padStart(10, "0")}`;
 }
 
+/** Builds the provider input from a stored fiscal document. */
 async function buildInput(db: Db, docId: string): Promise<EmitInput> {
   const d = await db.factFiscalDoc.findUniqueOrThrow({ where: { id: docId } });
   const ent = await db.factBillingEntity.findUniqueOrThrow({ where: { id: d.entityId } });
@@ -109,10 +113,12 @@ async function leasedWrite(db: Db, lease: Lease, data: Record<string, unknown>, 
     return tx.factFiscalDoc.findUniqueOrThrow({ where: { id: lease.id } });
   });
 }
+/** Moves a document to its next state, only if it still holds the lease. */
 async function transition(db: Db, lease: Lease, from: string, data: Record<string, unknown>, detail?: string | null) {
   const to = (data.status as string) ?? from;
   await leasedWrite(db, lease, { ...data, lockedUntil: null, leaseToken: null }, from !== to ? { from, to, detail: detail ?? null } : undefined);
 }
+/** Database fields to update for a provider result. */
 function apply(r: EmitResult) {
   return {
     status: r.status, trackId: r.trackId ?? undefined, rejectReason: r.status === "rechazado" ? (r.reason ?? "Rechazado") : null,
@@ -234,6 +240,7 @@ export async function reissue(db: Db, entityId: string, id: string, fix: { buyer
   });
 }
 
+/** Rejects a credit note larger than what is left to credit on the original. */
 async function assertCreditCapacity(tx: Tx, originalId: string, entityId: string, amountCents: number) {
   await tx.$queryRaw`SELECT id FROM fact_fiscal_docs WHERE id = ${originalId} FOR UPDATE`;
   const original = await tx.factFiscalDoc.findFirst({ where: { id: originalId, entityId, kind: "factura" } });

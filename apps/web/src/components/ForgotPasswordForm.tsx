@@ -1,3 +1,6 @@
+/**
+ * Forgot-password form.
+ */
 import { useState, type FormEvent } from "react";
 import { emrApi } from "../api/emr";
 import { ApiError } from "../api/client";

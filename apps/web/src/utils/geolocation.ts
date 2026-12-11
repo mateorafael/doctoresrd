@@ -9,12 +9,14 @@ type CachedGeo = {
   at: string;
 };
 
+/** Location lookup outcome. */
 export type GeoResult =
   | { status: "ok"; lat: number; lng: number; fromCache?: boolean }
   | { status: "denied" }
   | { status: "unavailable" }
   | { status: "unsupported" };
 
+/** Cached location if still fresh. */
 function loadCachedGeo(): CachedGeo | null {
   try {
     const raw = localStorage.getItem(GEO_STORAGE_KEY);
@@ -34,6 +36,7 @@ function loadCachedGeo(): CachedGeo | null {
   return null;
 }
 
+/** Caches the location. */
 function saveCachedGeo(lat: number, lng: number): void {
   try {
     const payload: CachedGeo = { lat, lng, at: new Date().toISOString() };

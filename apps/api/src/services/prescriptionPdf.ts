@@ -32,10 +32,12 @@ export function pdfSafe(s: unknown): string {
     .replace(/[^\x20-\x7e\xa0-\xff\u2013\u2014\u2022\u2026\n]/g, "?");
 }
 
+/** Type guard for prescription data. */
 function isPrescriptionData(d: unknown): d is PrescriptionData {
   return Boolean(d && typeof d === "object" && (d as { kind?: unknown }).kind === "prescription");
 }
 
+/** Prescription PDF. */
 export function renderPrescriptionPdf(entry: RecordEntry, opts: PrescriptionPdfOptions = {}): Promise<Buffer> {
   if (entry.type !== "prescription" || !isPrescriptionData(entry.data)) {
     return Promise.reject(Object.assign(new Error("Not a prescription"), { code: "NOT_A_PRESCRIPTION" }));

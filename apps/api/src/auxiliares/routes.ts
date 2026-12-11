@@ -1,3 +1,7 @@
+/**
+ * Owner-side Auxiliares endpoints: audit log (bitácora) views and CSV export,
+ * and the professional's notification bell.
+ */
 import { Router, type Request, type Response } from "express";
 import { getFacility } from "../data/accountStore";
 import { getDoctor } from "../data/fake";
@@ -26,6 +30,7 @@ const CSV_MAX = 10_000;
 const ID = /^[A-Za-z0-9_:.-]{1,120}$/;
 const ACTION = /^[a-z0-9_.]{1,80}$/;
 
+/** Audit actor snapshot (name, role, credential) for an owner. */
 export function snapshotFor(a: Actor): ActorSnapshot {
   if (a.kind === "doctor") {
     const d = getDoctor(a.id);
@@ -35,6 +40,7 @@ export function snapshotFor(a: Actor): ActorSnapshot {
   return buildActorSnapshot({ userId: a.id, role: a.role, name: f?.name ?? "Entidad", ownerType: a.role, ownerId: a.id, ownerName: f?.name ?? null });
 }
 
+/** Owner actor from the session, or a 403 response. */
 function actorOf(req: Request, res: Response): Actor | null {
   const a = actorFromAuth(req.auth);
   if (!a) res.status(403).json({ error: "No tienes permiso para esta acción.", code: "FORBIDDEN" });
@@ -67,6 +73,7 @@ function parseFilters(req: Request, res: Response, chainKey: string): AuditFilte
   return f;
 }
 
+/** Audit row as shown to the owner (no internal hash fields). */
 function publicRow(r: AuditEventRow) {
   return {
     id: r.id,
@@ -84,6 +91,7 @@ function publicRow(r: AuditEventRow) {
   };
 }
 
+/** Owner: paginated audit log of their entity. */
 auxiliaresRouter.get("/audit", async (req, res, next) => {
   try {
     const a = actorOf(req, res);
@@ -100,6 +108,7 @@ auxiliaresRouter.get("/audit", async (req, res, next) => {
   }
 });
 
+/** Escapes one CSV cell and neutralizes spreadsheet formulas. */
 const csvCell = (v: unknown) => {
   let s = v === null || v === undefined ? "" : typeof v === "string" ? v : JSON.stringify(v);
   if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; // CSV/formula injection
@@ -114,6 +123,7 @@ const exportLimiter = rateLimitByAccount({
   message: "Demasiadas exportaciones. Intenta más tarde.",
 });
 
+/** Owner: audit log export as CSV. */
 auxiliaresRouter.get("/audit.csv", exportLimiter, async (req, res, next) => {
   try {
     const a = actorOf(req, res);
@@ -135,10 +145,12 @@ auxiliaresRouter.get("/audit.csv", exportLimiter, async (req, res, next) => {
   }
 });
 
+/** Notification recipient for an owner actor. */
 function recipientOf(a: Actor): { rt: RecipientType; rid: string } {
   return { rt: a.kind === "doctor" ? "doctor" : (a.role as RecipientType), rid: a.id };
 }
 
+/** Owner: their notifications (newest first). */
 auxiliaresRouter.get("/notifications", async (req, res, next) => {
   try {
     const a = actorOf(req, res);
@@ -158,6 +170,7 @@ auxiliaresRouter.get("/notifications", async (req, res, next) => {
   }
 });
 
+/** Marks notifications as read. */
 auxiliaresRouter.post("/notifications/read", async (req, res, next) => {
   try {
     const a = actorOf(req, res);

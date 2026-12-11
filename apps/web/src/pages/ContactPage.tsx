@@ -1,9 +1,13 @@
+/**
+ * Contact page.
+ */
 import { Link } from "react-router-dom";
 import { BUSINESS } from "../utils/business";
 import { PAYMENT_POLICY_LINKS } from "../legal/pagos";
 import { useSeo } from "../seo/useSeo";
 import { contactMeta } from "../seo/content";
 
+/** Contact page. */
 export function ContactPage() {
   useSeo(contactMeta());
   const tel = BUSINESS.phone.replace(/\D/g, "");

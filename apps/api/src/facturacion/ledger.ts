@@ -6,6 +6,7 @@ type Ledger = {
   /** glosas por estado */
   glosas: { amountCents: number; status: string }[];
 };
+/** Accounts-receivable view of an encounter (charged, paid, balance, aging). */
 export type LedgerOut = {
   status: "sin_facturar" | "confirmado" | "enviado_ars" | "pagado_parcial" | "pagado" | "glosado";
   color: "gris" | "ambar" | "rojo" | "verde";
@@ -29,7 +30,9 @@ export function ledger(l: Ledger): LedgerOut {
   return { ...base, status: s, color: "ambar" };
 }
 
+/** Aging buckets in days. */
 export const BUCKETS = ["0-30", "31-60", "61-90", "+90"] as const;
+/** Aging bucket of a balance from its date. */
 export function bucket(from: Date, asOf: Date): (typeof BUCKETS)[number] {
   const d = Math.floor((asOf.getTime() - from.getTime()) / 86_400_000);
   return d <= 30 ? "0-30" : d <= 60 ? "31-60" : d <= 90 ? "61-90" : "+90";

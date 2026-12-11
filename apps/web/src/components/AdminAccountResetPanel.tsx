@@ -1,3 +1,6 @@
+/**
+ * Admin sends a password reset to an account.
+ */
 import { useState, type FormEvent } from "react";
 import { emrApi } from "../api/emr";
 import { ApiError } from "../api/client";
@@ -6,6 +9,7 @@ import { StatusMessage } from "./StatusMessage";
 
 type ResettableAccountType = "patient" | "doctor" | "pharmacy" | "laboratory";
 
+/** How the reset went. */
 export type AdminResetOutcome = { kind: "emailed"; emailTo: string } | { kind: "not_sent"; reason: string } | { kind: "error"; message: string };
 
 /** Turns the API answer into what the admin sees. The reset link is never shown: it only goes to the user's inbox. */
@@ -14,6 +18,7 @@ export function describeAdminReset(res: { emailed?: boolean; emailTo?: string; r
   return { kind: "not_sent", reason: res.reason ?? "send_failed" };
 }
 
+/** Sends the reset. */
 export async function sendAdminAccountReset(
   token: string,
   accountType: ResettableAccountType,
@@ -30,6 +35,7 @@ export async function sendAdminAccountReset(
   }
 }
 
+/** Shows the outcome. */
 export function AdminResetResult({ outcome }: { outcome: AdminResetOutcome }) {
   const { t } = useI18n();
   if (outcome.kind === "error") return <StatusMessage kind="error">{outcome.message}</StatusMessage>;

@@ -1,3 +1,6 @@
+/**
+ * Message for admin login errors.
+ */
 import type { DictKey } from "../i18n/dict";
 
 /**

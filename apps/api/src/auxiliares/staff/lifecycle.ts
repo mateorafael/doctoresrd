@@ -11,7 +11,9 @@ import { getSigningRepository, type DocRow } from "../signing/store";
 import { chainKeyOf, ownerName, sendStaffMail } from "./service";
 import { getStaffRepository, type MembershipRow, type StaffUserRow } from "./store";
 
+/** Current staff repository. */
 const repo = () => getStaffRepository();
+/** Current signing repository. */
 const sign = () => getSigningRepository();
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
 const DAY = 86_400_000;
@@ -24,6 +26,7 @@ function retentionMonths(env: NodeJS.ProcessEnv = process.env): number {
   const n = Number(env.AUX_RETENTION_MONTHS);
   return Number.isInteger(n) && n >= 1 && n <= 12 ? n : 12;
 }
+/** Date that is "months" (30-day months) before now. */
 const cutoff = (now: Date, months: number) => new Date(now.getTime() - months * 30 * DAY);
 
 type PendingItem = { id: string; docType: string; status: string; reason: "preparado" | "asignado" };
@@ -42,6 +45,7 @@ export async function pendingFor(m: MembershipRow): Promise<PendingItem[]> {
   return out;
 }
 
+/** Lifecycle error with HTTP status and code. */
 export class LifecycleError extends Error {
   constructor(public status: number, public code: string, msg: string) {
     super(msg);
@@ -107,6 +111,7 @@ export async function revokeMembership(m: MembershipRow, opts: { reassignTo?: st
   return { sessionsClosed, reassigned, returned, deactivated, pending: pending.length };
 }
 
+/** Placeholder email for an anonymized staff account (never deliverable). */
 const anonEmail = (id: string) => `anon-${id.toLowerCase()}@anonimizado.invalid`;
 /** Anonymize photo + email of one user. Names and the encrypted/masked cédula are kept (audit). */
 async function anonymizeUser(u: StaffUserRow, now = new Date()): Promise<boolean> {
@@ -119,7 +124,9 @@ async function anonymizeUser(u: StaffUserRow, now = new Date()): Promise<boolean
   return true;
 }
 
+/** Audit snapshot of the admin performing a lifecycle action. */
 const adminActor = (req: Request) => buildActorSnapshot({ userId: req.auth?.sub ?? "admin", role: "admin", name: "Administración DoctoresRD" });
+/** Writes a lifecycle audit event on every chain the staff user belonged to. */
 async function logFor(u: StaffUserRow, action: string, after: Record<string, unknown>, req?: Request) {
   const actor = req ? adminActor(req) : buildActorSnapshot({ userId: "system", role: "system", name: "Sistema DoctoresRD" });
   for (const m of await repo().listMemberships({ staffUserId: u.id })) {
@@ -154,15 +161,18 @@ export async function anonymizationSweep(now = new Date(), opts: { dryRun?: bool
 
 /* ---------------- platform admin router (mounted under requireAdminAuth) ---------------- */
 export const adminLifecycleRouter = Router();
+/** Wraps an async handler so rejections reach Express' error handler. */
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) => (req: Request, res: Response, next: NextFunction) => {
   fn(req, res).catch(next);
 };
 const TICKET = /^[A-Za-z0-9-]{3,40}$/;
 
+/** Admin: anonymizes staff accounts inactive beyond the retention period. */
 adminLifecycleRouter.post("/anonymization/sweep", wrap(async (req, res) => {
   res.json(await anonymizationSweep(new Date(), { dryRun: req.body?.dryRun === true, req }));
 }));
 
+/** Admin: anonymizes one staff account now (audit history keeps only ids). */
 adminLifecycleRouter.post("/staff/:id/anonymize", wrap(async (req, res) => {
   const id = String(req.params.id);
   const u = ID.test(id) ? await repo().getUser(id) : null;

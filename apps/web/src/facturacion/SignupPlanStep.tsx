@@ -25,7 +25,9 @@ import { DopRef, DopRefNote, ItbisBreakdown } from "./DopReference";
 
 /** rateRef: tasa BCRD fijada por el admin para el equivalente de referencia en RD$ (null = se oculta). */
 export type SignupPricing = { cfg: PricingConfig; freeMode: boolean; billingMode: string | null; displayProvider?: "handypay" | "azul"; rateRef?: BcrdRateRef | null };
+/** Pricing used if the API can't be reached. */
 export const SIGNUP_PRICING_FALLBACK: SignupPricing = { cfg: PRICING_FALLBACK, freeMode: FREE_MODE, billingMode: null, displayProvider: "handypay", rateRef: null };
+/** Note shown while FREE_MODE is on. */
 export const FREE_SIGNUP_NOTE = "Gratis por ahora — te avisaremos antes de cualquier cobro";
 
 /** GET /billing/pricing (público): tasa vigente, FREE_MODE y BILLING_MODE. */
@@ -52,6 +54,7 @@ export function useSignupPricing(): SignupPricing {
   return p;
 }
 
+/** Date in Spanish. */
 function fmtDate(iso: string): string {
   const d = new Date(`${iso}T12:00:00`);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString("es-DO", { day: "numeric", month: "long", year: "numeric" });
@@ -89,6 +92,7 @@ function HandypayPlanStep({ value, onChange, freeMode, rate }: { value: BillingI
   );
 }
 
+/** Plan step in doctor signup. */
 export function SignupPlanStep({ value, onChange, pricing }: { value: BillingInterval; onChange: (v: BillingInterval) => void; pricing: SignupPricing }) {
   const { cfg, freeMode } = pricing;
   if (pricing.displayProvider !== "azul") return <HandypayPlanStep value={value} onChange={onChange} freeMode={freeMode} rate={pricing.rateRef ?? null} />;

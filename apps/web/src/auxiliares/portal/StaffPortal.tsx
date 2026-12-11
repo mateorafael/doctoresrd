@@ -42,6 +42,7 @@ const st: Record<string, CSSProperties> = {
   legal: { background: "#f8fafc", border: "1px solid var(--border, #e2e8f0)", borderRadius: 8, padding: 10, maxHeight: 160, overflow: "auto", fontSize: 14 },
 };
 
+/** Portal layout. */
 function Shell({ me, children }: { me?: StaffMe | null; children: ReactNode }) {
   const nav = useNavigate();
   return (
@@ -61,9 +62,11 @@ function Shell({ me, children }: { me?: StaffMe | null; children: ReactNode }) {
     </div>
   );
 }
+/** Error line. */
 const Err = ({ m }: { m: string | null }) => (m ? <p role="alert" style={st.err}>{m}</p> : null);
 
 
+/** Legal acceptance checkboxes. */
 function LegalChecks({ docs, value, onChange }: { docs: LegalDoc[]; value: Record<string, boolean>; onChange: (v: Record<string, boolean>) => void }) {
   const ordered = [...docs].sort((a, b) => LEGAL_ORDER.indexOf(a.document) - LEGAL_ORDER.indexOf(b.document));
   return (
@@ -81,6 +84,7 @@ function LegalChecks({ docs, value, onChange }: { docs: LegalDoc[]; value: Recor
 }
 
 
+/** Chooses which practice to work in. */
 function ContextPage() {
   const nav = useNavigate();
   const [me, setMe] = useState<StaffMe | null>(null);
@@ -102,6 +106,7 @@ function ContextPage() {
   );
 }
 
+/** Invitation activation. */
 function ActivatePage() {
   const nav = useNavigate();
   const token = tokenFromHash(useLocation().hash);
@@ -171,6 +176,7 @@ function ActivatePage() {
   );
 }
 
+/** Forgot password. */
 function ForgotPage() {
   const [email, setEmail] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
@@ -186,6 +192,7 @@ function ForgotPage() {
   );
 }
 
+/** Password reset. */
 function ResetPage() {
   const token = tokenFromHash(useLocation().hash);
   const [pw, setPw] = useState("");
@@ -208,6 +215,7 @@ function ResetPage() {
   );
 }
 
+/** Email confirmation. */
 function ConfirmEmailPage() {
   const token = tokenFromHash(useLocation().hash);
   const [msg, setMsg] = useState("Confirmando…");
@@ -233,6 +241,7 @@ function useMe() {
   return { me, reload };
 }
 
+/** Blocks the portal until pending legal documents are accepted. */
 function LegalGate({ me, reload }: { me: StaffMe; reload: () => void }) {
   const [accept, setAccept] = useState<Record<string, boolean>>({});
   const [err, setErr] = useState<string | null>(null);
@@ -247,6 +256,7 @@ function LegalGate({ me, reload }: { me: StaffMe; reload: () => void }) {
   );
 }
 
+/** Auxiliar's own permissions. */
 function MyPermissions() {
   const [d, setD] = useState<Awaited<ReturnType<typeof myPermsApi.get>> | null>(null);
   const [perm, setPerm] = useState("");
@@ -293,6 +303,7 @@ function MyPermissions() {
   );
 }
 
+/** Team list. */
 function TeamPage() {
   const { me } = useMe();
   if (!me) return <Shell><div aria-busy="true" /></Shell>;
@@ -306,6 +317,7 @@ function TeamPage() {
   );
 }
 
+/** Accepted legal documents. */
 function DocsPage() {
   const { me } = useMe();
   if (!me) return <Shell><div aria-busy="true" /></Shell>;
@@ -317,6 +329,7 @@ function DocsPage() {
   );
 }
 
+/** Portal home. */
 function HomePage() {
   const { me, reload } = useMe();
   if (!me) return <Shell><div aria-busy="true" /></Shell>;
@@ -339,6 +352,7 @@ function HomePage() {
   );
 }
 
+/** Password, sessions and security. */
 function SecurityPage() {
   const { me, reload } = useMe();
   const [sessions, setSessions] = useState<SessionItem[]>([]);
@@ -417,6 +431,7 @@ function SecurityPage() {
   );
 }
 
+/** Auxiliares portal router. */
 export function StaffPortal() {
   return (
     <Routes>

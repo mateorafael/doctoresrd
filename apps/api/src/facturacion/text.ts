@@ -9,8 +9,10 @@ export function normalize(s: string): string {
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 }
+/** Normalized service code (uppercase, no spaces). */
 export const normCode = (s: string) => s.toUpperCase().replace(/\s+/g, "").trim();
 
+/** Character bigram counts (for fuzzy description matching). */
 function bigrams(s: string): Map<string, number> {
   const m = new Map<string, number>();
   const t = ` ${s} `;

@@ -1,6 +1,10 @@
+/**
+ * WhatsApp number fields with public/private toggle.
+ */
 import { useI18n } from "../i18n/context";
 import { formatWhatsappDisplay, normalizeWhatsapp } from "../utils/whatsapp";
 
+/** Form state. */
 export type WhatsappDraft = { number: string; isPublic: boolean };
 
 /** Editor draft from the saved profile (number shown as "+1 809 555 1234"). */

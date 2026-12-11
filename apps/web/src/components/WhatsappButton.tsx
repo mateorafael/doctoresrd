@@ -1,3 +1,6 @@
+/**
+ * WhatsApp contact button.
+ */
 import { useI18n } from "../i18n/context";
 import { whatsappLink } from "../utils/whatsapp";
 

@@ -1,3 +1,6 @@
+/**
+ * E2E: privacy page and data rights.
+ */
 import { expect, test } from "../support/fixtures";
 
 test.describe("Política de Privacidad", () => {

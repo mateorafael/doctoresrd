@@ -5,6 +5,7 @@
  */
 export const LEGAL_VERSION = "1.5";
 
+/** Legal operator name (no company is registered). */
 export const LEGAL_OPERATOR_NAME = "Rafael Mateo, persona física";
 
 /** Domicilio of the operator, shown on /privacidad and /terminos. */

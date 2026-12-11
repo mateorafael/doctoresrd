@@ -25,6 +25,7 @@ import { maskEmail } from "../observability/redact";
 import { moduleLogger } from "../observability/logger";
 import { createHash } from "crypto";
 
+/** "Forgot password" routes. */
 export const passwordForgotRouter = Router();
 const log = moduleLogger("password-forgot");
 
@@ -37,11 +38,13 @@ const forgotEmailLimiter = createLimiter(FORGOT_PER_EMAIL, FORGOT_WINDOW_MS, "pa
 const FORGOT_ACCOUNT_TYPES = ["patient", "doctor", "pharmacy", "laboratory"] as const;
 type ForgotAccountType = (typeof FORGOT_ACCOUNT_TYPES)[number];
 
+/** Same reply whether or not the email exists (no account probing). */
 export const FORGOT_GENERIC_MESSAGE =
   "Si existe una cuenta con ese correo, te enviamos un enlace para restablecer la contraseña. Revisa tu bandeja de entrada (y la carpeta de spam). El enlace vence en 1 hora.";
 
 /** Test hook: resolves when the background work of the last request finished. */
 let lastWork: Promise<void> = Promise.resolve();
+/** Test hook: waits for the background email work. */
 export function lastForgotWorkForTests(): Promise<void> {
   return lastWork;
 }
@@ -70,6 +73,7 @@ function issueLink(type: ForgotAccountType, email: string): Target | null {
   return { to: f.email, name: f.name, resetUrl: r.resetUrl, accountId: f.id };
 }
 
+/** Sends a reset link if the account exists. */
 passwordForgotRouter.post("/password-forgot", (req, res) => {
   const type = String(req.body?.accountType ?? "") as ForgotAccountType;
   const rawEmail = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";

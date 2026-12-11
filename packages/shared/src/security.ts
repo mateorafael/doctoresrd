@@ -7,6 +7,7 @@
 export const PASSWORD_MIN_LENGTH = 10;
 /** Upper bound in characters; bcrypt also only uses the first 72 bytes. */
 export const PASSWORD_MAX_LENGTH = 128;
+/** bcrypt only uses the first 72 bytes. */
 export const PASSWORD_MAX_BYTES = 72;
 
 /** A few of the most common breached passwords (case-insensitive). */
@@ -41,14 +42,17 @@ const COMMON_PASSWORDS = new Set([
   "bienvenido1",
 ]);
 
+/** Password policy errors. */
 export type PasswordPolicyCode =
   | "PASSWORD_TOO_SHORT"
   | "PASSWORD_TOO_LONG"
   | "PASSWORD_TOO_COMMON"
   | "PASSWORD_SAME_AS_EMAIL";
 
+/** Password policy result. */
 export type PasswordPolicyResult = { ok: true } | { ok: false; code: PasswordPolicyCode; message: string };
 
+/** UTF-8 byte length. */
 function utf8Bytes(s: string): number {
   let n = 0;
   for (const ch of s) {

@@ -3,11 +3,13 @@ import { useEffect, useState } from "react";
 import { ATTACH_LABEL, dateDr, money, type ClaimBatch, type ClaimInfo, type FactApi } from "./api";
 import { errText } from "./errText";
 
+/** Downloads a file. */
 async function save(api: FactApi, path: string, name: string) {
   const { blob } = await api.blob(path);
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); URL.revokeObjectURL(a.href);
 }
 
+/** Claim of an encounter. */
 export function ClaimView({ c, canAct, onCreate, onPdf, onAttach, onDetach }: { c: ClaimInfo; canAct: boolean; onCreate: () => void; onPdf: (id: string) => void; onAttach: (kind: string, reference: string) => void; onDetach: (id: string) => void }) {
   return (
     <section aria-label="Reclamación ARS">
@@ -28,6 +30,7 @@ export function ClaimView({ c, canAct, onCreate, onPdf, onAttach, onDetach }: { 
   );
 }
 
+/** Loads an encounter's claim. */
 export function ClaimPanel({ api, id, canAct }: { api: FactApi; id: string; canAct: boolean }) {
   const [c, setC] = useState<ClaimInfo | null>(null);
   const [msg, setMsg] = useState("");
@@ -37,6 +40,7 @@ export function ClaimPanel({ api, id, canAct }: { api: FactApi; id: string; canA
   return <>{msg && <p role="alert">{msg}</p>}{c && <ClaimView c={c} canAct={canAct} onCreate={() => run(api.claimCreate(id))} onPdf={(cid) => run(save(api, `/reclamaciones/${cid}/pdf`, `reclamacion-${cid}.pdf`))} onAttach={(kind, reference) => run(api.attachAdd(id, { kind, reference }))} onDetach={(aid) => run(api.attachDel(id, aid))} />}</>;
 }
 
+/** Claim batches table. */
 export function BatchTable({ rows, onFile }: { rows: ClaimBatch[]; onFile: (b: ClaimBatch, fmt: "pdf" | "csv") => void }) {
   if (!rows.length) return <p>Aún no hay lotes.</p>;
   return (
@@ -53,6 +57,7 @@ export function BatchTable({ rows, onFile }: { rows: ClaimBatch[]; onFile: (b: C
   );
 }
 
+/** Reclamaciones tab. */
 export function Reclamaciones({ api, isOwner }: { api: FactApi; isOwner: boolean }) {
   const [rows, setRows] = useState<ClaimBatch[] | null>(null);
   const [msg, setMsg] = useState("");

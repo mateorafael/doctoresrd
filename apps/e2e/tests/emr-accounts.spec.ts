@@ -1,3 +1,6 @@
+/**
+ * E2E: patient, pharmacy and laboratory accounts.
+ */
 import type { Page } from "@playwright/test";
 import type { APIRequestContext } from "@playwright/test";
 import { ADMIN_PASSWORD, ADMIN_USER, DEMO_PASSWORD, DOCTORS } from "../support/env";
@@ -12,6 +15,7 @@ const DEMO_PATIENT = { email: "paciente@example.com", name: "Juan Pérez", cedul
 const DEMO_PHARMACY = "farmacia@example.com";
 const DEMO_LAB = "laboratorio@example.com";
 
+/** Unique suffix for test data. */
 function uniq(): string {
   return `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
 }
@@ -38,16 +42,19 @@ async function approveFacility(api: APIRequestContext, email: string): Promise<v
   expect(res.ok()).toBeTruthy();
 }
 
+/** Checks the nav labels. */
 async function expectNav(page: Page, labels: string[]): Promise<void> {
   await expect(page.locator("#site-nav a")).toHaveText(labels);
 }
 
+/** Picks the role on the login page. */
 async function pickRole(page: Page, role: "Paciente" | "Farmacia" | "Laboratorio"): Promise<void> {
   const cls = { Paciente: "patient", Farmacia: "pharmacy", Laboratorio: "lab" }[role];
   await page.goto("/login");
   await page.locator(`.role-card--${cls}`).click();
 }
 
+/** Logs in as a patient, pharmacy or laboratory. */
 async function loginAccount(page: Page, role: "Paciente" | "Farmacia" | "Laboratorio", email: string, password = DEMO_PASSWORD) {
   await pickRole(page, role);
   await page.getByLabel("Correo electrónico").fill(email);

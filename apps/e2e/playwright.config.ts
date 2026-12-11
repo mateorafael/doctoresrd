@@ -1,3 +1,6 @@
+/**
+ * Playwright config for the end-to-end suite (starts local API and web servers).
+ */
 import { defineConfig } from "@playwright/test";
 import { API_PORT, API_URL, WEB_PORT, WEB_URL } from "./support/env";
 

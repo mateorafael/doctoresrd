@@ -7,8 +7,10 @@ import { readFileSync } from "node:fs";
 import forge from "node-forge";
 import { SignedXml } from "xml-crypto";
 
+/** Private key and certificate (PEM, plus base64 DER) used to sign e-CF XML. */
 export type SigningKey = { keyPem: string; certPem: string; certB64: string };
 
+/** Reads a .p12 certificate bundle with its password. */
 export function loadP12(buf: Buffer, password: string): SigningKey {
   const p12 = forge.pkcs12.pkcs12FromAsn1(forge.asn1.fromDer(forge.util.createBuffer(buf.toString("binary"))), password);
   const key = (p12.getBags({ bagType: forge.pki.oids.pkcs8ShroudedKeyBag })[forge.pki.oids.pkcs8ShroudedKeyBag] ?? [])[0]?.key
@@ -20,6 +22,7 @@ export function loadP12(buf: Buffer, password: string): SigningKey {
 }
 
 let cached: SigningKey | null = null;
+/** Signing key from the environment (only on the doctor's own machine/desktop setup). */
 export function signingKeyFromEnv(): SigningKey {
   if (cached) return cached;
   const path = process.env.DGII_CERT_PATH, pass = process.env.DGII_CERT_PASSWORD;

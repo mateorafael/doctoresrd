@@ -20,6 +20,7 @@ import {
 import { StatusMessage } from "./StatusMessage";
 import { Icon } from "./Icon";
 
+/** ARS policy form state. */
 export type InsuranceDraft = {
   insurerId: string;
   insurerName: string;
@@ -29,8 +30,10 @@ export type InsuranceDraft = {
   notes: string;
 };
 
+/** Empty policy. */
 export const blankInsuranceDraft = (): InsuranceDraft => ({ insurerId: "", insurerName: "", plan: "", policyNumber: "", expiresOn: "", notes: "" });
 
+/** Form state from saved policies. */
 export const draftsFromPolicies = (list: readonly InsurancePolicy[] | undefined): InsuranceDraft[] =>
   (list ?? []).map((p) => ({
     insurerId: p.insurerId,
@@ -47,6 +50,7 @@ export function draftsToPolicies(drafts: readonly InsuranceDraft[]): { ok: true;
   return r.ok ? { ok: true, value: r.value } : { ok: false, error: r.message };
 }
 
+/** ARS policy fields. */
 export function InsuranceFields({ value, onChange, disabled }: { value: InsuranceDraft[]; onChange: (v: InsuranceDraft[]) => void; disabled?: boolean }) {
   const { t } = useI18n();
   const patch = (i: number, p: Partial<InsuranceDraft>) => onChange(value.map((d, j) => (j === i ? { ...d, ...p } : d)));
@@ -103,6 +107,7 @@ export function InsuranceFields({ value, onChange, disabled }: { value: Insuranc
   );
 }
 
+/** Today in Dominican time (UTC-4). */
 const todayKey = () => new Date(Date.now() - 4 * 3600_000).toISOString().slice(0, 10);
 
 /**

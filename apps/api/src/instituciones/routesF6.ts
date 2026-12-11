@@ -17,9 +17,12 @@ import { instAudit, invalid, notFound, requireInstPerm, text, wrap } from "./com
 import { instChainKey } from "./permissions";
 
 const reviewLimiter = createLimiter(10, 60 * 60_000, "inst-review");
+/** Approved institution by id. */
 const approved = (id: string) => instDb().instInstitution.findFirst({ where: { id, status: "aprobada" }, select: { id: true } });
+/** Filter for announcements not yet expired. */
 const activeAnn = (institutionId: string) => ({ institutionId, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] });
 
+/** A patient may review an institution after an appointment with one of its doctors. */
 async function canReviewInstitution(patientId: string, institutionId: string): Promise<boolean> {
   const affs = await instDb().instAffiliation.findMany({ where: { institutionId, status: "activa" }, select: { doctorId: true } });
   const docs = new Set(affs.map((a) => a.doctorId));
@@ -27,6 +30,7 @@ async function canReviewInstitution(patientId: string, institutionId: string): P
   return bookings.some((b) => b.patientId === patientId && docs.has(b.doctorId) && b.status !== "cancelled" && +new Date(b.start) < now);
 }
 
+/** Announcements and reviews routes. */
 export function instF6Router(): Router {
   const r = Router();
   r.use(instCsrf);
@@ -36,6 +40,7 @@ export function instF6Router(): Router {
     await requireInstPerm(req, "inst.profile.edit");
     res.json({ announcements: await instDb().instAnnouncement.findMany({ where: { institutionId: req.inst!.institution.id }, orderBy: { createdAt: "desc" }, take: 50 }) });
   }));
+  /** Posts an announcement. */
   r.post("/anuncios", requireInst(), wrap(async (req, res) => {
     await requireInstPerm(req, "inst.profile.edit");
     const c = req.inst!;
@@ -49,6 +54,7 @@ export function instF6Router(): Router {
     await instAudit(req, c.chainKey, c.snapshot, "inst.announcement.created", { object: a.id });
     res.status(201).json({ announcement: a });
   }));
+  /** Deletes an announcement. */
   r.delete("/anuncios/:id", requireInst(), wrap(async (req, res) => {
     await requireInstPerm(req, "inst.profile.edit");
     const c = req.inst!;
@@ -57,6 +63,7 @@ export function instF6Router(): Router {
     await instAudit(req, c.chainKey, c.snapshot, "inst.announcement.deleted", { object: String(req.params.id) });
     res.json({ ok: true });
   }));
+  /** Public announcements. */
   r.get("/publico/institucion/:id/anuncios", wrap(async (req, res) => {
     if (!(await approved(String(req.params.id)))) throw notFound();
     const rows = await instDb().instAnnouncement.findMany({ where: activeAnn(String(req.params.id)), orderBy: { createdAt: "desc" }, take: 5, select: { id: true, title: true, body: true, createdAt: true, expiresAt: true } });
@@ -74,12 +81,14 @@ export function instF6Router(): Router {
     ]);
     res.json({ count: agg._count, average: agg._avg.rating ? Math.round(agg._avg.rating * 10) / 10 : null, reviews: rows });
   }));
+  /** Whether the logged-in patient may review. */
   r.get("/publico/institucion/:id/resenas/puedo", requirePatientAuth, wrap(async (req, res) => {
     const id = String(req.params.id);
     if (!(await approved(id))) throw notFound();
     const mine = await instDb().instReview.findUnique({ where: { institutionId_patientId: { institutionId: id, patientId: req.auth!.sub } }, select: { rating: true, comment: true } });
     res.json({ eligible: await canReviewInstitution(req.auth!.sub, id), mine });
   }));
+  /** Creates or updates the patient's review. */
   r.put("/publico/institucion/:id/resenas", requirePatientAuth, wrap(async (req, res) => {
     const id = String(req.params.id);
     const patientId = req.auth!.sub;
@@ -103,10 +112,12 @@ export function instF6Router(): Router {
 export function instAdminReviewsRouter(): Router {
   const r = Router();
   r.use(requireAdminAuth);
+  /** Reviews of the institution. */
   r.get("/resenas", wrap(async (req, res) => {
     const status = req.query.status === "oculta" ? "oculta" : "publicada";
     res.json({ reviews: await instDb().instReview.findMany({ where: { status }, orderBy: { createdAt: "desc" }, take: 100, select: { id: true, institutionId: true, rating: true, comment: true, status: true, createdAt: true } }) });
   }));
+  /** Hides or publishes a review. */
   r.post("/resenas/:id/:act(ocultar|publicar)", wrap(async (req, res) => {
     const rv = await instDb().instReview.findUnique({ where: { id: String(req.params.id) } });
     if (!rv) throw notFound();

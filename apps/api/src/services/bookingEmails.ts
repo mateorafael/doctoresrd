@@ -29,6 +29,7 @@ type CancellationEmailInput = {
   rebookUrl?: string;
 };
 
+/** Cancellation email. */
 export function buildCancellationEmail(input: CancellationEmailInput): MailMessage {
   const date = formatAppointmentDateEs(input.start);
   const time = formatAppointmentTimeEs(input.start);
@@ -102,6 +103,7 @@ type BookingCreatedEmailInput = {
   profileUrl?: string;
 };
 
+/** Shared HTML layout of booking emails. */
 function emailShell(title: string, intro: string[], rows: Array<[string, string]>, outro: string[], cta?: { label: string; url: string }): string {
   const e = escapeHtml;
   const row = ([label, value]: [string, string]) =>

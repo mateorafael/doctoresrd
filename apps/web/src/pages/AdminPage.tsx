@@ -1,3 +1,6 @@
+/**
+ * Admin area: doctors, verifications, users, reports, events.
+ */
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { FREE_MODE, adminQueueTitleKey, adminVerificationQueue, canAdminApprove, isMissingExequatur } from "../utils/freeMode";
 import { Link, useSearchParams } from "react-router-dom";
@@ -56,11 +59,13 @@ function planStatusLabel(
   }
 }
 
+/** Plan renewal text. */
 function renewalLabel(d: AdminDoctorRow, lang: "es" | "en"): string {
   const iso = d.subscriptionRenewsAt ?? d.subscriptionEndsAt ?? null;
   return iso ? formatRdDate(iso, lang) : "—";
 }
 
+/** Verification status text. */
 function verificationLabel(
   status: DoctorSummary["verificationStatus"],
   t: (k: DictKey) => string
@@ -77,6 +82,7 @@ function verificationLabel(
   }
 }
 
+/** Admin page. */
 export function AdminPage() {
   const { t, lang } = useI18n();
   const [token, setToken] = useState<string | null>(() => getAdminToken());

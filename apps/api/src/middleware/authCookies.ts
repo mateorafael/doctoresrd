@@ -22,6 +22,7 @@ const SESSION_COOKIE = "drd_session";
 const ADMIN_COOKIE = "drd_admin";
 const CSRF_HEADER = "x-drd-csrf";
 
+/** Parses a Cookie header. */
 export function parseCookies(header: string | undefined): Record<string, string> {
   const out: Record<string, string> = {};
   if (!header) return out;
@@ -49,6 +50,7 @@ export function cookieToken(req: Request): string | null {
   return first || second || null;
 }
 
+/** "12h"/"30d" style lifetime in ms. */
 function ttlMs(ttl: string): number {
   const m = /^(\d+)([smhd]?)$/.exec(ttl);
   if (!m) return 3 * 86_400_000;
@@ -57,11 +59,13 @@ function ttlMs(ttl: string): number {
   return n * mult;
 }
 
+/** Cookie domain shared by the site and API (production only). */
 function cookieDomain(): string | undefined {
   const d = process.env.AUTH_COOKIE_DOMAIN?.trim();
   return d || undefined;
 }
 
+/** HttpOnly, Secure, SameSite cookie options. */
 function baseCookie() {
   return {
     httpOnly: true,
@@ -72,10 +76,12 @@ function baseCookie() {
   };
 }
 
+/** Sets the auth cookie for a role. */
 function setAuthCookie(res: Response, token: string, role: TokenRole): void {
   res.cookie(role === "admin" ? ADMIN_COOKIE : SESSION_COOKIE, token, { ...baseCookie(), maxAge: ttlMs(tokenTtl(role)) });
 }
 
+/** Clears session and/or admin cookies. */
 function clearAuthCookies(res: Response, which: "all" | "session" | "admin" = "all"): void {
   if (which !== "admin") res.clearCookie(SESSION_COOKIE, baseCookie());
   if (which !== "session") res.clearCookie(ADMIN_COOKIE, baseCookie());
@@ -83,6 +89,7 @@ function clearAuthCookies(res: Response, which: "all" | "session" | "admin" = "a
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
+/** Reads the token from the cookie and enforces CSRF for cookie-authenticated writes. */
 export function authCookieMiddleware(allowedOrigins: string[]) {
   return (req: Request, res: Response, next: NextFunction): void => {
     const header = req.headers.authorization;
@@ -138,7 +145,9 @@ export function authCookieMiddleware(allowedOrigins: string[]) {
   };
 }
 
+/** Logout endpoint. */
 export const logoutRouter: RouterT = Router();
+/** Clears the auth cookies. */
 logoutRouter.post("/logout", (req, res) => {
   const scope = (req.body as { scope?: unknown } | undefined)?.scope;
   clearAuthCookies(res, scope === "admin" || scope === "session" ? scope : "all");

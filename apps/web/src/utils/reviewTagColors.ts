@@ -32,6 +32,7 @@ export const TAG_PALETTE: readonly TagSwatch[] = [
   { name: "indigo", bg: "#E0E7FF", fg: "#3730A3", border: "#A5B4FC" },
 ] as const;
 
+/** Swatch by color name. */
 const byName = (name: string): TagSwatch => {
   const s = TAG_PALETTE.find((p) => p.name === name);
   if (!s) throw new Error(`Unknown tag swatch ${name}`);
@@ -60,6 +61,7 @@ const TAG_COLOR_ALIASES: Readonly<Record<string, string>> = {
   explicacion: "explica_bien",
 };
 
+/** Canonical key of a tag id. */
 export function canonicalTagKey(tagId: string): string {
   const key = String(tagId ?? "").trim().toLowerCase();
   return TAG_COLOR_ALIASES[key] ?? key;
@@ -88,11 +90,13 @@ function channel(c: number): number {
   const s = c / 255;
   return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
 }
+/** Relative luminance of a hex color. */
 function luminance(hex: string): number {
   const h = hex.replace("#", "");
   const n = parseInt(h.length === 3 ? h.replace(/./g, "$&$&") : h, 16);
   return 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255);
 }
+/** WCAG contrast ratio of two colors. */
 export function contrastRatio(a: string, b: string): number {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);

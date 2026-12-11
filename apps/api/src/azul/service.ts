@@ -1,3 +1,8 @@
+/**
+ * AZUL subscription billing: checkout on the hosted Payment Page, card-token
+ * renewals, cancellations, refunds and pricing overrides. Only active when
+ * AZUL billing is enabled; HandyPay is the processor otherwise.
+ */
 import { isDemoMode } from "../config/demoMode";
 /**
  * Suscripciones AZUL (BILLING_MODE=azul). Dueños: doctor (US$45 + n×US$10) o institución (n×US$10),
@@ -34,19 +39,23 @@ const log = moduleLogger("azul");
 export const RETRY_DAYS = [1, 3, 7] as const;
 const DAY = 86_400_000;
 
+/** Hash of the payment terms the customer accepts at checkout. */
 export const PAYMENT_TERMS_HASH = createHash("sha256").update(PAYMENT_TERMS_VERSION + "\n" + PAYMENT_TERMS_DOCS.join("\n---\n")).digest("hex");
 
+/** AZUL billing error with HTTP status and code. */
 export class AzulError extends Error {
   constructor(public code: string, public status: number, message: string) {
     super(message);
   }
 }
 
+/** True when AZUL billing is switched on. */
 export function azulBillingEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   if (isDemoMode(env)) return false;
   return (env.BILLING_MODE ?? "").trim().toLowerCase() === "azul";
 }
 
+/** Adds one billing interval (month or year) to a date. */
 export function addInterval(d: Date, interval: string): Date {
   const r = new Date(d);
   if (interval === "annual") r.setUTCFullYear(r.getUTCFullYear() + 1);
@@ -54,22 +63,27 @@ export function addInterval(d: Date, interval: string): Date {
   return r;
 }
 
+/** New unique order number for AZUL. */
 function newOrderNumber(prefix: string): string {
   // AZUL OrderNumber: alfanumérico corto (15).
   return (prefix + Date.now().toString(36) + randomBytes(4).toString("hex")).toUpperCase().slice(0, 15);
 }
 
+/** Dominican calendar date as YYYYMMDD (AZUL format). */
 function ymd(d: Date): string {
   return d.toISOString().slice(0, 10).replace(/-/g, "");
 }
 
+/** Who pays: a doctor, pharmacy or laboratory. */
 export type Owner = { ownerType: BillingOwnerType; ownerId: string };
 
+/** Price quote (plan, extra seats, ITBIS) for an owner and interval. */
 export async function currentQuote(o: Owner, interval: BillingInterval, cfg: PricingConfig = getPricingConfig()): Promise<Quote> {
   const n = await azulStore().countActiveAuxiliares(o.ownerType, o.ownerId);
   return quote(o.ownerType, n, interval, cfg);
 }
 
+/** Subscription as shown to the owner. */
 export function publicSub(s: Sub | null) {
   if (!s) return null;
   return {
@@ -83,6 +97,7 @@ export function publicSub(s: Sub | null) {
   };
 }
 
+/** Payment as shown to the owner. */
 export function publicPayment(p: Pay) {
   return {
     id: p.id, kind: p.kind, status: p.status, orderNumber: p.orderNumber, interval: p.interval, auxCount: p.auxCount,
@@ -109,6 +124,7 @@ type CheckoutInput = Owner & {
 
 type CheckoutResult = { action: string; method: "POST"; fields: Record<string, string>; orderNumber: string; quote: Quote };
 
+/** Creates a pending payment and the signed Payment Page request. */
 export async function startCheckout(i: CheckoutInput): Promise<CheckoutResult> {
   if (isFreeMode()) throw new AzulError("FREE_MODE", 409, "DoctoresRD es gratis por ahora; no hace falta pagar.");
   if (!paymentPageReady()) throw new AzulError("AZUL_NOT_CONFIGURED", 503, "Los pagos con tarjeta aún no están disponibles.");
@@ -198,6 +214,7 @@ export async function handlePaymentPageReturn(result: string, q: PaymentPageResp
   return { outcome: "approved", ownerType: sub.ownerType };
 }
 
+/** Activates or extends the subscription after an approved payment. */
 async function finalizeApproved(p: Pay, s: Sub): Promise<void> {
   const inv = issueInvoice(p, p.buyerTaxId);
   await azulStore().updatePayment(p.id, { receiptNumber: inv.number, invoiceKind: inv.kind });
@@ -209,6 +226,7 @@ async function finalizeApproved(p: Pay, s: Sub): Promise<void> {
   }
 }
 
+/** Sends a billing email (failures are logged, never thrown). */
 async function mail(to: string, subject: string, text: string, tag: string): Promise<void> {
   try {
     await sendMail({ to, subject, text, tag });
@@ -217,6 +235,7 @@ async function mail(to: string, subject: string, text: string, tag: string): Pro
   }
 }
 
+/** Deletes a card token, swallowing errors. */
 async function safeDeleteToken(token: string): Promise<boolean> {
   if (!webservicesReady()) return false;
   try {
@@ -246,6 +265,7 @@ export async function retryTokenDeletions(subscriptionId?: string): Promise<void
 
 type CycleReport = { charged: number; failed: number; suspended: number; canceled: number; rolledFree: number; skipped: number };
 
+/** Link for the owner to update their card. */
 function updateCardUrl(s: Sub): string {
   const base = getAzulConfig().frontendUrl;
   return s.ownerType === "institution" ? `${base}/instituciones/panel?seccion=pagos` : `${base}/area?seccion=plan`;
@@ -278,6 +298,7 @@ export async function runBillingCycle(now: Date = new Date()): Promise<CycleRepo
   return rep;
 }
 
+/** Charges a renewal with the stored token; retries and grace on failure. */
 async function chargeRenewal(s: Sub, attempt: number, now: Date, rep: CycleReport): Promise<void> {
   const st = azulStore();
   const periodStart = s.currentPeriodEnd!;
@@ -349,6 +370,7 @@ async function chargeRenewal(s: Sub, attempt: number, now: Date, rep: CycleRepor
   }
 }
 
+/** Ends a subscription (profile hidden) and deletes its card token. */
 async function endSubscription(s: Sub): Promise<void> {
   const deleted = s.dataVaultToken ? await safeDeleteToken(s.dataVaultToken) : true;
   await azulStore().updateSub(s.id, {
@@ -369,6 +391,7 @@ export async function cancelSubscription(o: Owner): Promise<Sub> {
   return (await st.getSubById(s.id))!;
 }
 
+/** Resumes a subscription that was set to cancel. */
 export async function resumeSubscription(o: Owner): Promise<Sub> {
   const st = azulStore();
   const s = await st.getSub(o.ownerType, o.ownerId);
@@ -411,6 +434,7 @@ export async function markManualPaid(a: Owner & { interval: BillingInterval; ref
   return (await st.getPayment(pay!.id))!;
 }
 
+/** Refunds a payment and records who did it. */
 export async function refundPayment(id: string, by: string): Promise<Pay> {
   const st = azulStore();
   const p = await st.getPayment(id);
@@ -462,6 +486,7 @@ export async function refundPayment(id: string, by: string): Promise<Pay> {
 
 const PRICING_KEY = "pricing";
 
+/** Loads the admin pricing override from storage. */
 export async function loadPricingOverride(): Promise<void> {
   try {
     // Repair pre-sync subscriptions at boot without charging or changing AZUL state.
@@ -475,6 +500,7 @@ export async function loadPricingOverride(): Promise<void> {
   }
 }
 
+/** Saves the admin pricing override (exchange rate, annual months). */
 export async function savePricingOverride(input: { rate?: unknown; rateDate?: unknown; annualMonths?: unknown }, by: string): Promise<PricingConfig> {
   const rate = Number(input.rate);
   if (!Number.isFinite(rate) || rate < 1 || rate > 1000) throw new AzulError("BAD_RATE", 400, "Tasa inválida.");

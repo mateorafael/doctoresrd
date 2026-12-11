@@ -15,6 +15,7 @@ type AdminState = {
   payments: (AzulPayment & { ownerType: string | null; ownerId: string | null })[];
 };
 
+/** Admin view of Azul payments. */
 export function AdminAzul() {
   const token = getAdminToken();
   const [st, setSt] = useState<AdminState | null>(null);

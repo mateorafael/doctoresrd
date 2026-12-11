@@ -1,3 +1,7 @@
+/**
+ * Doctor–institution affiliations: requests from either side, accept, reject,
+ * end, and their history.
+ */
 import { transitionAffiliation } from "./lifecycle";
 /**
  * F2 — afiliación bidireccional médico ↔ institución.
@@ -27,6 +31,7 @@ const OPEN = ["pendiente_medico", "pendiente_institucion", "activa"];
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 type Side = { type: "institution" | "doctor"; actorId: string; snapshot: ActorSnapshot };
+/** Validates affiliation details (site, department, role). */
 async function parseDetails(b: Record<string, unknown>, institutionId: string, kind: string): Promise<Prisma.InstAffiliationUpdateInput & Record<string, unknown>> {
   const out: Record<string, unknown> = {};
   const db = instDb();
@@ -51,17 +56,22 @@ async function parseDetails(b: Record<string, unknown>, institutionId: string, k
   if ("office" in b) { if (b.office === null || b.office === "") out.office = null; else { const o = text(b.office, 60); if (!o) throw invalid("Consultorio inválido."); out.office = o; } }
   return out;
 }
+/** Writes an affiliation history entry. */
 async function record(req: Request, a: InstAffiliation, action: string, side: Side, extra: Record<string, unknown> = {}) {
   await instDb().instAffiliationEvent.create({ data: { id: newId("iae"), affiliationId: a.id, action, actorType: side.type, actorId: side.actorId } });
   await instAudit(req, instChainKey(a.institutionId), side.snapshot, `inst.affiliation_${action}`, { object: a.id, after: { doctorId: a.doctorId, institutionId: a.institutionId, ...extra } });
 }
+/** Affiliation as returned by the API. */
 const view = (a: InstAffiliation) => ({ id: a.id, institutionId: a.institutionId, doctorId: a.doctorId, status: a.status, initiatedBy: a.initiatedBy, siteId: a.siteId, departmentId: a.departmentId, days: a.days, startTime: a.startTime, endTime: a.endTime, office: a.office, createdAt: a.createdAt, respondedAt: a.respondedAt, endedAt: a.endedAt, endedBy: a.endedBy });
+/** The doctor as actor. */
 const doctorSide = (req: Request): Side => ({ type: "doctor", actorId: req.auth!.sub, snapshot: buildActorSnapshot({ userId: req.auth!.sub, role: "doctor", name: req.auth!.sub, ownerType: "doctor", ownerId: req.auth!.sub }) });
+/** The institution user as actor. */
 const instSide = (req: Request): Side => ({ type: "institution", actorId: req.inst!.user.id, snapshot: req.inst!.snapshot });
 
 /** Transición atómica: solo cambia si el estado sigue siendo el esperado (evita carreras). */
 const transition = transitionAffiliation;
 
+/** Creates an affiliation unless an open one already exists. */
 async function createOpen(data: Prisma.InstAffiliationUncheckedCreateInput) {
   try {
     return await instDb().instAffiliation.create({ data });
@@ -71,18 +81,22 @@ async function createOpen(data: Prisma.InstAffiliationUncheckedCreateInput) {
   }
 }
 
+/** Institution-side affiliation routes. */
 export function instF2Router(): Router {
   const r = Router();
   r.use(instCsrf);
+  /** Searches doctors to invite. */
   r.get("/medicos/buscar", requireInst(), wrap(async (req, res) => {
     await requireInstPerm(req, "inst.affiliations.manage");
     res.json({ doctors: searchDoctors({ name: String(req.query.nombre ?? ""), exequatur: String(req.query.exequatur ?? "") }) });
   }));
+  /** The institution's affiliations. */
   r.get("/afiliaciones", requireInst(), wrap(async (req, res) => {
     await requireInstPerm(req, "inst.affiliations.manage");
     const rows = await instDb().instAffiliation.findMany({ where: { institutionId: req.inst!.institution.id }, orderBy: { createdAt: "desc" }, take: 500 });
     res.json({ affiliations: rows.map((a) => ({ ...view(a), doctor: (() => { const d = findDoctor(a.doctorId); return d ? doctorCard(d) : null; })() })) });
   }));
+  /** Invites a doctor. */
   r.post("/afiliaciones", requireInst(), wrap(async (req, res) => {
     await requireInstPerm(req, "inst.affiliations.manage");
     const c = req.inst!;
@@ -99,6 +113,7 @@ export function instF2Router(): Router {
     if (!a) throw notFound();
     return a;
   };
+  /** Edits affiliation details. */
   r.patch("/afiliaciones/:id", requireInst(), wrap(async (req, res) => {
     await requireInstPerm(req, "inst.affiliations.manage");
     const a = await own(req);
@@ -108,6 +123,7 @@ export function instF2Router(): Router {
     await record(req, u, "updated", instSide(req), { fields: Object.keys(req.body ?? {}).filter((k) => k in data) });
     res.json({ affiliation: view(u) });
   }));
+  /** Accepts, rejects or ends an affiliation. */
   r.post("/afiliaciones/:id/:accion(aceptar|rechazar|terminar)", requireInst(), wrap(async (req, res) => {
     await requireInstPerm(req, "inst.affiliations.manage");
     const a = await own(req);
@@ -120,6 +136,7 @@ export function instF2Router(): Router {
     await notify({ recipientType: "doctor", recipientId: a.doctorId, type: `inst_affiliation_${u.status}`, payload: { affiliationId: a.id, institutionId: a.institutionId } }).catch(() => undefined);
     res.json({ affiliation: view(u) });
   }));
+  /** History of an affiliation. */
   r.get("/afiliaciones/:id/historial", requireInst(), wrap(async (req, res) => {
     await requireInstPerm(req, "inst.affiliations.manage");
     const a = await own(req);
@@ -132,6 +149,7 @@ export function instF2Router(): Router {
   return r;
 }
 
+/** Active affiliations shown on a doctor's public profile. */
 async function publicAffiliations(doctorId: string) {
   const rows = await instDb().instAffiliation.findMany({ where: { doctorId, status: "activa", institution: { status: "aprobada" } }, include: { institution: { include: { sites: true, departments: true } } }, take: 50 });
   return rows.filter(() => isListedDoctor(findDoctor(doctorId))).map((a) => {
@@ -141,19 +159,23 @@ async function publicAffiliations(doctorId: string) {
   });
 }
 
+/** Doctor-side affiliation routes. */
 export function doctorInstRouter(): Router {
   const r = Router();
   r.use(requireDoctorAuth, instCsrf);
+  /** Searches institutions. */
   r.get("/buscar", wrap(async (req, res) => {
     const q = String(req.query.q ?? "").trim();
     if (q.length < 3) return void res.json({ institutions: [] });
     const rows = await instDb().instInstitution.findMany({ where: { status: "aprobada", name: { contains: q, mode: "insensitive" } }, take: 20, select: { id: true, name: true, kind: true, city: true } });
     res.json({ institutions: rows });
   }));
+  /** The doctor's affiliations. */
   r.get("/afiliaciones", wrap(async (req, res) => {
     const rows = await instDb().instAffiliation.findMany({ where: { doctorId: req.auth!.sub }, include: { institution: { select: { id: true, name: true, kind: true, city: true } } }, orderBy: { createdAt: "desc" }, take: 200 });
     res.json({ affiliations: rows.map((a) => ({ ...view(a), institution: a.institution })) });
   }));
+  /** Requests to join an institution. */
   r.post("/afiliaciones", wrap(async (req, res) => {
     const i = await instDb().instInstitution.findFirst({ where: { id: String(req.body?.institutionId ?? ""), status: "aprobada" } });
     if (!i) throw notFound();
@@ -166,6 +188,7 @@ export function doctorInstRouter(): Router {
     if (!a) throw notFound();
     return a;
   };
+  /** Accepts, rejects or ends an affiliation. */
   r.post("/afiliaciones/:id/:accion(aceptar|rechazar|terminar)", wrap(async (req, res) => {
     const a = await own(req);
     const act = req.params.accion;
@@ -176,6 +199,7 @@ export function doctorInstRouter(): Router {
     await record(req, u, act === "aceptar" ? "accepted" : act === "rechazar" ? "rejected" : "ended", doctorSide(req));
     res.json({ affiliation: view(u) });
   }));
+  /** History of an affiliation. */
   r.get("/afiliaciones/:id/historial", wrap(async (req, res) => {
     const a = await own(req);
     res.json({ events: await instDb().instAffiliationEvent.findMany({ where: { affiliationId: a.id }, orderBy: { at: "asc" }, select: { action: true, actorType: true, at: true } }) });

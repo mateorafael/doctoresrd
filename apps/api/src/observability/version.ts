@@ -63,6 +63,7 @@ export function versionLabel(sha: string | null, sourceHash: string | null): str
   return "dev";
 }
 
+/** Build version, commit and uptime. */
 export function getVersionInfo(now: Date = new Date()) {
   const { sha, source } = getCommitInfo();
   return {

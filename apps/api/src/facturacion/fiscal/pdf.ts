@@ -9,12 +9,14 @@ import type { Db } from "../db";
 import { FactError } from "../context";
 import { fecha, money } from "./dgii/xml";
 
+/** Human names of the e-CF types (E31, E32, E33, E34…). */
 export const ECF_NAME: Record<string, string> = {
   "31": "Factura de Crédito Fiscal Electrónica", "32": "Factura de Consumo Electrónica",
   "33": "Nota de Débito Electrónica", "34": "Nota de Crédito Electrónica",
 };
 const MM = 72 / 25.4;
 
+/** Printable PDF of a fiscal receipt. */
 export async function fiscalPdf(db: Db, entityId: string, id: string): Promise<{ filename: string; pdf: Buffer }> {
   const d = await db.factFiscalDoc.findFirst({ where: { id, entityId } });
   if (!d) throw new FactError(404, "NOT_FOUND", "No encontrado.");

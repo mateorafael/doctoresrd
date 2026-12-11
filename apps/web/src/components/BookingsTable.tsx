@@ -1,3 +1,6 @@
+/**
+ * Table of bookings for doctors and patients.
+ */
 import { Fragment } from "react";
 import { formatCedulaTyping } from "../utils/cedulaInput";
 import { useI18n } from "../i18n/context";
@@ -21,6 +24,7 @@ type BookingsTableProps = {
   now?: Date;
 };
 
+/** No-op default handler. */
 const noop = () => {};
 
 /**

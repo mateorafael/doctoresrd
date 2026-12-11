@@ -1,3 +1,14 @@
+/**
+ * Express application factory for the DoctoresRD API.
+ *
+ * createApp() wires, in order: request ids and logging, security headers,
+ * database readiness / persistence middleware (Durable Object + Postgres), CORS
+ * (including the X-DRD-CSRF and X-DRD-Reauth headers), httpOnly-cookie sessions with
+ * CSRF checks, per-IP rate limits, and then every feature router (auth, doctors,
+ * patients, EMR records, bookings, billing, Auxiliares, Instituciones, Facturación…).
+ * The same app runs on Node (local/dev) and inside the ApiHost Durable Object on
+ * Cloudflare Workers (worker/index.ts).
+ */
 import { timingSafeEqual } from "crypto";
 import { logger } from "./observability/logger";
 import { authCookieMiddleware, logoutRouter } from "./middleware/authCookies";
@@ -64,6 +75,7 @@ import { adminLifecycleRouter } from "./auxiliares/staff/lifecycle";
 export const GLOBAL_REQUESTS_PER_IP_PER_MINUTE = 300;
 /** JSON body cap for every route except the photo/cover uploads (base64, ≤5 MB image). */
 export const JSON_BODY_LIMIT = "200kb";
+/** Max JSON body for photo/document uploads (base64 images inflate ~33%). */
 export const UPLOAD_BODY_LIMIT = "8mb";
 /** EMR record entries: up to 5 files, 15 MB together, base64 (+33%) + text. */
 export const RECORD_BODY_LIMIT = "21mb";
@@ -104,6 +116,7 @@ function persistenceHealth() {
   };
 }
 
+/** Builds a fully configured Express app (no listening socket; callers decide how to serve it). */
 export function createApp(): Express {
   const allowedOrigins = getAllowedCorsOrigins();
   const app = express();
@@ -263,10 +276,12 @@ export function createApp(): Express {
   app.use("/admin/platform-ecf", requireAdminAuth, adminPlatformEcfRouter());
   app.use("/doctors/me/ecf", doctorEcfRouter());
 
+  /** Liveness/readiness probe used by uptime checks and the smoke test (never rate-limited). */
   app.get("/health", (_req, res) => {
     res.json(healthBody());
   });
 
+  /** Feature routers. Order matters only where two routers share a prefix (more specific first). */
   app.use("/auth", logoutRouter);
   app.use("/auth", termsRouter);
   app.use("/auth", authRouter);

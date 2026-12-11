@@ -206,6 +206,7 @@ export function AdminFirmantesView() {
   );
 }
 
+/** Document signing: prepare, sign (always re-asks the password), history. */
 export function FirmasPage() {
   if (!isOwnerSession()) return <div className="page"><p>Inicia sesión como médico, farmacia o laboratorio para firmar documentos.</p></div>;
   return (
@@ -217,6 +218,7 @@ export function FirmasPage() {
   );
 }
 
+/** Pharmacy/laboratory signers. */
 function FacilitySigners() {
   const [team, setTeam] = useState<{ id: string; name: string }[]>([]);
   useEffect(() => void teamApi.list().then((r) => setTeam(r.items.filter((m) => m.status === "activo").map((m) => ({ id: m.membershipId, name: m.name }))), () => null), []);

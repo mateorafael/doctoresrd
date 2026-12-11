@@ -8,6 +8,7 @@ import { getSessionRole } from "../auth/accountSession";
 const STATUS: Record<TeamMember["status"], string> = { invitado: "Invitado", activo: "Activo", revocado: "Revocado" };
 const EMPTY = { title: "Lic.", firstNames: "", lastNames: "", cedula: "", email: "", profession: "", otherProfession: "" };
 
+/** Auxiliares team: invite, edit, revoke. */
 export function EquipoPage() {
   const [items, setItems] = useState<TeamMember[]>([]);
   const [opts, setOpts] = useState<{ titles: string[]; professions: string[] }>({ titles: [], professions: [] });

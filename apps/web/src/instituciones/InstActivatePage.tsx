@@ -1,3 +1,6 @@
+/**
+ * Institution user activates an invitation.
+ */
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { errMsg, instApi } from "./api";

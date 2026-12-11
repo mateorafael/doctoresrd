@@ -8,6 +8,7 @@ function VisaLogo({ height = 22 }: { height?: number }) {
   );
 }
 
+/** Mastercard logo. */
 function MastercardLogo({ height = 22 }: { height?: number }) {
   return (
     <svg role="img" aria-label="Mastercard" height={height} viewBox="0 0 34 20" xmlns="http://www.w3.org/2000/svg">
@@ -19,6 +20,7 @@ function MastercardLogo({ height = 22 }: { height?: number }) {
   );
 }
 
+/** Accepted card brands. */
 export function PaymentBrands({ className = "", provider = "handypay", label }: { className?: string; provider?: "handypay" | "azul"; label?: string }) {
   return (
     <span className={`payment-brands ${className}`.trim()} data-testid="payment-brands">

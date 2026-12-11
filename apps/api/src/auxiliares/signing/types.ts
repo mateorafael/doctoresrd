@@ -6,6 +6,7 @@
 import { getRecordStore } from "../../data/recordStore";
 import { parseLabTests, parseMedications } from "../../routes/records";
 
+/** A validation failure (HTTP status, code and Spanish message). */
 export type Fail = { status: number; code: string; error: string };
 type SignableType = {
   key: string;
@@ -21,14 +22,19 @@ type SignableType = {
 };
 
 const types = new Map<string, SignableType>();
+/** Registers a signable document type (receta, lab order, dispensing, lab fulfilment). */
 function registerSignable(t: SignableType): void {
   if (!/^[a-z_]{3,40}$/.test(t.key) || types.has(t.key)) throw new Error(`tipo firmable inválido: ${t.key}`);
   types.set(t.key, Object.freeze({ ...t }));
 }
+/** Looks up a signable type by key. */
 export const getSignable = (k: unknown): SignableType | undefined => (typeof k === "string" ? types.get(k) : undefined);
+/** Signable types an owner type (doctor, pharmacy, laboratory) can prepare. */
 export const listSignables = (ownerType: string) => [...types.values()].filter((t) => t.ownerTypes.includes(ownerType));
 
+/** 400 validation failure. */
 const bad = (code: string, error: string): Fail => ({ status: 400, code, error });
+/** Type guard for a validation failure. */
 const isFail = (v: unknown): v is Fail => !!v && typeof v === "object" && "status" in v && "code" in v;
 /** Copies only the listed keys; strings ≤ max; nothing else (no attachments, no amends). */
 function pick(raw: Record<string, unknown>, keys: string[]): Record<string, unknown> | Fail {
@@ -74,6 +80,7 @@ registerSignable({
   },
 });
 
+/** Finds the open (not yet dispensed/processed) prescription or lab order a fulfilment refers to. */
 async function openEntry(raw: Record<string, unknown>, patientId: string, type: "prescription" | "lab_order"): Promise<Fail | null> {
   const id = typeof raw.entryId === "string" ? raw.entryId.slice(0, 100) : "";
   const e = id ? await getRecordStore().get(id) : null;

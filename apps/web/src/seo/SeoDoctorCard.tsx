@@ -1,3 +1,6 @@
+/**
+ * Doctor card on landing pages.
+ */
 import { Link } from "react-router-dom";
 import { specialistLabel, type SeoDoctor } from "./content";
 import { doctorPath } from "./site";

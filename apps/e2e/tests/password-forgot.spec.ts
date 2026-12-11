@@ -1,3 +1,6 @@
+/**
+ * E2E: forgot-password flow.
+ */
 import { expect, test } from "../support/fixtures";
 
 // "Olvidé mi contraseña": every role reaches the form and gets the same generic answer.

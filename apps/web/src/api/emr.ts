@@ -31,7 +31,9 @@ import type {
   RecordEntryType,
 } from "../utils/emr";
 
+/** Account types in admin user management. */
 export type AdminUserType = "patient" | "doctor" | "laboratory" | "pharmacy";
+/** Accounts per type. */
 export type AdminUserCounts = {
   total: number;
   patients: number;
@@ -41,6 +43,7 @@ export type AdminUserCounts = {
   laboratories: number;
   pharmacies: number;
 };
+/** Admin user list row. */
 export type AdminUserRow = {
   type: AdminUserType;
   id: string;
@@ -57,6 +60,7 @@ export type AdminUserRow = {
   active: boolean;
   createdAt: string | null;
 };
+/** What deleting a user would remove. */
 export type AdminPurgePreview = {
   type: AdminUserType;
   id: string;
@@ -65,6 +69,7 @@ export type AdminPurgePreview = {
   counts: { bookings: number; reviews: number; dependents: number };
 };
 
+/** Admin user detail. */
 export type AdminUserDetail = AdminUserRow & {
   cedula: string | null;
   birthDateIso: string | null;
@@ -81,6 +86,7 @@ export type AdminUserDetail = AdminUserRow & {
   insurances: Array<{ insurerName: string; plan: string | null; policyMasked: string; expiresOn: string | null; notes: string | null }>;
   editable: Array<"cedula" | "birthDate" | "phone" | "email" | "whatsapp" | "whatsappPublic">;
 };
+/** Admin user list filters. */
 export type AdminUsersQuery = {
   type?: AdminUserType | "";
   status?: "verified" | "pending" | "rejected" | "none" | "";
@@ -92,7 +98,9 @@ export type AdminUsersQuery = {
   page?: number;
   pageSize?: number;
 };
+/** Page of users. */
 export type AdminUsersPage = { items: AdminUserRow[]; total: number; page: number; pageSize: number; pages: number };
+/** Admin edits to a user. */
 export type AdminUserEdit = Partial<{ cedula: string; birthDate: string; phone: string; email: string; whatsapp: string; whatsappPublic: boolean }>;
 
 /** Query string for GET /admin/users (empty filters are left out). */
@@ -103,6 +111,7 @@ export function adminUsersQueryString(q: AdminUsersQuery): string {
   return s ? `?${s}` : "";
 }
 
+/** Dependent who turned 18 and hasn't migrated. */
 export type OverdueDependentRow = {
   id: string;
   name: string;
@@ -115,6 +124,7 @@ export type OverdueDependentRow = {
   turned18Iso: string;
   daysOverdue: number;
 };
+/** Page of such dependents. */
 export type OverdueDependentsPage = { items: OverdueDependentRow[]; total: number; counter: number; page: number; pageSize: number; pages: number };
 
 /** POST /patients/:id/records body (the API validates everything again). */
@@ -174,8 +184,10 @@ type FacilityPatch = {
   licenseNumber?: string;
 };
 
+/** Facility status filter. */
 export type AdminFacilityStatusFilter = "pending" | "verified" | "expired" | "rejected" | "all";
 
+/** Patient booking. */
 export type PatientBookingView = {
   id: string;
   doctorId: string;
@@ -195,6 +207,7 @@ export type PatientBookingView = {
   cedulaIsGuardian?: boolean;
 };
 
+/** Access-log filters. */
 export type AccessLogQuery = {
   cedula?: string;
   actorType?: string;
@@ -209,15 +222,19 @@ export type AccessLogQuery = {
 
 /** Sent with every sign-up: the explicit checkbox was ticked for this version. */
 type TermsConsent = { acceptTerms: true; termsVersion: string };
+/** Terms consent sent with signups. */
 export const termsConsent = (): TermsConsent => ({ acceptTerms: true, termsVersion: LEGAL_VERSION });
 
+/** POST JSON init. */
 const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 
+/** Facility profile with billing. */
 export type FacilityMe = FacilitySelf & { billing: FacilityBillingStatus };
 type FacilityCheckoutResult =
   | { mode: "fake"; status: FacilityBillingStatus; message: string }
   | { mode: "stripe"; checkoutUrl: string; sessionId: string };
 
+/** EMR, accounts and admin-user endpoints. */
 export const emrApi = {
   patientRegister: (body: {
     email: string;

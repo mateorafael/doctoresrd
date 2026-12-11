@@ -56,6 +56,7 @@ import { EMAIL_RE } from "./auth";
 
 const log = moduleLogger("dependents");
 
+/** Dependents (minors under 18) of patients, created by the patient or a doctor. */
 export const dependentsRouter = Router();
 
 const DEPENDENT_CREATES_PER_DAY = 20;
@@ -63,10 +64,12 @@ const DEPENDENT_MIGRATIONS_PER_DAY = 10;
 const createDependentLimiter = createLimiter(DEPENDENT_CREATES_PER_DAY, 24 * 60 * 60 * 1000, "dependents.createDependentLimiter");
 const migrateDependentLimiter = createLimiter(DEPENDENT_MIGRATIONS_PER_DAY, 24 * 60 * 60 * 1000, "dependents.migrateDependentLimiter");
 
+/** Error response. */
 function bad(res: Response, status: number, code: string, error: string): void {
   res.status(status).json({ error, code });
 }
 
+/** User-Agent for the audit log. */
 function userAgent(req: Request): string | null {
   const ua = req.headers["user-agent"];
   return typeof ua === "string" ? ua : null;
@@ -148,6 +151,7 @@ function parseCreate(b: Record<string, unknown>, res: Response): Parsed | null {
   return { name, birthDate, cedula, photo, insurances: ins.value };
 }
 
+/** Validates an optional data-URL photo. */
 function parsePhoto(raw: unknown, res: Response): { buf: Buffer; mime: string } | null | "invalid" {
   if (raw === undefined || raw === null || raw === "") return null;
   const buf = typeof raw === "string" ? Buffer.from(raw.replace(/^data:[^;]+;base64,/, ""), "base64") : Buffer.alloc(0);
@@ -163,6 +167,7 @@ function parsePhoto(raw: unknown, res: Response): { buf: Buffer; mime: string } 
   return { buf, mime };
 }
 
+/** Stores the dependent's photo. */
 async function savePhoto(req: Request, ownerId: string, photo: { buf: Buffer; mime: string }): Promise<string> {
   const saved = await getMediaStore().save({
     doctorId: ownerId,
@@ -188,6 +193,7 @@ dependentsRouter.get("/me/dependents", requirePatientAuth, (req, res) => {
   res.json(items);
 });
 
+/** Shared create flow for patients and doctors. */
 async function createFlow(req: Request, res: Response, actor: Actor, guardianPatientId: string | null, guardianDoctorId: string | null, alsoLookup: boolean) {
   const b = (req.body ?? {}) as Record<string, unknown>;
   const parsed = parseCreate(b, res);
@@ -220,6 +226,7 @@ async function createFlow(req: Request, res: Response, actor: Actor, guardianPat
   res.status(201).json(toDependentSummary(dep));
 }
 
+/** Patient creates a dependent. */
 dependentsRouter.post("/me/dependents", requirePatientAuth, (req, res, next) => {
   (async () => {
     const me = guardianPatient(req, res);
@@ -229,6 +236,7 @@ dependentsRouter.post("/me/dependents", requirePatientAuth, (req, res, next) => 
   })().catch(next);
 });
 
+/** Patient edits a dependent. */
 dependentsRouter.patch("/me/dependents/:id", requirePatientAuth, (req, res, next) => {
   (async () => {
     const me = guardianPatient(req, res);
@@ -320,6 +328,7 @@ async function migrateFlow(req: Request, res: Response, actor: Actor, dep: Patie
   res.status(201).json(body);
 }
 
+/** Moves a dependent who turned 18 to their own account (patient side). */
 dependentsRouter.post("/me/dependents/:id/migrate", requirePatientAuth, (req, res, next) => {
   (async () => {
     const me = guardianPatient(req, res);
@@ -356,6 +365,7 @@ dependentsRouter.post("/dependents", requireRoles("doctor"), (req, res, next) =>
   })().catch(next);
 });
 
+/** Same, from the doctor side. */
 dependentsRouter.post("/dependents/:id/migrate", requireRoles("doctor"), (req, res, next) => {
   (async () => {
     const doctorId = doctorGate(req, res);
@@ -367,6 +377,7 @@ dependentsRouter.post("/dependents/:id/migrate", requireRoles("doctor"), (req, r
   })().catch(next);
 });
 
+/** Doctor creates a dependent under a patient. */
 dependentsRouter.post("/:id/dependents", requireRoles("doctor"), (req, res, next) => {
   (async () => {
     const doctorId = doctorGate(req, res);

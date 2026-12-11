@@ -1,3 +1,6 @@
+/**
+ * Booking status texts.
+ */
 import type { DictKey } from "../i18n/dict";
 import type { Booking, CancelBookingResult } from "../types";
 
@@ -11,6 +14,7 @@ export function isBookingCancellable(
   return !Number.isNaN(start.getTime()) && start > now;
 }
 
+/** Text key of a booking status. */
 export function bookingStatusKey(status: Booking["status"] | string): DictKey | null {
   switch (status) {
     case "pending":

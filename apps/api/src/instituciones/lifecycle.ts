@@ -3,6 +3,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { instDb } from "./db";
 import { InstError, notFound } from "./common";
 
+/** Changes an affiliation's status only if it is in one of the from states. */
 export async function transitionAffiliation(id: string, from: string[], data: Prisma.InstAffiliationUpdateManyMutationInput, db: PrismaClient = instDb()) {
   return db.$transaction(async (tx) => {
     const status = typeof data.status === "string" ? data.status : data.status?.set;
@@ -16,6 +17,7 @@ export async function transitionAffiliation(id: string, from: string[], data: Pr
   });
 }
 
+/** Records the doctor's claim authorization for an affiliation. */
 export async function grantAffiliationConsent(data: Prisma.InstClaimGrantUncheckedCreateInput, db: PrismaClient = instDb()) {
   return db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM inst_affiliations WHERE "institutionId" = ${data.institutionId} AND "doctorId" = ${data.doctorId} AND status = 'activa' FOR UPDATE`;
@@ -29,6 +31,7 @@ export async function grantAffiliationConsent(data: Prisma.InstClaimGrantUncheck
   });
 }
 
+/** Suspends or reactivates an institution (audited). */
 export async function setInstitutionSuspended(id: string, suspended: boolean, actor: { id: string; role: string }, db: PrismaClient = instDb()) {
   if (actor.role !== "admin") throw new InstError(403, "FORBIDDEN", "Acceso no autorizado.");
   return db.$transaction(async (tx) => {

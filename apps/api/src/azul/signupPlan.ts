@@ -4,8 +4,10 @@ import { recordEvent } from "../observability/events";
 import { azulStore } from "./store";
 
 type SignupPlan = { interval: BillingInterval; chosenAt: string };
+/** Storage key of the plan chosen at signup. */
 const key = (ownerType: string, ownerId: string) => `signup-plan:${ownerType}:${ownerId}`;
 
+/** Validates a stored plan value. */
 function parsePlan(v: unknown): BillingInterval | null {
   return v === "annual" || v === "monthly" ? v : null;
 }
@@ -24,6 +26,7 @@ export async function saveSignupPlan(ownerType: "doctor" | "institution", ownerI
   }
 }
 
+/** The plan the owner picked when signing up (null if none). */
 export async function getSignupPlan(ownerType: string, ownerId: string): Promise<SignupPlan | null> {
   try {
     const v = (await azulStore().getSetting(key(ownerType, ownerId))) as SignupPlan | undefined;

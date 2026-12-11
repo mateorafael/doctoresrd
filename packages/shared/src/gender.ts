@@ -3,12 +3,15 @@
  * which is also what legacy "other" values were migrated to.
  */
 export const GENDERS = ["female", "male"] as const;
+/** Gender. */
 export type Gender = (typeof GENDERS)[number];
 
+/** True for a gender value. */
 export function isGender(value: unknown): value is Gender {
   return value === "female" || value === "male";
 }
 
+/** Gender validation result. */
 export type ParseGenderResult =
   | { ok: true; value: Gender | null }
   | { ok: false; code: "INVALID_GENDER" };

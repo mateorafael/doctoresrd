@@ -17,6 +17,7 @@ export const REVIEW_TAG_IDS = [
   "trato_cercano",
 ] as const;
 
+/** Review tag id. */
 export type ReviewTagId = (typeof REVIEW_TAG_IDS)[number];
 
 /** @deprecated Prefer REVIEW_TAG_IDS; kept for older seeds that used these ids. */
@@ -25,6 +26,7 @@ export const LEGACY_REVIEW_TAG_ALIASES: Record<string, ReviewTagId> = {
   explicacion: "explica_bien",
 };
 
+/** Canonical tag id, or null. */
 export function normalizeReviewTagId(raw: string): ReviewTagId | null {
   const key = String(raw).trim().toLowerCase();
   if ((REVIEW_TAG_IDS as readonly string[]).includes(key)) {
@@ -34,6 +36,7 @@ export function normalizeReviewTagId(raw: string): ReviewTagId | null {
   return aliased ?? null;
 }
 
+/** Unique valid tags. */
 export function sanitizeReviewTags(tags: unknown): ReviewTagId[] {
   if (!Array.isArray(tags)) return [];
   const out: ReviewTagId[] = [];
@@ -48,6 +51,7 @@ export function sanitizeReviewTags(tags: unknown): ReviewTagId[] {
   return out;
 }
 
+/** Tag count. */
 export type TagCount = { id: ReviewTagId; count: number };
 
 /** Count tags across reviews (after normalizing legacy aliases). */
@@ -82,7 +86,10 @@ export function featuredReviewTags(
 
 /** "Muy recomendado" highlight when enough patients tagged recomendado. */
 export const RECOMENDADO_TAG: ReviewTagId = "recomendado";
+/** Tag count for "Altamente recomendado". */
 export const HIGHLY_RECOMMENDED_MIN_TAG_COUNT = FEATURED_TAG_MIN_COUNT;
 
+/** Punctuality tag. */
 export const PUNCTUAL_TAG: ReviewTagId = "puntualidad";
+/** Reviews needed for the punctuality badge. */
 export const PUNCTUAL_MIN_REVIEWS = FEATURED_TAG_MIN_COUNT;

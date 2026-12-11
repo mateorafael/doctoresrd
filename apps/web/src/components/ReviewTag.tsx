@@ -1,3 +1,6 @@
+/**
+ * Review tag chip.
+ */
 import type { CSSProperties } from "react";
 import { canonicalTagKey, reviewTagColor } from "../utils/reviewTagColors";
 
@@ -27,6 +30,7 @@ type Props = {
   className?: string;
 };
 
+/** Chip component. */
 export function ReviewTag({
   tagId,
   label,

@@ -1,3 +1,6 @@
+/**
+ * Patient enters the doctor-generated claim code to take over a profile created by a doctor.
+ */
 import { useState, type FormEvent } from "react";
 import { ApiError } from "../api/client";
 import { emrApi, termsConsent } from "../api/emr";

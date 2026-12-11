@@ -28,12 +28,14 @@ type InvoiceLike = {
   lines?: { data?: Array<{ period?: { end?: number | null } | null }> } | null;
 };
 
+/** Id of a value that is an id or an expanded object. */
 function refId(v: string | { id?: string } | null | undefined): string | null {
   if (!v) return null;
   if (typeof v === "string") return v;
   return v.id ?? null;
 }
 
+/** Unix seconds to ISO. */
 export function unixToIso(sec: number | null | undefined): string | null {
   if (typeof sec !== "number" || !Number.isFinite(sec) || sec <= 0) return null;
   return new Date(sec * 1000).toISOString();
@@ -55,6 +57,7 @@ async function fetchSubscriptionRenewsAt(subscriptionId: string): Promise<string
   }
 }
 
+/** Applies a finished checkout. */
 async function applyCheckoutCompleted(
   session: CheckoutSessionLike,
   now: Date = new Date()

@@ -1,3 +1,6 @@
+/**
+ * Booking summary and confirmation.
+ */
 import { Link } from "react-router-dom";
 import { useI18n } from "../i18n/context";
 import type { Booking } from "../types";
@@ -26,6 +29,7 @@ type BookingConfirmationProps = {
   onBookAnother: () => void;
 };
 
+/** Confirmation shown after booking. */
 export function BookingConfirmation({
   doctorId,
   doctorName,

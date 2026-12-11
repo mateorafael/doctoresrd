@@ -55,8 +55,10 @@ import {
   type PatientRecord,
 } from "../accountStore";
 
+/** A database row as a plain object. */
 export type Row = Record<string, unknown>;
 
+/** Tables mirrored from memory to Postgres. */
 export type TableName =
   | "doctor"
   | "patient"
@@ -73,6 +75,7 @@ export type TableName =
   | "stripeProcessedKey"
   | "passwordResetToken";
 
+/** How one table is collected from memory and written to Postgres. */
 export type TableSpec = {
   /** Prisma delegate name (prisma[name]). */
   name: TableName;
@@ -99,24 +102,29 @@ export type CollectContext = {
 
 const SPEC_BY_ID = new Map(SPECIALTY_CATALOG.map((s) => [s.id, s]));
 
+/** undefined → null (Prisma distinguishes them). */
 function orNull<T>(v: T | undefined | null): T | null {
   return v === undefined || v === null || (typeof v === "number" && Number.isNaN(v)) ? null : v;
 }
 
+/** Valid date value → ISO string, else null. */
 function isoOrNull(v: unknown): string | null {
   if (v === undefined || v === null || v === "") return null;
   const d = new Date(String(v));
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
+/** YYYY-MM-DD part of an ISO date. */
 function dateKey(v: string): string {
   return String(v).slice(0, 10);
 }
 
+/** Stable id of a weekly-hours row. */
 function weeklyHoursId(h: WeeklyHours): string {
   return `wh_${h.locationId}_${h.dayOfWeek}_${h.openTime}_${h.closeTime}`;
 }
 
+/** Context shared by the row collectors (e.g. which tables to skip). */
 export function buildCollectContext(skip: CollectContext["skip"]): CollectContext {
   const doctorIds = new Set<string>();
   const locationIds = new Set<string>();
@@ -200,6 +208,7 @@ function doctorRows(ctx: CollectContext): Row[] {
   return rows;
 }
 
+/** Practice location rows. */
 function locationRows(): Row[] {
   const rows: Row[] = [];
   const seen = new Set<string>();
@@ -223,6 +232,7 @@ function locationRows(): Row[] {
   return rows;
 }
 
+/** Weekly opening-hours rows. */
 function weeklyHoursRows(ctx: CollectContext): Row[] {
   const rows: Row[] = [];
   for (const d of doctors) {
@@ -244,6 +254,7 @@ function weeklyHoursRows(ctx: CollectContext): Row[] {
   return rows;
 }
 
+/** Appointment slot rows. */
 function slotRows(ctx: CollectContext): Row[] {
   const rows: Row[] = [];
   for (const s of listAllSlots()) {
@@ -256,6 +267,7 @@ function slotRows(ctx: CollectContext): Row[] {
   return rows;
 }
 
+/** Schedule exception rows. */
 function exceptionRows(ctx: CollectContext): Row[] {
   const rows: Row[] = [];
   for (const ex of availabilityExceptions) {
@@ -277,6 +289,7 @@ function exceptionRows(ctx: CollectContext): Row[] {
   return rows;
 }
 
+/** Schedule block rows. */
 function blockRows(ctx: CollectContext): Row[] {
   const rows: Row[] = [];
   for (const b of scheduleBlocks) {
@@ -300,6 +313,7 @@ function blockRows(ctx: CollectContext): Row[] {
   return rows;
 }
 
+/** Booking rows. */
 function bookingRows(ctx: CollectContext): Row[] {
   const events = new Map(listBookingEventIds());
   const rows: Row[] = [];
@@ -335,6 +349,7 @@ function bookingRows(ctx: CollectContext): Row[] {
   return rows;
 }
 
+/** Review rows. */
 function reviewRows(ctx: CollectContext): Row[] {
   const rows: Row[] = [];
   for (const r of reviews) {
@@ -361,6 +376,7 @@ function reviewRows(ctx: CollectContext): Row[] {
   return rows;
 }
 
+/** Payment event rows. */
 function paymentEventRows(ctx: CollectContext): Row[] {
   return paymentEvents.map((e) => ({
     id: e.id,
@@ -373,6 +389,7 @@ function paymentEventRows(ctx: CollectContext): Row[] {
   }));
 }
 
+/** Problem report rows. */
 function problemReportRows(): Row[] {
   return problemReports.map((r) => ({
     id: r.id,
@@ -391,10 +408,12 @@ function problemReportRows(): Row[] {
   }));
 }
 
+/** Processed Stripe webhook key rows. */
 function stripeKeyRows(): Row[] {
   return listProcessedStripeKeys().map((key) => ({ key }));
 }
 
+/** Password reset token rows (hashes only). */
 function resetTokenRows(ctx: CollectContext): Row[] {
   const rows: Row[] = [];
   for (const t of passwordResetTokens) {
@@ -444,6 +463,7 @@ function patientRows(): Row[] {
   }));
 }
 
+/** Pharmacy/laboratory rows. */
 function facilityRows(): Row[] {
   return facilities.map((f) => ({
     id: f.id,
@@ -524,6 +544,7 @@ export const TABLES: TableSpec[] = [
  */
 const rowsNeedingRewrite = new Set<string>();
 
+/** Ids of rows flagged for a full rewrite (cleared once taken). */
 export function takeRowsNeedingRewrite(): string[] {
   const out = [...rowsNeedingRewrite];
   rowsNeedingRewrite.clear();
@@ -534,21 +555,25 @@ export function takeRowsNeedingRewrite(): string[] {
 export type DbSnapshot = Record<Exclude<TableName, "patient" | "facility">, Row[]> &
   Partial<Record<"patient" | "facility", Row[]>>;
 
+/** Date value → ISO string (undefined when invalid). */
 function iso(v: unknown): string | undefined {
   if (v instanceof Date) return v.toISOString();
   if (typeof v === "string" && v) return new Date(v).toISOString();
   return undefined;
 }
 
+/** Date value → YYYY-MM-DD. */
 function dateOnly(v: unknown): string {
   if (v instanceof Date) return v.toISOString().slice(0, 10);
   return String(v).slice(0, 10);
 }
 
+/** Non-null value → string. */
 function str(v: unknown): string | undefined {
   return v === null || v === undefined ? undefined : String(v);
 }
 
+/** Numeric value → number. */
 function num(v: unknown): number | undefined {
   return v === null || v === undefined ? undefined : Number(v);
 }

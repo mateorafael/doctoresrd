@@ -1,3 +1,6 @@
+/**
+ * Input for a profile link with validation.
+ */
 import { useI18n } from "../i18n/context";
 import { hasExplicitScheme, profileUrlKind, type ProfileUrlField } from "../utils/profileUrls";
 import { blurProfileUrlDraft, profileUrlErrorKey } from "../utils/profileUrlDraft";

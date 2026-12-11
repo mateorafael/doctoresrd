@@ -11,6 +11,7 @@
 import pino, { type Logger, type LoggerOptions } from "pino";
 import { getRequestContext } from "./requestContext";
 
+/** Log fields that are always redacted (tokens, passwords, cookies). */
 export const REDACT_PATHS = [
   "req.headers.authorization",
   "req.headers.cookie",
@@ -28,6 +29,7 @@ export const REDACT_PATHS = [
   "token",
 ];
 
+/** Log level from LOG_LEVEL or the environment. */
 function defaultLevel(): string {
   if (process.env.LOG_LEVEL?.trim()) return process.env.LOG_LEVEL.trim();
   // Keep `npm test` output readable (node --test sets NODE_TEST_CONTEXT in workers).
@@ -35,6 +37,7 @@ function defaultLevel(): string {
   return "info";
 }
 
+/** Pretty logs in local development. */
 function wantsPretty(): boolean {
   const flag = process.env.LOG_PRETTY?.trim();
   if (flag === "1" || flag === "true") return true;
@@ -49,6 +52,7 @@ function wantsPretty(): boolean {
   }
 }
 
+/** Creates the logger. */
 function buildLogger(): Logger {
   const options: LoggerOptions = {
     level: defaultLevel(),
@@ -76,6 +80,7 @@ function buildLogger(): Logger {
   return pino(options);
 }
 
+/** Shared logger. */
 export const logger: Logger = buildLogger();
 
 /** Named child logger, e.g. logger for "billing" or "mail". */

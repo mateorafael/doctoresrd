@@ -10,6 +10,7 @@ import { useI18n } from "../i18n/context";
 import { AdminUserDetailView } from "./AdminUsersPanel";
 import { StatusMessage } from "./StatusMessage";
 
+/** Admin list of dependents who turned 18. */
 export function AdminDependents18Panel({ token, onAuthError }: { token: string; onAuthError: () => void }) {
   const { t } = useI18n();
   const [draft, setDraft] = useState({ q: "", sort: "overdue_desc" });

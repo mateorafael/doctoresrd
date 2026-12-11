@@ -1,3 +1,6 @@
+/**
+ * Doctor generates the single-use claim code for a patient profile.
+ */
 import { useEffect, useState } from "react";
 import { ApiError } from "../api/client";
 import { emrApi } from "../api/emr";

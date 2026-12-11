@@ -1,3 +1,6 @@
+/**
+ * CLI: seeds a local or demo database with sample data.
+ */
 import "dotenv/config";
 /**
  * Database seed (Step 16).
@@ -18,6 +21,7 @@ function truthy(v: string | undefined): boolean {
   return /^(1|true|yes)$/i.test(String(v ?? "").trim());
 }
 
+/** Runs the seed. */
 async function main(): Promise<void> {
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required for seeding");
   const demo = truthy(process.env.SEED_DEMO);

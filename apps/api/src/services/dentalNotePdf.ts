@@ -5,6 +5,7 @@ import PDFDocument from "pdfkit";
 import { DENTAL_PROCEDURE_LABELS, DENTAL_SURFACE_LABELS, dentalTeethLabel, formatDrDate, formatDrDateTime, signedByLine, type RecordEntry } from "@doctoresrd/shared";
 import { pdfSafe } from "./prescriptionPdf";
 
+/** PDF of a dental note. */
 export function renderDentalNotePdf(entry: RecordEntry, opts: { compress?: boolean } = {}): Promise<Buffer> {
   if (entry.type !== "dental_note" || entry.data.kind !== "dental_note") {
     return Promise.reject(Object.assign(new Error("Not a dental note"), { code: "NOT_A_DENTAL_NOTE" }));

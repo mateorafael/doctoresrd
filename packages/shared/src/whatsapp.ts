@@ -19,10 +19,12 @@
 
 export type WhatsappErrorCode = "INVALID_WHATSAPP";
 
+/** Normalization result. */
 export type NormalizeWhatsappResult =
   | { ok: true; value: string | undefined }
   | { ok: false; code: WhatsappErrorCode };
 
+/** Max input length. */
 export const WHATSAPP_MAX_INPUT_LENGTH = 32;
 
 /** Dominican area codes. */

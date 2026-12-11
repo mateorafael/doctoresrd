@@ -23,6 +23,7 @@ import { getDataBackend } from "../data/persistence";
 import { getPrimaryFrontendUrl } from "../config/origins";
 import { DR_TIME_ZONE, type Booking } from "@doctoresrd/shared";
 
+/** Whether fake data is on (local/demo). */
 function isFakeDataEnabled(): boolean {
   return (process.env.USE_FAKE_DATA ?? "true").toLowerCase() !== "false";
 }
@@ -64,6 +65,7 @@ export function isCalendarFakeMode(): boolean {
 
 type GoogleCalendarMode = "configured" | "fake" | "not_configured";
 
+/** Google Calendar mode: off, fake or live. */
 export function getGoogleCalendarMode(): GoogleCalendarMode {
   if (isGoogleConfigured()) return "configured";
   return isCalendarFakeMode() ? "fake" : "not_configured";
@@ -114,10 +116,12 @@ export function setGoogleHttpClient(client: GoogleHttpClient): void {
   httpClient = client;
 }
 
+/** Test hook: resets the HTTP client. */
 export function resetGoogleHttpClient(): void {
   httpClient = { fetch: globalThis.fetch.bind(globalThis) };
 }
 
+/** Whether OAuth credentials are set. */
 export function isGoogleConfigured(): boolean {
   if (isDemoMode()) return false;
   const id = process.env.GOOGLE_CLIENT_ID?.trim();
@@ -126,6 +130,7 @@ export function isGoogleConfigured(): boolean {
   return Boolean(id && secret && redirect);
 }
 
+/** OAuth client settings. */
 function getGoogleConfig(): {
   clientId: string;
   clientSecret: string;
@@ -139,6 +144,7 @@ function getGoogleConfig(): {
   };
 }
 
+/** Doctor's calendar connection state. */
 export function getDoctorCalendarStatus(doctorId: string): CalendarStatus {
   const mode = getGoogleCalendarMode();
   const conn = getCalendarConnection(doctorId);
@@ -294,6 +300,7 @@ export async function exchangeCodeForTokens(
   };
 }
 
+/** Email of the Google account. */
 export async function fetchGoogleEmail(accessToken: string): Promise<string> {
   const res = await httpClient.fetch(GOOGLE_USERINFO_URL, {
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -305,6 +312,7 @@ export async function fetchGoogleEmail(accessToken: string): Promise<string> {
   return data.email?.trim() || "unknown@google";
 }
 
+/** New access token from the refresh token. */
 async function refreshAccessToken(
   refreshToken: string
 ): Promise<string> {
@@ -446,6 +454,7 @@ async function deleteCalendarEvent(
   }
 }
 
+/** Revokes a token at Google (best effort). */
 async function revokeGoogleToken(token: string): Promise<void> {
   if (!token || token.startsWith("fake-")) return;
   try {
@@ -458,6 +467,7 @@ async function revokeGoogleToken(token: string): Promise<void> {
   }
 }
 
+/** Saves the connection after OAuth. */
 export function saveConnectionFromOAuth(
   doctorId: string,
   refreshToken: string,
@@ -474,6 +484,7 @@ export function saveConnectionFromOAuth(
   return conn;
 }
 
+/** Disconnects and revokes the token. */
 export async function disconnectCalendar(doctorId: string): Promise<CalendarStatus> {
   const existing = getCalendarConnection(doctorId);
   if (existing?.refreshToken) {
@@ -590,6 +601,7 @@ async function durableCalendarState() {
   return backend;
 }
 
+/** Adds or removes a booking's calendar event. */
 export async function syncBookingToCalendar(
   booking: Booking
 ): Promise<CreateEventResult | null> {
@@ -622,6 +634,7 @@ export async function syncBookingToCalendar(
   return result;
 }
 
+/** Test hook: clears the fake event log. */
 export function clearCreatedEventLog(): void {
   createdEventLog.length = 0;
 }

@@ -4,6 +4,7 @@
  */
 import { escapeHtml, type MailMessage } from "./mail";
 
+/** Public site URL. */
 function siteUrl(): string {
   const frontend = process.env.FRONTEND_URL?.split(",")[0]?.trim() || "https://www.doctoresrd.com";
   return frontend.replace(/\/$/, "");
@@ -11,6 +12,7 @@ function siteUrl(): string {
 
 const REFERRAL_EMAIL_SUBJECT = "Te refirieron un paciente";
 
+/** Email to the doctor receiving a referral. */
 export function buildReferralEmail(input: { to: string; toName: string; fromName: string; toDoctorId: string }): MailMessage {
   const e = escapeHtml;
   const url = `${siteUrl()}/buscar-paciente?tab=referidos`;

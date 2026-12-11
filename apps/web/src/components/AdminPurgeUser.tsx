@@ -8,6 +8,7 @@ import { emrApi, type AdminPurgePreview, type AdminUserDetail } from "../api/emr
 import { useI18n } from "../i18n/context";
 import { StatusMessage } from "./StatusMessage";
 
+/** Lowercase, trimmed, single spaces (for the typed-name confirmation). */
 function norm(s: string): string {
   return s.normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ");
 }
@@ -22,6 +23,7 @@ export function purgeConfirmationOk(detail: Pick<AdminUserDetail, "name" | "emai
   return accepted.includes(t) || (digits.length === 11 && digits === acceptedDigits);
 }
 
+/** Full user deletion: shows what will be removed and requires typing the user's name. */
 export function AdminPurgeUser({
   token,
   detail,

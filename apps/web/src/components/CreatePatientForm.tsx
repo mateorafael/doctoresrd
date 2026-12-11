@@ -1,3 +1,6 @@
+/**
+ * Doctor creates a patient profile (name, cédula, birth date, phone, optional photo).
+ */
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { ApiError } from "../api/client";
 import { emrApi, fileToBase64 } from "../api/emr";

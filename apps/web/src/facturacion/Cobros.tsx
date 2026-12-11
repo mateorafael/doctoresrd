@@ -4,12 +4,15 @@ import { COLOR_LABEL, dateDr, GLOSA_LABEL, METHOD_LABEL, money, type Cobro, type
 import { errText } from "./errText";
 
 const BG = { verde: "#1e7e34", ambar: "#b26a00", rojo: "#b00020", gris: "#6c757d" } as const;
+/** Payment status badge. */
 export function CobroBadge({ c }: { c: Cobro | null | undefined }) {
   const color = c?.color ?? "gris";
   return <span className={`fact-badge fact-badge-${color}`} style={{ background: BG[color], color: "#fff", borderRadius: 4, padding: "1px 6px", fontSize: "0.85em" }}>{COLOR_LABEL[color]}</span>;
 }
+/** Today in Dominican time. */
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Santo_Domingo" });
 
+/** Charges, payments and glosas of an encounter. */
 export function CobrosView({ d, canPay, onPay, onSend, onGlosa }: {
   d: Cobros; canPay: boolean;
   onPay: (b: Record<string, unknown>) => void; onSend: (b: Record<string, unknown>) => void; onGlosa: (id: string, status: string, note: string) => void;
@@ -65,6 +68,7 @@ export function CobrosView({ d, canPay, onPay, onSend, onGlosa }: {
   );
 }
 
+/** Loads and acts on an encounter's payments. */
 export function CobrosPanel({ api, id, canPay, onChanged }: { api: FactApi; id: string; canPay: boolean; onChanged: () => void }) {
   const [d, setD] = useState<Cobros | null>(null);
   const [msg, setMsg] = useState("");
@@ -79,6 +83,7 @@ export function CobrosPanel({ api, id, canPay, onChanged }: { api: FactApi; id: 
 }
 
 const BK = ["0-30", "31-60", "61-90", "+90"] as const;
+/** Receivables table by age. */
 export function CxcTable({ rows }: { rows: CxcRow[] }) {
   if (!rows.length) return <p>No hay cuentas por cobrar.</p>;
   const tot = (k: keyof CxcRow) => rows.reduce((a, r) => a + (r[k] as number), 0);
@@ -91,6 +96,7 @@ export function CxcTable({ rows }: { rows: CxcRow[] }) {
   );
 }
 
+/** Accounts receivable. */
 export function Cxc({ api, isOwner }: { api: FactApi; isOwner: boolean }) {
   const [corte, setCorte] = useState("");
   const [rows, setRows] = useState<CxcRow[] | null>(null);

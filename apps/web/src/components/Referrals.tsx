@@ -23,6 +23,7 @@ import { StatusMessage } from "./StatusMessage";
 
 type Lang = "es" | "en";
 
+/** Referral texts per language. */
 export const REFERRAL_STRINGS = {
   es: {
     button: "Referir paciente",
@@ -111,8 +112,10 @@ export const REFERRAL_STRINGS = {
     readOnly: "Read-only: a referral can't be edited once sent.",
   },
 } satisfies Record<Lang, Record<string, string>>;
+/** Referral text key. */
 export type ReferralKey = keyof (typeof REFERRAL_STRINGS)["es"];
 
+/** Translator for referral texts. */
 export function useReferralT() {
   const { lang } = useI18n();
   const l: Lang = lang === "en" ? "en" : "es";
@@ -124,6 +127,7 @@ export function canShowReferButton(role: string | null, viewerId: string | null,
   return role === "doctor" && !!viewerId && viewerId !== doctorId;
 }
 
+/** Referral endpoints. */
 export const referralsApi = {
   canRefer: (token: string, doctorId: string) =>
     request<{ canRefer: boolean }>(`/referrals/can-refer/${encodeURIComponent(doctorId)}`, {}, token),
@@ -183,8 +187,10 @@ export function ReferPatientButton({ doctorId, doctorName }: { doctorId: string;
   );
 }
 
+/** Signer data for the signature block. */
 export type SignerInfo = { signerName: string; signerExequatur: string; signerSpecialty: string | null };
 
+/** Why a referral can't be sent yet (cédula, note, signature), or null. */
 export function referralDraftError(d: { cedula: string; note: string; signedAt: string | null }): ReferralKey | null {
   if (!normalizeCedula(d.cedula)) return "errCedula";
   if (d.note.trim().length < 10) return "errNote";
@@ -212,6 +218,7 @@ export function SignatureStamp({ name, specialty, exequatur, signedAt }: { name:
   );
 }
 
+/** "Referir paciente" form with the Firmar button. */
 export function ReferralForm({ token, doctorId, doctorName, onCancel, onSent }: { token: string; doctorId: string; doctorName: string; onCancel: () => void; onSent: (emailSent: boolean) => void }) {
   const { rt } = useReferralT();
   const [cedula, setCedula] = useState("");
@@ -291,6 +298,7 @@ export function ReferralForm({ token, doctorId, doctorName, onCancel, onSent }: 
 /** Opens the record in a new tab (the referral already granted access). */
 export const recordDeepLink = (patientId: string) => `/buscar-paciente?paciente=${encodeURIComponent(patientId)}`;
 
+/** Received or sent referrals. */
 export function ReferralList({ items, mode, onOpen }: { items: ReferralSummary[]; mode: "received" | "sent"; onOpen: (id: string) => void }) {
   const { rt, l } = useReferralT();
   if (items.length === 0) return <StatusMessage kind="empty">{rt(mode === "received" ? "emptyReceived" : "emptySent")}</StatusMessage>;
@@ -339,6 +347,7 @@ export function ReferralList({ items, mode, onOpen }: { items: ReferralSummary[]
   );
 }
 
+/** One referral. */
 export function ReferralDetailView({ detail, mode, onBack, onPdf }: { detail: ReferralDetail; mode: "received" | "sent"; onBack: () => void; onPdf?: () => void }) {
   const { rt, l } = useReferralT();
   const other = mode === "received" ? detail.from : detail.to;

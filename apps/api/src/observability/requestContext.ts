@@ -27,6 +27,7 @@ declare global {
 
 const storage = new AsyncLocalStorage<RequestContext>();
 
+/** Request id header. */
 export const REQUEST_ID_HEADER = "X-Request-Id";
 
 /** Short, readable id (12 hex chars) that Rafael can copy from an error message. */
@@ -44,10 +45,12 @@ export function sanitizeRequestId(raw: unknown): string | null {
   return VALID_ID.test(trimmed) ? trimmed : null;
 }
 
+/** Context of the current request. */
 export function getRequestContext(): RequestContext | undefined {
   return storage.getStore();
 }
 
+/** Id of the current request. */
 export function getRequestId(): string | undefined {
   return storage.getStore()?.requestId;
 }

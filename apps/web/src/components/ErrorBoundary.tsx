@@ -1,3 +1,6 @@
+/**
+ * Catches render errors, reports them and shows a friendly message.
+ */
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import { useI18n } from "../i18n/context";

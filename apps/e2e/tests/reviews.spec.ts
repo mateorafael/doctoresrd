@@ -1,9 +1,13 @@
+/**
+ * E2E: patient reviews.
+ */
 import type { Page } from "@playwright/test";
 import { API_URL, DEMO_PASSWORD, DOCTORS } from "../support/env";
 import { expect, loginDoctorUi, test } from "../support/fixtures";
 
 const LUIS = DOCTORS.luis;
 
+/** Logs in the demo patient. */
 async function loginPatientUi(page: Page): Promise<void> {
   await page.goto("/login");
   await page.locator(".role-card--patient").click();

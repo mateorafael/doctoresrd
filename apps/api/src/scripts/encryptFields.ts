@@ -11,8 +11,10 @@ import { PrismaClient } from "@prisma/client";
 import { ENCRYPTED_FIELDS, decryptAny, encryptValue, fieldKey, isEncrypted } from "../db/fieldCrypto";
 import { runBackup } from "../services/backup";
 
+/** True when a CLI flag is present. */
 const has = (f: string) => process.argv.includes(f);
 
+/** CLI: encrypts sensitive patient fields still stored in plain text (--dry-run to preview). */
 async function main() {
   const apply = has("--apply"), decrypt = has("--decrypt");
   if (!fieldKey()) throw new Error("FIELD_ENCRYPTION_KEY not set");

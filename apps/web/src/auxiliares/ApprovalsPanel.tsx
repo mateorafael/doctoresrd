@@ -4,6 +4,7 @@ import { formatDr } from "./api";
 import { errorText } from "./staffApi";
 import { ACTION_STATUS, approvalsApi, myActionRequests, type ActionReq } from "./permApi";
 
+/** Pending action approvals (owner approves, staff sees theirs). */
 export function ApprovalsPanel({ kind }: { kind: "owner" | "staff" }) {
   const api = useMemo(() => approvalsApi(kind), [kind]);
   const [items, setItems] = useState<ActionReq[] | null>(null);
@@ -59,6 +60,7 @@ export function ApprovalsPanel({ kind }: { kind: "owner" | "staff" }) {
   );
 }
 
+/** Staff member's own action requests. */
 export function MyActionRequests() {
   const [items, setItems] = useState<ActionReq[]>([]);
   useEffect(() => void myActionRequests().then((r) => setItems(r.items), () => null), []);

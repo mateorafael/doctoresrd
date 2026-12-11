@@ -21,6 +21,7 @@ type State = {
   termsVersion: string; subscription: Sub; payments: AzulPayment[]; quotes: { monthly: Quote; annual: Quote };
 };
 
+/** Cents to US$. */
 const usd = (c: number) => `US$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /** Monto según la moneda del pago (HandyPay: USD; AZUL: RD$). */
 export const money = (c: number, currency?: string) => (currency === "USD" ? usd(c) : rd(c));
@@ -30,6 +31,7 @@ const RESULT: Record<string, [string, string]> = {
   cancel: ["info", "Cancelaste el pago. No se hizo ningún cargo."],
 };
 
+/** HandyPay subscription panel. */
 export function HandypayBillingPanel({ base, initialInterval, focus }: { base: string; initialInterval?: "monthly" | "annual"; focus?: boolean }) {
   const [st, setSt] = useState<State | null>(null);
   const rate = useBcrdRate();

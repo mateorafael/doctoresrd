@@ -22,15 +22,20 @@ export type EducationEntry = {
   endYear?: number;
 };
 
+/** Max education entries. */
 export const EDUCATION_MAX_ENTRIES = 15;
+/** Max institution length. */
 export const EDUCATION_INSTITUTION_MAX_LENGTH = 120;
+/** Max title length. */
 export const EDUCATION_TITLE_MAX_LENGTH = 120;
+/** Earliest year accepted. */
 export const EDUCATION_MIN_YEAR = 1900;
 /** Latest accepted year (allows an expected graduation year). */
 export function educationMaxYear(now: Date = new Date()): number {
   return now.getFullYear() + 10;
 }
 
+/** Education validation errors. */
 export type EducationErrorCode =
   | "EDUCATION_INVALID"
   | "EDUCATION_TOO_MANY"
@@ -39,6 +44,7 @@ export type EducationErrorCode =
   | "EDUCATION_INVALID_YEAR"
   | "EDUCATION_YEAR_ORDER";
 
+/** Education validation result. */
 export type ParseEducationResult =
   | { ok: true; value: EducationEntry[] }
   | {
@@ -48,11 +54,13 @@ export type ParseEducationResult =
       index?: number;
     };
 
+/** Trimmed single-line text. */
 function cleanText(value: unknown): string {
   if (typeof value !== "string" && typeof value !== "number") return "";
   return String(value).replace(/\s+/g, " ").trim();
 }
 
+/** First non-empty text among keys. */
 function pickText(obj: Record<string, unknown>, keys: string[]): string {
   for (const key of keys) {
     const v = cleanText(obj[key]);
@@ -76,6 +84,7 @@ function parseYear(value: unknown): number | undefined {
   return NaN;
 }
 
+/** Validates one entry. */
 function buildEntry(
   institution: string,
   title: string,

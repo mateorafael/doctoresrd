@@ -1,3 +1,6 @@
+/**
+ * Doctor side of an affiliation: claim authorization and operations.
+ */
 import { useCallback, useEffect, useState } from "react";
 import { LegalDoc } from "../components/LegalDoc";
 import { AGENDA_ACCESS_LABEL, errMsg, instApi, ROLE_LABEL, type DoctorClaimAuth } from "./api";
@@ -11,6 +14,7 @@ export function DoctorAgendaAccess({ affId, value, onDone }: { affId: string; va
   );
 }
 
+/** Authorization text and grant/revoke actions. */
 export function DoctorClaimAuthView({ d, onGrant, onRevoke }: { d: DoctorClaimAuth; onGrant?: (userId: string) => void; onRevoke?: (grantId: string | "todas") => void }) {
   const granted = new Map(d.grants.map((g) => [g.instUserId, g.id]));
   const [sel, setSel] = useState("");
@@ -34,6 +38,7 @@ export function DoctorClaimAuthView({ d, onGrant, onRevoke }: { d: DoctorClaimAu
     </div>
   );
 }
+/** Loads the doctor's claim authorization. */
 export function DoctorClaimAuth({ institutionId }: { institutionId: string }) {
   const [d, setD] = useState<DoctorClaimAuth | null>(null);
   const [msg, setMsg] = useState("");

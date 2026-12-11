@@ -1,3 +1,6 @@
+/**
+ * ICD-10 (CIE-10) codes for Facturación claims: CSV import and search.
+ */
 import { parseCsv } from "./csv";
 import { factDb, type Db } from "./db";
 
@@ -8,6 +11,7 @@ import { factDb, type Db } from "./db";
  */
 const ICD10_RE = /^[A-Z][0-9]{2}(\.?[0-9A-Z]{1,4})?$/;
 
+/** Parses a code,description CSV, counting rejected rows. */
 export function parseIcd10Csv(text: string): { rows: { code: string; description: string }[]; rejected: number } {
   const all = parseCsv(text);
   let rejected = 0;
@@ -28,6 +32,7 @@ export function parseIcd10Csv(text: string): { rows: { code: string; description
   return { rows, rejected };
 }
 
+/** Imports ICD-10 codes into the database. */
 export async function importIcd10(text: string, source: string, db: Db = factDb()): Promise<{ imported: number; rejected: number }> {
   const { rows, rejected } = parseIcd10Csv(text);
   for (let i = 0; i < rows.length; i += 500) {
@@ -41,6 +46,7 @@ export async function importIcd10(text: string, source: string, db: Db = factDb(
   return { imported: rows.length, rejected };
 }
 
+/** Searches ICD-10 codes by code prefix or description words. */
 export async function searchIcd10(q: string, db: Db = factDb()) {
   const t = q.trim().slice(0, 60);
   if (!t) return [];

@@ -19,10 +19,12 @@ import {
   toDrWallClock,
 } from "./drTime";
 
+/** Grid row length in minutes. */
 export const SLOT_MINUTES = 30;
 const HOUR_START = 7; // 7:00 a. m.
 const HOUR_END = 20; // last slot ends at 8:00 p. m. → last start 7:30 p. m.
 
+/** Two-digit padding. */
 function pad2(n: number): string {
   return n < 10 ? `0${n}` : String(n);
 }
@@ -62,6 +64,7 @@ type GridWeek = {
   to: string;
 };
 
+/** Days and rows of a grid week. */
 export function gridWeek(weekStart: string): GridWeek {
   return {
     weekStart,
