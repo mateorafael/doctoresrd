@@ -19,7 +19,8 @@ async function listDoctors(request: import("@playwright/test").APIRequestContext
 /**
  * Collect JavaScript errors from our own app: uncaught exceptions and console.error lines.
  * Failed third-party resources (maps, fonts, analytics) are ignored — they are not our bugs
- * and would make the check flaky.
+ * and would make the check flaky. Cloudflare injects its analytics beacon and the
+ * browser reports the block against our page URL, so match the beacon host in the text.
  */
 function watchErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -28,6 +29,7 @@ function watchErrors(page: Page): string[] {
     if (msg.type() !== "error") return;
     const text = msg.text();
     const src = msg.location()?.url ?? "";
+    if (/cloudflareinsights\.com/i.test(text)) return;
     if (/Failed to load resource/i.test(text) && src && !src.startsWith(WEB_ORIGIN) && !src.startsWith(API)) return;
     if (/Failed to load resource/i.test(text) && !src) return;
     errors.push(`console.error: ${text}${src ? ` (${src})` : ""}`);
@@ -40,10 +42,29 @@ function watchErrors(page: Page): string[] {
 }
 
 test("API /health responde ok", async ({ request }) => {
-  const res = await request.get(`${API}/health`);
-  expect(res.status()).toBe(200);
-  const body = await res.json();
-  expect(body.ok).toBe(true);
+  // A new process answers 200 with ok:false until Postgres has loaded. That is a few
+  // seconds, so wait instead of failing the scheduled check on a restart.
+  const deadline = Date.now() + 30_000;
+  let status = 0;
+  let body: { ok?: boolean; version?: unknown } = {};
+  let lastError = "";
+  while (Date.now() <= deadline) {
+    try {
+      const res = await request.get(`${API}/health`);
+      status = res.status();
+      body = (await res.json()) as { ok?: boolean; version?: unknown };
+      lastError = "";
+      if (status === 200 && body.ok === true) break;
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err);
+      status = 0;
+      body = {};
+    }
+    if (Date.now() >= deadline) break;
+    await new Promise((r) => setTimeout(r, 2_000));
+  }
+  expect(status, lastError || JSON.stringify(body)).toBe(200);
+  expect(body.ok, JSON.stringify(body)).toBe(true);
   expect(typeof body.version).toBe("string");
   test.info().annotations.push({ type: "version", description: String(body.version) });
 });

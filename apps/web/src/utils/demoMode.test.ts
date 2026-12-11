@@ -22,18 +22,20 @@ describe("demo mode flag", () => {
 describe("vercel.json: production unchanged, demo host isolated", () => {
   const demoRules = cfg.headers.filter((r) => r.has);
   const prodRules = cfg.headers.filter((r) => !r.has);
-  it("production CSP still connects only to api.doctoresrd.com and is excluded from the demo host", () => {
+  it("production CSP connects to the API and Cloudflare analytics, and is excluded from the demo host", () => {
     const prodCsp = prodRules.filter((r) => r.headers.some((h) => h.key === "Content-Security-Policy"));
     assert.equal(prodCsp.length, 1);
     assert.ok(prodCsp[0].missing?.length, "prod CSP rule must be skipped on the demo host");
     const v = prodCsp[0].headers.find((h) => h.key === "Content-Security-Policy")!.value;
-    assert.match(v, /connect-src 'self' https:\/\/api\.doctoresrd\.com;/);
+    assert.match(v, /script-src 'self' https:\/\/static\.cloudflareinsights\.com;/);
+    assert.match(v, /connect-src 'self' https:\/\/api\.doctoresrd\.com https:\/\/cloudflareinsights\.com;/);
     assert.doesNotMatch(v, /demo/);
   });
   it("the demo host gets a CSP for demo-api only and X-Robots-Tag noindex", () => {
     assert.equal(demoRules.length, 1);
     const h = Object.fromEntries(demoRules[0].headers.map((x) => [x.key, x.value]));
-    assert.match(h["Content-Security-Policy"], /connect-src 'self' https:\/\/demo-api\.doctoresrd\.com;/);
+    assert.match(h["Content-Security-Policy"], /script-src 'self' https:\/\/static\.cloudflareinsights\.com;/);
+    assert.match(h["Content-Security-Policy"], /connect-src 'self' https:\/\/demo-api\.doctoresrd\.com https:\/\/cloudflareinsights\.com;/);
     assert.doesNotMatch(h["Content-Security-Policy"], /https:\/\/api\.doctoresrd\.com/);
     assert.match(h["X-Robots-Tag"], /noindex/);
   });
