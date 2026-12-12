@@ -17,6 +17,7 @@ import { resetAccessLogForTests } from "../data/accessLog";
 import { getRecordStore, resetRecordStoreForTests } from "../data/recordStore";
 import { setSigningRepositoryForTests, type MemorySigningRepository } from "../auxiliares/signing/store";
 import { verifyDocument } from "../auxiliares/signing/service";
+import { signerRefOf } from "../auxiliares/signing/signers";
 
 const DPW = DEMO_DOCTOR_PASSWORD;
 const doc1 = signToken({ sub: "doc-1", role: "doctor", email: "d1@x.com" });
@@ -345,8 +346,6 @@ describe("B4 firma", () => {
     const sg = await req("/auxiliares/signers", { bearer: ph, reauth: REP, body: { membershipId: reg.id, credentialLabel: "Exequátur", credentialNumber: "12345" } });
     assert.equal(sg.status, 201, JSON.stringify(sg.body));
     assert.equal(sg.body.status, "pendiente_verificacion");
-    // Owner pharmacy (not a professional) cannot register itself.
-    assert.equal((await req("/auxiliares/signers", { bearer: ph, reauth: REP, body: { owner: true, displayName: "Dueño", credentialLabel: "Exequátur", credentialNumber: "999" } })).status, 409);
     const open = await req(`/auxiliares/portal/signing/patients/${pid}/open-entries`, { cookie: reg.cookie });
     assert.equal(open.status, 403); // not yet verified, no ver_historial_clinico
     const d = await req("/auxiliares/portal/documents", { cookie: aux.cookie, body: { docType: "dispensacion", patientId: pid, content: { entryId: rx.body.id } } });
@@ -375,6 +374,38 @@ describe("B4 firma", () => {
     // Deactivating the signer reverts the membership kind; it can no longer sign.
     assert.equal((await req(`/auxiliares/signers/${sg.body.id}/deactivate`, { bearer: ph, reauth: REP, body: {} })).status, 200);
     assert.equal((await req("/auxiliares/portal/signing/context", { cookie: reg.cookie })).body.isSigner, false);
+  });
+
+  it("(g) farmacia: registrar al propietario como firmante lo declara profesional y aparece en «Firmantes por verificar» del admin", async () => {
+    const lg = await req("/auth/pharmacy/login", { body: { email: DEMO_PHARMACY_EMAIL, password: "password123" } });
+    const ph = lg.body.token as string;
+    const facId = JSON.parse(Buffer.from(ph.split(".")[1]!, "base64url").toString()).sub as string;
+    const REP = issueOwnerReauth({ kind: "facility", id: facId, role: "pharmacy" } as never);
+    const owner = { owner: true, displayName: "Lcda. Dueña", credentialLabel: "Exequátur", credentialNumber: "999" };
+    assert.equal((await req("/auxiliares/settings", { bearer: ph })).body.ownerIsProfessional, null);
+    // Needs the password; an invalid form must not flip the declaration.
+    assert.equal((await req("/auxiliares/signers", { bearer: ph, body: owner })).status, 401);
+    assert.equal((await req("/auxiliares/signers", { bearer: ph, reauth: REP, body: { ...owner, displayName: "" } })).status, 400);
+    assert.equal((await req("/auxiliares/settings", { bearer: ph })).body.ownerIsProfessional, null);
+    // No separate "Configuración" step: choosing the owner is the declaration.
+    const sg = await req("/auxiliares/signers", { bearer: ph, reauth: REP, body: owner });
+    assert.equal(sg.status, 201, JSON.stringify(sg.body));
+    assert.equal(sg.body.isOwner, true);
+    assert.equal(sg.body.status, "pendiente_verificacion");
+    assert.equal((await req("/auxiliares/settings", { bearer: ph })).body.ownerIsProfessional, true);
+    assert.equal((await req("/auxiliares/signers", { bearer: ph, reauth: REP, body: owner })).status, 409);
+    // It shows up for the admin right away, with the pharmacy's name.
+    const list = await req("/admin/auxiliares/signers", { bearer: admin });
+    const row = list.body.items.find((x: { id: string }) => x.id === sg.body.id);
+    assert.ok(row, JSON.stringify(list.body));
+    assert.equal(row.ownerType, "pharmacy");
+    assert.equal(row.ownerId, facId);
+    assert.ok(row.ownerName);
+    // Nothing is granted until the admin verifies.
+    assert.equal(await signerRefOf({ kind: "facility", id: facId, role: "pharmacy" }), null);
+    assert.equal((await req("/admin/auxiliares/signers/" + sg.body.id + "/verify", { bearer: admin, body: {} })).status, 200);
+    assert.equal((await signerRefOf({ kind: "facility", id: facId, role: "pharmacy" }))?.ref, "signer:" + sg.body.id);
+    assert.equal((await req("/admin/auxiliares/signers", { bearer: admin })).body.items.some((x: { id: string }) => x.id === sg.body.id), false);
   });
 
   it("(f) firma requerida desactivada: no se preparan documentos; bandera apagada: rutas 404", async () => {

@@ -15,6 +15,7 @@ import { notify, registerNotificationType } from "../notifications";
 import { newId } from "../staff/crypto";
 import { chainKeyOf, ownerKeyOf } from "../staff/service";
 import { getStaffRepository } from "../staff/store";
+import { deriveRequest } from "./derivedRequest";
 import { liveSigner, signerRefOf } from "./signers";
 import { getSigningRepository, type DocRow, type SignatureRow, type SigningRepository } from "./store";
 import { getSignable, type Fail } from "./types";
@@ -202,18 +203,15 @@ function captureRes(): { res: Response; out: Captured } {
 /** Runs the professional's own handler (same validation, access log and alerts) as the owner. */
 async function materialize(d: DocRow, req: Request): Promise<Captured> {
   const t = getSignable(d.docType)!;
-  const r = Object.create(req) as Request;
-  Object.defineProperty(r, "auth", { value: { sub: d.ownerId, role: d.ownerType }, writable: true });
+  const auth = { sub: d.ownerId, role: d.ownerType };
   const { res, out } = captureRes();
   if (t.target.kind === "record") {
-    Object.defineProperty(r, "params", { value: { id: d.patientId } });
-    Object.defineProperty(r, "body", { value: { ...d.content, type: t.target.entryType, ...(d.materializedEntryId ? { amendsEntryId: d.materializedEntryId } : {}) } });
-    await addRecordHandler(r, res);
+    const body = { ...d.content, type: t.target.entryType, ...(d.materializedEntryId ? { amendsEntryId: d.materializedEntryId } : {}) };
+    await addRecordHandler(deriveRequest(req, { auth, params: { id: d.patientId }, body }), res);
   } else {
     const c = d.content as Record<string, unknown>;
-    Object.defineProperty(r, "params", { value: { entryId: c.entryId } });
-    Object.defineProperty(r, "body", { value: { resultsUrl: c.resultsUrl ?? "", accessCode: c.accessCode ?? "", note: c.note ?? "" } });
-    await fulfillRecordHandler(r, res);
+    const body = { resultsUrl: c.resultsUrl ?? "", accessCode: c.accessCode ?? "", note: c.note ?? "" };
+    await fulfillRecordHandler(deriveRequest(req, { auth, params: { entryId: c.entryId }, body }), res);
   }
   return out;
 }
