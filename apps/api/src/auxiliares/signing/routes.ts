@@ -16,7 +16,7 @@ import { notify } from "../notifications";
 import { confirmPasswordNow, ownerReauthFresh } from "../reauth";
 import { REAUTH_MS } from "../permissions/service";
 import { newId } from "../staff/crypto";
-import { chainKeyOf, cleanText, fullName, staffSnapshot } from "../staff/service";
+import { chainKeyOf, cleanText, fullName, ownerKeyOf, staffSnapshot } from "../staff/service";
 import { getStaffRepository } from "../staff/store";
 import { ready } from "../staff/portal";
 import {
@@ -135,10 +135,12 @@ ownerSigningRouter.post("/signers", wrap(async (req, res) => {
   if (!label || !number) return res.status(400).json({ error: "Indica el tipo y el número de la credencial profesional.", code: "VALIDATION_ERROR" });
   let membershipId: string | null = null;
   let displayName: string | null;
+  let declareOwnerProfessional = false;
   const existing = await repo().listSigners(c.o);
   if (b.owner === true) {
-    const st = await getStaffRepository().getSettings(`${c.o.ownerType}:${c.o.ownerId}`);
-    if (st?.ownerIsProfessional !== true) return res.status(409).json({ error: "Primero indica en Configuración que el propietario es un profesional.", code: "OWNER_NOT_PROFESSIONAL" });
+    // Registering the owner as a signer (password just confirmed, admin still verifies the credential)
+    // IS the owner's declaration of being a professional: no separate hidden setting to flip first.
+    declareOwnerProfessional = true;
     displayName = cleanText(b.displayName, 120);
     if (!displayName) return res.status(400).json({ error: "Escribe el nombre del profesional.", code: "VALIDATION_ERROR" });
     if (existing.some((s) => !s.membershipId && s.status !== "inactivo" && s.status !== "rechazado")) return res.status(409).json({ error: "El propietario ya está registrado como firmante.", code: "ALREADY_SIGNER" });
@@ -155,8 +157,18 @@ ownerSigningRouter.post("/signers", wrap(async (req, res) => {
     id: newId("fs"), ...c.o, membershipId, displayName: displayName ?? "Profesional", credentialLabel: label, credentialNumber: number, status: "pendiente_verificacion",
     createdAt: new Date(), createdByType: "owner", createdById: c.actor.id, verifiedAt: null, verifiedById: null, deactivatedAt: null,
   };
+  let declared = false;
+  if (declareOwnerProfessional) {
+    const key = ownerKeyOf(c.o.ownerType, c.o.ownerId);
+    const prev = await getStaffRepository().getSettings(key);
+    if (prev?.ownerIsProfessional !== true) {
+      await getStaffRepository().upsertSettings({ ownerKey: key, requireTotp: Boolean(prev?.requireTotp), ownerIsProfessional: true, signatureRequired: prev?.signatureRequired ?? true });
+      await audit.log({ chainKey: ownChainKey(c.actor), actor: c.snapshot, action: "staff.settings_changed", object: `settings:${c.o.ownerType}`, after: { ownerIsProfessional: true, via: "signers.add" }, req });
+      declared = true;
+    }
+  }
   await repo().createSigner(s);
-  await audit.log({ chainKey: ownChainKey(c.actor), actor: c.snapshot, action: "signers.added", object: `signer:${s.id}`, after: { membershipId, isOwner: !membershipId, status: s.status }, req });
+  await audit.log({ chainKey: ownChainKey(c.actor), actor: c.snapshot, action: "signers.added", object: `signer:${s.id}`, after: { membershipId, isOwner: !membershipId, status: s.status, declaredProfessional: declared }, req });
   await tellSigners(c.o, null, "Se agregó un firmante a tu entidad (pendiente de verificación por DoctoresRD).");
   res.status(201).json(signerView(s));
 }));
