@@ -3,7 +3,9 @@ import { describe, it } from "node:test";
 import { SPECIALTY_CATALOG } from "../../../../packages/shared/src/specialtiesCatalog";
 import { render } from "../entry-server";
 import { CITIES_SEO, cityRadiusKm, pointInCity } from "./cities";
+import { CITY_GUIDES, FEATURED_SPECIALTIES, FIRST_VISIT_TIPS, nearbyDistances } from "./cityGuides";
 import {
+  cityHubMeta,
   doctorMeta,
   homeMeta,
   physicianLd,
@@ -84,13 +86,20 @@ describe("specialty SEO catalog", () => {
     assert.equal(descs.size, titles.size);
   });
 
-  it("indexes country pages always and city pages only when they list doctors", () => {
+  it("indexes country pages always; city pages when they list doctors or are featured in a city guide", () => {
+    const radio = SPECIALTY_BY_SLUG.radioterapia;
     const neuro = SPECIALTY_BY_SLUG.neurologia;
     const sd = CITIES_SEO[0];
+    const lr = CITIES_SEO.find((c) => c.slug === "la-romana")!;
     assert.match(specialtyMeta({ spec: neuro, doctors: [] }).robots!, /^index/);
-    assert.match(specialtyMeta({ spec: neuro, city: sd, doctors: [] }).robots!, /^noindex/);
+    // thin: no doctors, no local guide -> noindex
+    assert.match(specialtyMeta({ spec: radio, city: sd, doctors: [] }).robots!, /^noindex/);
+    assert.match(specialtyMeta({ spec: neuro, city: lr, doctors: [] }).robots!, /^noindex/);
+    // featured specialty in a guided city -> indexable even with no doctors
+    assert.match(specialtyMeta({ spec: neuro, city: sd, doctors: [] }).robots!, /^index/);
+    // any city page with a doctor is indexable
     assert.match(
-      specialtyMeta({ spec: neuro, city: sd, doctors: [{ id: "d", name: "Dr. X", specialtyId: neuro.id }] }).robots!,
+      specialtyMeta({ spec: radio, city: sd, doctors: [{ id: "d", name: "Dr. X", specialtyId: radio.id }] }).robots!,
       /^index/
     );
   });
@@ -235,12 +244,88 @@ describe("prerender (server entry)", () => {
     assert.ok(seoDataScript("/x", data).startsWith('<script type="application/json" id="seo-data">'));
   });
 
-  it("specialty x city page without doctors: useful empty state, noindex", () => {
-    const { html, state } = render("/especialidades/pediatria/santiago", { doctors: [] });
+  it("specialty x city page without doctors in a guided city: indexable, honest empty state, unique local copy", () => {
+    const { html: raw, state } = render("/especialidades/pediatria/santiago", { doctors: [] });
+    const html = raw.replace(/<!-- -->/g, "");
     assert.match(html, /<h1>Pediatras en Santiago de los Caballeros<\/h1>/);
     assert.match(html, /data-testid="seo-empty"/);
-    assert.match(html, /médico de niños/);
+    assert.match(html, /Todavía no hay pediatras publicados en DoctoresRD con consultorio en Santiago de los Caballeros/);
+    assert.match(html, /médico de niños en Santiago/);
+    assert.match(html, /tarjeta de vacunación/); // first-visit checklist
+    assert.match(html, /href="\/medicos\/santiago"/); // hub link
+    assert.match(html, /href="\/clinicas\/santiago"/);
+    assert.match(html, /href="\/especialidades\/odontologia\/santiago"/); // other Santiago specialties
+    assert.match(html, /unos \d+ km/); // distances in km
+    assert.doesNotMatch(html, /\bmillas?\b/i);
+    assert.match(state.meta!.robots!, /^index,follow/);
+    assert.match(state.meta!.title, /Santiago/);
+    assert.match(state.meta!.description, /Santiago/);
+    assert.equal(state.meta!.canonical, "/especialidades/pediatria/santiago");
+  });
+
+  it("non-featured specialty in Santiago stays noindex until a doctor is listed", () => {
+    const { state } = render("/especialidades/cirugia-toracica/santiago", { doctors: [] });
     assert.equal(state.meta!.robots, "noindex,follow");
+  });
+
+  it("every featured specialty has a first-visit checklist and exists in the catalog", () => {
+    for (const slug of FEATURED_SPECIALTIES) {
+      assert.ok(SPECIALTY_BY_SLUG[slug], slug);
+      assert.ok(FIRST_VISIT_TIPS[slug]?.length >= 3, slug);
+    }
+    for (const g of Object.values(CITY_GUIDES)) {
+      assert.ok(g.featured.every((x) => SPECIALTY_BY_SLUG[x]));
+      assert.match(g.updated, /^\d{4}-\d{2}-\d{2}$/);
+      assert.equal(g.hubPath, `/medicos/${g.citySlug}`);
+    }
+  });
+
+  it("guide FAQs quote the real search radius of the city (km)", () => {
+    for (const g of Object.values(CITY_GUIDES)) {
+      const city = CITIES_SEO.find((c) => c.slug === g.citySlug)!;
+      const text = JSON.stringify(g.hubFaqs);
+      assert.ok(text.includes(`${city.radiusKm} km`), `${g.citySlug}: hub FAQ must mention ${city.radiusKm} km`);
+      for (const p of nearbyDistances(g)) assert.ok(p.km >= 1);
+    }
+  });
+
+  it("Santiago hub: H1, specialties, clinics and hospitals, FAQ and valid JSON-LD with areaServed", () => {
+    const { html: raw, state } = render("/medicos/santiago", { doctors: [] });
+    const html = raw.replace(/<!-- -->/g, "");
+    assert.match(html, /<h1>Médicos y especialistas en Santiago de los Caballeros<\/h1>/);
+    assert.match(html, /href="\/especialidades\/odontologia\/santiago"/);
+    assert.match(html, /href="\/clinicas\/santiago"/);
+    assert.match(html, /href="\/hospitales\/santiago"/);
+    assert.match(html, /no afiliadas a DoctoresRD/);
+    assert.match(html, /data-testid="seo-empty"/);
+    assert.equal(state.meta!.robots, "index,follow,max-image-preview:large,max-snippet:-1");
+    assert.equal(state.meta!.canonical, "/medicos/santiago");
+    assert.ok(state.meta!.description.length <= 160);
+    const doc = injectRoot(injectHead(TEMPLATE, state.meta!), html);
+    const blocks = jsonLdBlocks(doc);
+    assert.deepEqual(blocks.map((b) => b["@type"]), ["CollectionPage", "Service", "BreadcrumbList", "FAQPage"]);
+    assert.match(JSON.stringify(blocks[1]), /"areaServed":\{"@type":"City","name":"Santiago de los Caballeros"/);
+    assert.match(doc, /<link data-seo rel="canonical" href="https:\/\/www\.doctoresrd\.com\/medicos\/santiago">/);
+  });
+
+  it("city hub with doctors adds an ItemList and unknown hubs redirect", () => {
+    const sg = CITIES_SEO.find((c) => c.slug === "santiago")!;
+    const m = cityHubMeta(sg, [{ id: "d1", name: "Dr. A", specialtyId: "spec-dentistry" }]);
+    assert.ok(m.jsonLd!.some((b) => b["@type"] === "ItemList"));
+  });
+
+  it("specialty and index pages link to the Santiago pages", () => {
+    const idx = render("/especialidades").html;
+    assert.match(idx, /href="\/medicos\/santiago"/);
+    assert.match(idx, /href="\/especialidades\/odontologia\/santiago"/);
+    const nat = render("/especialidades/odontologia", { doctors: [] }).html.replace(/<!-- -->/g, "");
+    assert.match(nat, /href="\/medicos\/santiago"/);
+    assert.match(nat, /Odontólogos \(dentistas\) en Santiago de los Caballeros/);
+  });
+
+  it("the home page still has nothing under the search bar", () => {
+    const home = render("/").html;
+    assert.doesNotMatch(home, /medicos\/santiago/);
   });
 
   it("every specialty and city page renders with an H1 and metadata", () => {

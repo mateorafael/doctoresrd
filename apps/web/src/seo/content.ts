@@ -3,6 +3,7 @@
  * Pure module shared by client, prerender and the Vercel functions.
  */
 import { CITIES_SEO, type CitySeo } from "./cities.js";
+import { cityGuide, FIRST_VISIT_TIPS, isFeaturedCitySpecialty, nearbyDistances, type CityGuide } from "./cityGuides.js";
 import { clip, INDEX_ROBOTS, NOINDEX_ROBOTS, type JsonLd, type SeoMeta } from "./meta.js";
 import {
   absoluteUrl,
@@ -16,7 +17,7 @@ import {
   SITE_NAME,
   SITE_URL,
 } from "./site.js";
-import { genderPair, SPECIALTIES_SEO, SPECIALTY_BY_ID, specialtyPath, type SpecialtySeo } from "./specialties.js";
+import { genderPair, SPECIALTIES_SEO, SPECIALTY_BY_ID, SPECIALTY_BY_SLUG, specialtyPath, type SpecialtySeo } from "./specialties.js";
 
 /** Public doctor fields the SEO pages use (subset of PublicDoctorSummary / DoctorProfile). */
 export type SeoDoctor = {
@@ -214,7 +215,46 @@ export function specialtyFaqs(s: SpecialtySeo, city?: CitySeo): Faq[] {
       a: "En la consulta privada normalmente puedes pedir cita directamente. Algunas ARS (seguros de salud) pueden pedir una referencia o autorización para cubrir la consulta o los estudios, así que confirma con tu seguro antes de ir.",
     },
   ];
+  const guide = city ? cityGuide(city.slug) : undefined;
+  if (city && guide) faqs.push(...cityFaqs(s, city, guide));
   return faqs;
+}
+
+/** Lowercase plural without the parenthetical alias ("odontólogos"). */
+export function pluralLc(s: SpecialtySeo): string {
+  return s.plural.toLowerCase().replace(/ \(.*\)$/, "");
+}
+
+/** A natural way people search for this specialist (first alias without "cerca de mí"). */
+export function localPhrase(s: SpecialtySeo): string {
+  return s.aka.find((a) => !/cerca de m/i.test(a)) ?? s.m;
+}
+
+/** Extra, city-specific FAQs for cities with a local guide. */
+function cityFaqs(s: SpecialtySeo, city: CitySeo, g: CityGuide): Faq[] {
+  const near = nearbyDistances(g)
+    .filter((p) => p.name !== city.name && !p.name.startsWith(city.name))
+    .slice(0, 4)
+    .map((p) => `${p.name} (unos ${p.km} km en línea recta)`)
+    .join(", ");
+  const tips = FIRST_VISIT_TIPS[s.slug];
+  const out: Faq[] = [
+    {
+      q: `¿Hay ${pluralLc(s)} en ${g.short} en DoctoresRD?`,
+      a: `En esta página aparecen los ${pluralLc(s)} con consultorio en ${city.name} que ya publicaron su perfil verificado en DoctoresRD (exequátur al día). La lista crece cada semana: si todavía no ves a nadie, vuelve pronto o consulta los ${pluralLc(s)} de todo el país. Los resultados se ordenan por distancia, siempre en kilómetros.`,
+    },
+  ];
+  if (tips) {
+    out.push({
+      q: `¿Cómo me preparo para mi primera cita con un ${s.m} en ${g.short}?`,
+      a: `${tips.join(" ")} Con eso la consulta rinde más y el ${s.m} puede darte una respuesta más completa.`,
+    });
+  }
+  out.push({
+    q: `¿Qué zonas de ${g.short} cubre esta lista?`,
+    a: `Aparecen los ${pluralLc(s)} con un consultorio a menos de ${city.radiusKm} km del centro de ${city.name}: ${city.areas.join(", ")}. Si vienes de ${near}, usa el buscador con tu ubicación para ordenar por distancia.`,
+  });
+  return out;
 }
 
 /** Intro paragraphs. */
@@ -224,6 +264,11 @@ export function specialtyIntro(s: SpecialtySeo, city?: CitySeo): string[] {
     ? `Encuentra ${s.plural.toLowerCase()} con consultorio en ${city.name} (${city.province}) y agenda tu cita en línea. ${city.blurb}`
     : `Encuentra ${s.plural.toLowerCase()} en República Dominicana y agenda tu cita en línea en DoctoresRD. Compara perfiles, consultorios y horarios disponibles en Santo Domingo, Santiago y el resto del país.`;
   const p2 = `${s.summary} Si buscas ${aka}, aquí puedes encontrar un ${genderPair(s)} ${city ? `en ${city.name}` : "cerca de ti"}.`;
+  const g = city ? cityGuide(city.slug) : undefined;
+  if (city && g && isFeaturedCitySpecialty(city.slug, s.slug)) {
+    const p3 = `También lo encuentras como «${localPhrase(s)} en ${g.short}». DoctoresRD muestra a los ${pluralLc(s)} con consultorio a menos de ${city.radiusKm} km del centro de ${city.name} (${city.areas.slice(0, 3).join(", ")} y alrededores); las distancias se indican siempre en kilómetros.`;
+    return [p1, p2, p3];
+  }
   return [p1, p2];
 }
 
@@ -234,9 +279,15 @@ export type SpecialtyPageInput = {
   doctors: SeoDoctor[];
 };
 
-/** City pages are indexable only when they list at least one doctor (no thin doorway pages). */
+/**
+ * City pages are indexable when they list at least one doctor, or when the city has a local
+ * guide and the specialty is one of its featured ones (those pages carry unique local copy:
+ * first-visit checklist, zones with distances in km, FAQ, links to the city hub). Everything
+ * else stays noindex so thin doorway pages never reach Google.
+ */
 export function specialtyIndexable(input: SpecialtyPageInput): boolean {
-  return !input.city || input.doctors.length > 0;
+  if (!input.city) return true;
+  return input.doctors.length > 0 || isFeaturedCitySpecialty(input.city.slug, input.spec.slug);
 }
 
 /** Meta of a specialty page. */
@@ -249,9 +300,13 @@ export function specialtyMeta(input: SpecialtyPageInput): SeoMeta {
     ? `${s.plural} en ${city.name} – Cita en línea | ${SITE_NAME}`
     : `${s.plural} en República Dominicana – Cita en línea | ${SITE_NAME}`;
   const countText = count > 0 ? `${count} ${count === 1 ? "especialista" : "especialistas"} disponibles. ` : "";
+  const guide = city ? cityGuide(city.slug) : undefined;
+  const featured = Boolean(city && guide && isFeaturedCitySpecialty(city.slug, s.slug));
   const description = clip(
     city
-      ? `${countText}Encuentra un ${genderPair(s)} en ${city.name} y agenda tu cita en línea. ${s.summary}`
+      ? featured && count === 0
+        ? `${s.plural} en ${city.name}: ${localPhrase(s)} en ${guide!.short}, cómo elegir y cómo reservar tu cita en línea. ${s.summary}`
+        : `${countText}Encuentra un ${genderPair(s)} en ${city.name} y agenda tu cita en línea. ${s.summary}`
       : `${countText}¿Buscas un ${s.m} cerca de ti? Encuentra ${s.plural.toLowerCase()} en República Dominicana y agenda tu cita en línea. ${s.summary}`
   );
   const faqs = specialtyFaqs(s, city);
@@ -305,6 +360,87 @@ export function specialtyMeta(input: SpecialtyPageInput): SeoMeta {
     geo: city
       ? { placename: city.name, lat: city.centers[0].lat, lng: city.centers[0].lng }
       : undefined,
+    jsonLd,
+  };
+}
+
+/* ----------------------------------------------------------- City hub */
+
+/** H1 of a city hub (/medicos/{city}). */
+export function cityHubH1(city: CitySeo): string {
+  return `Médicos y especialistas en ${city.name}`;
+}
+
+/** Featured specialties of a city guide, in display order. */
+export function featuredSpecialties(g: CityGuide): SpecialtySeo[] {
+  return g.featured.map((slug) => SPECIALTY_BY_SLUG[slug]).filter(Boolean);
+}
+
+/** schema.org City node used as areaServed / spatialCoverage. */
+function cityNode(city: CitySeo): JsonLd {
+  return {
+    "@type": "City",
+    name: city.name,
+    geo: { "@type": "GeoCoordinates", latitude: city.centers[0].lat, longitude: city.centers[0].lng },
+    containedInPlace: { "@type": "Country", name: COUNTRY_NAME },
+  };
+}
+
+/** Meta of a city hub: title, description, JSON-LD (CollectionPage, Service, BreadcrumbList, FAQPage, ItemList). */
+export function cityHubMeta(city: CitySeo, doctors: SeoDoctor[]): SeoMeta {
+  const g = cityGuide(city.slug)!;
+  const url = absoluteUrl(g.hubPath);
+  const h1 = cityHubH1(city);
+  const crumbs = [
+    { name: "Inicio", path: "/" },
+    { name: h1, path: g.hubPath },
+  ];
+  const page: JsonLd = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    "@id": `${url}#webpage`,
+    url,
+    name: h1,
+    description: g.hubDescription,
+    inLanguage: SITE_LANG,
+    isPartOf: { "@id": WEBSITE_ID },
+    about: cityNode(city),
+    spatialCoverage: cityNode(city),
+    hasPart: featuredSpecialties(g).map((s) => ({
+      "@type": "MedicalWebPage",
+      name: specialtyH1(s, city),
+      url: absoluteUrl(specialtyPath(s, city.slug)),
+    })),
+  };
+  const service: JsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Service",
+    name: `Reserva de citas médicas en línea en ${city.name}`,
+    serviceType: "Citas médicas en línea",
+    provider: { "@id": ORG_ID },
+    areaServed: cityNode(city),
+  };
+  const jsonLd: JsonLd[] = [page, service, breadcrumbLd(crumbs), faqLd(g.hubFaqs)];
+  if (doctors.length > 0) {
+    jsonLd.push({
+      "@context": "https://schema.org",
+      "@type": "ItemList",
+      name: h1,
+      numberOfItems: doctors.length,
+      itemListElement: doctors.slice(0, 50).map((d, i) => ({
+        "@type": "ListItem",
+        position: i + 1,
+        url: absoluteUrl(doctorPath(d)),
+        name: d.name,
+      })),
+    });
+  }
+  return {
+    title: g.hubTitle,
+    description: clip(g.hubDescription),
+    canonical: g.hubPath,
+    robots: INDEX_ROBOTS,
+    geo: { placename: city.name, lat: city.centers[0].lat, lng: city.centers[0].lng },
     jsonLd,
   };
 }

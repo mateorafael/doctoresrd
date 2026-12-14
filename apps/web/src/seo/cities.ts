@@ -37,7 +37,7 @@ export const CITIES_SEO: CitySeo[] = [
     radiusKm: 18,
     blurb:
       "Santiago de los Caballeros, la segunda ciudad del país y centro de la región del Cibao, reúne centros de salud que atienden a pacientes de todo el norte dominicano.",
-    areas: ["Los Jardines", "Villa Olga", "Cerros de Gurabo", "Tamboril", "Villa González"],
+    areas: ["Los Jardines Metropolitanos", "Bella Vista", "Cerros de Gurabo", "Villa Olga", "Tamboril", "Villa González"],
   },
   {
     slug: "la-romana",
@@ -151,7 +151,7 @@ export const CITY_BY_SLUG: Record<string, CitySeo> = Object.fromEntries(
 
 
 /** Great-circle distance in km. */
-function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+export function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   const R = 6371;
   const toRad = (d: number) => (d * Math.PI) / 180;
   const dLat = toRad(b.lat - a.lat);

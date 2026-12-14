@@ -59,7 +59,7 @@ async function main() {
     },
   });
   const ssr = await import(pathToFileURL(join(ssrDir, "entry-server.mjs")).href);
-  const { render, injectHead, injectRoot, seoDataScript, SPECIALTIES_SEO, CITIES_SEO, cityRadiusKm, toSeoDoctor } = ssr;
+  const { render, injectHead, injectRoot, seoDataScript, SPECIALTIES_SEO, CITIES_SEO, CITY_GUIDES, cityRadiusKm, toSeoDoctor } = ssr;
 
   // ---- data (best effort)
   let apiOk = true;
@@ -115,8 +115,17 @@ async function main() {
     return ts.length ? new Date(Math.max(...ts)).toISOString().slice(0, 10) : undefined;
   };
   const siteLastmod = lastUpdate(allDoctors);
+  // Real date of the last edit of the city guides (copy lives in src/seo/cityGuides.ts); never a made-up date.
+  const maxDay = (...days) => days.filter(Boolean).sort().pop();
+  const guideDay = maxDay(...Object.values(CITY_GUIDES).map((g) => g.updated));
+  const featuredSlugs = new Set(Object.values(CITY_GUIDES).flatMap((g) => g.featured));
   addPage("/", undefined, 1.0, "daily", siteLastmod);
-  addPage("/especialidades", undefined, 0.9, "weekly", siteLastmod);
+  addPage("/especialidades", undefined, 0.9, "weekly", maxDay(siteLastmod, guideDay));
+  // City hubs (/medicos/{city}): unique local guide + live list of the city's doctors.
+  for (const g of Object.values(CITY_GUIDES)) {
+    const inCity = [...byCity.get(g.citySlug).values()];
+    addPage(g.hubPath, { doctors: inCity.map(toSeoDoctor) }, 0.8, "weekly", maxDay(lastUpdate(inCity), g.updated));
+  }
   // LEGAL_VERSION ("1.5") is not a date, so no lastmod is sent for these pages.
   addPage("/privacidad", undefined, 0.2, "yearly", undefined);
   addPage("/terminos", undefined, 0.2, "yearly", undefined);
@@ -133,11 +142,13 @@ async function main() {
   for (const s of SPECIALTIES_SEO) {
     const doctors = allDoctors.filter((d) => d.specialtyId === s.id).map(toSeoDoctor);
     const specRaw = allDoctors.filter((d) => d.specialtyId === s.id);
-    addPage(`/especialidades/${s.slug}`, { doctors }, 0.8, "daily", lastUpdate(specRaw) ?? siteLastmod);
+    addPage(`/especialidades/${s.slug}`, { doctors }, 0.8, "daily", maxDay(lastUpdate(specRaw) ?? siteLastmod, featuredSlugs.has(s.slug) ? guideDay : undefined));
     for (const city of CITIES_SEO) {
       const cityRaw = [...byCity.get(city.slug).values()].filter((d) => d.specialtyId === s.id);
       const inCity = cityRaw.map(toSeoDoctor);
-      addPage(`/especialidades/${s.slug}/${city.slug}`, { doctors: inCity }, 0.6, "daily", lastUpdate(cityRaw) ?? siteLastmod);
+      const guide = CITY_GUIDES[city.slug];
+      const guided = guide?.featured.includes(s.slug) ? guide.updated : undefined;
+      addPage(`/especialidades/${s.slug}/${city.slug}`, { doctors: inCity }, guided ? 0.7 : 0.6, "daily", maxDay(lastUpdate(cityRaw) ?? siteLastmod, guided));
     }
   }
 
