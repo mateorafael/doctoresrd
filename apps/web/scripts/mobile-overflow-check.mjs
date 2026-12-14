@@ -12,7 +12,7 @@
  *   WIDTHS          comma list (default 360,375,390,414,768,1280)
  *   CHROME_PATH     Chrome/Chromium binary (default: playwright's bundled one, else /usr/bin/google-chrome)
  *   DOCTOR_EMAIL / DOCTOR_PASSWORD   demo doctor (default maria.fernandez@example.com / password123)
- *   ADMIN_USER / ADMIN_PASSWORD      admin (default admin / ColegioDuarte1!)
+ *   ADMIN_USER / ADMIN_PASSWORD      admin (default admin / [REDACTED])
  *   BOOK=1          also submit a booking to check the confirmation page (creates a booking!)
  *   SCREENSHOTS=dir save a full-page PNG for every route/width into dir
  *   AUDIT=1         also list small tap targets (< 40px) and inputs under 16px on phone widths
@@ -33,7 +33,7 @@ const WIDTHS = (process.env.WIDTHS || "360,375,390,414,768,1280")
 const DOCTOR_EMAIL = process.env.DOCTOR_EMAIL || "maria.fernandez@example.com";
 const DOCTOR_PASSWORD = process.env.DOCTOR_PASSWORD || "password123";
 const ADMIN_USER = process.env.ADMIN_USER || "admin";
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "ColegioDuarte1!";
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "[REDACTED]";
 const SHOTS = process.env.SCREENSHOTS || "";
 const AUDIT = process.env.AUDIT === "1";
 const BOOK = process.env.BOOK === "1";
@@ -134,7 +134,10 @@ function scenarios(doctorId) {
             await open.click();
             break;
           }
-          await p.locator(".schedule-next-week").first().click();
+          // The public grid may have no "next week" control or no open slots (demo slots are dated): still check the page.
+          const next = p.locator(".schedule-next-week").first();
+          if (!(await next.isVisible().catch(() => false))) break;
+          await next.click({ timeout: 5000 }).catch(() => {});
           await settle(p);
         }
         await p.waitForTimeout(300);
@@ -181,7 +184,12 @@ function scenarios(doctorId) {
       run: async (p) => {
         await p.goto(`${BASE}/`);
         await settle(p);
-        await p.locator(".site-footer .report-problem-link").click();
+        // On phones the footer columns are collapsed accordions: open "Plataforma" before clicking the link.
+        const link = p.locator(".site-footer .report-problem-link");
+        if (!(await link.isVisible().catch(() => false))) {
+          await p.locator(".site-footer__toggle").first().click({ timeout: 5000 }).catch(() => {});
+        }
+        await link.click({ timeout: 10000 });
         await p.waitForSelector(".report-dialog", { timeout: 5000 });
         await p.waitForTimeout(300);
       },

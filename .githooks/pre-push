@@ -1,0 +1,9 @@
+#!/bin/sh
+# Pre-push gate: the same fast checks CI runs (lint, format, typecheck, API + web unit tests).
+# Installed automatically by `npm install` (prepare script -> core.hooksPath=.githooks).
+# Skip once with: git push --no-verify   (only for docs-only changes)
+echo "pre-push: npm run check (lint, format, typecheck, unit tests)…"
+npm run check --silent || {
+  echo "pre-push: checks failed — fix them or push with --no-verify for docs-only changes." >&2
+  exit 1
+}

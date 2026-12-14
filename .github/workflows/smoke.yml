@@ -4,10 +4,8 @@ name: Smoke (producción)
 
 on:
   schedule:
-    - cron: "0 */6 * * *" # every 6 hours (UTC)
+    - cron: "17 */12 * * *" # twice a day (UTC); production is on Cloudflare Workers, deployed outside GitHub
   workflow_dispatch:
-  push:
-    branches: [main]
 
 concurrency:
   group: smoke-${{ github.ref }}
@@ -15,7 +13,6 @@ concurrency:
 
 permissions:
   contents: read
-  statuses: read
 
 env:
   SMOKE_WEB_URL: https://www.doctoresrd.com
@@ -30,38 +27,6 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: Wait for the deploy of this commit (API /health version + Vercel status)
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SHA: ${{ github.sha }}
-          REPO: ${{ github.repository }}
-        run: |
-          deadline=$(( $(date +%s) + 600 ))
-          api_ok=""; web_ok=""
-          # InstaCloud builds without .git: match the image's source fingerprint instead of a commit.
-          want_hash=$(node apps/api/source-hash.cjs)
-          while [ "$(date +%s)" -lt "$deadline" ]; do
-            if [ -z "$api_ok" ]; then
-              health=$(curl -fsS --max-time 10 "$SMOKE_API_URL/health" || true)
-              commit=$(echo "$health" | jq -r '.commit // ""' 2>/dev/null || true)
-              src=$(echo "$health" | jq -r '.sourceHash // ""' 2>/dev/null || true)
-              if [ -n "$src" ] && [ "$src" = "$want_hash" ]; then api_ok=1; echo "API runs this source ($src; version $(echo "$health" | jq -r '.version // ""'))"; fi
-              case "$SHA" in "$commit"*) [ -n "$commit" ] && api_ok=1 && echo "API is on $commit";; esac
-            fi
-            if [ -z "$web_ok" ]; then
-              state=$(gh api "repos/$REPO/commits/$SHA/status" --jq '[.statuses[] | select(.context == "Vercel")][0].state // ""' || true)
-              if [ "$state" = "success" ]; then web_ok=1; echo "Vercel deploy: success"; fi
-              if [ "$state" = "failure" ] || [ "$state" = "error" ]; then echo "::error::Vercel deploy $state for $SHA"; exit 1; fi
-            fi
-            [ -n "$api_ok" ] && [ -n "$web_ok" ] && exit 0
-            sleep 20
-          done
-          # Railway may skip API deploys for web-only changes (watch paths): warn and still check production.
-          [ -z "$api_ok" ] && echo "::warning::API /health did not report $SHA within 10 min (web-only change or slow deploy). Running the smoke test anyway."
-          [ -z "$web_ok" ] && echo "::warning::No Vercel success status for $SHA within 10 min. Running the smoke test anyway."
-          exit 0
-
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc

@@ -89,7 +89,7 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
 
   it("keeps doctors, profile, consultorios, slots, bookings, reviews, reports and plans across a restart", async () => {
     const firstStart = await startApi();
-    const state = await writePhase(BASE);
+    const state = await writePhase(BASE, undefined, { admin: { username: ADMIN_USER, password: ADMIN_PASS } });
     await stopApi();
     const secondStart = await startApi();
     assert.notEqual(firstStart, secondStart, "a new process");
@@ -138,7 +138,9 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
     assert.equal(me.birthDate, "1991-03-04");
     assert.equal(me.photoUrl, photo.photoUrl);
     assert.equal((me.insurances as Array<Record<string, unknown>>)[0]!.policyNumber, "SN-4455667", "seguro médico survives a restart");
-    const media = await fetch(`${BASE}${new URL(String(photo.photoUrl)).pathname}`);
+    // Patient photos are private: the signed query (exp/sig) is part of the URL.
+    const photoUrl = new URL(String(photo.photoUrl), BASE);
+    const media = await fetch(`${BASE}${photoUrl.pathname}${photoUrl.search}`);
     assert.equal(media.status, 200);
     const fLogin = await api.ok("POST", "/auth/pharmacy/login", { email: `far-${stamp}@example.test`, password });
     const fac = api.withToken(String(fLogin.token));
@@ -201,7 +203,7 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
       assert.equal(reg.status, 409, "the cédula already has a profile");
       const v = await api.ok("POST", "/auth/patient/claim/verify", { cedula, code: "abcde-23456" }, "192.0.2.41");
       assert.equal(v.purpose, "claim");
-      const claim = await api.ok("POST", "/auth/patient/claim", { acceptTerms: true, cedula, code, email: `unc-${stamp}@example.test`, password: "Contraseña-DB-2026" }, "192.0.2.41");
+      const claim = await api.ok("POST", "/auth/patient/claim", { acceptTerms: true, cedula, code, reservationToken: v.reservationToken, email: `unc-${stamp}@example.test`, password: "Contraseña-DB-2026" }, "192.0.2.41");
       assert.equal((claim.patient as Record<string, unknown>).id, id);
 
       await stopApi();
@@ -602,7 +604,7 @@ describe("database mode persistence (Step 16)", { skip: !DB_URL && "TEST_DATABAS
       await assert.rejects(prisma.accessLog.deleteMany({ where: { action: "admin.user_delete" } }), /append-only/);
 
       // 3) doctor with bookings, reviews, slots, photo and payment events: gone, no FK error
-      const state = await writePhase(BASE);
+      const state = await writePhase(BASE, undefined, { admin: { username: ADMIN_USER, password: ADMIN_PASS } });
       assert.ok(await prisma.booking.count({ where: { doctorId: state.doctorId } }) > 0);
       const hb = await admin.call("DELETE", `/admin/doctors/${state.doctorId}`);
       assert.equal(hb.status, 409, "the old delete still refuses a doctor with bookings");

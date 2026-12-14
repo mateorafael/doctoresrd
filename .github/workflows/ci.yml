@@ -3,13 +3,18 @@
 #   1. checks — build, typecheck, API + web unit tests (incl. time-zone runs), Prisma migrations on Postgres 16
 #   2. e2e    — Playwright end-to-end flows + mobile layout check against a local API (fake data) and built web
 #   3. e2e-db — Step 16: API in database mode (USE_FAKE_DATA=false) on Postgres 16: restart-persistence
-#               test + the Playwright flows against the demo data seeded into Postgres
+#               + DB integration tests (run as the least-privilege role drd_app, like production) and the
+#               Playwright flows against the demo data seeded into Postgres
+# Production runs on Cloudflare Workers + Neon and is NOT deployed from here; see docs/ci.md.
+# Run the same checks before pushing with `npm run check` (the pre-push hook does it).
 name: CI
 
 on:
   pull_request:
+    paths-ignore: ["**/*.md", "docs/**"]
   push:
     branches: [main]
+    paths-ignore: ["**/*.md", "docs/**"]
   workflow_dispatch:
 
 concurrency:
@@ -177,15 +182,20 @@ jobs:
       - name: Build (shared, Prisma client, API)
         run: npm run build:railway
 
-      - name: Restart-persistence test (API killed and restarted on the same database)
+      - name: DB integration tests as the app role drd_app (API killed and restarted on the same database)
+        # Migrate + seed as the owner, create the least-privilege runtime role exactly like production
+        # (deploy/db-roles.sql), then run every *Db test as drd_app. The owner URL is only used by the
+        # tamper tests that check the append-only triggers also stop the owner.
         working-directory: apps/api
         env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/drd_persist
-          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/drd_persist
+          MIGRATE_URL: postgresql://postgres:postgres@localhost:5432/drd_persist
         run: |
           psql "postgresql://postgres:postgres@localhost:5432/postgres" -c "CREATE DATABASE drd_persist" >/dev/null
-          npx prisma migrate deploy
-          node dist/scripts/seed.js
+          DATABASE_URL="$MIGRATE_URL" npx prisma migrate deploy
+          psql "$MIGRATE_URL" -q -v app_password=ci_app -f ../../deploy/db-roles.sql
+          DATABASE_URL="$MIGRATE_URL" node dist/scripts/seed.js
+          export DATABASE_URL=postgresql://drd_app:ci_app@localhost:5432/drd_persist
+          export TEST_DATABASE_URL="$DATABASE_URL" TEST_ADMIN_DATABASE_URL="$MIGRATE_URL"
           npm run test:db
 
       - name: Migrate + seed demo data (SEED_DEMO=true) for the Playwright flows

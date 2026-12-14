@@ -29,6 +29,8 @@ export type FlowState = {
   acceptedReviewId: string;
   declinedReviewId: string;
   reportId: string;
+  /** True when an admin approved the exequátur during writePhase (the doctor is publicly listed). */
+  verified: boolean;
 };
 
 type Json = Record<string, unknown> & { [k: string]: unknown };
@@ -81,6 +83,11 @@ export type WriteOptions = {
    * client (inside the container).
    */
   submitReview?: (body: Record<string, unknown>, ip: string, patientToken: string) => Promise<{ id: string }>;
+  /**
+   * Admin credentials (default: ADMIN_USERNAME / ADMIN_PASSWORD from the environment). A doctor is only
+   * publicly listed once an admin approves the exequátur, so the flow approves it right after the plan.
+   */
+  admin?: { username: string; password: string };
 };
 
 export async function writePhase(
@@ -148,7 +155,14 @@ export async function writePhase(
   await doc.ok("POST", "/billing/boost", {});
   const status = await doc.ok("GET", "/billing/status");
   assert.equal(status.subscriptionStatus, "active");
-  assert.equal(status.publiclyVisible, true);
+  assert.equal(status.publiclyVisible, false, "paid but not listed until an admin approves the exequátur");
+  const adminUser = opts.admin?.username ?? process.env.ADMIN_USERNAME;
+  const adminPass = opts.admin?.password ?? process.env.ADMIN_PASSWORD;
+  assert.ok(adminUser && adminPass, "writePhase needs admin credentials (opts.admin or ADMIN_USERNAME / ADMIN_PASSWORD) to approve the exequátur");
+  const adminLogin = await api.ok("POST", "/auth/admin/login", { username: adminUser, password: adminPass });
+  await api.withToken(String(adminLogin.token)).ok("PATCH", `/admin/verifications/${doctorId}`, { action: "approve" });
+  const listed = await doc.ok("GET", "/billing/status");
+  assert.equal(listed.publiclyVisible, true, "listed once the exequátur is approved");
   assert.equal(status.isBoosted, true);
 
   const found = await api.ok("GET", `/doctors?q=${encodeURIComponent(stamp)}`);
@@ -211,6 +225,7 @@ export async function writePhase(
     acceptedReviewId: String(r1.id),
     declinedReviewId: String(r2.id),
     reportId: String(rep.id),
+    verified: true,
   };
 }
 
@@ -234,7 +249,7 @@ export async function verifyPhase(baseUrl: string, s: FlowState, log: (msg: stri
   assert.equal(me.whatsappNumber, "18295550188", "WhatsApp survives a restart (normalized digits)");
   assert.equal(me.whatsappPublic, true);
   assert.equal(me.photoUrl, s.photoUrl);
-  assert.equal(me.verificationStatus, "pending", "exequátur submitted with the plan");
+  assert.equal(me.verificationStatus, "verified", "exequátur approved by the admin in writePhase");
   assert.equal(me.exequaturNumber, `EX-${s.stamp}`.slice(0, 20));
   const locs = me.locations as Json[];
   assert.equal(locs.length, 1);
@@ -308,5 +323,5 @@ export async function verifyAdmin(baseUrl: string, s: FlowState, username: strin
   assert.equal(rep.submitterIpHash, undefined);
   const row = await admin.ok("GET", `/admin/doctors/${s.doctorId}`);
   assert.equal(row.plan, "monthly");
-  assert.equal(row.verificationStatus, "pending");
+  assert.equal(row.verificationStatus, "verified");
 }
