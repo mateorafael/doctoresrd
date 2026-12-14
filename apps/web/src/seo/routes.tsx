@@ -11,7 +11,7 @@ import { PricingPage } from "../pages/PricingPage";
 import { ContactPage } from "../pages/ContactPage";
 import { DeliveryPolicyPage, PaymentSecurityPage, PricingClausesPage, RefundPolicyPage } from "../pages/PaymentPolicyPages";
 import { homeMeta, privacyMeta, termsMeta } from "./content";
-import { SpecialtiesIndexPage, SpecialtyPage } from "./pages";
+import { CityHubPage, SpecialtiesIndexPage, SpecialtyPage } from "./pages";
 import { useSeo } from "./useSeo";
 
 /**
@@ -43,6 +43,7 @@ export function publicRoutes() {
     <Route key="specs" path="especialidades" element={<SpecialtiesIndexPage />} />,
     <Route key="spec" path="especialidades/:slug" element={<SpecialtyPage />} />,
     <Route key="spec-city" path="especialidades/:slug/:city" element={<SpecialtyPage />} />,
+    <Route key="city-hub" path="medicos/:city" element={<CityHubPage />} />,
     <Route key="privacy" path="privacidad" element={<PrivacyRoute />} />,
     <Route key="terms" path="terminos" element={<TermsRoute />} />,
     <Route key="terms-prov" path="terminos-proveedores" element={<ProviderTermsPage />} />,

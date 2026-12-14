@@ -16,6 +16,7 @@ export { renderHeadHtml, injectHead, injectRoot, seoDataScript, NOINDEX_ROBOTS }
 export { SPECIALTIES_SEO } from "./seo/specialties";
 export { CITIES_SEO, pointInCity, cityRadiusKm } from "./seo/cities";
 export { specialtyIndexable } from "./seo/content";
+export { CITY_GUIDES } from "./seo/cityGuides";
 export { toSeoDoctor } from "./seo/pages";
 export { SITE_URL } from "./seo/site";
 export { LEGAL_VERSION } from "./utils/legal";

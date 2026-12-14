@@ -122,4 +122,6 @@ it("vercel.json specialty/city rewrites list exactly the real slugs (unknown →
   assert.ok(srcs.includes(`/especialidades/:slug(${S})`), "specialty slugs out of sync with SPECIALTIES_SEO");
   assert.ok(srcs.includes(`/especialidades/:slug(${S})/:city(${C})`), "city slugs out of sync with CITIES_SEO");
   assert.ok(srcs.includes("/especialidades/:path+"));
+  const { CITY_GUIDES } = await import("./cityGuides");
+  assert.ok(srcs.includes(`/medicos/:city(${Object.keys(CITY_GUIDES).join("|")})`), "city hub rewrite out of sync with CITY_GUIDES");
 });

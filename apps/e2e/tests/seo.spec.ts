@@ -92,6 +92,17 @@ test.describe("SEO", () => {
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex,follow");
   });
 
+  test("Santiago: featured specialty page is indexable even without doctors, and the hub links it", async ({ page }) => {
+    await page.goto("/especialidades/neurologia/santiago");
+    await expect(page.getByRole("heading", { level: 1, name: "Neurólogos en Santiago de los Caballeros" })).toBeVisible();
+    await expect(page.getByTestId("seo-empty")).toBeVisible();
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /^index,follow/);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://www.doctoresrd.com/especialidades/neurologia/santiago");
+    await page.goto("/medicos/santiago");
+    await expect(page.getByRole("heading", { level: 1, name: "Médicos y especialistas en Santiago de los Caballeros" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Neurólogos en Santiago de los Caballeros" })).toBeVisible();
+  });
+
   test("?q= (WebSite SearchAction) runs the search on the home page", async ({ page }) => {
     await page.goto("/?q=Fern%C3%A1ndez");
     await expect(page.getByTestId("search-results-list")).toContainText(DOCTORS.maria.name);

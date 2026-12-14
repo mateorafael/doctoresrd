@@ -75,6 +75,10 @@
       "destination": "/api/not-found"
     },
     {
+      "source": "/medicos/:city(santiago|santo-domingo)",
+      "destination": "/medicos/:city/index.html"
+    },
+    {
       "source": "/privacidad",
       "destination": "/privacidad/index.html"
     },
