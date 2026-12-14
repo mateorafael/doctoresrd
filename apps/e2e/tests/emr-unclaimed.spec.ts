@@ -118,7 +118,7 @@ test.describe("Perfil no reclamado + código de recuperación", () => {
     await patient.getByLabel("Cédula").fill(cedula);
     await patient.getByLabel("Correo electrónico").fill(email);
     await patient.getByLabel("Contraseña").fill(PASSWORD);
-    await patient.getByLabel(/Acepto los Términos de uso y la Política de privacidad/).check();
+    await patient.getByTestId("terms-checkbox").getByRole("checkbox").check();
     await patient.getByRole("button", { name: "Registrarse" }).click();
     const claim = patient.getByTestId("claim-form");
     await expect(claim.getByText("Esta cédula ya tiene un perfil.")).toBeVisible();
@@ -133,7 +133,7 @@ test.describe("Perfil no reclamado + código de recuperación", () => {
     await expect(claim.getByText(/Código correcto/)).toBeVisible();
     await expect(claim.getByLabel("Correo electrónico")).toHaveValue(email);
     await claim.getByLabel("Contraseña").fill(PASSWORD);
-    await claim.getByLabel(/Acepto los Términos de uso y la Política de privacidad/).check();
+    await claim.getByTestId("terms-checkbox").getByRole("checkbox").check();
     await claim.getByRole("button", { name: "Guardar y entrar" }).click();
     await expect(patient).toHaveURL(/\/paciente$/);
     await expect(patient.getByText(name).first()).toBeVisible();
@@ -161,7 +161,7 @@ test.describe("Perfil no reclamado + código de recuperación", () => {
     await expect(rec.getByText(/Las sesiones anteriores se cerrarán/)).toBeVisible();
     await rec.getByLabel("Correo electrónico").fill(newEmail);
     await rec.getByLabel("Contraseña").fill(`${PASSWORD}-2`);
-    await rec.getByLabel(/Acepto los Términos de uso y la Política de privacidad/).check();
+    await rec.getByTestId("terms-checkbox").getByRole("checkbox").check();
     await rec.getByRole("button", { name: "Guardar y entrar" }).click();
     await expect(other).toHaveURL(/\/paciente$/);
     await expect(other.getByText(newEmail).first()).toBeVisible();

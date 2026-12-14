@@ -18,6 +18,7 @@ export default tseslint.config(
       "**/playwright-report/**",
       "**/test-results/**",
       "apps/api/src/generated/**",
+      "**/scratch*/**", // local, untracked experiments
       "**/*.cjs",
       "**/*.js",
       "**/*.mjs",

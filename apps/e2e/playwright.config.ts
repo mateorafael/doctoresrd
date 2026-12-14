@@ -27,6 +27,7 @@ const channel = process.env.E2E_CHROME_CHANNEL ?? "chrome";
 
 export default defineConfig({
   testDir: "./tests",
+  globalSetup: "./support/global-setup.ts",
   outputDir: "./test-results",
   // One worker: every test talks to the same in-memory API, and the pack is small.
   workers: 1,

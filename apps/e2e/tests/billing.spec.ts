@@ -1,7 +1,8 @@
 /**
  * E2E: doctor billing and boost.
  */
-import { expect, test } from "../support/fixtures";
+import { expect, test, adminToken } from "../support/fixtures";
+import { ADMIN_PASSWORD, ADMIN_USER } from "../support/env";
 import type { APIRequestContext, Page } from "@playwright/test";
 
 /**
@@ -37,7 +38,7 @@ test("médico nuevo: inactivo → paga anual RD$5,400 → visible; sin doble pag
   await page.getByLabel("Nombre completo").fill(name);
   await page.getByLabel("Correo electrónico").fill(email);
   await page.getByLabel("Contraseña").fill("Prueba-Pago-Segura-2026");
-  await page.getByLabel(/Acepto los Términos de uso y la Política de privacidad/).check();
+  await page.getByTestId("terms-checkbox").getByRole("checkbox").check();
   await page.getByRole("button", { name: "Registrarse" }).click();
 
   // Inactive until paid: banner in the Doctor Area, hidden from the public.
@@ -61,6 +62,14 @@ test("médico nuevo: inactivo → paga anual RD$5,400 → visible; sin doble pag
 
   await expect(plan.locator(".billing-plan")).toContainText("Plan activo");
   await expect(plan.locator(".billing-plan")).toContainText("RD$5,400");
+
+  // Paid, but a doctor is only listed once an admin approves the exequátur: still hidden for now.
+  expect(await searchNames(api, suffix)).not.toContain(name);
+  const admin = await adminToken(api, ADMIN_USER, ADMIN_PASSWORD);
+  const approve = await api.patch(`/admin/verifications/${doctorId}`, { headers: { Authorization: `Bearer ${admin}` }, data: { action: "approve" } });
+  expect(approve.ok(), "admin approves the exequátur").toBeTruthy();
+  await page.reload();
+  await expect(plan.locator(".billing-plan")).toContainText("Plan activo");
   await expect(page.getByTestId("plan-inactive-banner")).toHaveCount(0);
 
   // Now public: search + profile.

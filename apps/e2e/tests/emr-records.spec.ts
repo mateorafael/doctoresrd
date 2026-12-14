@@ -18,14 +18,6 @@ function uniq(): string {
   return `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
 }
 
-/** Minimal valid PDF bytes (magic bytes are what the API checks). */
-function tinyPdf(text: string): Buffer {
-  return Buffer.from(
-    `%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj\n% ${text}\ntrailer << /Root 1 0 R >>\n%%EOF\n`,
-    "latin1"
-  );
-}
-
 /** Logs in a patient, pharmacy or laboratory. */
 async function loginAccount(page: Page, cls: "patient" | "pharmacy" | "lab", email: string): Promise<void> {
   await page.goto("/login");
@@ -145,7 +137,7 @@ test.describe("Expediente: doctor", () => {
 });
 
 test.describe("Expediente: laboratorio", () => {
-  test("solo agrega resultados de laboratorio, con PDF adjunto", async ({ page }) => {
+  test("solo ve órdenes y resultados de laboratorio; no agrega entradas libres (se procesan órdenes)", async ({ page }) => {
     await loginAccount(page, "lab", "laboratorio@example.com");
     await expect(page).toHaveURL(/\/laboratorio$/);
     await searchDemoPatient(page);
@@ -156,28 +148,9 @@ test.describe("Expediente: laboratorio", () => {
     await expect(page.getByRole("button", { name: /Editar (tipo de sangre|etiquetas)/ })).toHaveCount(0);
     await expect(page.getByTestId("tag-history")).toBeVisible();
 
-    const test = `Perfil lipídico ${uniq()}`;
-    await page.getByRole("button", { name: "+ Agregar resultado de laboratorio" }).click();
-    const form = page.getByRole("form", { name: "Agregar entrada" });
-    await expect(form.getByLabel("Tipo de entrada")).toHaveCount(0);
-    await form.getByLabel("Título").fill(test);
-    await form.getByLabel("Resultado").fill("LDL 120 mg/dL");
-    await form.getByLabel("Firmado por (bioanalista, opcional)").fill("Lic. Pedro Ruiz");
-    await form.getByLabel("Adjuntos").setInputFiles({ name: "lipidos.pdf", mimeType: "application/pdf", buffer: tinyPdf(test) });
-    await form.getByRole("button", { name: "Firmar y guardar" }).click();
-    await expect(page.getByText("Entrada guardada en el expediente.")).toBeVisible();
-
-    const entry = page.locator(".record-item", { hasText: test });
-    await expect(entry).toHaveAttribute("data-entry-type", "lab_result");
-    await entry.locator(".record-item__head").click();
-    await expect(entry.getByText("Firmado por Lic. Pedro Ruiz, Habilitación MISPAS LAB-0001 — Laboratorio Clínico Duarte")).toBeVisible();
-    const [download] = await Promise.all([
-      page.waitForEvent("download"),
-      entry.getByRole("button", { name: /lipidos\.pdf/ }).click(),
-    ]);
-    expect(download.suggestedFilename()).toBe("lipidos.pdf");
-    // The lab may correct its own result, but never a doctor's order.
-    await expect(entry.getByRole("button", { name: "Corregir" })).toHaveCount(1);
+    // Labs no longer write free-form results (Oct 30: orders are processed with a results-portal
+    // link, no files): there is no add button, and a doctor's order can never be corrected by the lab.
+    await expect(page.getByRole("button", { name: /^\+ Agregar/ })).toHaveCount(0);
     for (const order of await page.locator('.record-item[data-entry-type="lab_order"]').all()) {
       await order.locator(".record-item__head").click();
       await expect(order.getByRole("button", { name: "Corregir" })).toHaveCount(0);
