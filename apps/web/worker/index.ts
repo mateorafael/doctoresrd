@@ -84,10 +84,23 @@ async function runFunction(fn: (req: Req, res: Res) => unknown, req: Request, ta
 /** Static asset, if one exists. */
 async function asset(env: Env, req: Request, path: string): Promise<Response | null> {
   const u = new URL(req.url);
-  u.pathname = path.endsWith("/") ? path + "index.html" : path;
-  u.search = "";
-  const r = await env.ASSETS.fetch(new Request(u, { method: req.method === "HEAD" ? "HEAD" : "GET", headers: req.headers }));
-  return r.status === 404 ? null : r;
+  const get = (pathname: string) => {
+    const t = new URL(u);
+    t.pathname = pathname;
+    t.search = "";
+    return env.ASSETS.fetch(new Request(t, { method: req.method === "HEAD" ? "HEAD" : "GET", headers: req.headers }));
+  };
+  const r = await get(path.endsWith("/") ? path + "index.html" : path);
+  if (r.status !== 404) return r;
+  // Vercel served <dir>/index.html for the clean URL "/<dir>" (no trailing slash).
+  // With html_handling "none" the assets binding does not, so prerendered pages such as
+  // /terminos, /precios or /clinicas fell through to the noindex SPA shell. Mirror Vercel.
+  const last = path.slice(path.lastIndexOf("/") + 1);
+  if (path !== "/" && !path.endsWith("/") && !last.includes(".")) {
+    const idx = await get(path + "/index.html");
+    if (idx.status !== 404) return idx;
+  }
+  return null;
 }
 
 export default {

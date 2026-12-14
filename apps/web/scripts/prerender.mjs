@@ -117,8 +117,9 @@ async function main() {
   const siteLastmod = lastUpdate(allDoctors);
   addPage("/", undefined, 1.0, "daily", siteLastmod);
   addPage("/especialidades", undefined, 0.9, "weekly", siteLastmod);
-  addPage("/privacidad", undefined, 0.2, "yearly", ssr.LEGAL_VERSION);
-  addPage("/terminos", undefined, 0.2, "yearly", ssr.LEGAL_VERSION);
+  // LEGAL_VERSION ("1.5") is not a date, so no lastmod is sent for these pages.
+  addPage("/privacidad", undefined, 0.2, "yearly", undefined);
+  addPage("/terminos", undefined, 0.2, "yearly", undefined);
   addPage("/precios", undefined, 0.5, "monthly", siteLastmod);
   addPage("/contacto", undefined, 0.3, "yearly", siteLastmod);
   for (const p of ["/terminos-pagos", "/reembolsos", "/seguridad-pagos", "/entrega"]) addPage(p, undefined, 0.2, "yearly", "2026-10-31");
