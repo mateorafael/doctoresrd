@@ -34,7 +34,7 @@
     "prepare": "git config core.hooksPath .githooks 2>/dev/null || true"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22.5"
   },
   "overrides": {
     "deepmerge-ts": "^8.0.2"

@@ -44,6 +44,7 @@ psql "$OWNER_URL/drd_persist" -v app_password=ci_app -f deploy/db-roles.sql
 
 ## Rules that keep the suites green
 
+* CI and local dev use Node 22 (`.nvmrc`): the e-CF test bindings use `node:sqlite`, which Node 20 does not have.
 * Public listing needs an admin-approved exequátur, so e2e global setup (`apps/e2e/support/global-setup.ts`) approves the demo
   doctors through the admin API, and `writePhase` in `persistenceFlow.ts` approves its doctor the same way.
 * Patient photos are private signed URLs (`?exp=&sig=`): keep the query string when fetching them in tests.
