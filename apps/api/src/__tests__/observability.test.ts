@@ -661,17 +661,11 @@ describe("build commit (truthful /health)", () => {
     assert.equal(found[0], head);
   });
 
-  it("Dockerfiles record the source hash (+ commit build arg); the hash is deterministic and ignores tests", async () => {
-    const { readFileSync, writeFileSync, mkdtempSync, mkdirSync } = await import("node:fs");
+  it("the source hash is deterministic and ignores tests", async () => {
+    const { writeFileSync, mkdtempSync, mkdirSync } = await import("node:fs");
     const { join } = await import("node:path");
     const { tmpdir } = await import("node:os");
     const root = join(__dirname, "..", "..", "..", "..");
-    for (const f of ["Dockerfile", "deploy/instacloud/Dockerfile"]) {
-      const d = readFileSync(join(root, f), "utf8");
-      assert.match(d, /node apps\/api\/source-hash\.cjs > apps\/api\/dist\/BUILD_SOURCE_HASH/, f);
-      assert.match(d, /apps\/api\/dist\/BUILD_COMMIT/, f);
-    }
-     
     const { sourceHash } = require(join(root, "apps/api/source-hash.cjs")) as { sourceHash: (r?: string) => string };
     const tmp = mkdtempSync(join(tmpdir(), "srchash-"));
     mkdirSync(join(tmp, "apps/api/src/__tests__"), { recursive: true });

@@ -21,9 +21,11 @@ export const PAYMENT_POLICY_LINKS = [
   { path: "/entrega", label: "Política de entrega" },
 ] as const;
 
-/** Documentos que cambiaron con LEGAL_VERSION 1.5 (los lista el aviso de nueva aceptación; mantener al subir la versión). */
+/** Documentos que cambiaron desde LEGAL_VERSION 1.5 (1.6 añade la privacidad, el consentimiento y los términos de proveedores) (los lista el aviso de nueva aceptación; mantener al subir la versión). */
 export const LEGAL_CHANGED_DOCS = [
-  { path: "/privacidad", label: "Política de Privacidad (v1.5)" },
+  { path: "/privacidad", label: "Política de Privacidad (v1.6)" },
+  { path: "/consentimiento", label: "Consentimiento del Paciente (v1.4)" },
+  { path: "/terminos-proveedores", label: "Términos para Proveedores (v1.2)" },
   { path: "/terminos-pagos", label: "Cláusulas de Precios y Renovación (v1.3)" },
   { path: "/reembolsos", label: "Política de Reembolso y Cancelación (v1.3)" },
   { path: "/seguridad-pagos", label: "Política de Seguridad de Pagos (v1.3)" },

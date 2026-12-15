@@ -126,7 +126,7 @@ jobs:
 
       - name: Build (shared, Prisma client, API)
         # The web is built by Playwright (apps/web/dist-e2e) pointing at the local API.
-        run: npm run build:railway
+        run: npm run build:server
 
       - name: Chrome version (preinstalled on the runner, used via channel "chrome")
         run: google-chrome --version
@@ -180,7 +180,7 @@ jobs:
       - run: npm ci
 
       - name: Build (shared, Prisma client, API)
-        run: npm run build:railway
+        run: npm run build:server
 
       - name: DB integration tests as the app role drd_app (API killed and restarted on the same database)
         # Migrate + seed as the owner, create the least-privilege runtime role exactly like production

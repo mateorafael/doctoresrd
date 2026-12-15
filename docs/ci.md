@@ -22,12 +22,17 @@ Removed on purpose:
   `/health` hash that never arrive any more.
 * Backups are **not** a GitHub workflow (they were removed with the Cloudflare move; see `docs/backups.md`).
 
-## Legacy files
+## Removed hosting files
 
-`Dockerfile`, `Procfile`, `railway.toml`, `docker-compose.yml` (a local Postgres only), `apps/api/docker-start.sh`, `deploy/instacloud/`
-and `apps/web/vercel.json` are left over from the earlier hosts. Production and CI do not use them, except that
-`apps/web/worker/index.ts` reads `vercel.json` for the web headers, redirects and rewrites, and the `build:railway`
-npm script name is reused by CI to build the API.
+The files of the earlier hosts are gone: `Dockerfile`, `.dockerignore`, `Procfile`, `railway.toml`, `deploy/instacloud/`, `apps/api/docker-start.sh` and `.insta/`. Nothing in production or CI used them.
+Still in the repository on purpose:
+
+* `apps/web/vercel.json` and `apps/web/api/*`: the web Worker (`apps/web/worker/index.ts`) imports them for headers, redirects, rewrites and the sitemap/profile endpoints. The names are historical; they are not a Vercel deployment.
+* `docker-compose.yml`: starts a local Postgres 16 for development only.
+* `deploy/db-roles.sql`: creates the least-privilege role `drd_app` ([db-access.md](db-access.md)).
+* `apps/api/source-hash.cjs`: source fingerprint used by `apps/api/src/observability/version.ts` and its test.
+
+CI builds the API with `npm run build:server` (shared package, Prisma client, API).
 
 ## Run the same checks locally
 
