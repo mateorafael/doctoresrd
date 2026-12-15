@@ -19,6 +19,6 @@ Public URLs: https://www.doctoresrd.com (web), https://api.doctoresrd.com (API).
 ## Where the data is
 
 - The Worker and its Durable Object run on Cloudflare's network. No placement or location hint is set in `wrangler.jsonc`, so Cloudflare chooses where the Durable Object runs.
-- The Neon project's region is **not recorded in the repository**. Confirm it in the Neon project settings before quoting it to anyone.
-- In every case patient data is stored outside the Dominican Republic. This is an international transfer under Ley 172-13. The privacy policy and consent texts (`apps/web/src/legal/texts.ts`) must list the current providers; they still name the former host and need a versioned update reviewed by the Compliance Officer.
+- The Neon database is in **AWS us-east-1 (N. Virginia, USA)**, read from the connection host name of the production and demo databases on 2026-12-14. The host name carries the region; no connection details are stored in this repository.
+- Patient data is stored outside the Dominican Republic. This is an international transfer under Ley 172-13. The privacy policy, patient consent and provider terms (`apps/web/src/legal/texts.ts`, legal version 1.6, 14 December 2026) list the current providers: Cloudflare, Neon, Google (Drive backups, optional calendar) and Resend. Keep them in step with this page whenever a provider changes.
 - The demo environment holds only synthetic data.

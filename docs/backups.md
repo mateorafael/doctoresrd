@@ -31,7 +31,21 @@ A successful run logs `backup` with `name`, `bytes` and `pruned`; a failure logs
 
 - **`.dump.enc` files (pg_dump):** `backupRestore.js` downloads (or reads a local path), decrypts and runs `pg_restore` into an empty database. It needs `pg_restore` at least as new as the dump:
   `RESTORE_DATABASE_URL=postgresql://... BACKUP_ENCRYPTION_KEY=... GDRIVE_*=... node apps/api/dist/scripts/backupRestore.js --latest` (or a name from `--list`, or a local path). It never defaults to `DATABASE_URL`.
-- **`.json.gz.enc` files (what production writes):** the repository has **no restore script for the logical dump yet**. Decrypt with `decryptBackup` (`services/backup.ts`), gunzip, and load each table's rows into a database that already has the migrated schema. Treat this as a manual procedure until a script exists.
+- **`.json.gz.enc` files (what production writes):** `restoreLogicalBackup.ts` downloads (or reads a local path), decrypts with `BACKUP_ENCRYPTION_KEY`, gunzips and loads every table in one transaction. The target must already have the migrated schema (`_prisma_migrations` is not restored; sequences are reset to the restored maximum).
+
+  ```bash
+  npm run build:server
+  # 1. Check the file first: decrypts, validates and lists rows per table; opens no database connection
+  BACKUP_ENCRYPTION_KEY=... GDRIVE_*=... node apps/api/dist/scripts/restoreLogicalBackup.js --latest --dry-run
+  # 2. Restore into an empty, migrated database
+  RESTORE_DATABASE_URL=postgresql://... BACKUP_ENCRYPTION_KEY=... GDRIVE_*=... node apps/api/dist/scripts/restoreLogicalBackup.js --latest
+  ```
+
+  Also accepts a file name from `--list` or a local path. Rules built into the script:
+  - The target comes only from `RESTORE_DATABASE_URL`, never from `DATABASE_URL`; the key comes only from `BACKUP_ENCRYPTION_KEY`. Neither the key nor the URL is ever printed.
+  - It **refuses** a target that looks like production unless `--force` is passed: the same database as `DATABASE_URL` or `PROD_DATABASE_URL`, a host listed in `RESTORE_PROTECTED_HOSTS` (comma separated), or any target that already has rows in a table the backup would fill.
+  - Any error rolls the whole restore back. Neon hosts are reached over WebSocket (port 443); other hosts over plain Postgres (port 5432).
+  - Covered by `src/__tests__/restoreLogicalBackup.test.ts` (format, key, guard, dry run) and `restoreLogicalDb.test.ts` (a real Postgres, in the CI `e2e-db` job).
 
 Never restore over production unless that is the decision. Afterwards compare row counts with the source:
 
@@ -43,4 +57,5 @@ from pg_tables where schemaname='public' order by 1;
 ## Restore test log
 
 - 2026-10-30, local Postgres 17 with the migrated and seeded schema (`pg_dump` format): dump, encrypt, store, list, download, decrypt and `pg_restore` into an empty database gave identical row counts for all 40+ tables. A wrong key fails GCM authentication with no partial output. Retention pruned a 59-day-old file.
-- No restore drill of the Workers JSON dump is recorded. Run one, then log the date here. Repeat quarterly and after schema-heavy releases.
+- 2026-12-14, local Postgres 17 (superuser and non-superuser owner roles): the `restoreLogicalBackup` integration test loads parent/child tables with `bytea`, `jsonb`, `timestamptz` and a serial column, resets the sequence, refuses a non-empty target and rolls back a failed load.
+- No drill of a real production `.json.gz.enc` file is recorded yet. Run `--dry-run` on the latest file and restore it into a scratch Neon branch, then log the date here. Repeat quarterly and after schema-heavy releases.

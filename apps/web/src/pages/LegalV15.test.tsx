@@ -17,7 +17,7 @@ const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "
 
 describe("v1.5: cinco textos publicados", () => {
   const pages = [
-    [PrivacyPage, "Versión 1.5 — Vigente desde 13 de noviembre de 2026", "HandyPay, Inc. y Stripe"],
+    [PrivacyPage, "Versión 1.6 — Vigente desde 14 de diciembre de 2026", "Neon, Inc."],
     [PricingClausesPage, "Versión 1.3 — Vigente desde 13 de noviembre de 2026", "US$60.00 por mes"],
     [RefundPolicyPage, "Versión 1.3 — Vigente desde 13 de noviembre de 2026", "a través de HandyPay y Stripe"],
     [PaymentSecurityPage, "Versión 1.3 — Vigente desde 13 de noviembre de 2026", "HandyPay, que opera sobre Stripe Connect"],
@@ -37,14 +37,20 @@ describe("v1.5: cinco textos publicados", () => {
     assert.ok(html.includes('href="https://tryhandypay.com/privacy"') && html.includes('href="https://stripe.com/privacy"'));
     assert.ok(text(html).includes("Código Tributario"));
   });
+  it("proveedores actuales: Cloudflare, Neon, Google y Resend; ningún host anterior", async () => {
+    const { PROVIDER_TERMS_MD, PATIENT_CONSENT_MD } = await import("../legal/texts");
+    const all = [text(wrap(createElement(PrivacyPage))), PROVIDER_TERMS_MD, PATIENT_CONSENT_MD].join(" ");
+    for (const n of ["Cloudflare", "Neon", "Google", "Resend"]) assert.ok(all.includes(n), n);
+    assert.doesNotMatch(all, /InstaCloud|InsForge|Vercel|Railway/i);
+  });
   it("cláusulas: la numeración sigue después de la lista del desglose de ITBIS", () => {
     const html = wrap(createElement(PricingClausesPage));
     assert.match(html, /<ol start="3">/);
   });
-  it("LEGAL_VERSION es 1.5 y el aviso de nueva aceptación lista los cinco documentos cambiados", () => {
-    assert.equal(LEGAL_VERSION, "1.5");
+  it("LEGAL_VERSION es 1.6 y el aviso de nueva aceptación lista los siete documentos cambiados", () => {
+    assert.equal(LEGAL_VERSION, "1.6");
     const html = wrap(createElement(TermsGateView, { onAccept: () => {}, onLogout: () => {}, busy: false, error: null }));
-    assert.equal(LEGAL_CHANGED_DOCS.length, 5);
+    assert.equal(LEGAL_CHANGED_DOCS.length, 7);
     for (const d of LEGAL_CHANGED_DOCS) assert.ok(html.includes(`href="${d.path}"`) && html.includes(d.label), d.path);
   });
 });
