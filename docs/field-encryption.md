@@ -13,8 +13,8 @@ Rows without a prefix are legacy plaintext and still read. No key set = pass-thr
 
 ## Enable in production
 1. Confirm a backup ran (docs/backups.md).
-2. Set `FIELD_ENCRYPTION_KEY` on the API service; redeploy. New writes are encrypted.
-3. Backfill (takes a fresh backup first): `node apps/api/dist/scripts/encryptFields.js` (dry run),
+2. Set `FIELD_ENCRYPTION_KEY` as a secret on the API Worker (`drd-api`) and redeploy ([hosting-region.md](hosting-region.md)). New writes are encrypted.
+3. Backfill (takes a fresh backup first), run from a trusted machine with the owner `DATABASE_URL` ([db-access.md](db-access.md)): `node apps/api/dist/scripts/encryptFields.js` (dry run),
    then `... --apply`. Updates on append-only tables are allowed only with
    `app.field_crypto=on` and only when nothing but the encrypted columns changes
    (migration `20261030120000_field_encryption_backfill_guard`).

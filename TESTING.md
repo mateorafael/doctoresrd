@@ -8,43 +8,40 @@ La idea es sencilla: **si todo está en verde, el cambio no rompió nada de lo i
 
 ## 1. Qué corre y cuándo
 
+La web y la API corren en Cloudflare Workers y **no se despliegan desde GitHub** (ver [docs/ci.md](docs/ci.md) y [docs/hosting-region.md](docs/hosting-region.md)). GitHub Actions solo prueba el código.
+
 | Qué | Cuándo corre | Dónde lo ves | Cuánto tarda |
 | --- | --- | --- | --- |
-| **CI** (`.github/workflows/ci.yml`) | En cada Pull Request y en cada push a `main` | Pestaña **Checks** del PR / pestaña **Actions** | ~5–6 min |
-| **Smoke en producción** (`.github/workflows/smoke.yml`) | Cada 6 horas, después de cada push a `main` y cuando lo lances a mano | Pestaña **Actions** → "Smoke (producción)" | ~1 min (hasta ~11 min si espera un deploy) |
-| **Vercel** | En cada PR y push (lo maneja Vercel, no GitHub Actions) | Check "Vercel" en el PR | ~1 min |
+| **CI** (`.github/workflows/ci.yml`) | En cada Pull Request y en cada push a `main` (se omite si el cambio es solo de `*.md` o `docs/`) y a mano | Pestaña **Checks** del PR / pestaña **Actions** | ~10 min |
+| **Smoke en producción** (`.github/workflows/smoke.yml`) | Dos veces al día y cuando lo lances a mano | Pestaña **Actions** → "Smoke (producción)" | ~2 min |
+| **Pre-push** (`.githooks/pre-push`) | En tu computadora, en cada `git push` | La terminal | ~2 min |
 
 ### CI tiene tres partes (corren al mismo tiempo)
 
 1. **Build, typecheck, unit tests y Prisma**
-   - `npm run build` (shared, cliente Prisma, API y web).
-   - Typecheck de TypeScript en todos los paquetes (`tsc --noEmit`).
-   - Pruebas de la API (~370) y de la web (~170), incluyendo las pruebas de hora que corren como si la computadora estuviera en **Tokio** y en **Los Ángeles** (para que la hora de RD nunca se corra).
-   - Prisma: valida el `schema.prisma`, aplica **todas las migraciones desde cero** en un Postgres 16 vacío, verifica que las migraciones y el schema coincidan exactamente (sin "drift") y corre el seed.
-   - No hay linter en el repo todavía, así que no se corre lint.
+   - ESLint y Prettier (`npm run lint`, `npm run format:check`).
+   - `npm run build` (shared, cliente Prisma, API y web) y typecheck de TypeScript en todos los paquetes.
+   - Pruebas de la API y de la web, incluyendo las pruebas de hora que corren como si la computadora estuviera en **Tokio** y en **Los Ángeles** (para que la hora de RD nunca se corra).
+   - Prisma: valida el `schema.prisma`, aplica **todas las migraciones desde cero** en un Postgres 16 vacío, verifica que migraciones y schema coincidan (sin "drift") y corre el seed.
 2. **E2E (Playwright) + móvil**
    - Levanta la API local con datos falsos (`USE_FAKE_DATA=true`, `BILLING_MODE=fake`, sin llaves reales) y la web compilada.
-   - Un navegador Chrome real hace los recorridos de la lista de abajo, como lo haría una persona.
-   - El navegador **bloquea todo lo externo** (mapas, geocodificación, fuentes), así que nunca se llama a Nominatim ni a otros servicios reales.
+   - Un Chrome real hace los recorridos como lo haría una persona. El navegador **bloquea todo lo externo** (mapas, geocodificación, fuentes).
    - Al final corre el chequeo de pantallas móviles (`check:mobile`): ninguna página puede moverse de lado en 360, 375, 390, 414, 768 ni 1280 px.
-3. **E2E en modo base de datos (Postgres 16)** — Paso 16
-   - La API corre con `USE_FAKE_DATA=false` sobre un Postgres 16 vacío con todas las migraciones.
-   - Prueba de reinicio (`npm run test:db`): registra un médico, edita el perfil (foto, formación, enlaces), crea consultorio y horario, bloquea un día, activa el plan (falso) y el impulso, lo busca, reserva como paciente, deja y modera reseñas y envía un reporte; **mata la API, la vuelve a levantar** y comprueba que todo sigue ahí. También comprueba que un fallo al guardar responde `503 PERSISTENCE_FAILED` y recarga desde la base de datos.
-   - Luego siembra los datos de demostración en Postgres (`SEED_DEMO=true`) y corre los mismos recorridos de Playwright contra la API en modo base de datos.
+3. **E2E en modo base de datos (Postgres 16)**
+   - La API corre con `USE_FAKE_DATA=false` sobre un Postgres 16 con todas las migraciones y con el rol de mínimo privilegio `drd_app` (`deploy/db-roles.sql`), igual que en producción.
+   - Corre las pruebas de integración `*Db` (`npm run test:db`, incluida la de reinicio: todo sigue ahí después de matar y volver a levantar la API) y los mismos recorridos de Playwright con los datos de demostración sembrados en Postgres.
 
 ### Smoke en producción (solo lectura)
 
 Revisa el sitio real (https://www.doctoresrd.com y https://api.doctoresrd.com) **sin crear nada**: no inicia sesión, no reserva, no paga.
 
 - `/health` responde `ok`.
-- Los errores de la API traen `requestId` (para poder buscarlos en los logs y en Admin → Registro).
-- La API devuelve al menos un médico.
-- El inicio carga y la búsqueda muestra al menos un médico, **sin errores de JavaScript**.
-- Un perfil público carga, sin errores de JavaScript.
+- Los errores de la API traen `requestId` (para buscarlos en los logs y en Admin → Registro).
+- La API lista médicos públicos (puede estar vacía; con `SMOKE_REQUIRE_DOCTORS=1` una lista vacía falla).
+- El inicio carga y la búsqueda responde, **sin errores de JavaScript**.
+- Las páginas públicas (`/login`, `/privacidad`, `/doctor`) cargan y un perfil público carga, sin errores de JavaScript.
 
-Después de un push a `main`, primero espera (hasta 10 min) a que la API reporte la nueva versión en `/health` y a que Vercel marque el deploy como exitoso. Si la API no cambió (por ejemplo, un cambio solo de la web), deja un aviso y corre el smoke igual.
-
-Si el smoke falla, el run queda en rojo y **GitHub te manda un email** (a la cuenta dueña del repo) automáticamente.
+Si el smoke falla, el run queda en rojo y **GitHub te manda un email** (a la cuenta dueña del repo).
 
 ---
 
@@ -64,22 +61,26 @@ Si el smoke falla, el run queda en rojo y **GitHub te manda un email** (a la cue
    Ahí ves cada paso, capturas de pantalla y un **trace** (una grabación paso a paso) del escenario que falló.
 5. En CI cada escenario E2E se reintenta **1 vez**. Si pasa en el segundo intento sale como "flaky": no bloquea, pero vale la pena revisarlo.
 
-Si el check **Vercel** está en rojo, el problema es el build de la web en Vercel: haz clic en Details para ver el log de Vercel.
 
 ---
 
 ## 3. Cómo correr todo en tu computadora
 
-Requisitos: Node 20 (`nvm use` lee `.nvmrc`), `npm ci` en la raíz y Google Chrome instalado.
+Requisitos: Node 22 (`nvm use` lee `.nvmrc`), `npm ci` en la raíz y Google Chrome instalado.
 
 ```bash
-npm ci                   # instalar dependencias
+npm ci                   # instalar dependencias (también instala el hook pre-push)
+npm run check            # lo mismo que corre el hook: lint + formato + typecheck + pruebas de API y web (~2 min)
 npm run build            # compilar todo
 npm test                 # pruebas de API + web (incluye Tokio y Los Ángeles)
 npm run typecheck        # TypeScript en todos los paquetes
 npm run test:e2e         # compila y corre todos los escenarios E2E + chequeo móvil
 npm run test:e2e:smoke   # smoke de SOLO LECTURA contra producción
 ```
+
+El hook pre-push corre `npm run check` antes de cada `git push`. Usa `git push --no-verify` solo en cambios de documentación.
+
+Las pruebas `*Db` necesitan un Postgres 16 propio y la configuración de roles; los pasos están en [docs/ci.md](docs/ci.md).
 
 Chequeo móvil suelto (necesita la API y la web corriendo, por ejemplo con `npm run dev:api` y `npm run dev:web`):
 
@@ -111,7 +112,7 @@ Todos usan los datos falsos fijos de la API (María, Luis, Ana, Elena activos; A
 - [x] El inicio muestra solo la tarjeta de búsqueda (sin resultados).
 - [x] Búsqueda en todo el país sin ubicación: salen los médicos activos y nunca el inactivo (Dr. Andrés Batista).
 - [x] Filtros: especialidad (Pediatría), idioma (Portugués), género (masculino) y nombre (Elena).
-- [x] Búsqueda por radio con ubicación simulada (Santiago, 5 millas → solo Luis; sin límite → todos).
+- [x] Búsqueda por radio con ubicación simulada (Santiago, 5 km → solo Luis; sin límite → todos).
 
 ### Perfil público (`tests/profile.spec.ts`)
 - [x] El perfil muestra formación, idiomas, los dos consultorios, etiquetas con sus colores y el sello de verificado con su explicación al pasar el mouse.
@@ -154,17 +155,17 @@ Todos usan los datos falsos fijos de la API (María, Luis, Ana, Elena activos; A
 ### Smoke en producción (`smoke/production.spec.ts`, solo lectura)
 - [x] `/health` ok.
 - [x] Errores de la API con `requestId`.
-- [x] Al menos un médico en la API.
-- [x] Inicio + búsqueda con al menos un médico, sin errores JS.
+- [x] La API lista médicos públicos (puede estar vacía).
+- [x] Inicio + búsqueda responde, sin errores JS.
+- [x] Las páginas públicas (login, privacidad, área del médico) cargan, sin errores JS.
 - [x] Un perfil público carga, sin errores JS.
+
+### Otros archivos de `apps/e2e/tests`
+
+Además de los anteriores hay escenarios para el expediente médico (`emr-*.spec.ts`: cuentas, registros, dental, seguro, pacientes sin reclamar, verificación), dependientes y borrado de usuarios por el administrador (`admin-*.spec.ts`), recuperación de contraseña, privacidad, términos, SEO (`seo.spec.ts`), diálogos con teclado, centrado del login y botón de volver por rol. Cada archivo describe sus casos con `test(...)`.
 
 ---
 
 ## 5. Minutos de GitHub Actions
 
-El repo es privado: el plan gratis trae **2,000 minutos al mes**. Estimado:
-
-- CI: ~2 trabajos por run (~8–10 minutos facturados por run).
-- Smoke: 4 veces al día + 1 por push a `main`, ~1–2 minutos cada uno (~150–250 min/mes).
-
-Con ~40 runs de CI al mes (PRs + pushes a `main`) se usan unos 500–650 minutos: bien por debajo del límite. Puedes ver el uso en GitHub → Settings → Billing → Usage.
+Mantén Actions dentro del plan gratis y **nunca subas un límite de gasto** (ver [docs/ci.md](docs/ci.md)). Los cambios solo de documentación no disparan CI. CI corre 3 trabajos en paralelo (~10 minutos en total por run) y la concurrencia cancela los runs reemplazados; el smoke corre dos veces al día (~2 minutos). Puedes ver el uso en GitHub → Settings → Billing → Usage.

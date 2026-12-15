@@ -1,18 +1,24 @@
-# Hosting region (InstaCloud)
+# Hosting and data location
 
-**API: InstaCloud region `us-east` = "US East (Virginia)", USA.** Checked 2026-10-30.
+DoctoresRD runs entirely on Cloudflare Workers (free plan) plus a serverless Postgres on Neon. Nothing in production is deployed from GitHub; deploys run from a checkout with `npm run cf:deploy[:demo] -w apps/api|apps/web` (see [ci.md](ci.md)). The previous hosts (InstaCloud, Vercel, Railway) are no longer used.
 
-Sources:
-1. DNS: `api.doctoresrd.com` is a CNAME to `prod-use1.instacloud-dns.com` (`use1` = us-east-1),
-   via `https://cloudflare-dns.com/dns-query?name=api.doctoresrd.com&type=CNAME`.
-2. InstaCloud's public region list `https://api.instacloud.com/regions`: `us-east` ->
-   "US East (Virginia)"; the only other regions are Frankfurt and Singapore.
-3. IP geolocation is NOT usable as proof: the host resolves to Cloudflare anycast IPs
-   (104.18.2.81 / 104.18.3.81, `server: cloudflare`, `cf-ray ...-IAD` = edge PoP Ashburn VA,
-   which is consistent but only shows the edge).
+## Components
 
-Postgres: **`us-east`** too, confirmed 2026-10-30 from `insta service list --json`
-(`compute api` region `us-east`, `postgres db` region `us-east`, PG 16); its host is
-`*.us-east-1.pg.instadb.tech` (AWS us-east-1, N. Virginia). Encrypted backups additionally
-go to Google Drive (Google-chosen location). Web app: Vercel (global CDN; functions region per Vercel project settings).
-Data residency: patient data is stored outside the Dominican Republic (USA).
+| Piece | Where it runs | Source of truth |
+|---|---|---|
+| Web (prod) | Worker `drd-web`: static assets plus a Worker that applies headers, redirects, rewrites and the SEO/sitemap endpoints | `apps/web/wrangler.jsonc`, `apps/web/worker/index.ts` |
+| API (prod) | Worker `drd-api`: the Express app hosted in one SQLite-backed Durable Object (`ApiHost`); jobs run from an hourly Durable Object alarm | `apps/api/wrangler.jsonc`, `apps/api/worker/index.ts` |
+| Demo | Workers `drd-web-demo` and `drd-api-demo` (demo.doctoresrd.com, demo-api.doctoresrd.com), with their own data | the `demo` env in both wrangler files |
+| Primary database | Neon Postgres, reached from the API with the Neon serverless driver over WebSocket (port 443) through Prisma | `apps/api/src/db/prisma.ts`, `apps/api/worker/index.ts` |
+| e-CF module (off by default, `DRD_ECF`) | Cloudflare D1 (`ECF_DB`: index, metadata, signed XML) and KV (`ECF_KV`: PDFs) | `apps/api/src/platformEcf/` |
+| Backups | Encrypted files in a Google Drive folder, written by the API ([backups.md](backups.md)) | `apps/api/src/services/backup.ts` |
+| Transactional email | Resend | `apps/api/src/services/mail.ts` |
+
+Public URLs: https://www.doctoresrd.com (web), https://api.doctoresrd.com (API). Secrets are Worker secrets and never live in the repository.
+
+## Where the data is
+
+- The Worker and its Durable Object run on Cloudflare's network. No placement or location hint is set in `wrangler.jsonc`, so Cloudflare chooses where the Durable Object runs.
+- The Neon project's region is **not recorded in the repository**. Confirm it in the Neon project settings before quoting it to anyone.
+- In every case patient data is stored outside the Dominican Republic. This is an international transfer under Ley 172-13. The privacy policy and consent texts (`apps/web/src/legal/texts.ts`) must list the current providers; they still name the former host and need a versioned update reviewed by the Compliance Officer.
+- The demo environment holds only synthetic data.
