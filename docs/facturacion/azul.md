@@ -4,7 +4,7 @@ Estado: **latente**. La pasarela vigente es HandyPay (ver [`docs/billing-handypa
 
 ## Flujo
 1. Primer cobro: Payment Page de AZUL (formulario POST desde el navegador, `SaveToDataVault=1`). El AuthHash es HMAC-SHA512 (cadena UTF-16LE, llave UTF-8). La respuesta se verifica en el servidor (`/billing/azul/return/:result`). Guardamos solo el token DataVault, los últimos 4 dígitos, la marca, el vencimiento y el estado. Nunca guardamos PAN ni CVV.
-2. Renovación: cron horario `runBillingCycle`. Venta con token (`MerchantInitiatedIndicator=1`). El OrderNumber es idempotente (`R{sub}{fecha}{intento}`). Si el resultado es incierto, se consulta con VerifyPayment.
+2. Renovación: ciclo horario `runBillingCycle` (lo dispara la alarma horaria del Durable Object de la API). Venta con token (`MerchantInitiatedIndicator=1`). El OrderNumber es idempotente (`R{sub}{fecha}{intento}`). Si el resultado es incierto, se consulta con VerifyPayment.
 3. Precio: médico US$45 + n×US$10; institución n×US$10 (si n=0, no se cobra). n = auxiliares activos al cierre del ciclo. Mensual o anual. Se convierte a RD$ con la tasa fijada por admin y se suma ITBIS.
 4. Cobro fallido: reintentos los días 1, 3 y 7, con correo y enlace para pagar con otra tarjeta. Estado `past_due`, luego `suspended`. Un médico suspendido conserva lectura y exportación; crear o editar responde 402.
 5. Cancelación: acceso hasta fin de periodo; después se borra el token en AZUL.

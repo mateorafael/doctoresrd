@@ -1,6 +1,8 @@
 # DoctoresRD — Security review & compliance readiness (Oct 2026)
 
-Scope: `apps/api` (Express + Prisma, InstaCloud), `apps/web` (Vite/React, Vercel), `packages/shared`,
+> **Historical review.** This is a point-in-time assessment from October 2026, when the API ran on InstaCloud and the web on Vercel. Production now runs on Cloudflare Workers with Neon Postgres ([hosting-region.md](hosting-region.md)); references below to InstaCloud, Vercel and the Docker image describe the stack as it was then. Finding 18 (public Postgres endpoint) and the InstaCloud vendor gap belong to that setup and must be re-checked against Neon. Later hardening (field encryption, access log, signed entries, backups) is in the other docs under `docs/`.
+
+Scope: `apps/api` (Express + Prisma, InstaCloud at the time), `apps/web` (Vite/React, Vercel at the time), `packages/shared`,
 CI workflows, Docker image, git history, and read-only probes of the live API (`api.doctoresrd.com`).
 Data handled: doctor accounts, patient booking info (name, phone, email, appointment/specialty), reviews,
 Google Calendar refresh tokens. Jurisdiction: República Dominicana — **Ley 172-13** (protección de datos
@@ -16,7 +18,7 @@ personales). HIPAA does not apply.
 | 4 | High | Google refresh tokens stored in plaintext in Postgres | AES-256-GCM (`enc:v1:`), key `TOKEN_ENCRYPTION_KEY` (required in prod DB mode); legacy rows transparently re-encrypted on next flush | Fixed |
 | 5 | High | Uploads trusted client MIME type; SVG/HTML could be stored and served from `/media` (stored XSS) | Magic-byte sniffing (JPEG/PNG/WebP only), SVG/HTML rejected, `/media` only serves image types with `nosniff`, `Content-Disposition: inline`, `CSP: default-src 'none'; sandbox` | Fixed |
 | 6 | Medium | No security headers on the API (no helmet) | helmet: CSP `default-src 'none'; frame-ancestors 'none'`, HSTS 1y+subdomains, `Referrer-Policy: no-referrer`, X-Frame-Options DENY, CORP/COOP | Fixed |
-| 7 | Medium | Vercel site only sends HSTS (no CSP, frame protection, nosniff) | `vercel.json` headers: CSP (`script-src 'self'` plus Cloudflare Web Analytics, `connect-src` the API and `cloudflareinsights.com`), X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy, COOP | Fixed |
+| 7 | Medium | Web host only sent HSTS (no CSP, frame protection, nosniff) | `vercel.json` headers (today applied by the `drd-web` Worker): CSP (`script-src 'self'` plus Cloudflare Web Analytics, `connect-src` the API and `cloudflareinsights.com`), X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy, COOP | Fixed |
 | 8 | Medium | JWT: algorithm not pinned, no issuer, long lifetime, weak secret allowed at startup | HS256 pinned, issuer `doctoresrd-api`, strict role claim, TTL doctor 3d / admin 8h; production refuses to start with short/default JWT secret; OAuth state JWT pinned + audience | Fixed |
 | 9 | Medium | Weak password policy (min 6) | Shared `checkPasswordPolicy`: ≥10 chars, ≤72 bytes (bcrypt), common-password list, ≠ email; enforced on register and reset | Fixed |
 | 10 | Medium | Password reset tokens stored in plaintext, no completion endpoint | Tokens stored as SHA-256, single use, 1 h expiry; `POST /auth/doctor/password-reset` + web form (token stripped from URL) | Fixed |
@@ -27,7 +29,7 @@ personales). HIPAA does not apply.
 | 15 | Low | Admin compare not constant-time; empty admin password would match | `crypto.timingSafeEqual` on hashes; empty expected password always fails | Fixed |
 | 16 | Low | GitHub Actions not pinned to SHAs; checkout persisted credentials | Actions pinned to commit SHAs, `persist-credentials: false` (workflows already had `contents: read`, no `pull_request_target`) | Fixed |
 | 17 | Low | Demo credentials prefilled on doctor login in production build | Only when `import.meta.env.DEV` | Fixed |
-| 18 | Medium | Postgres `db` is reachable from the internet (password + TLS) | Needs `insta` private access — infra decision | **Open (decision)** |
+| 18 | Medium | Postgres `db` is reachable from the internet (password + TLS) | Was an InstaCloud infra decision; later closed there, and the database has since moved to Neon (see [db-access.md](db-access.md)) | Historical |
 | 19 | Medium | Fake billing mode in production: any registrant can self-activate a paid plan | Business decision (enable Stripe live mode or hide plans) | **Open (decision)** |
 | 20 | Low | JWT stored in `localStorage` (readable by XSS) | Mitigated by strict CSP + shorter TTLs; httpOnly-cookie migration (with CSRF protection) is a larger refactor | Accepted risk |
 | 21 | Low | No server-side token revocation / logout-everywhere | Short TTLs; add token version column later | Accepted risk |
@@ -53,30 +55,30 @@ SOC 2 is an attestation by a CPA firm over the **company's controls** over a per
 
 | Area (TSC) | Has today | Gaps |
 |------------|-----------|------|
-| Access control (CC6) | bcrypt passwords, JWT with role checks, admin via env credentials, GitHub 2FA likely, secrets in InstaCloud/Vercel | Single shared admin account (no per-person accounts, no MFA, no audit of who acted); no documented access reviews; no onboarding/offboarding process; no MFA enforcement on InstaCloud/Vercel/Cloudflare/GitHub documented |
+| Access control (CC6) | bcrypt passwords, JWT with role checks, admin via env credentials, GitHub 2FA likely, secrets in the hosting dashboards | Single shared admin account (no per-person accounts, no MFA, no audit of who acted); no documented access reviews; no onboarding/offboarding process; no MFA enforcement on Neon/Cloudflare/GitHub documented |
 | Change management (CC8) | Git + PRs, CI (unit, e2e fake + DB), pinned actions | Branch protection / required reviews not enforced (solo maintainer self-merges); no documented release/rollback procedure; no separation of duties |
 | Logging & monitoring (CC7) | Structured logs with request IDs and redaction; `event_logs` table; `/health` | No centralized log retention/alerting, no uptime/error alerting, no security-event alerts (lockouts, admin logins), no log retention policy |
-| Backups / DR (A1) | Managed Postgres on InstaCloud | No verified backup schedule, no restore test, no RPO/RTO, no DR runbook; photos live in the same DB |
-| Vendor management (CC9) | — | **InstaCloud: no SOC 2 report or DPA known** (it hosts all patient data); Vercel, Cloudflare, Resend, Google, Stripe have SOC 2 reports but none collected; no vendor inventory or risk review; no DPAs signed |
+| Backups / DR (A1) | Nightly encrypted backups ([backups.md](backups.md)) | Restore test of the Workers JSON dump not yet recorded, no RPO/RTO, no DR runbook; photos live in the same DB |
+| Vendor management (CC9) | — | Neon (it hosts all patient data), Cloudflare, Resend, Google and HandyPay/Stripe: SOC 2 reports and DPAs not collected (the Oct 2026 review flagged the former host InstaCloud as having none); no vendor inventory or risk review; no DPAs signed |
 | Incident response (CC7.3–7.5) | — | No IR plan, contacts, severity levels, breach notification procedure, or post-mortem practice |
 | Policies / governance (CC1–CC5) | This document | No information security policy, acceptable use, data classification, risk assessment, security awareness training, or vulnerability management cadence (add Dependabot/`npm audit` schedule) |
-| Confidentiality / Privacy | TLS everywhere, tokens encrypted at rest | No data retention schedule, DB publicly reachable, no encryption-at-rest attestation from InstaCloud |
+| Confidentiality / Privacy | TLS everywhere, tokens encrypted at rest | No data retention schedule, no encryption-at-rest attestation from the database provider |
 
 Suggested path: (1) write the policy set + IR plan, (2) enable MFA everywhere and branch protection,
-(3) get InstaCloud's security documentation/DPA or plan a move to a provider with SOC 2,
+(3) collect security documentation/DPAs from Neon and Cloudflare,
 (4) set up monitoring/alerting and backup restore tests, (5) adopt a compliance tool and start a
 Type I, then Type II observation window.
 
 ## 3. Ley 172-13 (República Dominicana) gaps
 
 - **Política de privacidad**: no published privacy policy describing purposes, data controller, recipients
-  (doctors, InstaCloud, Vercel, Cloudflare, Resend, Google), international transfers, and contact.
+  (doctors, Neon, Cloudflare, Resend, Google), international transfers, and contact.
 - **Consentimiento**: booking form collects patient name/phone/email (health-related context: specialty,
   appointment) with no explicit consent checkbox or notice; health data is sensitive and needs express consent.
 - **Derechos ARCO** (acceso, rectificación, cancelación, oposición): no self-service or documented process
   for patients to access/correct/delete their booking data; doctors can't export or delete their account.
 - **Retención y eliminación**: no retention period for bookings, reviews, reports, event logs; no deletion job.
-- **Transferencia internacional**: data hosted outside DR (InstaCloud/Vercel/Cloudflare) — needs disclosure
+- **Transferencia internacional**: data hosted outside DR (Neon/Cloudflare) — needs disclosure
   and contractual safeguards.
-- **Seguridad**: Postgres reachable from the internet; restrict network access.
+- **Seguridad**: restrict database network access where the provider allows it (see [db-access.md](db-access.md)).
 - **Notificación de brechas**: no procedure to notify affected people/authorities.

@@ -96,7 +96,8 @@ Related measures: encrypted clinical fields, an append-only audit trail, a recor
 ## Documentation
 
 - [docs/ci.md](docs/ci.md): CI, workflows, running checks locally
+- [docs/hosting-region.md](docs/hosting-region.md): hosting, data location and providers
 - [TESTING.md](TESTING.md): tests in plain language (Spanish)
 - [docs/billing-handypay.md](docs/billing-handypay.md): billing, prices, free mode
-- [docs/field-encryption.md](docs/field-encryption.md), [docs/db-access.md](docs/db-access.md), [docs/backups.md](docs/backups.md): data security
+- [docs/field-encryption.md](docs/field-encryption.md), [docs/db-access.md](docs/db-access.md), [docs/backups.md](docs/backups.md): data security, migrations, backups
 - [docs/auxiliares/](docs/auxiliares), [docs/facturacion/](docs/facturacion): staff accounts and e-CF billing guides

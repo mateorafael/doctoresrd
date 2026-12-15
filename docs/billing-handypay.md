@@ -120,7 +120,7 @@ Están aisladas en `apps/api/src/handypay/adapter.ts`. Hay que confirmarlas con 
 - **A5**: la forma de la respuesta de `POST /subscription-sessions` y de `GET /subscriptions/:id`.
 - **A6**: los montos en centavos y la moneda en minúsculas.
 
-## Pendiente antes de cobrar en producción
+## Antes de cobrar en producción
 
 - Actualizar los textos legales: Cláusulas de precios v1.2 (`PRICING_CLAUSES_MD_RAW`) y la política de seguridad de pagos. Todavía dicen US$45, RD$ y AZUL. Hace falta una v1.3 aprobada, porque cambiar el texto cambia el hash de aceptación.
 - Cuenta HandyPay, llaves live, secreto del webhook y prueba de humo en staging.

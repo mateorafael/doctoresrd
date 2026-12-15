@@ -3,7 +3,8 @@
 Production does **not** deploy from GitHub. The API and web run on Cloudflare Workers
 (`drd-api`, `drd-api-demo`, `drd-web`, `drd-web-demo`) on top of Neon Postgres and are deployed
 with `npm run cf:deploy[:demo] -w apps/api|apps/web`. Hosting that used to be wired to GitHub
-(Vercel deploy hook, Railway, InstaCloud, Docker) is gone, so no workflow may depend on it.
+(Vercel deploy hook, Railway, InstaCloud, Docker) is gone, so no workflow may depend on it. See
+[hosting-region.md](hosting-region.md) for the current setup.
 
 ## Workflows (`.github/workflows`)
 
@@ -20,6 +21,13 @@ Removed on purpose:
 * The `push` trigger of the smoke test, which waited up to 10 minutes for a Vercel status and Railway/InstaCloud
   `/health` hash that never arrive any more.
 * Backups are **not** a GitHub workflow (they were removed with the Cloudflare move; see `docs/backups.md`).
+
+## Legacy files
+
+`Dockerfile`, `Procfile`, `railway.toml`, `docker-compose.yml` (a local Postgres only), `apps/api/docker-start.sh`, `deploy/instacloud/`
+and `apps/web/vercel.json` are left over from the earlier hosts. Production and CI do not use them, except that
+`apps/web/worker/index.ts` reads `vercel.json` for the web headers, redirects and rewrites, and the `build:railway`
+npm script name is reused by CI to build the API.
 
 ## Run the same checks locally
 
